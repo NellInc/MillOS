@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { endPeople } from './endPeople';
 
 type Point = { p: THREE.Vector3; uv: THREE.Vector2; weights: Map<number, number> };
 type Feature = 'toe' | 'laces';
@@ -109,7 +110,17 @@ export function createWorkerFootwear(source: THREE.SkinnedMesh, kind: 'boot' | '
     }[] = [];
   const material = source.material as THREE.MeshStandardMaterial;
   if (!material.isMeshStandardMaterial || Array.isArray(source.material)) return null;
-  const lace = new THREE.Color(kind === 'boot' ? '#b38e59' : '#9caaad');
+  // ART endPeople: laces as pale as this were the brightest thing on anybody after dark.
+  // Goes when endPeople is on for good.
+  const lace = new THREE.Color(
+    endPeople('dark')
+      ? kind === 'boot'
+        ? '#7c6442'
+        : '#535c60'
+      : kind === 'boot'
+        ? '#b38e59'
+        : '#9caaad'
+  );
   lace.setRGB(lace.r / material.color.r, lace.g / material.color.g, lace.b / material.color.b);
   if (!lace.toArray().every(Number.isFinite)) return null;
   const underLace = lace.clone().multiplyScalar(0.57);

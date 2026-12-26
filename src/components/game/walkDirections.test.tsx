@@ -118,7 +118,7 @@ it.each([false, true])(
     act(() => {
       setLocale('pt-BR');
     });
-    expect(screen.getByRole('status')).toHaveTextContent('42 para Moinho');
+    expect(screen.getByRole('status')).toHaveTextContent('42 para o Moinho');
     act(() => {
       route42.riding = true;
       vi.advanceTimersByTime(170);

@@ -22,6 +22,29 @@ import {
 import { generateGravelPathNormal } from '../textures/gravelPath';
 import { generatePavedPathNormal, generatePavedPathRoughness } from '../textures/pavedPath';
 import { FarmHarvester } from './scenery/FarmHarvester';
+import { WheatPlot } from './wheat/WheatPlot';
+import { artOn } from '../runtime/artSwitches';
+import { HarvestMarks } from './memory/HarvestMarks';
+import { climbingRose } from './scenery/climbingRose';
+import {
+  barrowWheel,
+  cottageChimney,
+  foxglove,
+  grindstone,
+  henScrape,
+  kitchenDoor,
+} from './farm/farmRepairs';
+import { layBale, roundBale, squareBales } from './farm/farmStraw';
+import { createHayHeap, HAY_RACKS } from './farm/hayHeap';
+import { feederTimber, looseStraw } from './farm/looseStraw';
+import { createSaltLick, createStrawSkep, layStone } from './farm/strawSkep';
+import { baleMaterial } from './wheat/strawBale';
+import { useArtSwitch } from '../runtime/useArtSwitch';
+import { FIELD_SHELTER, HEN_RAMP, PADDOCK_TROUGH, type FarmKind } from '../simulation/farmDay';
+import { FieldCrow } from './farm/FieldCrow';
+import { FieldShelter, ShelterLamplight, TroughWater } from './farm/FieldShelter';
+import { PigWallow } from './farm/PigWallow';
+import { useFarmLife } from './farm/useFarmLife';
 import { receiveHarvestLight } from './scenery/harvestLights';
 import {
   FEED_REACH,
@@ -31,7 +54,8 @@ import {
   tillerReach,
 } from './scenery/harvestStraw';
 import { HARVEST_LANES, HALF_CROP, FIELD_CENTRE_Z } from '../simulation/farmHarvest';
-import { ScarecrowCraft } from './scenery/ScarecrowCraft';
+import { batterHat, FIGURE, FIGURE_TOP, ScarecrowCraft } from './scenery/ScarecrowCraft';
+import { CROW_PERCH } from '../simulation/crowFlight';
 import { ServiceEntranceLighting } from './exterior/ServiceEntranceLighting';
 import {
   EXTERIOR_LAMP_LENS_MATERIAL,
@@ -46,10 +70,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import Fireflies from './effects/Fireflies';
+import { WingsOr } from './smallWings/WingsOr';
 import { HeartParticle } from './effects/HeartParticle';
 import { playCritterSound } from '../utils/critterAudio';
 import { shouldRunThisFrame } from '../utils/frameThrottle';
-import { applyWorldSurface } from '../utils/worldSurface';
+import { applyWorldSurface, markWetGround } from '../utils/worldSurface';
 import { createColorDataTexture } from '../utils/textureGenerator';
 import { Cat } from './scenery/Cat';
 import { AuthoredPropTrim } from './scenery/AuthoredPropTrim';
@@ -68,6 +93,8 @@ import {
   creaturePoseBlend,
 } from '../simulation/creatureMotion';
 import { CreatureBody, type CreatureRigHandle } from './models/RiggedCreatureModel';
+import type { StrainId } from './models/strains/coats';
+import { FarmYoung } from './farm/FarmYoung';
 import { CHICKEN_WALK } from './models/chickenWalk';
 import {
   GeneratedBody,
@@ -89,9 +116,11 @@ import {
 } from './scenery/InstancedFoliage';
 import { WindDriver, applyWindShader } from './scenery/WindDriver';
 import { composeWorldSurface, RIB_CROWN_PHASE } from '../utils/worldSurface';
-import { PlotGeometry } from '../utils/authoredPlotGeometry';
+import { GardenPlot as PlotGeometry } from './garden/gardenPlot';
+import { PlantedBeds } from './garden/PlantedBeds';
 import { PROCEDURAL_TEXTURES } from '../utils/sharedMaterials';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../constants/renderLayers';
+import { grazedShort } from '../constants/sheepField';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 import { LAKE_BASIN, sampleLakeBankHeight, sampleLakeBasinHeight } from './terrain/lakeBasin';
 import { onRailwayRoad } from '../constants/railwayRoadLayout';
@@ -103,6 +132,7 @@ import {
   getWindmillAngularSpeed,
   type WanderBounds,
 } from '../simulation/ambientWorld';
+import { KITCHEN_BEDS_APART, SEASONS } from '../shaders/seasonShade';
 
 /** Hoisted so the barnyard material does not allocate a Vector2 per render. */
 const FARM_COBBLE_NORMAL_SCALE = new THREE.Vector2(0.4, 0.4);
@@ -471,7 +501,7 @@ const FARM_BARNYARD_COBBLE_MATERIAL = applyWorldSurface(
     polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
   }),
   'paving',
-  { lichen: 0.06, weatherWet: true }
+  { lichen: 0.06, weatherWet: true, wetPools: 0.8 }
 );
 const FARM_MUD_PUDDLE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#ffffff',
@@ -491,7 +521,7 @@ farmBarnyardCobbleColor.needsUpdate = true;
 farmBarnyardCobbleNormal.needsUpdate = true;
 farmBarnyardCobbleRoughness.needsUpdate = true;
 
-const farmPathCobbleColor = PROCEDURAL_TEXTURES.cobblestoneColor.clone();
+const farmPathCobbleColor = markWetGround(PROCEDURAL_TEXTURES.cobblestoneColor.clone(), 0.8);
 const farmPathCobbleNormal = PROCEDURAL_TEXTURES.cobblestoneNormal.clone();
 farmPathCobbleColor.wrapS = farmPathCobbleColor.wrapT = THREE.RepeatWrapping;
 farmPathCobbleNormal.wrapS = farmPathCobbleNormal.wrapT = THREE.RepeatWrapping;
@@ -1667,6 +1697,7 @@ export const Barn = React.memo<{ position: [number, number, number] }>(({ positi
   <group position={position}>
     <GeneratedBody asset="barn" fallback={<BarnPrimitiveBody />} />
     <ServiceEntranceLighting site="barn" />
+    {artOn('B25') && <HarvestMarks />}
   </group>
 ));
 Barn.displayName = 'Barn';
@@ -1804,18 +1835,48 @@ const HayBalePrimitiveBody = React.memo(() => (
 ));
 HayBalePrimitiveBody.displayName = 'HayBalePrimitiveBody';
 
-const HayBale = React.memo<{ position: [number, number, number]; rotation?: number }>(
-  ({ position, rotation = 0 }) => (
-    <group
-      position={position}
-      rotation={[0, rotation + instanceYaw(position), 0]}
-      scale={instanceScale(position)}
-    >
+const HayBale = React.memo<{
+  position: [number, number, number];
+  rotation?: number;
+  /** ART endFarm: this one lies on two others. */
+  stacked?: boolean;
+}>(({ position, rotation = 0, stacked }) => (
+  <group
+    position={position}
+    rotation={[0, rotation + instanceYaw(position), 0]}
+    scale={instanceScale(position)}
+  >
+    {/* ART finFields: the model goes when finFields is on for good. */}
+    {artOn('finFields') ? (
+      <mesh
+        name="straw-round-bale"
+        geometry={roundBale(stacked)}
+        material={baleMaterial()}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+    ) : (
       <GeneratedBody asset="haybale" fallback={<HayBalePrimitiveBody />} />
-    </group>
-  )
-);
+    )}
+  </group>
+));
 HayBale.displayName = 'HayBale';
+
+/** ART finFields: every square bale the farm's plots lay, in one mesh. */
+const SquareBales = () => {
+  const bales = squareBales();
+  return bales ? (
+    <mesh
+      name="farm-square-bales"
+      geometry={bales}
+      material={baleMaterial()}
+      castShadow
+      receiveShadow
+      dispose={null}
+    />
+  ) : null;
+};
 
 const WaterTroughPrimitiveBody = React.memo(() => (
   <group>
@@ -1883,7 +1944,19 @@ GardenBedPrimitiveBody.displayName = 'GardenBedPrimitiveBody';
 
 const GardenBed = React.memo<{ position: [number, number, number] }>(({ position }) => (
   <group position={position}>
-    <GeneratedBody asset="gardenbed" fallback={<GardenBedPrimitiveBody />} />
+    <GeneratedBody
+      asset="gardenbed"
+      fallback={
+        <>
+          <GardenBedPrimitiveBody />
+          {SEASONS && (
+            <group position={[0, 0, KITCHEN_BEDS_APART]}>
+              <GardenBedPrimitiveBody />
+            </group>
+          )}
+        </>
+      }
+    />
   </group>
 ));
 GardenBed.displayName = 'GardenBed';
@@ -1949,20 +2022,25 @@ const FarmhousePrimitiveBody = React.memo(() => (
 ));
 FarmhousePrimitiveBody.displayName = 'FarmhousePrimitiveBody';
 
+/** The kitchen lantern and its light on the ground; moved with the lantern to the wall (ART F8). */
+const KITCHEN_LANTERN = artOn('F8')
+  ? { lens: [-0.48, 1.73, -2.45] as const, pool: [-0.48, 0.04, -2.95] as const }
+  : { lens: [-1.35, 2.18, -3.26] as const, pool: [-1.35, 0.04, -3.95] as const };
+
 export const Farmhouse = React.memo<{ position: [number, number, number] }>(({ position }) => (
   <group position={position}>
     <GeneratedBody asset="farmhouse" fallback={<FarmhousePrimitiveBody />} />
     {/* Rear kitchen-door wrought-iron lantern glowing onto the doorstep & stone path at dusk */}
     <mesh
       name="farmhouse-kitchen-lantern-lens"
-      position={[-1.35, 2.18, -3.26]}
+      position={KITCHEN_LANTERN.lens}
       material={EXTERIOR_LAMP_LENS_MATERIAL}
       userData={{ noStaticBatch: true }}
       scale={[0.13, 0.18, 0.13]}
       geometry={FARM_SHARED_GEOS.box}
       dispose={null}
     />
-    <group position={[-1.35, 0.04, -3.95]}>
+    <group position={KITCHEN_LANTERN.pool}>
       <ExteriorLampPool radius={3.2} />
     </group>
   </group>
@@ -2021,13 +2099,15 @@ const resetCursor = () => {
   document.body.style.cursor = 'auto';
 };
 
-const Sheep = React.memo<{
+const YardSheep = React.memo<{
   position: [number, number, number];
   rotation?: number;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
   groupRef?: React.RefObject<THREE.Group | null>;
   rigRef?: React.RefObject<CreatureRigHandle | null>;
-}>(({ position, rotation = 0, onClick, groupRef, rigRef }) => (
+  lively?: boolean;
+  strain?: StrainId;
+}>(({ position, rotation = 0, onClick, groupRef, rigRef, lively, strain }) => (
   // Four sheep of one model, standing still. Scale variation reads as age
   // rather than as a stamped-out copy, and unlike the wandering animals the
   // sheep keep their authored yaw, so the jitter survives.
@@ -2045,10 +2125,19 @@ const Sheep = React.memo<{
     onPointerOver={onClick ? setPointerCursor : undefined}
     onPointerOut={onClick ? resetCursor : undefined}
   >
-    <CreatureBody creature="sheep" ref={rigRef} fallback={<SheepPrimitiveBody />} />
+    <CreatureBody
+      creature="sheep"
+      lively={lively}
+      strain={strain}
+      ref={rigRef}
+      fallback={<SheepPrimitiveBody />}
+    />
   </group>
 ));
-Sheep.displayName = 'Sheep';
+YardSheep.displayName = 'Sheep';
+// ART G4: goes when G4 is on for good, and the yard's sheep with it: the flock has its own field.
+const Sheep: React.FC<React.ComponentProps<typeof YardSheep>> = (props) =>
+  useArtSwitch('G4') ? null : <YardSheep {...props} />;
 
 // Animated components with refs for centralized animation
 // Movement interface
@@ -2088,6 +2177,36 @@ const createAnimalState = (seed: number, bounds: WanderBounds): AnimalState => {
 };
 
 const _farmAtmosphere = createAtmosphereState();
+
+// ART E9: the valley walk goes round the barn through (-8, 5), where this one stood.
+// It grazes the lawn beside it. `[-8, 0, 5]` goes when E9 is on for good.
+const BARN_CORNER_SHEEP: [number, number, number] = artOn('E9') ? [-10.4, 0, 4.1] : [-8, 0, 5];
+
+/** The size `instanceScale` gives each animal from where it is mounted; hens are all one size. */
+const FARM_ANIMAL_SCALES = {
+  pig: [instanceScale([-12, 0, -5]), instanceScale([-11, 0, -6]), instanceScale([-13, 0, -4])],
+  cow: [instanceScale([0, 0, 15]), instanceScale([5, 0, 18]), instanceScale([8, 0, 13])],
+  sheep: [
+    instanceScale([9, 0, -4]),
+    instanceScale([7, 0, 2.5]),
+    instanceScale([8, 0, 5]),
+    instanceScale(BARN_CORNER_SHEEP),
+  ],
+};
+
+/** ART G7: a coat for each, in the order they are mounted, and how large each is. */
+const FARM_STRAINS = {
+  hen: ['red', 'sussex', 'speckled', 'blackrock', 'buff'],
+  pig: ['welsh', 'spotted', 'saddleback'],
+  cow: ['friesian', 'ayrshire', 'belted'],
+  sheep: ['suffolk', 'mule', 'cheviot', 'suffolk'],
+} as const satisfies Partial<Record<FarmKind, readonly StrainId[]>>;
+const FARM_STRAIN_SCALES = {
+  hen: [1, 1.04, 0.95, 1, 1.09],
+  pig: [0.98, 1.08, 0.93],
+  cow: [1.07, 1, 0.9],
+  sheep: [1.04, 1, 0.94, 0.97],
+};
 
 /**
  * Quarter turn, same as `CowPrimitiveBody` and for the same measured reason:
@@ -2139,29 +2258,36 @@ const ChickenPrimitiveBody: React.FC<{
   </group>
 );
 
-const Chicken: React.FC<{
+export const Chicken: React.FC<{
   position: [number, number, number];
   rotation?: number;
   groupRef: React.RefObject<THREE.Group | null>;
   animRef: React.RefObject<THREE.Group | null>;
   rigRef: React.RefObject<CreatureRigHandle | null>;
+  lively?: boolean;
+  strain?: StrainId;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ position, rotation = 0, groupRef, animRef, rigRef, onClick }) => (
+}> = ({ position, rotation = 0, groupRef, animRef, rigRef, lively, strain, onClick }) => (
   <group
     ref={groupRef}
     position={position}
     rotation={[0, rotation, 0]}
     onClick={(e) => {
-      if (onClick) {
+      // A hen that is in for the night is only invisible, and a ray still finds her.
+      if (onClick && groupRef.current?.visible) {
         e.stopPropagation();
         onClick(e);
       }
     }}
-    onPointerOver={onClick ? setPointerCursor : undefined}
+    onPointerOver={() => {
+      if (onClick && groupRef.current?.visible) setPointerCursor();
+    }}
     onPointerOut={onClick ? resetCursor : undefined}
   >
     <CreatureBody
       creature="chicken"
+      lively={lively}
+      strain={strain}
       ref={rigRef}
       fallback={<ChickenPrimitiveBody animRef={animRef} />}
     />
@@ -2231,8 +2357,10 @@ const Pig: React.FC<{
   groupRef: React.RefObject<THREE.Group | null>;
   tailRef: React.RefObject<THREE.Mesh | null>;
   rigRef: React.RefObject<CreatureRigHandle | null>;
+  lively?: boolean;
+  strain?: StrainId;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ position, rotation = 0, groupRef, tailRef, rigRef, onClick }) => (
+}> = ({ position, rotation = 0, groupRef, tailRef, rigRef, lively, strain, onClick }) => (
   // Scale only, for the same reason as the cow: the wander driver owns yaw.
   <group
     ref={groupRef}
@@ -2248,7 +2376,13 @@ const Pig: React.FC<{
     onPointerOver={onClick ? setPointerCursor : undefined}
     onPointerOut={onClick ? resetCursor : undefined}
   >
-    <CreatureBody creature="pig" ref={rigRef} fallback={<PigPrimitiveBody tailRef={tailRef} />} />
+    <CreatureBody
+      creature="pig"
+      lively={lively}
+      strain={strain}
+      ref={rigRef}
+      fallback={<PigPrimitiveBody tailRef={tailRef} />}
+    />
   </group>
 );
 
@@ -2353,8 +2487,10 @@ const PaddockCow: React.FC<{
   groupRef: React.RefObject<THREE.Group | null>;
   headRef: React.RefObject<THREE.Group | null>;
   rigRef: React.RefObject<CreatureRigHandle | null>;
+  lively?: boolean;
+  strain?: StrainId;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
-}> = ({ position, rotation = 0, groupRef, headRef, rigRef, onClick }) => (
+}> = ({ position, rotation = 0, groupRef, headRef, rigRef, lively, strain, onClick }) => (
   // Scale only, no yaw jitter: the farm movement driver writes `rotation.y` on
   // this group every other frame, so a jittered yaw would be overwritten within
   // one frame of the herd starting to wander. Three identical Holsteins were
@@ -2373,7 +2509,13 @@ const PaddockCow: React.FC<{
     onPointerOver={onClick ? setPointerCursor : undefined}
     onPointerOut={onClick ? resetCursor : undefined}
   >
-    <CreatureBody creature="cow" ref={rigRef} fallback={<CowPrimitiveBody headRef={headRef} />} />
+    <CreatureBody
+      creature="cow"
+      lively={lively}
+      strain={strain}
+      ref={rigRef}
+      fallback={<CowPrimitiveBody headRef={headRef} />}
+    />
   </group>
 );
 
@@ -2668,28 +2810,46 @@ const Horse = React.memo<{
   rotation?: number;
   color?: string;
   isPaint?: boolean;
+  groupRef?: React.RefObject<THREE.Group | null>;
   rigRef?: React.RefObject<CreatureRigHandle | null>;
+  lively?: boolean;
+  strain?: StrainId;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
-}>(({ position, rotation = 0, color = '#8d6e63', isPaint = false, rigRef, onClick }) => (
-  <group
-    position={position}
-    rotation={[0, rotation, 0]}
-    onClick={(e) => {
-      if (onClick) {
-        e.stopPropagation();
-        onClick(e);
-      }
-    }}
-    onPointerOver={onClick ? setPointerCursor : undefined}
-    onPointerOut={onClick ? resetCursor : undefined}
-  >
-    <CreatureBody
-      creature="horse"
-      ref={rigRef}
-      fallback={<HorsePrimitiveBody color={color} isPaint={isPaint} />}
-    />
-  </group>
-));
+}>(
+  ({
+    position,
+    rotation = 0,
+    color = '#8d6e63',
+    isPaint = false,
+    groupRef,
+    rigRef,
+    lively,
+    strain,
+    onClick,
+  }) => (
+    <group
+      ref={groupRef}
+      position={position}
+      rotation={[0, rotation, 0]}
+      onClick={(e) => {
+        if (onClick) {
+          e.stopPropagation();
+          onClick(e);
+        }
+      }}
+      onPointerOver={onClick ? setPointerCursor : undefined}
+      onPointerOut={onClick ? resetCursor : undefined}
+    >
+      <CreatureBody
+        creature="horse"
+        lively={lively}
+        strain={strain}
+        ref={rigRef}
+        fallback={<HorsePrimitiveBody color={color} isPaint={isPaint} />}
+      />
+    </group>
+  )
+);
 Horse.displayName = 'Horse';
 
 const CrowPrimitiveBody = React.memo(() => (
@@ -2839,32 +2999,88 @@ const Crow = React.memo<{ position: [number, number, number]; rotation?: number 
 );
 Crow.displayName = 'Crow';
 
-export const Scarecrow = React.memo<{ position: [number, number, number]; rotation?: number }>(
-  ({ position, rotation = 0 }) => (
-    <group name="field-scarecrow" position={position} rotation={[0, rotation, 0]}>
-      {/* Pole */}
-      <mesh position={[0, 1.25, 0]} castShadow>
-        <primitive object={SG.scarecrowPole} attach="geometry" dispose={null} />
-        <primitive object={SM.woodBrown} attach="material" dispose={null} />
-      </mesh>
-      {/* Arms */}
-      <mesh position={[0, 1.8, 0]} rotation={[0, 0, 1.57]} castShadow>
-        <primitive object={SG.scarecrowArm} attach="geometry" dispose={null} />
-        <primitive object={SM.woodBrown} attach="material" dispose={null} />
-      </mesh>
-      <ScarecrowCraft />
-      {/* Hat */}
-      <mesh position={[0, 2.85, 0]} castShadow>
-        <primitive object={SG.strawHat} attach="geometry" dispose={null} />
+/** ART G1: `Crow` goes when G1 is on for good. */
+const HatCrow = () =>
+  useArtSwitch('G1') ? (
+    <FieldCrow rotation={0.5} fallback={<CrowPrimitiveBody />} />
+  ) : (
+    <Crow position={[0.2, 3.018, 0]} rotation={0.5} />
+  );
+
+interface ScarecrowProps {
+  position: [number, number, number];
+  rotation?: number;
+}
+/** ART finFields: a person's size, in old clothes. The other one goes when finFields is on for good. */
+const FIELD_HAT = artOn('finFields') ? batterHat(SG.strawHat) : SG.strawHat;
+/** Its stake and crosspiece, one mesh. */
+const FIELD_STAKE = artOn('finFields')
+  ? mergeGeometries([
+      SG.scarecrowPole.clone().scale(0.6, 1, 0.6).translate(0, 1.25, 0),
+      SG.scarecrowArm.clone().rotateZ(1.57).translate(0, 1.8, 0),
+    ])!
+  : SG.scarecrowPole;
+const OldScarecrow = ({ position, rotation = 0 }: ScarecrowProps) => (
+  <group name="field-scarecrow" position={position} rotation={[0, rotation, 0]}>
+    <group rotation={[0, 0, FIGURE.lean]}>
+      <group scale={FIGURE.scale}>
+        <mesh castShadow>
+          <primitive object={FIELD_STAKE} attach="geometry" dispose={null} />
+          <primitive object={SM.woodBrown} attach="material" dispose={null} />
+        </mesh>
+        <ScarecrowCraft />
+      </group>
+      <mesh
+        position={[0.012, FIGURE.hat, 0]}
+        rotation={[-0.2, 0.6, 0.06]}
+        scale={FIGURE.brim}
+        castShadow
+      >
+        <primitive object={FIELD_HAT} attach="geometry" dispose={null} />
         <primitive object={SM.strawHat} attach="material" dispose={null} />
       </mesh>
-      {/* Crow on Hat. Seated on the crown at radius 0.2, where the new profile's
-          surface sits at hat-local y 0.168. It was at 3.05, the cone's apex
-          height, and so had been perching 0.13 m above the cone's actual
-          surface at that radius. */}
-      <Crow position={[0.2, 3.018, 0]} rotation={0.5} />
     </group>
-  )
+    {/* The crow keeps its own frame and size, set down on to the lower hat. */}
+    <group
+      position={[
+        FIGURE_TOP[0] - CROW_PERCH.x,
+        FIGURE_TOP[1] - CROW_PERCH.y,
+        FIGURE_TOP[2] - CROW_PERCH.z,
+      ]}
+    >
+      <HatCrow />
+    </group>
+  </group>
+);
+
+const PumpkinScarecrow = ({ position, rotation = 0 }: ScarecrowProps) => (
+  <group name="field-scarecrow" position={position} rotation={[0, rotation, 0]}>
+    {/* Pole */}
+    <mesh position={[0, 1.25, 0]} castShadow>
+      <primitive object={SG.scarecrowPole} attach="geometry" dispose={null} />
+      <primitive object={SM.woodBrown} attach="material" dispose={null} />
+    </mesh>
+    {/* Arms */}
+    <mesh position={[0, 1.8, 0]} rotation={[0, 0, 1.57]} castShadow>
+      <primitive object={SG.scarecrowArm} attach="geometry" dispose={null} />
+      <primitive object={SM.woodBrown} attach="material" dispose={null} />
+    </mesh>
+    <ScarecrowCraft />
+    {/* Hat */}
+    <mesh position={[0, 2.85, 0]} castShadow>
+      <primitive object={SG.strawHat} attach="geometry" dispose={null} />
+      <primitive object={SM.strawHat} attach="material" dispose={null} />
+    </mesh>
+    {/* Crow on Hat. Seated on the crown at radius 0.2, where the new profile's
+        surface sits at hat-local y 0.168. It was at 3.05, the cone's apex
+        height, and so had been perching 0.13 m above the cone's actual
+        surface at that radius. */}
+    <HatCrow />
+  </group>
+);
+
+export const Scarecrow = React.memo<ScarecrowProps>((props) =>
+  artOn('finFields') ? <OldScarecrow {...props} /> : <PumpkinScarecrow {...props} />
 );
 Scarecrow.displayName = 'Scarecrow';
 
@@ -2979,7 +3195,7 @@ GrainFieldPart.displayName = 'GrainFieldPart';
 /** Leaves are shared; stems and ears swap to the far stool for the whole field
  * at once (it is 28 x 21 m, and every wide camera sees it from 60 m or more).
  */
-const InstancedGrainField = React.memo(({ redWinter = false }: { redWinter?: boolean }) => {
+export const InstancedGrainField = React.memo(({ redWinter = false }: { redWinter?: boolean }) => {
   const stalksRef = useRef<THREE.InstancedMesh>(null);
   const leavesRef = useRef<THREE.InstancedMesh>(null);
   const earsRef = useRef<THREE.InstancedMesh>(null);
@@ -3046,6 +3262,11 @@ const FARM_TREES: readonly TreeInstance[] = [
   { position: [32, 0, 22], scale: 1.2, type: 'pine' },
   { position: [-28, 0, -25], scale: 1.2, type: 'pine' },
 ];
+
+/** finHills: round field oaks. A fir alone in a pasture is a forester's tree gone astray. */
+const FARM_STAND: readonly TreeInstance[] = artOn('finHills')
+  ? FARM_TREES.map((tree) => ({ ...tree, type: 'oak' }))
+  : FARM_TREES;
 
 const FARM_TREE_SPOTS: readonly (readonly [number, number])[] = FARM_TREES.map(
   (t) => [t.position[0], t.position[2]] as const
@@ -3142,6 +3363,20 @@ const FARM_BLOCKERS = [
   { x: 15.95, z: 15.35, halfX: 0.45, halfZ: 0.45 }, // farm NW pasture verge forged country dusk lantern post
   { x: 6.75, z: 30.62, halfX: 1.05, halfZ: 0.52 }, // north roadside verge Cotswold lavender & wild-rose planter bed
   { x: 5.38, z: 30.55, halfX: 0.38, halfZ: 0.38 }, // north roadside verge hooded dark-iron litter bin
+  ...(artOn('G1')
+    ? [
+        // cattle shelter with its trodden front, and the trough it moved
+        {
+          x: FIELD_SHELTER.x,
+          z: FIELD_SHELTER.z + 0.45,
+          halfX: FIELD_SHELTER.width / 2 + 0.2,
+          halfZ: FIELD_SHELTER.depth / 2 + 0.65,
+        },
+        { x: PADDOCK_TROUGH.x, z: PADDOCK_TROUGH.z, halfX: 1.2, halfZ: 0.75 },
+        // where the hens wait their turn at the ramp
+        { x: HEN_RAMP.foot + 1.4, z: HEN_RAMP.z, halfX: 1.6, halfZ: 0.7 },
+      ]
+    : []),
 ] as const;
 
 /** Hard surfaces stay swept even beside attractors. The old openExclude
@@ -3226,6 +3461,7 @@ export const FARM_CLUTTER: ClutterSpec = {
     if (FARM_REALM_PATHS.some((p) => inRealmPath(x, z, p, 0.55))) return false;
     const wx = SITE_LAYOUT.landmarks.farm.position[0] - x;
     const wz = SITE_LAYOUT.landmarks.farm.position[2] - z;
+    if (artOn('G4') && grazedShort(wx, wz)) return false;
     // Keep grass tufts strictly clear of concrete perimeter kerbs, crossings,
     // paved public-realm paths/patches, and bus turnaround/shelter aprons.
     if (inPerimeterKerbFootprint(wx, wz, 0.75)) return false;
@@ -3246,8 +3482,10 @@ export const FARM_CLUTTER: ClutterSpec = {
       return false;
     }
     // Keep grass cards completely clear of the lake water basin and wet bank.
-    const lakeRx = LAKE_BASIN.radiusX + 3.0;
-    const lakeRz = LAKE_BASIN.radiusZ + 3.0;
+    // With E4 on, clear of the gravel walk round it too.
+    const shore = artOn('E4') ? 7.3 : 3.0;
+    const lakeRx = LAKE_BASIN.radiusX + shore;
+    const lakeRz = LAKE_BASIN.radiusZ + shore;
     if (((wx - LAKE_BASIN.x) / lakeRx) ** 2 + ((wz - LAKE_BASIN.z) / lakeRz) ** 2 < 1) {
       return false;
     }
@@ -3272,6 +3510,28 @@ function lazyGeometry<T>(factory: () => T): () => T {
   let cached: T | undefined;
   return () => (cached ??= factory());
 }
+
+/** A filled sack on its base, tied at the neck. `radius` at the belly, metres tall. */
+function tiedSack(radius: number, tall: number): THREE.LatheGeometry {
+  const profile: readonly (readonly [number, number])[] = [
+    [0, 0],
+    [0.84, 0],
+    [1, 0.12],
+    [0.97, 0.46],
+    [0.8, 0.7],
+    [0.3, 0.83],
+    [0.24, 0.87],
+    [0.42, 0.98],
+    [0, 0.95],
+  ];
+  return new THREE.LatheGeometry(
+    profile.map(([r, y]) => new THREE.Vector2(r * radius, y * tall)),
+    9
+  );
+}
+
+/** One rough heap of hay in each feeding rack (`farm/hayHeap.ts`). */
+const HAY_HEAPS = artOn('G10');
 
 function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   const g = new PlotGeometry();
@@ -3380,10 +3640,9 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   }
   // Tied flour sack propped cleanly onto the hand-truck
   g.add(
-    new THREE.SphereGeometry(0.24, 9, 7)
-      .scale(1.05, 1.25, 0.85)
-      .rotateX(-0.42)
-      .translate(htx, 0.48, htz - 0.06),
+    tiedSack(0.23, 0.72)
+      .rotateX(0.42)
+      .translate(htx, 0.08, htz - 0.38),
     burlap
   );
   // Iron-hooped oak grain barrel beside hand-truck (`[19.45, 0, -17.95]`)
@@ -3627,50 +3886,71 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
       [trellisX - 0.04, 1.78, 13.08],
     ],
   ];
-  for (const pts of stemPaths) {
-    for (let s = 0; s < pts.length - 1; s += 1) {
-      g.beam(pts[s], pts[s + 1], 0.024, vineWood);
+  // ART finFields: the paths, clusters and loose blooms go when finFields is on for good.
+  if (artOn('finFields')) {
+    const greens = [vineDark, vineMid, vineBright];
+    const face = trellisX - 0.03;
+    for (const [z, foot, width, height, leaves, seed, blooms] of [
+      [11.05, 0.33, 2.1, 2.85, 520, 6, [roseBlush, roseRed]],
+      [12.72, 0.02, 1.6, 2.2, 340, 11, [roseCream, roseBlush]],
+    ] as const)
+      climbingRose(g, {
+        foot: [face, foot, z],
+        yaw: -Math.PI / 2,
+        width,
+        height,
+        leaves,
+        seed,
+        greens,
+        blooms,
+        wood: vineWood,
+      });
+  } else {
+    for (const pts of stemPaths) {
+      for (let s = 0; s < pts.length - 1; s += 1) {
+        g.beam(pts[s], pts[s + 1], 0.024, vineWood);
+      }
     }
-  }
-  const vineClusters: readonly [number, number, number][] = [
-    [10.28, 0.74, 0.18],
-    [10.45, 1.12, 0.2],
-    [10.68, 1.48, 0.19],
-    [10.92, 1.84, 0.21],
-    [11.2, 2.18, 0.2],
-    [11.5, 2.56, 0.19],
-    [11.82, 2.86, 0.18],
-    [12.14, 2.62, 0.19],
-    [12.46, 2.34, 0.18],
-    [12.78, 1.96, 0.19],
-    [13.06, 1.62, 0.18],
-    [13.24, 1.24, 0.17],
-    [10.85, 0.92, 0.19],
-    [11.18, 1.28, 0.21],
-    [11.55, 1.64, 0.2],
-    [11.9, 1.98, 0.21],
-    [12.22, 1.68, 0.19],
-    [12.56, 1.38, 0.18],
-    [11.38, 0.88, 0.18],
-    [11.82, 1.24, 0.2],
-    [12.3, 1.04, 0.17],
-    [12.88, 0.94, 0.17],
-  ];
-  for (let i = 0; i < vineClusters.length; i += 1) {
-    const [vz, vy, vr] = vineClusters[i];
-    const leafGeo = new THREE.DodecahedronGeometry(vr * 1.15, 0);
-    leafGeo.scale(0.46, 0.96, 1.48);
-    leafGeo.translate(trellisX - 0.06, vy, vz);
-    g.add(leafGeo, i % 3 === 0 ? vineDark : i % 3 === 1 ? vineMid : vineBright);
-    if (i % 2 === 0 || i % 5 === 1) {
-      g.add(
-        new THREE.DodecahedronGeometry(0.052, 0).translate(
-          trellisX - 0.14,
-          vy + (i % 2 === 0 ? 0.05 : -0.04),
-          vz + (i % 3 === 0 ? 0.07 : -0.06)
-        ),
-        i % 3 === 0 ? roseRed : i % 3 === 1 ? roseBlush : roseCream
-      );
+    const vineClusters: readonly [number, number, number][] = [
+      [10.28, 0.74, 0.18],
+      [10.45, 1.12, 0.2],
+      [10.68, 1.48, 0.19],
+      [10.92, 1.84, 0.21],
+      [11.2, 2.18, 0.2],
+      [11.5, 2.56, 0.19],
+      [11.82, 2.86, 0.18],
+      [12.14, 2.62, 0.19],
+      [12.46, 2.34, 0.18],
+      [12.78, 1.96, 0.19],
+      [13.06, 1.62, 0.18],
+      [13.24, 1.24, 0.17],
+      [10.85, 0.92, 0.19],
+      [11.18, 1.28, 0.21],
+      [11.55, 1.64, 0.2],
+      [11.9, 1.98, 0.21],
+      [12.22, 1.68, 0.19],
+      [12.56, 1.38, 0.18],
+      [11.38, 0.88, 0.18],
+      [11.82, 1.24, 0.2],
+      [12.3, 1.04, 0.17],
+      [12.88, 0.94, 0.17],
+    ];
+    for (let i = 0; i < vineClusters.length; i += 1) {
+      const [vz, vy, vr] = vineClusters[i];
+      const leafGeo = new THREE.DodecahedronGeometry(vr * 1.15, 0);
+      leafGeo.scale(0.46, 0.96, 1.48);
+      leafGeo.translate(trellisX - 0.06, vy, vz);
+      g.add(leafGeo, i % 3 === 0 ? vineDark : i % 3 === 1 ? vineMid : vineBright);
+      if (i % 2 === 0 || i % 5 === 1) {
+        g.add(
+          new THREE.DodecahedronGeometry(0.052, 0).translate(
+            trellisX - 0.14,
+            vy + (i % 2 === 0 ? 0.05 : -0.04),
+            vz + (i % 3 === 0 ? 0.07 : -0.06)
+          ),
+          i % 3 === 0 ? roseRed : i % 3 === 1 ? roseBlush : roseCream
+        );
+      }
     }
   }
   // Stone-edged climbing-rose planting trough at the foot of the south end of the gable wall
@@ -3723,28 +4003,47 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
 
   // 4c. Farmhouse Rear Kitchen Door (`farmX = -11.35, farmZ = 8.92`): pitched slate weather hood,
   // wrought-iron doorway sconce, milk churns on wall cheek, & flowerbox under green-shuttered window (`-12.68`)
-  const kdx = -11.35;
-  const kdz = 8.92;
-  // Pitched slate kitchen door canopy & timber knee brackets centered squarely over the brown door
-  for (const dx of [-0.58, 0.58] as const) {
-    g.box([0.07, 0.07, 0.66], [kdx + dx, 2.24, kdz - 0.3], pineDark);
-    g.beam([kdx + dx, 1.86, kdz], [kdx + dx, 2.24, kdz - 0.58], 0.055, pineDark);
+  // The model's door is at x -9.76 in a wall at z 9.75, under the eaves, which shelter it (ART F8).
+  const tidyBack = artOn('F8');
+  const [kdx, kdz] = tidyBack ? [-9.76, 9.75] : [-11.35, 8.92];
+  if (tidyBack) {
+    // The lantern hangs on the wall between the door and the window, under the eaves.
+    const lx = kdx - 0.72;
+    g.box([0.07, 0.2, 0.04], [lx, 1.8, kdz - 0.02], iron);
+    g.beam([lx, 1.86, kdz - 0.02], [lx, 1.89, kdz - 0.2], 0.03, iron);
+    g.add(
+      new THREE.ConeGeometry(0.13, 0.09, 4).rotateY(Math.PI / 4).translate(lx, 1.85, kdz - 0.2),
+      iron
+    );
+    g.box([0.14, 0.028, 0.14], [lx, 1.61, kdz - 0.2], iron);
+  } else {
+    // ART F8: goes when F8 is on for good.
+    // Pitched slate kitchen door canopy & timber knee brackets centered squarely over the brown door
+    for (const dx of [-0.58, 0.58] as const) {
+      g.box([0.07, 0.07, 0.66], [kdx + dx, 2.24, kdz - 0.3], pineDark);
+      g.beam([kdx + dx, 1.86, kdz], [kdx + dx, 2.24, kdz - 0.58], 0.055, pineDark);
+    }
+    g.add(
+      new THREE.BoxGeometry(1.42, 0.055, 0.78).rotateX(-0.34).translate(kdx, 2.38, kdz - 0.32),
+      slateRoof
+    );
+    // Wrought-iron lantern bracket right under the weather hood (`[-11.35, 2.18, 8.74]` matches Farmhouse lens)
+    g.box([0.07, 0.18, 0.04], [kdx, 2.28, kdz - 0.08], iron);
+    g.add(
+      new THREE.ConeGeometry(0.13, 0.09, 4).rotateY(Math.PI / 4).translate(kdx, 2.31, kdz - 0.18),
+      iron
+    );
+    g.box([0.14, 0.028, 0.14], [kdx, 2.07, kdz - 0.18], iron);
   }
-  g.add(
-    new THREE.BoxGeometry(1.42, 0.055, 0.78).rotateX(-0.34).translate(kdx, 2.38, kdz - 0.32),
-    slateRoof
-  );
-  // Wrought-iron lantern bracket right under the weather hood (`[-11.35, 2.18, 8.74]` matches Farmhouse lens)
-  g.box([0.07, 0.18, 0.04], [kdx, 2.28, kdz - 0.08], iron);
-  g.add(
-    new THREE.ConeGeometry(0.13, 0.09, 4).rotateY(Math.PI / 4).translate(kdx, 2.31, kdz - 0.18),
-    iron
-  );
-  g.box([0.14, 0.028, 0.14], [kdx, 2.07, kdz - 0.18], iron);
+  if (tidyBack && artOn('endFarm')) {
+    cottageChimney(g);
+    kitchenDoor(g);
+  }
   // Twin galvanized farm milk churns seated flush beside the left door cheek (`farmX = -10.35..-10.02`)
+  const [churnX, churnZ] = tidyBack ? [1.55, 0.78] : [0, 0];
   for (const [mx, mz, mh] of [
-    [-10.42, 8.68, 0.54],
-    [-10.08, 8.74, 0.46],
+    [-10.42 + churnX, 8.68 + churnZ, 0.54],
+    [-10.08 + churnX, 8.74 + churnZ, 0.46],
   ] as const) {
     g.add(new THREE.CylinderGeometry(0.105, 0.145, mh, 12).translate(mx, mh / 2, mz), galv);
     g.add(
@@ -3754,28 +4053,30 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
     g.add(new THREE.CylinderGeometry(0.095, 0.085, 0.045, 10).translate(mx, mh + 0.12, mz), galv);
   }
   // Wicker harvest basket nestled beside the right door cheek (`[-12.14, 0, 8.66]`)
-  g.add(new THREE.CylinderGeometry(0.21, 0.16, 0.26, 12).translate(-12.14, 0.13, 8.66), wicker);
-  g.round([-12.14, 0.28, 8.66], [0.15, 0.09, 0.15], cabbage);
+  const [basketX, basketZ] = tidyBack ? [-10.72, 9.42] : [-12.14, 8.66];
+  g.add(new THREE.CylinderGeometry(0.21, 0.16, 0.26, 12).translate(basketX, 0.13, basketZ), wicker);
+  g.round([basketX, 0.28, basketZ], [0.15, 0.09, 0.15], cabbage);
   // Painted timber window flowerbox seated squarely under the green-shuttered kitchen window (`farmX = -12.68`)
-  g.box([1.06, 0.16, 0.24], [-12.68, 1.0, 8.8], '#4b6c4a');
-  g.box([0.96, 0.05, 0.16], [-12.68, 1.095, 8.8], soilDark);
+  const [sillX, sillY, sillZ] = tidyBack ? [-11.71, 0.8, 9.61] : [-12.68, 1.0, 8.8];
+  g.box([1.06, 0.16, 0.24], [sillX, sillY, sillZ], '#4b6c4a');
+  g.box([0.96, 0.05, 0.16], [sillX, sillY + 0.095, sillZ], soilDark);
   for (let i = 0; i < 4; i += 1) {
-    const fx2 = -13.04 + i * 0.24;
+    const fx2 = sillX - 0.36 + i * 0.24;
     g.add(
       new THREE.DodecahedronGeometry(0.105, 0)
         .scale(1.12, 0.78, 0.92)
         .rotateY(i * 0.7)
-        .translate(fx2, 1.16, 8.78),
+        .translate(fx2, sillY + 0.16, sillZ - 0.02),
       i % 2 === 0 ? vineDark : vineMid
     );
     if (i % 2 === 1) {
       g.add(
-        new THREE.ConeGeometry(0.025, 0.16, 5).translate(fx2 + 0.04, 1.27, 8.79),
+        new THREE.ConeGeometry(0.025, 0.16, 5).translate(fx2 + 0.04, sillY + 0.27, sillZ - 0.01),
         troughLavender
       );
     }
     g.add(
-      new THREE.DodecahedronGeometry(0.046, 0).translate(fx2, 1.23, 8.74),
+      new THREE.DodecahedronGeometry(0.046, 0).translate(fx2, sillY + 0.23, sillZ - 0.06),
       i % 2 === 0 ? roseRed : '#e3b242'
     );
   }
@@ -3927,6 +4228,8 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   g.add(new THREE.TorusGeometry(0.18, 0.012, 6, 12, Math.PI).translate(-15.65, 0.34, -5.58), iron);
   // Three stacked golden rectangular straw bales with sisal twine outside -X rail ([-16.25, 0, -4.4])
   const addStrawBale = (bx: number, by: number, bz: number, yaw: number, col: string) => {
+    // ART finFields: the box goes when finFields is on for good.
+    if (layBale([bx, by, bz], [0.92, 0.42, 0.52], yaw)) return;
     g.box([0.92, 0.42, 0.52], [bx, by, bz], col, yaw);
     for (const off of [-0.24, 0.24] as const) {
       const ox = Math.cos(yaw) * off;
@@ -3971,17 +4274,23 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
       );
     }
   }
-  // Golden hay mound tucked cleanly inside the V-rack
-  for (const ox of [-0.55, 0, 0.55] as const) {
-    g.add(
-      new THREE.SphereGeometry(0.34, 9, 7).scale(1.15, 0.72, 0.88).translate(hx + ox, 0.84, hz),
-      ox === 0 ? strawGold : strawShade
-    );
-  }
+  if (HAY_HEAPS) g.parts.push(createHayHeap(HAY_RACKS.crib));
+  // ART G10: the balls of hay go when G10 is on for good
+  else
+    for (const ox of [-0.55, 0, 0.55] as const) {
+      g.add(
+        new THREE.SphereGeometry(0.34, 9, 7).scale(1.15, 0.72, 0.88).translate(hx + ox, 0.84, hz),
+        ox === 0 ? strawGold : strawShade
+      );
+    }
   // Mineral salt-lick post tucked cleanly inside the +X paddock fence ([14.42, 0, 14.5])
-  g.box([0.14, 0.78, 0.14], [14.42, 0.39, 14.5], oakDark);
-  g.box([0.28, 0.05, 0.28], [14.42, 0.8, 14.5], pine);
-  g.box([0.22, 0.24, 0.22], [14.42, 0.94, 14.5], '#e9dfd5');
+  if (artOn('E3')) g.parts.push(createSaltLick(14.42, 14.5, oakDark, pine));
+  else {
+    // ART E3: the pale cube goes when E3 is on for good
+    g.box([0.14, 0.78, 0.14], [14.42, 0.39, 14.5], oakDark);
+    g.box([0.28, 0.05, 0.28], [14.42, 0.8, 14.5], pine);
+    g.box([0.22, 0.24, 0.22], [14.42, 0.94, 14.5], '#e9dfd5');
+  }
 
   // Twin galvanized vintage milk churns & 3-legged oak milking stool beside barn double doors
   const mx2 = 3.55;
@@ -4257,39 +4566,49 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   g.add(new THREE.CylinderGeometry(0.07, 0.22, 0.14, 12).translate(0, 2.74, rearZ - 0.44), iron);
 
   // Stacked golden rectangular straw bales & wooden wheelbarrow beside rear-east corner ([+2.85, 0, -5.68])
-  g.box([1.22, 0.56, 0.72], [2.75, 0.28, -5.56], strawGold);
-  g.box([1.22, 0.56, 0.72], [3.98, 0.28, -5.56], '#be9444');
-  g.box([1.18, 0.54, 0.68], [3.35, 0.83, -5.54], strawGold);
-  // Subtle compressed straw-flake horizontal banding so rectangular bales read textured alongside round bales
-  for (const [bx, by, bz, bw, bd] of [
-    [2.75, 0.28, -5.56, 1.23, 0.73],
-    [3.98, 0.28, -5.56, 1.23, 0.73],
-    [3.35, 0.83, -5.54, 1.19, 0.69],
-  ] as const) {
-    g.box([bw, 0.04, bd], [bx, by - 0.12, bz], strawShade);
-    g.box([bw, 0.035, bd], [bx, by + 0.11, bz], strawShade);
-  }
-  for (const bx of [2.42, 3.08, 3.65, 4.3] as const) {
-    g.box([0.03, 0.58, 0.74], [bx, 0.28, -5.56], leatherDark);
-  }
-  for (const bx of [3.02, 3.68] as const) {
-    g.box([0.03, 0.56, 0.7], [bx, 0.83, -5.54], leatherDark);
+  // ART finFields: the boxes and their bands go when finFields is on for good.
+  if (layBale([2.75, 0.28, -5.56], [1.22, 0.56, 0.72], 0.02)) {
+    layBale([4.02, 0.28, -5.6], [1.22, 0.56, 0.72], -0.05);
+    layBale([3.35, 0.83, -5.54], [1.18, 0.54, 0.68], 0.07);
+  } else {
+    g.box([1.22, 0.56, 0.72], [2.75, 0.28, -5.56], strawGold);
+    g.box([1.22, 0.56, 0.72], [3.98, 0.28, -5.56], '#be9444');
+    g.box([1.18, 0.54, 0.68], [3.35, 0.83, -5.54], strawGold);
+    // Subtle compressed straw-flake horizontal banding so rectangular bales read textured alongside round bales
+    for (const [bx, by, bz, bw, bd] of [
+      [2.75, 0.28, -5.56, 1.23, 0.73],
+      [3.98, 0.28, -5.56, 1.23, 0.73],
+      [3.35, 0.83, -5.54, 1.19, 0.69],
+    ] as const) {
+      g.box([bw, 0.04, bd], [bx, by - 0.12, bz], strawShade);
+      g.box([bw, 0.035, bd], [bx, by + 0.11, bz], strawShade);
+    }
+    for (const bx of [2.42, 3.08, 3.65, 4.3] as const) {
+      g.box([0.03, 0.58, 0.74], [bx, 0.28, -5.56], leatherDark);
+    }
+    for (const bx of [3.02, 3.68] as const) {
+      g.box([0.03, 0.56, 0.7], [bx, 0.83, -5.54], leatherDark);
+    }
   }
   // Wooden farm wheelbarrow with red spoked wheel cleanly clear of rear Dutch door threshold ([-2.75, 0, -5.85])
   const wbx = -2.75;
   const wbz = -5.85;
   g.box([0.74, 0.36, 0.96], [wbx, 0.46, wbz], pine);
-  g.box([0.66, 0.16, 0.86], [wbx, 0.64, wbz], strawGold);
+  if (!layBale([wbx, 0.66, wbz], [0.68, 0.24, 0.88], 0, false))
+    g.box([0.66, 0.16, 0.86], [wbx, 0.64, wbz], strawGold);
   for (const dx of [-0.28, 0.28] as const) {
     g.beam([wbx + dx, 0.34, wbz - 0.5], [wbx + dx, 0.42, wbz + 0.86], 0.045, oakDark);
     g.box([0.05, 0.34, 0.05], [wbx + dx, 0.17, wbz + 0.32], oakDark);
   }
-  g.add(
-    new THREE.CylinderGeometry(0.24, 0.24, 0.07, 14)
-      .rotateZ(Math.PI / 2)
-      .translate(wbx, 0.24, wbz - 0.62),
-    '#b52d24'
-  );
+  // ART endFarm: the solid red disc goes when endFarm is on for good.
+  if (artOn('endFarm')) barrowWheel(g, [wbx, 0.24, wbz - 0.62]);
+  else
+    g.add(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.07, 14)
+        .rotateZ(Math.PI / 2)
+        .translate(wbx, 0.24, wbz - 0.62),
+      '#b52d24'
+    );
 
   // 9. Barn Front (+Z) Gambrel Hay-Fork Hoist Beam & Pulley, +X Window Geranium Flowerboxes,
   // Front-Left Vintage Two-Wheeled Hay-Cart & Forged Barnyard Dusk Lantern Post:
@@ -4314,7 +4633,8 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
     [0.05, 4.42, -0.1],
     [0.48, 4.36, 0.24],
   ] as const) {
-    g.box([0.52, 0.24, 0.34], [hx, 4.46, hz], strawGold, hyaw);
+    if (!layBale([hx, 4.46, hz], [0.52, 0.24, 0.34], hyaw, false))
+      g.box([0.52, 0.24, 0.34], [hx, 4.46, hz], strawGold, hyaw);
   }
 
   // 9b. Rustic red-cedar & wrought-iron geranium window flowerboxes beneath both +X barn windows
@@ -4382,8 +4702,11 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   }
   addCart(new THREE.BoxGeometry(1.06, 0.34, 0.055).translate(0, 0.76, -0.76), pineDark);
   // Loaded golden rectangular straw bales & tied burlap flour sack in cart bed
-  addCart(new THREE.BoxGeometry(0.84, 0.42, 0.62).translate(0, 0.8, -0.26), strawGold);
-  addCart(new THREE.BoxGeometry(0.86, 0.04, 0.64).translate(0, 0.8, -0.26), twine);
+  const cartBale = [hcx - 0.26 * Math.sin(hcYaw), 0.8, hcz - 0.26 * Math.cos(hcYaw)] as const;
+  if (!layBale(cartBale, [0.84, 0.42, 0.62], hcYaw)) {
+    addCart(new THREE.BoxGeometry(0.84, 0.42, 0.62).translate(0, 0.8, -0.26), strawGold);
+    addCart(new THREE.BoxGeometry(0.86, 0.04, 0.64).translate(0, 0.8, -0.26), twine);
+  }
   addCart(
     new THREE.CylinderGeometry(0.24, 0.28, 0.56, 10).rotateX(0.32).translate(0.06, 0.86, 0.32),
     burlap
@@ -4515,11 +4838,17 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
     [-4.3, 20.32, 0.9],
     [-0.8, 20.52, 0.85],
   ];
+  // ART E3: the faceted stone and the big blooms go when E3 is on for good. (Under 0.034 a ball
+  // is the eye of a flower to `plantMarks.ts`, and draws none.)
+  const bloomSize = artOn('E3') ? 0.042 : 0.052;
   meadowSpots.forEach(([fx, fz, sc], mi) => {
-    g.add(
-      new THREE.DodecahedronGeometry(0.22 * sc, 0).scale(1.25, 0.62, 1.0).translate(fx, 0.1, fz),
-      stone
-    );
+    if (artOn('E3'))
+      g.parts.push(layStone([fx, 0.05, fz], [0.23 * sc, 0.12, 0.17 * sc], stone, mi * 1.3));
+    else
+      g.add(
+        new THREE.DodecahedronGeometry(0.22 * sc, 0).scale(1.25, 0.62, 1.0).translate(fx, 0.1, fz),
+        stone
+      );
     for (const [ox, oz, rad, col] of [
       [-0.24, 0.1, 0.16, vineDark],
       [0.06, -0.08, 0.19, vineMid],
@@ -4538,7 +4867,7 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
             ? clover
             : daisy;
       g.add(
-        new THREE.DodecahedronGeometry(0.052 * sc, 0).translate(
+        new THREE.DodecahedronGeometry(bloomSize * sc, 0).translate(
           fx + ox * 0.9,
           0.32 * sc,
           fz + oz * 0.9
@@ -4564,47 +4893,128 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   // chamfered terracotta-and-oak side-door rain canopy centered over brown door (`z = 11.78`), limestone doorstep
   // with coir mat & muddy green wellington boots, forged wall coach lantern (`z = 11.02`), and sage-green
   // cottage geranium window flowerbox flush under the green-shuttered window (`z = 12.88`).
-  const fdx = -6.28;
-  const fdz = 11.78;
-  for (const dz of [-0.52, 0.52] as const) {
-    g.box([0.62, 0.07, 0.07], [fdx + 0.28, 2.24, fdz + dz], oakDark);
-    g.beam([fdx, 1.84, fdz + dz], [fdx + 0.52, 2.24, fdz + dz], 0.052, oakDark);
+  // The model's wall is at x -7.70 and its door at z 11.51: the craft hung 1.4 m in front (ART F8).
+  const tidyFront = artOn('F8');
+  const [fdx, fdz, lanternZ, boxY, boxZ] = tidyFront
+    ? [-7.7, 11.51, 10.4, 0.8, 13.15]
+    : [-6.28, 11.78, 11.02, 0.96, 12.88];
+  if (tidyFront) {
+    // A small porch over the door: two oak posts on stone pads, a tiled gable, open sides.
+    const [out, eaves, ridge] = [0.98, 2.2, 2.72];
+    for (const side of [-1, 1] as const) {
+      const pz = fdz + side * 0.62;
+      g.box([0.2, 0.1, 0.2], [fdx + out - 0.09, 0.05, pz], stone);
+      g.box([0.1, 2.02, 0.1], [fdx + out - 0.09, 1.11, pz], oakDark);
+      g.box([out, 0.1, 0.1], [fdx + out / 2, eaves - 0.05, pz], oakDark);
+      g.beam([fdx + out - 0.09, 1.72, pz], [fdx + out - 0.42, eaves - 0.08, pz], 0.06, oakDark);
+      g.beam(
+        [fdx + out - 0.09, 1.78, pz],
+        [fdx + out - 0.09, eaves - 0.06, pz - side * 0.34],
+        0.06,
+        oakDark
+      );
+      // Tiles in five lapped courses up each slope.
+      const run = 0.8;
+      const slope = Math.atan2(ridge - eaves, run - 0.03);
+      for (let course = 0; course < 5; course += 1) {
+        const at = (course + 0.5) / 5;
+        g.add(
+          new THREE.BoxGeometry(out + 0.12, 0.035, 0.24)
+            .rotateX(side * (slope - 0.09))
+            .translate(
+              fdx + (out + 0.12) / 2,
+              eaves + 0.05 + at * (ridge - eaves),
+              fdz + side * run * (1 - at)
+            ),
+          course % 2 === 0 ? roofTerracotta : '#9c4a30'
+        );
+      }
+      g.beam(
+        [fdx + out + 0.07, eaves + 0.01, fdz + side * run],
+        [fdx + out + 0.07, ridge + 0.02, fdz],
+        0.075,
+        oakDark
+      );
+    }
+    g.box([0.1, 0.1, 1.34], [fdx + out - 0.09, eaves - 0.05, fdz], oakDark);
+    g.box([0.07, 0.42, 0.08], [fdx + out - 0.09, eaves + 0.2, fdz], oakDark);
+    g.box([out + 0.16, 0.06, 0.13], [fdx + (out + 0.16) / 2, ridge + 0.05, fdz], roofTerracotta);
+  } else {
+    // ART F8: goes when F8 is on for good.
+    for (const dz of [-0.52, 0.52] as const) {
+      g.box([0.62, 0.07, 0.07], [fdx + 0.28, 2.24, fdz + dz], oakDark);
+      g.beam([fdx, 1.84, fdz + dz], [fdx + 0.52, 2.24, fdz + dz], 0.052, oakDark);
+    }
+    g.add(
+      new THREE.BoxGeometry(0.72, 0.06, 1.32).rotateZ(-0.34).translate(fdx + 0.32, 2.38, fdz),
+      roofTerracotta
+    );
   }
-  g.add(
-    new THREE.BoxGeometry(0.72, 0.06, 1.32).rotateZ(-0.34).translate(fdx + 0.32, 2.38, fdz),
-    roofTerracotta
-  );
   // Limestone doorstep slab, woven coir doormat & pair of dark-green muddy wellies beside door cheek
-  g.box([0.7, 0.08, 1.2], [fdx + 0.32, 0.04, fdz], stone);
-  g.box([0.46, 0.024, 0.72], [fdx + 0.34, 0.09, fdz], '#9c7848');
+  const matOut = tidyFront ? 0.78 : 0.34;
+  if (tidyFront) g.box([1.24, 0.08, 1.52], [fdx + 0.62, 0.04, fdz], stone);
+  // ART F8: goes when F8 is on for good.
+  else g.box([0.7, 0.08, 1.2], [fdx + 0.32, 0.04, fdz], stone);
+  g.box([0.46, 0.024, 0.72], [fdx + matOut, 0.09, fdz], '#9c7848');
+  const [bootOut, bootUp] = tidyFront ? [0.12, 0.05] : [0, 0];
   for (const wz3 of [fdz - 0.54, fdz - 0.68] as const) {
     g.add(
-      new THREE.CylinderGeometry(0.052, 0.056, 0.34, 8).translate(fdx + 0.24, 0.21, wz3),
+      new THREE.CylinderGeometry(0.052, 0.056, 0.34, 8).translate(
+        fdx + 0.24 + bootOut,
+        0.21 + bootUp,
+        wz3
+      ),
       '#2b4d32'
     );
-    g.box([0.16, 0.06, 0.09], [fdx + 0.28, 0.07, wz3], '#2b4d32');
+    g.box([0.16, 0.06, 0.09], [fdx + 0.28 + bootOut, 0.07 + bootUp, wz3], '#2b4d32');
   }
   // Forged wrought-iron wall coach lantern beside the `+X` farmhouse door (`[-6.16, 2.08, 11.02]`)
-  g.box([0.05, 0.2, 0.07], [fdx + 0.03, 2.16, 11.02], iron);
-  g.beam([fdx + 0.03, 2.16, 11.02], [fdx + 0.24, 2.22, 11.02], 0.032, iron);
-  g.add(
-    new THREE.ConeGeometry(0.13, 0.1, 4).rotateY(Math.PI / 4).translate(fdx + 0.24, 2.24, 11.02),
+  const lanternUp = tidyFront ? 0.12 : 0;
+  g.box([0.05, 0.2, 0.07], [fdx + 0.03, 2.16 + lanternUp, lanternZ], iron);
+  g.beam(
+    [fdx + 0.03, 2.16 + lanternUp, lanternZ],
+    [fdx + 0.24, 2.22 + lanternUp, lanternZ],
+    0.032,
     iron
   );
-  g.box([0.14, 0.028, 0.14], [fdx + 0.24, 1.98, 11.02], iron);
+  g.add(
+    new THREE.ConeGeometry(0.13, 0.1, 4)
+      .rotateY(Math.PI / 4)
+      .translate(fdx + 0.24, 2.24 + lanternUp, lanternZ),
+    iron
+  );
+  g.box([0.14, 0.028, 0.14], [fdx + 0.24, 1.98 + lanternUp, lanternZ], iron);
+  // A rose where the shutter without a window used to hang, on three wires from a stone trough.
+  if (tidyFront) {
+    const rz = 10.4;
+    g.box([0.3, 0.26, 0.72], [fdx + 0.2, 0.13, rz], stone);
+    g.box([0.22, 0.03, 0.62], [fdx + 0.2, 0.265, rz], soilDark);
+    for (const y of [0.75, 1.2, 1.65]) g.box([0.015, 0.015, 0.8], [fdx + 0.03, y, rz], iron);
+    climbingRose(g, {
+      foot: [fdx + 0.03, 0.26, rz],
+      yaw: Math.PI / 2,
+      width: 0.94,
+      height: 1.68,
+      leaves: 190,
+      seed: 4,
+      greens: [vineDark, vineMid, vineBright],
+      blooms: [roseRed, roseBlush],
+      wood: oakDark,
+    });
+  }
   // Sage-green cottage window flowerbox under the green-shuttered `+X` window (`z = 12.88`)
-  g.box([0.24, 0.16, 1.12], [fdx + 0.12, 0.96, 12.88], '#4b6c4a');
-  g.box([0.16, 0.04, 1.02], [fdx + 0.12, 1.04, 12.88], soilDark);
+  g.box([0.24, 0.16, 1.12], [fdx + 0.12, boxY, boxZ], '#4b6c4a');
+  g.box([0.16, 0.04, 1.02], [fdx + 0.12, boxY + 0.08, boxZ], soilDark);
   for (let i = 0; i < 4; i += 1) {
-    const fz2 = 12.5 + i * 0.25;
+    const fz2 = boxZ - 0.38 + i * 0.25;
     g.add(
       new THREE.DodecahedronGeometry(0.105, 0)
         .scale(0.9, 0.78, 1.12)
-        .translate(fdx + 0.14, 1.11, fz2),
+        .translate(fdx + 0.14, boxY + 0.15, fz2),
       i % 2 === 0 ? vineDark : vineMid
     );
     g.add(
-      new THREE.DodecahedronGeometry(0.048, 0).translate(fdx + 0.18, 1.19, fz2),
+      new THREE.DodecahedronGeometry(0.048, 0).translate(fdx + 0.18, boxY + 0.23, fz2),
       i % 2 === 0 ? roseRed : buttercup
     );
   }
@@ -4622,22 +5032,24 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
   g.box([0.48, 0.045, 0.06], [scX - 0.32, 1.12, scZ + 0.08], wmBrass, 0.2);
   // Flour sack resting squarely on scale platform + twin plump tied sacks beside it
   g.add(
-    new THREE.SphereGeometry(0.24, 9, 7)
-      .scale(1.05, 1.25, 0.88)
-      .translate(scX - 0.26, 0.44, scZ + 0.14),
+    tiedSack(0.24, 0.7)
+      .rotateY(0.3)
+      .translate(scX - 0.26, 0.17, scZ + 0.14),
     burlap
   );
   g.add(
-    new THREE.SphereGeometry(0.26, 9, 7)
-      .scale(1.12, 1.28, 0.92)
-      .translate(scX + 0.32, 0.32, scZ - 0.16),
+    tiedSack(0.25, 0.76)
+      .rotateZ(-0.05)
+      .translate(scX + 0.32, 0.03, scZ - 0.16),
     burlap
   );
   g.add(
-    new THREE.SphereGeometry(0.24, 9, 7)
-      .scale(1.18, 0.72, 1.05)
+    // Laid down, slumped to two thirds of its width.
+    tiedSack(0.24, 0.74)
+      .rotateZ(-Math.PI / 2)
+      .scale(1, 0.62, 1)
       .rotateY(0.45)
-      .translate(scX + 0.36, 0.2, scZ + 0.28),
+      .translate(scX + 0.02, 0.185, scZ + 0.44),
     '#ccb07c'
   );
   // 11b. Rustic oak & emerald enamel "FRESH EGGS" chicken-yard signboard, lidded poultry-grain chest,
@@ -5084,34 +5496,41 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
     }
   }
   g.box([0.56, 0.045, 0.62], [bhx, 0.48, bhz + 0.03], oakWarm); // top deck + projecting alighting board
-  // Stacked coiled wheat-straw dome skep
-  const skepCoils: readonly [number, number, number][] = [
-    [0.24, 0.54, 0.048],
-    [0.235, 0.625, 0.048],
-    [0.215, 0.71, 0.048],
-    [0.18, 0.79, 0.046],
-    [0.13, 0.865, 0.044],
-  ];
-  skepCoils.forEach(([rad, cy2, tube], ci) => {
-    g.add(
-      new THREE.TorusGeometry(rad, tube, 7, 14).rotateX(Math.PI / 2).translate(bhx, cy2, bhz),
-      ci % 2 === 0 ? strawGold : strawShade
-    );
-  });
-  g.add(new THREE.CylinderGeometry(0.14, 0.22, 0.38, 12).translate(bhx, 0.7, bhz), strawShade);
-  g.add(new THREE.ConeGeometry(0.13, 0.14, 10).translate(bhx, 0.94, bhz), strawGold);
-  g.add(new THREE.SphereGeometry(0.042, 7, 6).translate(bhx, 1.02, bhz), twine);
-  // Dark arched bee entrance notch on front lower rim
-  g.box([0.11, 0.09, 0.05], [bhx, 0.55, bhz + 0.268], skepDark);
+  const newSkep = artOn('G9');
+  if (newSkep) g.parts.push(createStrawSkep());
+  else {
+    // ART G9: the five smooth rings and the box go when G9 is on for good
+    // Stacked coiled wheat-straw dome skep
+    const skepCoils: readonly [number, number, number][] = [
+      [0.24, 0.54, 0.048],
+      [0.235, 0.625, 0.048],
+      [0.215, 0.71, 0.048],
+      [0.18, 0.79, 0.046],
+      [0.13, 0.865, 0.044],
+    ];
+    skepCoils.forEach(([rad, cy2, tube], ci) => {
+      g.add(
+        new THREE.TorusGeometry(rad, tube, 7, 14).rotateX(Math.PI / 2).translate(bhx, cy2, bhz),
+        ci % 2 === 0 ? strawGold : strawShade
+      );
+    });
+    g.add(new THREE.CylinderGeometry(0.14, 0.22, 0.38, 12).translate(bhx, 0.7, bhz), strawShade);
+    g.add(new THREE.ConeGeometry(0.13, 0.14, 10).translate(bhx, 0.94, bhz), strawGold);
+    g.add(new THREE.SphereGeometry(0.042, 7, 6).translate(bhx, 1.02, bhz), twine);
+    // Dark arched bee entrance notch on front lower rim
+    g.box([0.11, 0.09, 0.05], [bhx, 0.55, bhz + 0.268], skepDark);
+  }
   // Bee-friendly mossy stones, lavender & buttercups beside the hive plinth
   for (const [fx3, fz3, sd3] of [
     [bhx - 0.52, bhz + 0.3, 2],
     [bhx + 0.52, bhz + 0.26, 5],
   ] as const) {
-    g.add(
-      new THREE.DodecahedronGeometry(0.16, 0).scale(1.25, 0.55, 1.05).translate(fx3, 0.08, fz3),
-      troughStoneDark
-    );
+    if (newSkep) g.parts.push(layStone([fx3, 0.06, fz3], [0.2, 0.1, 0.17], troughStoneDark, sd3));
+    else
+      g.add(
+        new THREE.DodecahedronGeometry(0.16, 0).scale(1.25, 0.55, 1.05).translate(fx3, 0.08, fz3),
+        troughStoneDark
+      );
     g.add(
       new THREE.DodecahedronGeometry(0.15, 0)
         .scale(1.12, 0.78, 1.08)
@@ -5124,7 +5543,11 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
       sd3 === 2 ? troughLavender : troughLavenderLight
     );
     g.add(
-      new THREE.DodecahedronGeometry(0.046, 0).translate(fx3 - 0.05, 0.3, fz3 - 0.04),
+      new THREE.DodecahedronGeometry(newSkep ? 0.037 : 0.046, 0).translate(
+        fx3 - 0.05,
+        0.3,
+        fz3 - 0.04
+      ),
       buttercup
     );
   }
@@ -5345,35 +5768,42 @@ function createFarmWindmillCoopCraftGeometry(): THREE.BufferGeometry {
 
   // 13j. Red Barn North-East Farm-Lane Verge: Stacked Golden Straw Bales, Oak A-Frame Implement Rack
   // & Mossy Fieldstone Hedgerow Clump (`[4.15..5.05, 0, -9.15..-11.45]`, clear of stone path wall x ~ 6.0)
-  addStrawBale(4.15, 0.21, -9.1, 0.08, strawGold);
-  addStrawBale(4.2, 0.21, -9.75, -0.06, strawShade);
-  addStrawBale(4.18, 0.63, -9.42, 0.12, strawGold);
-  // Weathered oak A-frame harvest implement rack with leaning hay rake & hanging wooden grain riddle
+  // ART endFarm: 0.3 m further from what stands beside them, so that somebody can turn the crank.
+  const apart = artOn('endFarm') ? 0.3 : 0;
+  addStrawBale(4.15, 0.21, -9.1 + apart, 0.08, strawGold);
+  addStrawBale(4.2, 0.21, -9.75 + apart, -0.06, strawShade);
+  addStrawBale(4.18, 0.63, -9.42 + apart, 0.12, strawGold);
   const irx = 4.55;
   const irz = -10.55;
-  for (const dz of [-0.46, 0.46] as const) {
-    g.beam([irx - 0.34, 0, irz + dz], [irx, 1.24, irz + dz], 0.055, oakDark);
-    g.beam([irx + 0.34, 0, irz + dz], [irx, 1.24, irz + dz], 0.055, oakDark);
+  // ART endFarm: the rack, whose riddle read as a wheel with no axle, goes when endFarm is on for good.
+  if (artOn('endFarm')) grindstone(g, irx - 0.12, irz - 0.1, 0.35);
+  if (artOn('endFarm')) henScrape(g, 16.6, -4.6, 1.9, 2.7);
+  else {
+    // Weathered oak A-frame harvest implement rack with leaning hay rake & hanging wooden grain riddle
+    for (const dz of [-0.46, 0.46] as const) {
+      g.beam([irx - 0.34, 0, irz + dz], [irx, 1.24, irz + dz], 0.055, oakDark);
+      g.beam([irx + 0.34, 0, irz + dz], [irx, 1.24, irz + dz], 0.055, oakDark);
+    }
+    g.box([0.07, 0.08, 1.12], [irx, 1.22, irz], oakWarm);
+    g.box([0.055, 0.06, 0.98], [irx - 0.18, 0.62, irz], pineDark);
+    g.box([0.055, 0.06, 0.98], [irx + 0.18, 0.62, irz], pineDark);
+    // Hanging wooden grain riddle / sieve on the rack crossbar
+    g.add(
+      new THREE.TorusGeometry(0.22, 0.032, 7, 14)
+        .rotateY(Math.PI / 2)
+        .translate(irx + 0.06, 0.92, irz - 0.18),
+      pine
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.018, 12)
+        .rotateZ(Math.PI / 2)
+        .translate(irx + 0.06, 0.92, irz - 0.18),
+      burlapWarm
+    );
+    // Leaning wooden hay rake propped against the A-frame rack
+    g.beam([irx + 0.44, 0.1, irz + 0.28], [irx + 0.08, 1.38, irz + 0.24], 0.024, pine);
+    g.box([0.04, 0.055, 0.42], [irx + 0.45, 0.1, irz + 0.28], oakDark);
   }
-  g.box([0.07, 0.08, 1.12], [irx, 1.22, irz], oakWarm);
-  g.box([0.055, 0.06, 0.98], [irx - 0.18, 0.62, irz], pineDark);
-  g.box([0.055, 0.06, 0.98], [irx + 0.18, 0.62, irz], pineDark);
-  // Hanging wooden grain riddle / sieve on the rack crossbar
-  g.add(
-    new THREE.TorusGeometry(0.22, 0.032, 7, 14)
-      .rotateY(Math.PI / 2)
-      .translate(irx + 0.06, 0.92, irz - 0.18),
-    pine
-  );
-  g.add(
-    new THREE.CylinderGeometry(0.2, 0.2, 0.018, 12)
-      .rotateZ(Math.PI / 2)
-      .translate(irx + 0.06, 0.92, irz - 0.18),
-    burlapWarm
-  );
-  // Leaning wooden hay rake propped against the A-frame rack
-  g.beam([irx + 0.44, 0.1, irz + 0.28], [irx + 0.08, 1.38, irz + 0.24], 0.024, pine);
-  g.box([0.04, 0.055, 0.42], [irx + 0.45, 0.1, irz + 0.28], oakDark);
   // Mossy fieldstone & lavender/buttercup hedgerow clump softening the farm-lane stone wall base
   const hgx = 5.05;
   const hgz = -11.45;
@@ -5435,7 +5865,9 @@ const FARM_BARN_REAR_LANTERN_LENS = (() => {
   // South-east paddock verge countryside dusk lantern post lens (`[+12.75, 2.55, +21.75]`)
   lens.box([0.2, 0.26, 0.2], [12.75, 2.55, 21.75], '#ffe6ba');
   // Farmhouse `+X` paddock-facing doorway coach lantern lens (`[-6.04, 2.09, 11.02]`)
-  lens.box([0.11, 0.18, 0.11], [-6.04, 2.09, 11.02], '#ffe6ba');
+  if (artOn('F8')) lens.box([0.11, 0.18, 0.11], [-7.46, 2.21, 10.4], '#ffe6ba');
+  // ART F8: goes when F8 is on for good.
+  else lens.box([0.11, 0.18, 0.11], [-6.04, 2.09, 11.02], '#ffe6ba');
   // Windmill/Chicken-Yard country dusk lantern post lens (`[17.85, 2.55, -7.85]`)
   lens.box([0.19, 0.26, 0.19], [17.85, 2.55, -7.85], '#ffe6ba');
   // Foreground harvest-cart & water-pump country dusk lantern post lens (`[21.85, 2.55, -3.45]`)
@@ -5451,7 +5883,7 @@ const FARM_BARN_REAR_LANTERN_LENS = (() => {
   return g;
 })();
 
-const FarmWindmillCoopCraft: React.FC = React.memo(() => (
+export const FarmWindmillCoopCraft: React.FC = React.memo(() => (
   <group name="farm-windmill-coop-craft-group">
     <mesh
       name="farm-windmill-coop-craft"
@@ -5551,7 +5983,8 @@ const FarmWindmillCoopCraft: React.FC = React.memo(() => (
     <group position={[12.75, 0.05, 21.75]}>
       <ExteriorLampPool radius={4.8} />
     </group>
-    <group position={[-5.65, 0.05, 11.4]}>
+    {/* ART F8: the second place goes when F8 is on for good. */}
+    <group position={artOn('F8') ? [-7.07, 0.05, 10.78] : [-5.65, 0.05, 11.4]}>
       <ExteriorLampPool radius={3.6} />
     </group>
     <group position={[17.85, 0.05, -7.85]}>
@@ -5630,7 +6063,9 @@ function createFarmPaddockAndPigPenCraftGeometries(): {
   const foilRed = '#c4342c';
 
   const addStrawWisp = (x: number, z: number, len: number, yaw: number, shade = false) => {
-    m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
+    if (HAY_HEAPS) m.parts.push(looseStraw(x, z, len, yaw, shade ? strawShade : strawGold));
+    // ART G10: the stick goes when G10 is on for good
+    else m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
   };
 
   const addMeadowClump = (cx: number, cz: number, seed: number, variant: 'poppy' | 'pasture') => {
@@ -6280,6 +6715,16 @@ function createFarmPaddockAndPigPenCraftGeometries(): {
     ly,
     sfZ - lx * sinSf + lz * cosSf,
   ];
+  if (HAY_HEAPS)
+    feederTimber(m, sfPt, sfYaw, {
+      dark: oakDark,
+      warm: oakWarm,
+      pale: pine,
+      bar: pineDark,
+      stone: stoneMoss,
+    });
+  // ART G10: the timber without grain goes when G10 is on for good
+  const plain = m.parts.length;
   // Four mossy limestone plinth blocks & stout weathered-oak corner posts
   for (const dx of [-0.82, 0.82] as const) {
     for (const dz of [-0.52, 0.52] as const) {
@@ -6313,7 +6758,11 @@ function createFarmPaddockAndPigPenCraftGeometries(): {
       );
     }
   }
-  // Plump mounded golden hay inside the V-rack (faceted DodecahedronGeometry, zero spheres)
+  if (HAY_HEAPS) {
+    m.parts.length = plain;
+    m.parts.push(createHayHeap(HAY_RACKS.covered));
+  }
+  // ART G10: the lumps of hay go when G10 is on for good
   for (const [ox, oy, oz, sc, col] of [
     [-0.48, 0.9, 0, 0.34, strawShade],
     [0.0, 0.96, 0.02, 0.38, strawGold],
@@ -6321,6 +6770,7 @@ function createFarmPaddockAndPigPenCraftGeometries(): {
     [-0.22, 1.12, 0.01, 0.26, strawGold],
     [0.24, 1.11, -0.01, 0.25, '#e0bf62'],
   ] as const) {
+    if (HAY_HEAPS) break;
     const hp = sfPt(ox, oy, oz);
     m.add(
       new THREE.DodecahedronGeometry(sc, 1)
@@ -6529,7 +6979,11 @@ function createFarmPaddockAndPigPenCraftGeometries(): {
     [-4.42, 14.2, 10],
     [8.75, 9.52, 12],
   ];
-  dairyMeadowClumps.forEach(([fx, fz, sd]) => addMeadowClump(fx, fz, sd, 'pasture'));
+  dairyMeadowClumps.forEach(([fx, fz, sd]) => {
+    // ART G1: the last clump goes for good; the cattle shelter stands there.
+    if (sd === 12 && artOn('G1')) return;
+    addMeadowClump(fx, fz, sd, 'pasture');
+  });
 
   // 2d. Forged Pasture-Corner Dusk Lantern Post beside the cattle watering trough ([-4.45, 0, 19.65])
   addForgedLanternPost(-4.45, 19.65);
@@ -6705,10 +7159,13 @@ function createFarmWindmillAndPastureCraftGeometries(): {
   };
 
   const addStrawWisp = (x: number, z: number, len: number, yaw: number, shade = false) => {
-    m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
+    if (HAY_HEAPS) m.parts.push(looseStraw(x, z, len, yaw, shade ? strawShade : strawGold));
+    // ART G10: the stick goes when G10 is on for good
+    else m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
   };
 
   const addTwineStrawBale = (bx: number, by: number, bz: number, yaw: number, col: string) => {
+    if (layBale([bx, by, bz], [0.9, 0.42, 0.5], yaw)) return;
     m.box([0.9, 0.42, 0.5], [bx, by, bz], col, yaw);
     for (const off of [-0.24, 0.24] as const) {
       const ox = Math.cos(yaw) * off;
@@ -7330,7 +7787,8 @@ function createFarmWindmillAndPastureCraftGeometries(): {
       );
     }
   }
-  // Faceted mound of golden hay inside the creep-feeder V-rack (zero smooth spheres)
+  if (HAY_HEAPS) m.parts.push(createHayHeap(HAY_RACKS.sheep));
+  // ART G10: the lumps of hay go when G10 is on for good
   const sheepHayMounds: readonly [number, number, number, number, string][] = [
     [-0.4, 0.62, 0, 0.26, strawShade],
     [0.0, 0.68, 0.01, 0.29, strawGold],
@@ -7338,7 +7796,7 @@ function createFarmWindmillAndPastureCraftGeometries(): {
     [-0.18, 0.81, 0, 0.21, strawGold],
     [0.2, 0.8, 0, 0.2, '#e2c168'],
   ];
-  for (const [hx, hy, hz, r, col] of sheepHayMounds) {
+  for (const [hx, hy, hz, r, col] of HAY_HEAPS ? [] : sheepHayMounds) {
     const hp = scfF.pt(hx, hy, hz);
     m.add(
       new THREE.DodecahedronGeometry(r, 1)
@@ -8478,6 +8936,7 @@ function createFarmBarnAndFarmhouseDetailCraftGeometries(): {
 
   // 2d. Two Meadow Poppy, Foxglove & Wildflower Clumps + Forged Farm-Lane Dusk Lantern Post
   // framing the open green margin between the stone walk (z >= 6.93) and the pig pen (z = -2.0).
+  const standing = artOn('finFields') && m.planted;
   const addFoxglovePoppyClump = (cx: number, cz: number, seed: number) => {
     // Low mossy fieldstones anchoring the meadow clump into turf
     for (let i = 0; i < 3; i += 1) {
@@ -8496,12 +8955,29 @@ function createFarmBarnAndFarmhouseDetailCraftGeometries(): {
       const fx = cx + Math.cos(fang) * (f === 0 ? 0.06 : 0.2);
       const fz = cz + Math.sin(fang) * (f === 0 ? 0.05 : 0.18);
       const spireH = 0.74 + (f === 0 ? 0.18 : f * 0.05);
+      // ART endFarm: the square rod that stood out over its flowers goes when endFarm is on for good.
+      if (standing && artOn('endFarm')) {
+        foxglove(m, [fx, 0, fz], fang, spireH, f % 2 === 0 ? foxgloveRose : foxgloveBlush);
+        continue;
+      }
       m.beam(
         [fx, 0.06, fz],
         [fx + Math.cos(fang) * 0.05, spireH, fz + Math.sin(fang) * 0.05],
         0.018,
         leafMid
       );
+      // ART finFields: the loose bells go when finFields is on for good. These hang on the stem.
+      if (standing) {
+        const lean = (y: number) => (0.05 * (y - 0.06)) / (spireH - 0.06);
+        const mid = spireH - 0.17;
+        m.spike(
+          [fx + Math.cos(fang) * lean(mid), mid, fz + Math.sin(fang) * lean(mid)],
+          0.42,
+          f % 2 === 0 ? foxgloveRose : foxgloveBlush,
+          [Math.cos(fang) * 0.07, 1, Math.sin(fang) * 0.07]
+        );
+        continue;
+      }
       // Tiered downward-cupped foxglove bell florets along the upper half of each spire
       for (let tier = 0; tier < 5; tier += 1) {
         const ty = spireH * 0.48 + tier * (spireH * 0.105);
@@ -8537,6 +9013,7 @@ function createFarmBarnAndFarmhouseDetailCraftGeometries(): {
         ryeBlade
       );
       const bloomY = 0.34 + ((k + seed) % 3) * 0.05;
+      if (standing && k % 3 !== 0) m.beam([lx, 0.12, lz], [lx, bloomY, lz], 0.012, leafMid);
       if (k % 3 === 0) {
         m.beam([lx, 0.12, lz], [lx, bloomY, lz], 0.015, leafMid);
         m.add(
@@ -8751,7 +9228,9 @@ function createFarmRearAndWindmillMeadowCraftGeometries(): {
   };
 
   const addStrawWisp = (x: number, z: number, len: number, yaw: number, shade = false) => {
-    m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
+    if (HAY_HEAPS) m.parts.push(looseStraw(x, z, len, yaw, shade ? strawShade : strawGold));
+    // ART G10: the stick goes when G10 is on for good
+    else m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
   };
 
   const addSunflower = (sx: number, baseY: number, sz: number, stemH: number, faceYaw: number) => {
@@ -9754,7 +10233,9 @@ function createFarmhousePorchAndPastureVergeCraftGeometries(): {
   };
 
   const addStrawWisp = (x: number, z: number, len: number, yaw: number, shade = false) => {
-    m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
+    if (HAY_HEAPS) m.parts.push(looseStraw(x, z, len, yaw, shade ? strawShade : strawGold));
+    // ART G10: the stick goes when G10 is on for good
+    else m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
   };
 
   const addTwineBale = (
@@ -9766,6 +10247,7 @@ function createFarmhousePorchAndPastureVergeCraftGeometries(): {
     yaw: number,
     col: string
   ) => {
+    if (layBale([bx, by, bz], [len, 0.42, wid], yaw)) return;
     m.box([len, 0.42, wid], [bx, by, bz], col, yaw);
     for (const off of [-len * 0.27, len * 0.27] as const) {
       const ox = Math.cos(yaw) * off;
@@ -10162,13 +10644,16 @@ function createFarmhousePorchAndPastureVergeCraftGeometries(): {
 
   // 2a. Four Weathered Cotswold Stepping Flagstones leading cleanly from front doorstep
   // along the +X corridor toward the barnyard path (clear of fence x = -5.0 & wagon wheel)
+  // Under F8 the door is further back, so one more stone reaches its step.
+  const tidyFront = artOn('F8');
   const porchStones: readonly [number, number, number, number, number, boolean][] = [
+    [-6.08, 11.6, 0.54, 0.5, -0.04, false],
     [-5.44, 11.55, 0.56, 0.48, 0.06, true],
     [-5.52, 10.88, 0.58, 0.46, -0.08, false],
     [-5.72, 10.18, 0.6, 0.48, 0.09, true],
     [-6.24, 9.58, 0.62, 0.5, 0.24, false],
   ];
-  for (const [sx, sz, sw, sd, syaw, warm] of porchStones) {
+  for (const [sx, sz, sw, sd, syaw, warm] of porchStones.slice(tidyFront ? 0 : 1)) {
     m.box([sw, 0.032, sd], [sx, 0.016, sz], warm ? cotswoldWarm : stoneMoss, syaw);
     m.box([sw - 0.08, 0.012, sd - 0.08], [sx, 0.038, sz], warm ? cotswoldCap : stoneLight, syaw);
   }
@@ -10176,8 +10661,7 @@ function createFarmhousePorchAndPastureVergeCraftGeometries(): {
   // 2b. Braided Woven Coir Doormat Perimeter Trim & Textured Weave Ribs enhancing
   // the existing doorstep mat ([-5.94, 0.09, 11.78], size [0.46, 0.024, 0.72], top y = 0.102).
   // Perimeter strips sit strictly outside mat edges; weave ribs sit 6 mm proud of y = 0.102.
-  const matX = -5.94;
-  const matZ = 11.78;
+  const [matX, matZ] = tidyFront ? [-6.92, 11.51] : [-5.94, 11.78];
   for (const dx of [-0.252, 0.252] as const) {
     m.box([0.04, 0.026, 0.8], [matX + dx, 0.093, matZ], coirDark);
   }
@@ -10191,7 +10675,7 @@ function createFarmhousePorchAndPastureVergeCraftGeometries(): {
   // 2c. Compact Weathered-Oak Porch Bench beside the +X front window & door
   // at farm [-5.90, 0, 13.68] (faces +X into pasture, z in [13.12, 14.24], x in [-6.11, -5.69],
   // top y = 0.78 m strictly 10 cm below window flowerbox bottom y = 0.88 m, 59 cm clear of fence).
-  const pbX = -5.9;
+  const pbX = tidyFront ? -7.06 : -5.9;
   const pbZ = 13.68;
   // Twin dressed Cotswold stone foot pavers seated cleanly at y = 0
   for (const dz of [-0.38, 0.38] as const) {
@@ -10224,7 +10708,7 @@ function createFarmhousePorchAndPastureVergeCraftGeometries(): {
 
   // 2d. Slatted Timber Crate with 3 Cream Glass Milk Bottles by the +X threshold
   // at farm [-5.96, 0, 12.66], yaw = -0.10 (clear of doorstep z = 12.38 & bench z = 13.12)
-  const crX = -5.96;
+  const crX = tidyFront ? -7.38 : -5.96;
   const crZ = 12.66;
   const crYaw = -0.1;
   const crF = makeLocalFrame(crX, crZ, crYaw);
@@ -12232,7 +12716,9 @@ function createFarmWestLaneAndNorthVergeCraftGeometries(): {
   };
 
   const addStrawWisp = (x: number, z: number, len: number, yaw: number, shade = false) => {
-    m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
+    if (HAY_HEAPS) m.parts.push(looseStraw(x, z, len, yaw, shade ? strawShade : strawGold));
+    // ART G10: the stick goes when G10 is on for good
+    else m.box([len, 0.016, 0.024], [x, 0.012, z], shade ? strawShade : strawGold, yaw);
   };
 
   const addSunflower = (sx: number, baseY: number, sz: number, stemH: number, faceYaw: number) => {
@@ -13066,6 +13552,7 @@ FarmWestLaneAndNorthVergeCraft.displayName = 'FarmWestLaneAndNorthVergeCraft';
 
 // Main component with single useFrame for all animations
 export const FarmArea: React.FC = () => {
+  const ripeWheat = useArtSwitch('E7');
   const reducedMotion = useReducedMotion();
   const animationTime = useRef(0);
   const movementElapsed = useRef(0);
@@ -13167,9 +13654,28 @@ export const FarmArea: React.FC = () => {
   // The horse is a single static animal, so it carries one handle rather than
   // an array, and grazes without a stride for the same reason the sheep do.
   const horseRigRef = useRef<CreatureRigHandle>(null);
+  const horseRef = useRef<THREE.Group>(null);
   const horseGraze = useRef(0);
   const horseRestReset = useRef<CreatureRigHandle | null>(null);
   const horseShakeState = useRef(0);
+
+  // ART G1: the wander, space, stride, graze and jump state above and below goes when G1 is on for good.
+  const lively = useArtSwitch('G1');
+  const wallow = useArtSwitch('G8');
+  // ART G7: coats, eyes, hair and young, on top of the lively animals.
+  const strains = useArtSwitch('G7') && lively;
+  const farmLife = useFarmLife(
+    lively,
+    {
+      hen: { roots: chickenRefs, rigs: chickenRigRefs },
+      pig: { roots: pigRefs, rigs: pigRigRefs },
+      cow: { roots: cowRefs, rigs: cowRigRefs },
+      sheep: { roots: sheepRefs, rigs: sheepRigRefs },
+      horse: { rigs: [horseRigRef], roots: strains ? [horseRef] : undefined },
+    },
+    strains ? FARM_STRAIN_SCALES : FARM_ANIMAL_SCALES,
+    strains
+  );
 
   const windmillBladesRef = useRef<THREE.Group>(null);
   const windmillAngleRef = useRef(0);
@@ -13198,6 +13704,8 @@ export const FarmArea: React.FC = () => {
       index: number
     ) => {
       // Spawn heart
+      const kind: FarmKind = type === 'chicken' ? 'hen' : type;
+      if (farmLife) pos = farmLife.above(kind, index);
       setHearts((prev) => [
         ...prev,
         {
@@ -13206,6 +13714,11 @@ export const FarmArea: React.FC = () => {
           startTime: Date.now(),
         },
       ]);
+      if (farmLife) {
+        farmLife.pet(kind, index);
+        playCritterSound(type);
+        return;
+      }
 
       // Trigger jump animation
       if (!reducedMotion && type === 'chicken') chickenJumpStates.current[index] = 1.0;
@@ -13219,7 +13732,7 @@ export const FarmArea: React.FC = () => {
 
       playCritterSound(type);
     },
-    [reducedMotion]
+    [reducedMotion, farmLife]
   );
 
   const removeHeart = React.useCallback((id: number) => {
@@ -13227,7 +13740,7 @@ export const FarmArea: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!reducedMotion) return;
+    if (!reducedMotion || lively) return;
     [...chickenRefs, ...sheepRefs].forEach((ref) => {
       if (ref.current) ref.current.position.y = 0;
     });
@@ -13260,6 +13773,7 @@ export const FarmArea: React.FC = () => {
     });
   }, [
     reducedMotion,
+    lively,
     chickenRefs,
     sheepRefs,
     pigRefs,
@@ -13281,7 +13795,8 @@ export const FarmArea: React.FC = () => {
   const lastLampLevelRef = useRef(-1);
 
   // SINGLE useFrame - THROTTLED/BATCHED
-  useFrame((_state, delta) => {
+  useFrame((state, delta) => {
+    farmLife?.update(state, delta, reducedMotion);
     const lampLevel = THREE.MathUtils.clamp(EXTERIOR_LAMP_LEVEL.value, 0, 1);
     const windowTarget = lampLevel * 0.88;
     if (
@@ -13294,6 +13809,7 @@ export const FarmArea: React.FC = () => {
     }
     const { gameDay, gameTime, gameSpeed, weather, isTabVisible } =
       useGameSimulationStore.getState();
+    if (reducedMotion && farmLife) return;
     if (reducedMotion) {
       for (let i = 0; i < cowRigRefs.length; i++) {
         const ref = cowRigRefs[i];
@@ -13337,6 +13853,11 @@ export const FarmArea: React.FC = () => {
       windmillAngleRef.current -=
         movementElapsed.current * getWindmillAngularSpeed(atmosphere.wind);
       windmillBladesRef.current.rotation.z = windmillAngleRef.current;
+    }
+    // ART G1: from here to the end of this frame loop goes when G1 is on for good.
+    if (farmLife) {
+      if (frameCountRef.current % 2 === 0) movementElapsed.current = 0;
+      return;
     }
 
     // Animals: every 2nd frame for smooth movement (30 FPS)
@@ -13662,7 +14183,8 @@ export const FarmArea: React.FC = () => {
       <ChickenCoop position={[12, 0, -5]} />
       <Farmhouse position={[-10, 0, 12]} />
       <GardenBed position={[-15, 0, 16]} />
-      <GardenBed position={[-15, 0, 19]} />
+      {/* ART E17: goes when E17 is on for good; both beds are one mesh then. */}
+      {!SEASONS && <GardenBed position={[-15, 0, 19]} />}
 
       {/* No culvert between the barn and the paddock. One lay at (8, -0.3, 8),
           described as under the farm road, but no road crossed it: its pipe
@@ -13677,6 +14199,8 @@ export const FarmArea: React.FC = () => {
           groupRef={chickenRefs[i]}
           animRef={chickenAnimRefs[i]}
           rigRef={chickenRigRefs[i]}
+          lively={lively}
+          strain={strains ? FARM_STRAINS.hen[i] : undefined}
           onClick={() => {
             const current = chickenRefs[i].current?.position;
             handlePet(current ? [current.x, current.y, current.z] : c.pos, 'chicken', i);
@@ -13707,15 +14231,20 @@ export const FarmArea: React.FC = () => {
             the 4 m `paddock` review camera. `groundOverlay` is the layer
             CLAUDE.md's decision tree names for a marking on exterior ground,
             and the polygonOffset below is what actually keeps it clear. */}
-        <mesh
-          position={[0, EXTERIOR_LAYERS.groundOverlay, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          renderOrder={RENDER_ORDER.floorEffects}
-          material={FARM_MUD_PUDDLE_MATERIAL}
-          dispose={null}
-        >
-          <primitive object={SG.mudPuddle} attach="geometry" dispose={null} />
-        </mesh>
+        {wallow ? (
+          <PigWallow />
+        ) : (
+          // ART G8: goes when G8 is on for good
+          <mesh
+            position={[0, EXTERIOR_LAYERS.groundOverlay, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={RENDER_ORDER.floorEffects}
+            material={FARM_MUD_PUDDLE_MATERIAL}
+            dispose={null}
+          >
+            <primitive object={SG.mudPuddle} attach="geometry" dispose={null} />
+          </mesh>
+        )}
         {/* The pigs render at FarmArea level, not in this pen group, so they
             wander in farm coordinates (PIG_WANDER_BOUNDS) around the pen at
             [-12, 0, -5]. */}
@@ -13728,6 +14257,8 @@ export const FarmArea: React.FC = () => {
           groupRef={pigRefs[i]}
           tailRef={pigTailRefs[i]}
           rigRef={pigRigRefs[i]}
+          lively={lively}
+          strain={strains ? FARM_STRAINS.pig[i] : undefined}
           onClick={() => {
             const current = pigRefs[i].current?.position;
             handlePet(current ? [current.x, current.y, current.z] : p.pos, 'pig', i);
@@ -13778,6 +14309,8 @@ export const FarmArea: React.FC = () => {
           groupRef={cowRefs[i]}
           headRef={cowHeadRefs[i]}
           rigRef={cowRigRefs[i]}
+          lively={lively}
+          strain={strains ? FARM_STRAINS.cow[i] : undefined}
           onClick={() => {
             const current = cowRefs[i].current?.position;
             handlePet(current ? [current.x, current.y, current.z] : c.pos, 'cow', i);
@@ -13805,6 +14338,8 @@ export const FarmArea: React.FC = () => {
         rotation={0.6}
         groupRef={sheepRefs[0]}
         rigRef={sheepRigRefs[0]}
+        lively={lively}
+        strain={strains ? FARM_STRAINS.sheep[0] : undefined}
         onClick={() => handlePet([9, 0, -4], 'sheep', 0)}
       />
       {/* Moved off [7, 0, 1], 1.12 m from the hay bale at [6.5, 0, 0]: measured
@@ -13821,6 +14356,8 @@ export const FarmArea: React.FC = () => {
         rotation={-0.4}
         groupRef={sheepRefs[1]}
         rigRef={sheepRigRefs[1]}
+        lively={lively}
+        strain={strains ? FARM_STRAINS.sheep[1] : undefined}
         onClick={() => handlePet([7, 0, 2.5], 'sheep', 1)}
       />
       <Sheep
@@ -13828,14 +14365,18 @@ export const FarmArea: React.FC = () => {
         rotation={1.8}
         groupRef={sheepRefs[2]}
         rigRef={sheepRigRefs[2]}
+        lively={lively}
+        strain={strains ? FARM_STRAINS.sheep[2] : undefined}
         onClick={() => handlePet([8, 0, 5], 'sheep', 2)}
       />
       <Sheep
-        position={[-8, 0, 5]}
+        position={BARN_CORNER_SHEEP}
         rotation={2.5}
         groupRef={sheepRefs[3]}
         rigRef={sheepRigRefs[3]}
-        onClick={() => handlePet([-8, 0, 5], 'sheep', 3)}
+        lively={lively}
+        strain={strains ? FARM_STRAINS.sheep[3] : undefined}
+        onClick={() => handlePet(BARN_CORNER_SHEEP, 'sheep', 3)}
       />
       {/* Moved off [0, 0, -4], which the generated barn swallowed: the primitive
           barn's box is [10, 6, 8] and spans z -4..4, so the trough sat exactly
@@ -13851,15 +14392,38 @@ export const FarmArea: React.FC = () => {
       <WaterTrough position={[-6.5, 0, -2]} />
       {/* Concept-art paddock water trough (06-farm-parkland-water.png): seated inside
           the barn-side paddock fence (z = 9) clear of COW_WANDER_BOUNDS (minZ = 10.6). */}
-      <WaterTrough position={[6.2, 0, 10.05]} rotation={0} />
-      <HayBale position={[6, 0, -2]} rotation={0.3} />
-      <HayBale position={[6.5, 0, 0]} rotation={-0.2} />
-      <HayBale position={[6.2, 0.8, -1]} rotation={0.5} />
+      {/* ART G1: the shelter stands there when G1 is on, and the trough by the road. */}
+      <WaterTrough
+        position={lively ? [PADDOCK_TROUGH.x, 0, PADDOCK_TROUGH.z] : [6.2, 0, 10.05]}
+        rotation={0}
+      />
+      {lively && <FieldShelter />}
+      {lively && <ShelterLamplight />}
+      {farmLife && <primitive object={farmLife.shade} dispose={null} />}
+      {farmLife?.young && <FarmYoung life={farmLife} />}
+      {lively && <TroughWater position={[PADDOCK_TROUGH.x, 0.433, PADDOCK_TROUGH.z]} />}
+      {/* ART endFarm: the three lay end to end and ran half a metre into each other; that
+          way round goes when endFarm is on for good. Side by side the third lies in the dip
+          between two, set back so that the cat has the end of the outer one. */}
+      {artOn('endFarm') ? (
+        <>
+          <HayBale position={[5.67, 0, -0.7]} rotation={0.05} />
+          <HayBale position={[6.98, 0, -0.8]} rotation={0.2} />
+          <HayBale position={[6.32, 1.13, -0.15]} rotation={0.1} stacked />
+        </>
+      ) : (
+        <>
+          <HayBale position={[6, 0, -2]} rotation={0.3} />
+          <HayBale position={[6.5, 0, 0]} rotation={-0.2} />
+          <HayBale position={[6.2, 0.8, -1]} rotation={0.5} />
+        </>
+      )}
       {/* Sleeping Orange Cat between hay bales */}
       <Cat position={[6.25, 0, -1]} rotation={0.5} color="#f97316" pose="sleeping" />
       <HayBale position={[-6, 0, 3]} rotation={1.2} />
+      <SquareBales />
       {/* Shelter belt: two instanced draws for the whole stand */}
-      <InstancedTreeField trees={FARM_TREES} />
+      <InstancedTreeField trees={FARM_STAND} />
       <InstancedMulch spots={FARM_TREE_SPOTS} y={FARM_DECAL_Y} radius={2.3} />
 
       {/* Ground clutter around fence lines, wall bases and trunks */}
@@ -13876,22 +14440,28 @@ export const FarmArea: React.FC = () => {
       {/* Grain Field Background */}
       <group position={[0, 0, -42]}>
         {/* Root-coherent cereal stools, one shared wind field, four draws at either LOD. */}
-        <InstancedGrainField />
+        {/* ART E7: InstancedGrainField goes when E7 is on for good */}
+        {ripeWheat ? <WheatPlot /> : <InstancedGrainField />}
         <Scarecrow position={[0, 0, 0]} rotation={0.2} />
       </group>
 
       {/* Beyond the hedgerow and apple orchard, clear of both turning circles. */}
       <group position={[0, 0, SOUTH_FIELD_OFFSET_Z - 42]} dispose={null}>
-        <InstancedGrainField redWinter />
+        {ripeWheat ? <WheatPlot redWinter /> : <InstancedGrainField redWinter />}
       </group>
 
       {/* Paint Horse next to hay bales */}
+      {/* ART G7: with it the farm's day leads him to the rail (`HORSE_STAND` in farmDay.ts);
+          this place, nose on the bales, goes when G7 is on for good. */}
       <Horse
         position={[8, 0, -1]}
         rotation={-Math.PI / 2}
         color="#8d6e63"
         isPaint={true}
+        groupRef={horseRef}
         rigRef={horseRigRef}
+        lively={lively}
+        strain={strains ? 'bay' : undefined}
         onClick={() => handlePet([8, 0, -1], 'horse', 0)}
       />
 
@@ -13900,12 +14470,15 @@ export const FarmArea: React.FC = () => {
         <HeartParticle key={h.id} position={h.pos} onComplete={() => removeHeart(h.id)} />
       ))}
 
-      {/* Magical Nighttime Fireflies */}
-      <Fireflies
-        count={60}
-        bounds={{ minX: -20, maxX: 20, minY: 0.5, maxY: 4, minZ: -20, maxZ: 20 }}
-        color="#ccff66"
-      />
+      {/* ART G9: goes when G9 is on for good (the fireflies are by the water then). */}
+      <WingsOr kind="fireflies">
+        <Fireflies
+          count={60}
+          bounds={{ minX: -20, maxX: 20, minY: 0.5, maxY: 4, minZ: -20, maxZ: 20 }}
+          color="#ccff66"
+        />
+      </WingsOr>
+      <PlantedBeds />
     </group>
   );
 };

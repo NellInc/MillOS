@@ -186,6 +186,12 @@ export const POLYGON_OFFSET = {
    * two cross.
    */
   carriagewayMarking: { factor: -3, units: -3 },
+
+  /**
+   * A lit copy that lies on its own surface with something else a centimetre before it:
+   * no slope term, which would bring the edges of a steep face through what covers it.
+   */
+  litCopyBehindCasing: { factor: 0, units: -4 },
 } as const;
 
 /**
@@ -308,6 +314,16 @@ export const CAMERA_DEPTH = {
   /** Recommended ratio for indoor scenes */
   recommendedRatio: 1200,
 } as const;
+
+/**
+ * Where the view begins on foot, in a cab and on the 42 (A20), in metres. At
+ * 75 degrees the corner of a 16:9 picture is 1.86 times as far away as its
+ * middle, so 0.2 keeps whole whatever is 40 cm off. The orbit view keeps
+ * `CAMERA_DEPTH.near`: from the air there is nothing close to see, and there
+ * depth is worth more. From standing height the ground layers' centimetre is
+ * still hundreds of depth steps deep at any distance (useFootSight.test.tsx).
+ */
+export const FOOT_SIGHT_NEAR = 0.2;
 
 /**
  * Shadow configuration to prevent shadow acne and peter-panning.

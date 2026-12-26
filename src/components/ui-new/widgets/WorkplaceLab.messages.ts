@@ -15,7 +15,7 @@ const PT_SECTION: Record<string, string> = {
 };
 
 const PT_PHASE: Record<string, string> = {
-  idle: 'parado',
+  idle: 'em espera',
   deliberating: 'em deliberação',
   active: 'em andamento',
   review: 'em revisão',
@@ -26,6 +26,21 @@ const PT_OBJECTION_KIND: Record<string, string> = {
   burden: 'carga de trabalho',
   privacy: 'privacidade',
   authority: 'autoridade',
+};
+
+const PT_PREVIEW_STATUS: Record<string, string> = {
+  ready: 'pronta',
+  'requires-approval': 'requer aprovação',
+  denied: 'negada',
+};
+
+const PT_EXECUTION_STATUS: Record<string, string> = {
+  rejected: 'recusada',
+  previewed: 'só a prévia',
+  committed: 'realizada',
+  verified: 'verificada',
+  failed: 'falhou',
+  duplicate: 'duplicada',
 };
 
 const PT_OBJECTION_STATUS: Record<string, string> = { open: 'aberta', resolved: 'resolvida' };
@@ -79,7 +94,7 @@ const PT_PRACTICE: Record<string, string> = {
   information: 'informação aberta',
   'work-choice': 'escolha de trabalho qualificado',
   rest: 'descanso protegido',
-  remedy: 'voz e reparação',
+  remedy: 'voz e solução',
   budget: 'orçamento da equipe',
   gainsharing: 'sobras compartilhadas',
   cooperative: 'governança dos cooperados',
@@ -87,6 +102,20 @@ const PT_PRACTICE: Record<string, string> = {
 
 export const workplaceLabMessages = defineMessages({
   en: {
+    qualityWaiting: 'New tests wait for Quality until shift minute {minute}.',
+    qualityCovered:
+      'Maintenance covers Quality. Machine service waits until shift minute {minute}.',
+    benchUnderTest: '{batch} is on the bench. Tests in progress continue through a handover.',
+    benchOnHold: '{batch} is waiting for Quality.',
+    benchNext: '{batch} is next for testing.',
+    batchEvidence: 'View batch records in Overview',
+    benchObserved: '{batch} was on the bench during cover.',
+    benchEmpty: 'No batch ready for testing.',
+    coverHandover: 'Cover handover',
+    benchHandover: 'Maintenance covered the bench for {minutes} min. Machine service had to wait.',
+    coverDeclined: 'A request for cover was declined. The rota respected that decision.',
+    recoveryKept: 'The agreed recovery break was taken.',
+    recoveryDue: 'Recovery still due · {minutes} min',
     // Section, mode and enum labels. English returns the logic value itself.
     sectionLabel: (p: { section: string }) => p.section,
     modeGame: 'Game',
@@ -105,8 +134,8 @@ export const workplaceLabMessages = defineMessages({
     // Feedback
     recorded: 'Recorded in this local scenario.',
     noChange: 'No change.',
-    previewStatus: 'Preview: {status}.',
-    executionStatus: 'Execution: {status}.',
+    previewStatus: (p: Status) => `Preview: ${p.status}.`,
+    executionStatus: (p: Status) => `Execution: ${p.status}.`,
     noExecutionReceipt: 'No execution receipt.',
     rehearsalAdvanced: 'Five modeled rehearsal minutes recorded.',
     rehearsalNoAdvance: 'No modeled time could advance.',
@@ -165,7 +194,7 @@ export const workplaceLabMessages = defineMessages({
     restateTerms: 'Restate protected terms',
     reviewChallenge: 'Review the challenge and remedy',
     missionCredit:
-      '{customer}: {credited} / {target} kg qualified dispatch credit. Agreed deferral: {deferred} kg. Remaining full customer commitment: {remaining} kg.',
+      '{customer}: {credited} / {target} kg of qualifying dispatch credited. Agreed deferral: {deferred} kg. Remaining full customer commitment: {remaining} kg.',
     fullDispatchedSuffix: ' Full customer commitment dispatched.',
     chooseResponse: 'Choose the response',
     targetLine: 'Target {target} kg. Active plant capacity multiplier {capacity}×.',
@@ -175,7 +204,7 @@ export const workplaceLabMessages = defineMessages({
     reservations:
       'Wages reserved {reserve}; improvement {improvement}; maximum cover pay {maxPay} credits. Cash after these reservations {cash} credits.',
     volunteers: 'Current consenting qualified volunteers: {list}.',
-    volunteerEntry: '{role} ({minutes} min retained extra duty)',
+    volunteerEntry: '{role} ({minutes} min of extra duty already carried)',
     none: 'none',
     aiWhy: 'AI: why this response?',
     operationalExplanation:
@@ -296,11 +325,12 @@ export const workplaceLabMessages = defineMessages({
     returnToSetup: 'Return to exercise setup',
     shippedOf: 'Shipped {shipped} of {target} kg.',
     reviewOpens: 'Review opens after the shift finishes.',
-    resumeAfterReloadNote: 'A reload paused this shift at minute {minute} and expired every grant.',
+    resumeAfterReloadNote:
+      'A reload paused this shift at minute {minute}, and every grant expired.',
     resumeAfterSafetyNote:
-      'An emergency stop or drill paused this shift at minute {minute} and expired every grant.',
+      'An emergency stop or drill paused this shift at minute {minute}, and every grant expired.',
     resumeAfterObjectionNote:
-      'An objection paused this shift at minute {minute} and expired every grant; its raiser has resolved it.',
+      'An objection paused this shift at minute {minute}, and every grant expired. Its raiser has resolved it.',
     resumeShift: 'Resume the shift with fresh consent',
     relationshipEvidence: 'Relationship evidence',
     relationshipEvidenceLine:
@@ -328,7 +358,7 @@ export const workplaceLabMessages = defineMessages({
     noSurplusReason:
       'No surplus this season so far. This shift: revenue {revenue} against material costs {cost}, wages {wages}, cover {cover} and purchases {purchases}.',
     followOnCredit:
-      'Commitment order fulfilled. This season now works {customer}: {credited} kg of its dispatch credited to the cooperative.',
+      'Commitment order fulfilled. This season now serves {customer}: {credited} kg of its dispatch credited to the cooperative.',
     followOnPending:
       'Commitment order fulfilled. Dispatch to {customer} is credited to the cooperative from the next shift.',
     followOnNone:
@@ -357,6 +387,7 @@ export const workplaceLabMessages = defineMessages({
     // 5.6: the plan forecast from the plant as it stands.
     forecastFromPlant: 'Forecast from the plant now',
     forecastPlantLine: (p: {
+      customer: string;
       low: string;
       high: string;
       ship: string;
@@ -364,13 +395,13 @@ export const workplaceLabMessages = defineMessages({
       trucks: string;
       truckCount: number;
     }): string =>
-      `: packs ${p.low} to ${p.high} kg this shift; at most ${p.ship} kg can leave, and the dock expects ${p.expected} kg on ${p.trucks} ${p.truckCount === 1 ? 'truck' : 'trucks'}.`,
+      `. The line packs ${p.low} to ${p.high} kg in 90 min. At most ${p.ship} kg can ship for the active order (${p.customer}). Across all orders, the dock expects ${p.expected} kg on ${p.trucks} ${p.truckCount === 1 ? 'truck' : 'trucks'}.`,
     forecastPlantAbstain: (p: { expected: string; trucks: string; truckCount: number }): string =>
-      `: the adviser abstains on packing; the dock expects ${p.expected} kg on ${p.trucks} ${p.truckCount === 1 ? 'truck' : 'trucks'}.`,
+      `. The adviser cannot estimate packing or the active order’s shipping limit. Across all orders, the dock expects ${p.expected} kg on ${p.trucks} ${p.truckCount === 1 ? 'truck' : 'trucks'}.`,
     forecastNoChange: 'Its pacing is the plant’s own: it changes no dispatch.',
     forecastSequence: 'It changes which order leaves first.',
     // Review 2: what the plan ships for the season, from the orders it credits.
-    forecastSeason: 'The season ships {kg} kg of its orders.',
+    forecastSeason: 'Of that total, {kg} kg count toward the season.',
     forecastBenchWait: 'No lab test starts for {minutes} min.',
     forecastServiceWait: 'Services wait {minutes} min.',
     armLine:
@@ -387,6 +418,22 @@ export const workplaceLabMessages = defineMessages({
     downloadJson: 'Download synthetic scenario JSON',
   },
   'pt-BR': {
+    qualityWaiting: 'Novos testes aguardam a Qualidade até o minuto {minute} do turno.',
+    qualityCovered:
+      'A Manutenção cobre a Qualidade. Os serviços nas máquinas aguardam até o minuto {minute} do turno.',
+    benchUnderTest:
+      '{batch} está na bancada. Os testes em andamento continuam durante a passagem de função.',
+    benchOnHold: '{batch} aguarda a Qualidade.',
+    benchNext: '{batch} é o próximo lote para teste.',
+    batchEvidence: 'Ver registros dos lotes na Visão geral',
+    benchObserved: '{batch} estava na bancada durante a cobertura.',
+    benchEmpty: 'Nenhum lote pronto para teste.',
+    coverHandover: 'Passagem de função na cobertura',
+    benchHandover:
+      'A Manutenção cobriu a bancada por {minutes} min. Os serviços nas máquinas tiveram que esperar.',
+    coverDeclined: 'Um pedido de cobertura foi recusado. A escala respeitou essa decisão.',
+    recoveryKept: 'A pausa de recuperação combinada foi cumprida.',
+    recoveryDue: 'Recuperação pendente · {minutes} min',
     sectionLabel: (p: { section: string }) => pick(PT_SECTION, p.section),
     modeGame: 'Jogo',
     modeWorkshop: 'Oficina',
@@ -403,14 +450,14 @@ export const workplaceLabMessages = defineMessages({
 
     recorded: 'Registrado neste cenário local.',
     noChange: 'Nenhuma alteração.',
-    previewStatus: 'Prévia: {status}.',
-    executionStatus: 'Execução: {status}.',
+    previewStatus: (p: Status) => `Prévia: ${pick(PT_PREVIEW_STATUS, p.status)}.`,
+    executionStatus: (p: Status) => `Execução: ${pick(PT_EXECUTION_STATUS, p.status)}.`,
     noExecutionReceipt: 'Sem comprovante de execução.',
-    rehearsalAdvanced: 'Cinco minutos de ensaio modelado registrados.',
-    rehearsalNoAdvance: 'Não foi possível avançar o tempo modelado.',
+    rehearsalAdvanced: 'Cinco minutos simulados de ensaio registrados.',
+    rehearsalNoAdvance: 'Não foi possível avançar o tempo simulado.',
     exported: 'Cenário exportado localmente.',
     freshExercise: 'Revisão mantida.',
-    setupReturned: 'Exercício encerrado.',
+    setupReturned: 'Rodada encerrada.',
 
     labTitle: 'Temporada cooperativa',
     sectionsLabel: 'Seções do local de trabalho',
@@ -425,14 +472,14 @@ export const workplaceLabMessages = defineMessages({
 
     openHandoff: 'Abrir controles de passagem de turno',
     mode: 'Modo',
-    scenarioSeed: 'Semente do cenário',
-    seedInvalid: 'A semente é um número inteiro de 1 a {max}.',
+    scenarioSeed: 'Número do cenário',
+    seedInvalid: 'O número do cenário é um número inteiro de 1 a {max}.',
     heldSeparateTurns: 'No modo "cada um na sua vez", cada função responde por si.',
     livingCooperative: 'Temporada cooperativa',
     adoptionProfile: 'Perfil de adoção',
     startCampaign: 'Iniciar temporada cooperativa de 3 turnos (1x)',
     startGame: 'Iniciar turno jogável em ritmo didático (1/2x)',
-    startWorkshop: 'Iniciar oficina manual',
+    startWorkshop: 'Iniciar oficina em grupo',
     preparePilot: 'Preparar estatuto do piloto',
     shiftHeading: 'Turno {number} de 3: {title}',
     missionBriefing:
@@ -449,30 +496,30 @@ export const workplaceLabMessages = defineMessages({
     inspectionBench: 'Retenção de qualidade até a bancada do laboratório ler a amostra.',
     inspectionFrom:
       'A Qualidade pode iniciar a inspeção assim que um lote do pedido aguardar o teste de laboratório e retiver a linha.',
-    heldRecovery: 'Aguarda a entrega da recuperação devida.',
+    heldRecovery: 'Aguarda a concessão da recuperação devida.',
     heldObjection: 'Aguarda a resolução de cada objeção aberta.',
     pressureCard: 'Carta de pressão: {title}',
     challengeBelongs: 'Quem contesta: {role}.',
-    theAdviser: 'o conselheiro',
-    tryDemand: 'Tentar a exigência',
+    theAdviser: 'o assessor',
+    tryDemand: 'Testar a exigência',
     restateTerms: 'Reafirmar os termos protegidos',
-    reviewChallenge: 'Revisar a contestação e a reparação',
+    reviewChallenge: 'Revisar a contestação e a solução',
     missionCredit:
-      '{customer}: {credited} / {target} kg de crédito de expedição qualificada. Adiamento acordado: {deferred} kg. Compromisso integral pendente com o cliente: {remaining} kg.',
-    fullDispatchedSuffix: ' Compromisso integral com o cliente expedido.',
+      '{customer}: {credited} / {target} kg expedidos que contam para o pedido. Adiamento acordado: {deferred} kg. Compromisso total restante com o cliente: {remaining} kg.',
+    fullDispatchedSuffix: ' Todo o volume do compromisso foi expedido.',
     chooseResponse: 'Escolha a resposta',
-    targetLine: 'Meta de {target} kg. Multiplicador de capacidade ativa da planta {capacity}×.',
+    targetLine: 'Meta de {target} kg. Multiplicador ativo de capacidade do moinho {capacity}×.',
     planTerms:
-      'Multiplicador de capacidade da planta {capacity}×; descanso protegido {rest} min; cobertura opcional {cover} min; compensação da cobertura {compensation} créditos/min; recuperação {recovery} min; orçamento {budget} créditos.',
+      'Multiplicador de capacidade do moinho {capacity}×; descanso protegido {rest} min; cobertura opcional {cover} min; pagamento da cobertura {compensation} créditos/min; recuperação {recovery} min; orçamento {budget} créditos.',
     prohibitedReason: 'Proibido: {reason}',
     reservations:
       'Remuneração reservada {reserve}; melhoria {improvement}; pagamento máximo de cobertura {maxPay} créditos. Caixa após essas reservas {cash} créditos.',
     volunteers: 'Voluntários qualificados que consentem no momento: {list}.',
-    volunteerEntry: '{role} ({minutes} min de trabalho extra mantido)',
+    volunteerEntry: '{role} ({minutes} min de trabalho extra acumulado)',
     none: 'nenhum',
     aiWhy: 'IA: por que esta resposta?',
     operationalExplanation:
-      'Explicação operacional: {explanation} O multiplicador de capacidade ativa da planta é {capacity}×. A meta de expedição é {target} kg.',
+      'Explicação operacional: {explanation} O multiplicador ativo de capacidade do moinho é {capacity}×. A meta de expedição é de {target} kg.',
     challengeProposal: 'Contestar a proposta em Acordo / Vozes',
     advanceRehearsal: 'Avançar o ensaio em 5 minutos',
     endShift: 'Encerrar o turno agora e revisar',
@@ -495,23 +542,23 @@ export const workplaceLabMessages = defineMessages({
 
     hearResponses: 'Ouvir respostas simuladas da equipe',
     pilotDenies:
-      'A preparação do piloto não permite controle real nem mudanças nas entradas das funções.',
-    adviserAgreement: 'Acordo de trabalho do conselheiro',
+      'A preparação do piloto não permite controle real nem mudanças nas respostas das funções.',
+    adviserAgreement: 'Acordo de trabalho do assessor',
     adviserAgreementText:
-      'Compartilhar preferências é opcional e revogável. Trabalho extra exige o consentimento de cada pessoa. A recusa mantém a remuneração conquistada e a recuperação devida. A recomendação pode ser contestada; a execução delimitada fica dentro do acordo aprovado. Termos revisados invalidam todas as verificações de entendimento.',
-    adviser: 'Conselheiro',
-    adviserAck: 'Confirmação do conselheiro: {status}.',
+      'Compartilhar preferências é opcional e revogável. Trabalho extra exige o consentimento de cada pessoa. A recusa mantém a remuneração já ganha e a recuperação devida. A recomendação pode ser contestada; a execução delimitada fica dentro do acordo aprovado. Termos revisados invalidam todas as verificações de entendimento.',
+    adviser: 'Assessor',
+    adviserAck: 'Confirmação do assessor: {status}.',
     ackRecorded: 'registrada para estes termos',
     ackPending: 'pendente de três respostas corretas',
-    votePending: 'voto sobre a política pendente',
-    policyYesStatus: 'votou sim na política',
-    policyNoStatus: 'votou não na política',
+    votePending: 'voto sobre o plano pendente',
+    policyYesStatus: 'votou sim ao plano',
+    policyNoStatus: 'votou não ao plano',
     publicBoundary: 'Limite público: {boundary}',
     understanding: 'Entendimento: {status}.',
     confirmed: 'confirmado',
     confirmUnderstanding: 'Confirmar entendimento: {role}',
-    policyYes: 'Votar sim na política: {role}',
-    policyNo: 'Votar não na política: {role}',
+    policyYes: 'Votar sim ao plano: {role}',
+    policyNo: 'Votar não ao plano: {role}',
     optionalCover: 'Cobertura opcional: {status}.',
     notAgreed: 'não acordada',
     accepted: 'aceita',
@@ -524,17 +571,17 @@ export const workplaceLabMessages = defineMessages({
     shareForPlanning: 'Compartilhar preferência para o planejamento do turno',
     workChoice: 'Escolha do trabalho: {role}',
     memberTally:
-      'Descanso entregue {rest} min; trabalho extra {extra} min; remuneração conquistada {pay} créditos; compensação paga {compensation} créditos; recuperação entregue {recovery} min; recuperação devida {owed} min.',
+      'Descanso concedido {rest} min; trabalho extra {extra} min; remuneração já ganha {pay} créditos; pagamento da cobertura {compensation} créditos; tempo de recuperação concedido {recovery} min; devido {owed} min.',
     withdrawCover: 'Retirar cobertura opcional: {role}',
     authoredObjections: 'Objeções registradas',
     returnToHandoff: 'Voltar aos controles de passagem de turno',
     objectionAuthor: 'Autor da objeção',
-    aiMind: 'Mente de IA',
+    aiMind: 'Assessor de IA',
     objectionSubject: 'Assunto da objeção',
     recordObjection: 'Registrar objeção',
     noObjections: 'Nenhuma objeção registrada.',
     objectionRecord: 'Registro de objeção: {role} ({kind})',
-    resolvingAuthor: 'Quem resolve a objeção de {kind}',
+    resolvingAuthor: 'Quem resolve a objeção sobre {kind}',
     selectOriginalAuthor: 'Selecione o autor original',
     authorConfirms: 'O autor confirma a resolução',
     executionConditions: 'Condições de execução',
@@ -545,13 +592,13 @@ export const workplaceLabMessages = defineMessages({
 
     actualOutcomes: 'Resultados observados do cenário',
     deliveryLine: 'Entrega: {status}, {delivered} de {target} kg para {customer}.',
-    remainingCommitment: 'Compromisso integral pendente com o cliente: {kg} kg.',
+    remainingCommitment: 'Compromisso total restante com o cliente: {kg} kg.',
     agreementLine: 'Acordo de trabalho: {status}. Resultado geral: {outcome}.',
     complete: 'concluído',
     unfinished: 'inacabado',
     agreedDeferral: 'Adiamento acordado: {kg} kg.',
     accountsLine:
-      'Créditos do local de trabalho: caixa final {cash}; remuneração {wages}; compensação {compensation}; melhorias {improvements}; destinações {allocations}.',
+      'Créditos do local de trabalho: caixa final {cash}; remuneração {wages}; pagamento da cobertura {compensation}; melhorias {improvements}; destinações {allocations}.',
     cumulativeEvidence: 'Evidências acumuladas da campanha',
     totalsLine: (p: {
       shifts: string;
@@ -562,9 +609,9 @@ export const workplaceLabMessages = defineMessages({
       resolved: string;
       raised: string;
     }): string =>
-      `${p.shifts} ${p.shiftsCount === 1 ? 'turno revisado' : 'turnos revisados'}; recusas respeitadas ${p.refusals}; promessas cumpridas ${p.promises}; reparações ${p.repairs}; objeções resolvidas ${p.resolved} de ${p.raised}.`,
+      `${p.shifts} ${p.shiftsCount === 1 ? 'turno revisado' : 'turnos revisados'}; recusas respeitadas ${p.refusals}; promessas cumpridas ${p.promises}; correções ${p.repairs}; objeções resolvidas ${p.resolved} de ${p.raised}.`,
     memberTotals:
-      '{role}: extra {extra} min; descanso {rest} min; remuneração conquistada {pay} créditos; compensação paga {compensation} créditos; recuperação entregue {recovery} min; devida {owed} min.',
+      '{role}: trabalho extra {extra} min; descanso {rest} min; remuneração já ganha {pay} créditos; pagamento da cobertura {compensation} créditos; tempo de recuperação concedido {recovery} min; devido {owed} min.',
     shiftHistory: 'Turno {number}: {title}, expedidos {shipped}; decisão {decision}.',
     shippedDuringShift: '{kg} kg durante este turno',
     shippedOfTarget: '{kg} de {target} kg',
@@ -574,33 +621,33 @@ export const workplaceLabMessages = defineMessages({
     noMoments: 'Nenhum momento da relação registrado ainda.',
     eventMinute: 'Minuto {minute},',
     learningReviewLabel: 'Revisão de aprendizado da cooperativa',
-    learnTogether: 'Aprender juntos com este turno',
+    learnTogether: 'Vamos aprender com este turno',
     compareAnotherHandoff: 'Comparar outra passagem de turno',
-    deliverRecovery: 'Entregar recuperação modelada (5 minutos)',
+    deliverRecovery: 'Conceder recuperação simulada (5 minutos)',
     campaignCompleteMessage:
       'Temporada cooperativa concluída: entrega cumprida e acordo de trabalho respeitado.',
     campaignIncomplete:
       'Revisão da campanha: a entrega ou o acordo de trabalho continua incompleto.',
     continueCampaign: 'Continuar para o próximo turno da campanha',
     startNextGame: 'Iniciar o próximo turno jogável em ritmo didático (1/2x)',
-    startNextWorkshop: 'Iniciar a próxima oficina manual',
+    startNextWorkshop: 'Iniciar a próxima oficina em grupo',
     prepareNextPilot: 'Preparar o próximo rascunho do piloto',
-    returnToSetup: 'Voltar à configuração do exercício',
+    returnToSetup: 'Voltar à configuração da rodada',
     shippedOf: 'Expedidos {shipped} de {target} kg.',
     reviewOpens: 'A revisão abre quando o turno terminar.',
     resumeAfterReloadNote:
-      'Uma recarga pausou este turno no minuto {minute} e expirou todas as autorizações.',
+      'A recarga da página pausou este turno no minuto {minute} e cancelou todas as autorizações.',
     resumeAfterSafetyNote:
-      'Uma parada de emergência ou um simulado pausou este turno no minuto {minute} e expirou todas as autorizações.',
+      'Uma parada de emergência ou um simulado pausou este turno no minuto {minute} e cancelou todas as autorizações.',
     resumeAfterObjectionNote:
-      'Uma objeção pausou este turno no minuto {minute} e expirou todas as autorizações; quem a levantou já a resolveu.',
+      'Uma objeção pausou este turno no minuto {minute} e cancelou todas as autorizações; quem a levantou já a resolveu.',
     resumeShift: 'Retomar o turno com novo consentimento',
     relationshipEvidence: 'Evidências da relação',
     relationshipEvidenceLine:
       'Recusas respeitadas: {refusals}. Promessas cumpridas: {promises}. Objeções abertas: {open}. Confirmações do acordo atual: {confirmed}/{total}.',
-    compareBurdens: 'Compare as cargas',
+    compareBurdens: 'Compare as cargas de trabalho',
     burdenLine:
-      '{role}: descanso entregue {rest} min, extra {extra} min, remuneração conquistada {earned}, compensação paga {compensation} créditos; recuperação entregue {recovery} min; recuperação devida {owed} min.',
+      '{role}: descanso concedido {rest} min, trabalho extra {extra} min, remuneração já ganha {earned}, pagamento da cobertura {compensation} créditos; tempo de recuperação concedido {recovery} min; devido {owed} min.',
     memberGovernance: 'Governança dos cooperados',
     chairLine: 'Presidência: {chair}.',
     notElected: 'não eleita',
@@ -613,7 +660,7 @@ export const workplaceLabMessages = defineMessages({
     retainSurplus:
       'Depois de {reserve} ao Fundo de Reserva e {fates} ao FATES, reter {amount} créditos no Fundo de Reserva para a próxima temporada.',
     distributeSurplus:
-      'Depois de {reserve} ao Fundo de Reserva e {fates} ao FATES, devolver {amount} créditos aos cooperados pelos minutos trabalhados.',
+      'Depois de {reserve} ao Fundo de Reserva e {fates} ao FATES, devolver {amount} créditos aos cooperados conforme os minutos trabalhados.',
     allocateSurplus:
       'Depois de {reserve} ao Fundo de Reserva e {fates} ao FATES, destinar {amount} créditos à comunidade.',
     fromReserve: '{amount} créditos desta compra pagos pelo Fundo de Reserva.',
@@ -642,12 +689,13 @@ export const workplaceLabMessages = defineMessages({
     charterSupports: 'Este estatuto permite o plano selecionado.',
     activationBlockedEnable: 'Ativação bloqueada: ative {practices} primeiro.',
     activationBlockedBreach: 'Ativação bloqueada: o plano viola as proteções mínimas.',
-    sameSeed: 'Comparação com a mesma semente',
-    experimentSeed: 'Semente do experimento',
-    compareAllPlans: 'Comparar todos os planos com esta semente',
-    restartDiscussion: 'Reiniciar a discussão com esta semente',
-    forecastFromPlant: 'Prever a partir do moinho agora',
+    sameSeed: 'Comparação no mesmo cenário',
+    experimentSeed: 'Número do cenário do experimento',
+    compareAllPlans: 'Comparar todos os planos neste cenário',
+    restartDiscussion: 'Reiniciar a discussão neste cenário',
+    forecastFromPlant: 'Prever com o estado atual do moinho',
     forecastPlantLine: (p: {
+      customer: string;
       low: string;
       high: string;
       ship: string;
@@ -655,25 +703,25 @@ export const workplaceLabMessages = defineMessages({
       trucks: string;
       truckCount: number;
     }): string =>
-      `: ensaca de ${p.low} a ${p.high} kg neste turno; no máximo ${p.ship} kg podem sair, e a doca espera ${p.expected} kg em ${p.trucks} ${p.truckCount === 1 ? 'caminhão' : 'caminhões'}.`,
+      `. A linha ensaca de ${p.low} a ${p.high} kg em 90 min. Podem sair no máximo ${p.ship} kg para o pedido ativo (${p.customer}). Somando todos os pedidos, a doca prevê expedir ${p.expected} kg em ${p.trucks} ${p.truckCount === 1 ? 'caminhão' : 'caminhões'}.`,
     forecastPlantAbstain: (p: { expected: string; trucks: string; truckCount: number }): string =>
-      `: o conselheiro se abstém sobre o ensaque; a doca espera ${p.expected} kg em ${p.trucks} ${p.truckCount === 1 ? 'caminhão' : 'caminhões'}.`,
+      `. O assessor não consegue estimar o ensaque nem o limite de expedição do pedido ativo. Somando todos os pedidos, a doca prevê expedir ${p.expected} kg em ${p.trucks} ${p.truckCount === 1 ? 'caminhão' : 'caminhões'}.`,
     forecastNoChange: 'O ritmo é o do próprio moinho: não muda nenhuma expedição.',
     forecastSequence: 'Muda qual pedido sai primeiro.',
-    forecastSeason: 'A temporada expede {kg} kg dos seus pedidos.',
-    forecastBenchWait: 'Nenhum teste de laboratório começa por {minutes} min.',
+    forecastSeason: 'Desse total, {kg} kg contam para a temporada.',
+    forecastBenchWait: 'Por {minutes} min, nenhum teste de laboratório começa.',
     forecastServiceWait: 'As manutenções esperam {minutes} min.',
     armLine:
-      ': previsão {kg} kg; líquido {credits} créditos; extra {extra} min; descanso {rest} min; {verdict}.',
+      ': previsão {kg} kg; líquido {credits} créditos; trabalho extra {extra} min; descanso {rest} min; {verdict}.',
     permitted: 'permitido',
     prohibited: 'proibido',
     pilotChecklist: 'Checklist de preparação do piloto',
     checklistPurpose: 'Combine o propósito e os limites dos participantes.',
     checklistConsent:
       'Obtenha consentimento informado genuíno e decisões autenticadas dos cooperados fora desta demonstração.',
-    checklistData: 'Combine acesso, retenção, desistência e reparações antes de coletar dados.',
-    checklistSafety: 'Revise as obrigações de segurança e legais com as pessoas responsáveis.',
-    checklistSeparate: 'Mantenha o piloto separado do controle da planta real.',
-    downloadJson: 'Baixar JSON do cenário sintético',
+    checklistData: 'Combine acesso, retenção, desistência e soluções antes de coletar dados.',
+    checklistSafety: 'Revise as obrigações legais e de segurança com as pessoas responsáveis.',
+    checklistSeparate: 'Mantenha o piloto separado do controle real do moinho.',
+    downloadJson: 'Baixar JSON do cenário simulado',
   },
 });

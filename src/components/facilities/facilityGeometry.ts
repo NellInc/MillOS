@@ -32,7 +32,41 @@ import {
   type FacilityWallLine,
   type PlanRect,
 } from './facilityLayout';
-import { FACILITY_FINISHES, atlasUv, type AtlasRegion } from './facilityTextures';
+import { ATLAS_SIZE, FACILITY_FINISHES, atlasUv, type AtlasRegion } from './facilityTextures';
+import {
+  LOCKER_BOARD,
+  STAFF_BOARD,
+  curledPaper,
+  noticeSize,
+  type PinnedNotice,
+} from './facilityNotices';
+import { FLOUR_LAB_ON, STAFF_TEA_TABLE } from '../../constants/flourLab';
+import { artOn } from '../../runtime/artSwitches';
+import { drawDeskLampHead, drawDiningChair, drawFloorLamp, drawPendant } from './roomFittings';
+import {
+  drawDoorWear,
+  drawGatheredCurtain,
+  drawJacket,
+  drawJugOfFlowers,
+  drawScatter,
+  drawSettee,
+  drawWornChairShells,
+} from './softThings';
+import { drawPeggedVest, drawSaggingBag } from './pegThings';
+import { drawTeaTable, drawTeaThings } from './staffTea';
+import { drawRoomClock } from './roomClocks';
+import { drawHoseBoard } from './hoseBoard';
+import { bush, crown as treeCrown, hangsFrom, isGreen, palm, sprig, trail } from './roomLeaves';
+
+/** Open lamps, joined chairs and uneven grain. ART B19: the other halves go when it is on for good. */
+const ROOM_CRAFT_ON = artOn('B19');
+/** Every clock on the plant's own time (A18); the hands are drawn by `ClockHands`. */
+const CLOCKS_RUN = artOn('A18');
+/** Real papers, leaves and mirrors, and a room Low also lives in. ART finRooms: likewise. */
+const LIVED_IN = artOn('finRooms');
+/** Cloth that is woven and gives, paint that wears, a curtain that hangs (`softThings.ts`). */
+const SOFT = ROOM_CRAFT_ON && artOn('endHall');
+const MIRROR: FacilityMaterialKey = LIVED_IN ? 'mirror' : 'satin';
 
 /**
  * Geometry for the staff facilities, built once from `facilityLayout.ts`.
@@ -72,9 +106,11 @@ export type FacilityMaterialKey =
   | 'screen'
   | 'lamp'
   | 'glass'
-  | 'obscured';
+  | 'obscured'
+  | 'mirror';
 
-export type FacilityLayer = 'shell' | 'fittings' | 'dressing';
+/** `homely` (`finRooms`): the dressing that Low keeps. The other levels merge it into `dressing`. */
+export type FacilityLayer = 'shell' | 'fittings' | 'dressing' | 'homely';
 
 /** World-metre repeat of each tiled material (absent: UVs are left as authored). */
 const TILE_METRES: Partial<Record<FacilityMaterialKey, number>> = {
@@ -87,6 +123,7 @@ const TILE_METRES: Partial<Record<FacilityMaterialKey, number>> = {
   carpet: FACILITY_FINISHES.carpet.metres,
   ceilingGrid: FACILITY_FINISHES.ceilingGrid.metres,
   stipple: FACILITY_FINISHES.paint.metres,
+  ...(artOn('endHall') && { fabric: FACILITY_FINISHES.cloth.metres }),
 };
 
 type V3 = readonly [number, number, number];
@@ -125,10 +162,16 @@ class FacilityBuilder {
       colors[i * 3 + 1] = _color.g;
       colors[i * 3 + 2] = _color.b;
     }
+    // A leaf's own light and dark (`roomLeaves.ts`).
+    const tint = g.getAttribute('tint');
+    if (tint) {
+      for (let i = 0; i < colors.length; i++) colors[i] *= tint.getX((i / 3) | 0);
+      g.deleteAttribute('tint');
+    }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(count).fill(this.glow), 1));
     const tile = TILE_METRES[key];
-    if (tile) worldUv(g, tile);
+    if (tile) tileUv(g, tile, key);
     else if (uv) mapUvRect(g, uv);
     const id = `${this.layer}:${key}`;
     const list = this.parts.get(id) ?? [];
@@ -234,6 +277,19 @@ class FacilityBuilder {
     this.push(key, g, color);
   }
 
+  /** Any finished shape with position, normal and uv, in place. */
+  shape(
+    key: FacilityMaterialKey,
+    geometry: THREE.BufferGeometry,
+    color = '#ffffff',
+    glow = this.glow
+  ) {
+    const room = this.glow;
+    this.glow = glow;
+    this.push(key, geometry, color);
+    this.glow = room;
+  }
+
   /** A soft lump (leaves, a cushion of soil): a low-poly sphere scaled to `r`. */
   blob(key: FacilityMaterialKey, c: V3, r: V3, color: string, detail = 1) {
     const g = new THREE.IcosahedronGeometry(1, detail);
@@ -242,8 +298,20 @@ class FacilityBuilder {
     this.push(key, g, color);
   }
 
+  /** The small leaves so far, for the ones that hang from them (`finRooms`). */
+  private readonly vine: V3[] = [];
+
   /** Faceted angular cluster (foliage, soil mounds, blooms): DodecahedronGeometry(1, 0). */
   dodeca(key: FacilityMaterialKey, c: V3, r: V3, color: string, rot: V3 = [0, 0, 0]) {
+    if (LIVED_IN && key === 'foliage' && isGreen(color)) {
+      _m.makeRotationFromEuler(_e.set(rot[0], rot[1], rot[2], 'YXZ')).setPosition(c[0], c[1], c[2]);
+      const small = Math.max(...r) < 0.045;
+      const over = small && this.vine.filter((v) => hangsFrom(v, c)).at(-1);
+      if (small) this.vine.push(c);
+      if (over) for (const g of trail(over, c, r[0])) this.push(key, g, color);
+      else for (const g of sprig(r, c[0] * 7 + c[2])) this.push(key, g.applyMatrix4(_m), color);
+      return;
+    }
     const g = new THREE.DodecahedronGeometry(1, 0);
     g.scale(r[0], r[1], r[2]);
     if (rot[0] || rot[1] || rot[2])
@@ -325,7 +393,7 @@ class FacilityBuilder {
         // World UVs must follow the move; prints keep their authored rectangle.
         const key = id.split(':')[1] as FacilityMaterialKey;
         const tile = TILE_METRES[key];
-        if (tile) worldUv(g, tile);
+        if (tile) tileUv(g, tile, key);
         mine.push(g);
       }
       this.parts.set(id, mine);
@@ -333,8 +401,35 @@ class FacilityBuilder {
   }
 }
 
+function tileUv(g: THREE.BufferGeometry, metres: number, key: FacilityMaterialKey) {
+  if (key === 'fabric') clothUv(g, metres);
+  else worldUv(g, metres, ROOM_CRAFT_ON && key === 'oak');
+}
+
+/** The same as `worldUv` with one axis to a triangle, so that no thread is torn on a round edge. */
+function clothUv(g: THREE.BufferGeometry, metres: number) {
+  const pos = g.getAttribute('position');
+  const uv = new Float32Array(pos.count * 2);
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1).sub(a);
+    c.fromBufferAttribute(pos, i + 2).sub(a);
+    const n = b.cross(c);
+    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    const across = ax > ay && ax > az ? 2 : 0;
+    const up = ay >= ax && ay >= az ? 2 : 1;
+    for (let k = i; k < i + 3; k++) {
+      uv[k * 2] = pos.getComponent(k, across) / metres;
+      uv[k * 2 + 1] = pos.getComponent(k, up) / metres;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 /** UVs from world position, per face axis: walls (z|x, y), floors (x, z). */
-function worldUv(g: THREE.BufferGeometry, metres: number) {
+function worldUv(g: THREE.BufferGeometry, metres: number, grained = false) {
+  if (grained) return grainUv(g, metres);
   const pos = g.getAttribute('position');
   const nrm = g.getAttribute('normal');
   const uv = new Float32Array(pos.count * 2);
@@ -358,6 +453,27 @@ function worldUv(g: THREE.BufferGeometry, metres: number) {
     uv[i * 2 + 1] = v / metres;
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/** The same, with the grain (the texture's v) running down the length of the piece. */
+function grainUv(g: THREE.BufferGeometry, metres: number) {
+  g.computeBoundingBox();
+  const size = g.boundingBox!.getSize(_s);
+  const along = size.y >= size.x && size.y >= size.z ? 1 : size.x >= size.z ? 0 : 2;
+  const pos = g.getAttribute('position');
+  const nrm = g.getAttribute('normal');
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const n = [Math.abs(nrm.getX(i)), Math.abs(nrm.getY(i)), Math.abs(nrm.getZ(i))];
+    // The end of a board shows its last inch of grain, cut across.
+    n[along] *= 0.5;
+    const facing = n[0] >= n[1] && n[0] >= n[2] ? 0 : n[1] >= n[2] ? 1 : 2;
+    const across = 3 - along - (facing === along ? (along + 1) % 3 : facing);
+    uv[i * 2] = pos.getComponent(i, across) / metres;
+    uv[i * 2 + 1] = pos.getComponent(i, along) / metres;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.boundingBox = null;
 }
 
 /** Remap a 0-1 UV quad onto an atlas rectangle. */
@@ -970,6 +1086,22 @@ function plant(b: FacilityBuilder, at: V3, size: number, seed: number, tall = fa
     [0, seed * 0.9, 0]
   );
   const crown = at[1] + potH + (tall ? 0.54 * size : 0.09 * size);
+  // ART finRooms: the lumps below go when finRooms is on for good.
+  if (LIVED_IN) {
+    const put = (geometry: THREE.BufferGeometry, colour: string) =>
+      b.shape('foliage', geometry, colour);
+    if (!tall) return bush(put, [at[0], at[1] + potH + 0.01, at[2]], size, seed);
+    b.cylinder(
+      'oak',
+      [at[0], at[1] + potH, at[2]],
+      0.011,
+      0.019,
+      crown - at[1] - potH + 0.2 * size,
+      '#6a4a2e',
+      7
+    );
+    return treeCrown(put, [at[0], crown + 0.2 * size, at[2]], size, seed);
+  }
   if (tall) {
     b.cylinder(
       'oak',
@@ -1049,6 +1181,29 @@ function plant(b: FacilityBuilder, at: V3, size: number, seed: number, tall = fa
   );
 }
 
+/** Papers on a board whose middle is `at`, each held by a round-headed pin. */
+function pinUp(b: FacilityBuilder, at: V3, yaw: number, papers: readonly PinnedNotice[]) {
+  b.local(at, yaw, (l) =>
+    papers.forEach(({ id, u, v, tilt, pin }, n) => {
+      const top = noticeSize(id)[1] / 2 - 0.016;
+      l.shape(
+        'print',
+        curledPaper(id, ATLAS_SIZE, n + at[2])
+          .rotateZ(tilt)
+          .translate(u, v, 0.002)
+      );
+      const [x, y] = [u - top * Math.sin(tilt), v + top * Math.cos(tilt)];
+      l.shape(
+        'satin',
+        new THREE.SphereGeometry(0.0095, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2)
+          .rotateX(Math.PI / 2)
+          .translate(x, y, 0.006),
+        pin
+      );
+    })
+  );
+}
+
 /** A framed print on a wall: frame box, mount and the print itself 3 mm proud. */
 function framedPrint(
   b: FacilityBuilder,
@@ -1090,7 +1245,17 @@ function facingVector(f: Facing): V3 {
 }
 
 /** A dining chair in its own frame: seat centre at the origin, facing +z. */
-function diningChair(b: FacilityBuilder, shell: string) {
+function diningChair(b: FacilityBuilder, shell: string, worn = -1) {
+  if (SOFT && worn >= 0) {
+    drawDiningChair(b.shape.bind(b), shell, FACILITY_FLOOR_TOP, C.oak, false);
+    drawWornChairShells(b.shape.bind(b), shell, worn);
+    return;
+  }
+  if (ROOM_CRAFT_ON) {
+    drawDiningChair(b.shape.bind(b), shell, FACILITY_FLOOR_TOP, C.oak);
+    return;
+  }
+  // ART B19: this chair, its back clear of its seat, goes when B19 is on for good.
   for (const [x, z] of [
     [-0.18, -0.18],
     [0.18, -0.18],
@@ -1103,6 +1268,106 @@ function diningChair(b: FacilityBuilder, shell: string) {
   b.rbox('satin', [0, 0.464, 0], [0.44, 0.044, 0.42], shell, 0.016, 2);
   b.rbox('satin', [0, 0.695, -0.198], [0.42, 0.31, 0.042], shell, 0.018, 2, 0, -0.12);
   b.rbox('fabric', [0, 0.494, 0.01], [0.38, 0.024, 0.36], '#e9dfcc', 0.01, 2);
+}
+
+/** A hard hat set down on a table: dome, ridge, and a brim that is longer over the eyes. */
+function hardHat(b: FacilityBuilder, [x, y, z]: V3, yaw: number, colour: string) {
+  b.local([x, y, z], yaw, (l) => {
+    l.shape(
+      'satin',
+      new THREE.LatheGeometry(
+        [
+          [0.127, 0.012],
+          [0.126, 0.02],
+          [0.113, 0.026],
+          [0.112, 0.06],
+          [0.1, 0.1],
+          [0.072, 0.13],
+          [0.036, 0.145],
+          [0.0001, 0.149],
+        ].map(([r, h]) => new THREE.Vector2(r, h)),
+        20
+      ).scale(0.92, 1, 1.12),
+      colour
+    );
+    const peak = new THREE.CylinderGeometry(0.108, 0.114, 0.008, 14, 1, false, -1, 2);
+    l.shape('satin', peak.scale(0.95, 1, 1.5).translate(0, 0.016, 0.012), colour);
+    for (const dx of [-0.02, 0, 0.02]) {
+      const ridge = new THREE.TorusGeometry(0.122, 0.006, 4, 10, Math.PI * 0.8)
+        .rotateZ(Math.PI * 0.1)
+        .rotateY(Math.PI / 2);
+      l.shape('satin', ridge.translate(dx, 0.026, 0), colour);
+    }
+  });
+}
+
+/** The sofa along the east wall and the armchair across from it, with the cushions thrown on them. */
+function drawSofaCorner(b: FacilityBuilder) {
+  const { sofa: so, armchair } = STAFF_ROOM;
+  const floor = FACILITY_FLOOR_TOP;
+  const own = (g: THREE.BufferGeometry) => g;
+  const tilt = (at: V3, yaw: number, roll: number) => (g: THREE.BufferGeometry) =>
+    g
+      .rotateX(Math.PI / 2 - 0.42)
+      .rotateZ(roll)
+      .rotateY(yaw)
+      .translate(...at);
+  b.local([so.maxX, 0, (so.minZ + so.maxZ) / 2], -Math.PI / 2, (l) => {
+    const put = l.shape.bind(l);
+    drawSettee(put, own, { wide: so.maxZ - so.minZ, deep: so.maxX - so.minX, places: 2, floor }, [
+      '#486584',
+      '#5b7a99',
+      '#557392',
+      '#37506a',
+    ]);
+    drawScatter(put, tilt([-0.6, 0.69, 0.33], 0.12, 0.16), 0.36, '#d39a45', '#8f6424');
+    drawScatter(put, tilt([0.57, 0.685, 0.34], -0.16, -0.24), 0.34, '#b5573c', '#7c3725');
+  });
+  b.local([armchair.x, 0, armchair.z], (Math.PI * 3) / 4, (l) => {
+    const put = l.shape.bind(l);
+    const back = (g: THREE.BufferGeometry) => g.translate(0, 0, -0.38);
+    drawSettee(put, back, { wide: 0.8, deep: 0.77, places: 1, floor }, [
+      '#bd8b33',
+      '#d6a54d',
+      '#c9963a',
+      '#8a621f',
+    ]);
+    drawScatter(put, tilt([0.03, 0.66, -0.06], 0.1, 0.12), 0.31, '#4f6d8c', '#31475d');
+  });
+}
+
+/**
+ * The shadow line round a door's panel: the step itself is a few millimetres, less than a pixel
+ * from across the room, and broke into dashes.
+ */
+function panelLine(
+  b: FacilityBuilder,
+  [x0, x1, y0, y1]: readonly [number, number, number, number],
+  z: number
+) {
+  const wide = 0.012;
+  for (const [ax, ay, bx, by] of [
+    [x0, y0, x0 + wide, y1],
+    [x1 - wide, y0, x1, y1],
+    [x0 + wide, y0, x1 - wide, y0 + wide],
+    [x0 + wide, y1 - wide, x1 - wide, y1],
+  ])
+    b.span('satin', [ax, ay, z - 0.004], [bx, by, z + 0.001], '#5c7663');
+}
+
+/** A framed front for a flat wall-cupboard door, its paint worn about the pull and along its foot. */
+function shakerDoor(b: FacilityBuilder, x0: number, x1: number, z: number, seed: number) {
+  const [y0, y1, rail, out] = [1.455, 2.145, 0.062, 0.007];
+  for (const [ax, ay, bx, by] of [
+    [x0, y0, x0 + rail, y1],
+    [x1 - rail, y0, x1, y1],
+    [x0 + rail, y0, x1 - rail, y0 + rail],
+    [x0 + rail, y1 - rail, x1 - rail, y1],
+  ])
+    b.span('satin', [ax, ay, z - 0.004], [bx, by, z + out], C.kitchen);
+  panelLine(b, [x0 + rail, x1 - rail, y0 + rail, y1 - rail], z);
+  const pull = [(x0 + x1) / 2, 1.56] as const;
+  drawDoorWear(b.shape.bind(b), { x0, x1, y0, y1, z: z + out + 0.0008, pull }, seed);
 }
 
 /** A table: oak top on four legs, centred at the origin. */
@@ -1123,6 +1388,11 @@ function table(b: FacilityBuilder, halfX: number, halfZ: number, top: number) {
 /** A ceiling pendant over `x, z`: cord, shade, and its glowing underside. */
 function pendant(b: FacilityBuilder, x: number, z: number, drop: number, shade: string) {
   const bottom = FACILITY_CEILING - drop;
+  if (ROOM_CRAFT_ON) {
+    drawPendant(b.shape.bind(b), x, z, bottom, FACILITY_CEILING, shade);
+    return;
+  }
+  // ART B19: this shut cone goes when B19 is on for good.
   b.cylinder('metal', [x, FACILITY_CEILING - 0.03, z], 0.05, 0.05, 0.03, '#2b2d30', 12);
   b.cylinder('metal', [x, bottom + 0.16, z], 0.004, 0.004, drop - 0.19, '#2b2d30', 4);
   b.cylinder('satin', [x, bottom, z], 0.05, 0.22, 0.16, shade, 20);
@@ -1171,6 +1441,14 @@ function buildStaffRoom(b: FacilityBuilder) {
       [x1 - 0.045, 0.78, c.maxZ + 0.022],
       '#b08d57'
     );
+    if (SOFT) {
+      panelLine(b, [x0 + 0.048, x1 - 0.048, 0.158, 0.802], c.maxZ - 0.002);
+      drawDoorWear(
+        b.shape.bind(b),
+        { x0, x1, y0: 0.105, y1: 0.855, z: c.maxZ - 0.0008, pull: [x1 - 0.05, 0.7] },
+        k + 1
+      );
+    }
   }
   const top = S.worktopTop;
   const sinkX0 = S.sinkCentreX - 0.25;
@@ -1235,6 +1513,7 @@ function buildStaffRoom(b: FacilityBuilder) {
         [x0 + k * w + w / 2 + 0.008, 1.62, c.minZ + 0.345],
         '#b08d57'
       );
+      if (SOFT) shakerDoor(b, x0 + k * w + 0.003, x0 + (k + 1) * w - 0.003, c.minZ + 0.328, k + x0);
     }
     b.quad('lamp', [(x0 + x1) / 2, 1.444, c.minZ + 0.26], x1 - x0 - 0.1, 0.04, '-y', '#ffdca8');
   }
@@ -1283,103 +1562,115 @@ function buildStaffRoom(b: FacilityBuilder) {
   // Tables and their chairs; each table end is left free for a wheelchair.
   for (const t of S.tables)
     b.local([t.x, 0, t.z], 0, (l) => table(l, S.tableHalf[0], S.tableHalf[1], 0.74));
+  if (FLOUR_LAB_ON)
+    b.local(STAFF_TEA_TABLE.centre, 0, (l) =>
+      drawTeaTable((key, g, colour) => l.shape(key, g, colour), F)
+    );
   FACILITY_SEATS.filter((s) => s.room === 'staff-room' && s.kind === 'chair').forEach((s, k) =>
-    b.local(s.position, s.rotation, (l) => diningChair(l, SEAT_SHELLS[k % SEAT_SHELLS.length]))
+    b.local(s.position, s.rotation, (l) => {
+      diningChair(l, SEAT_SHELLS[k % SEAT_SHELLS.length], k);
+      if (SOFT && s.id === 'staff-table-south-ne')
+        drawJacket(l.shape.bind(l), '#4a5d6b', '#7d7a70');
+    })
   );
   // The sofa corner: sculpted rounded cushions, rolled arms, and plump throw pillows.
   const so = S.sofa;
-  const soMidZ = (so.minZ + so.maxZ) / 2;
-  b.rspan(
-    'fabric',
-    [so.minX + 0.04, 0.1, so.minZ + 0.01],
-    [so.maxX, 0.39, so.maxZ - 0.01],
-    '#4c6988',
-    0.03,
-    2
-  );
-  for (const [z0, z1] of [
-    [so.minZ + 0.15, soMidZ - 0.008],
-    [soMidZ + 0.008, so.maxZ - 0.15],
-  ]) {
-    // Plump rounded seat cushions and contoured back cushions.
+  if (SOFT) drawSofaCorner(b);
+  // ART endHall: these plain blocks go when endHall is on for good.
+  else {
+    const soMidZ = (so.minZ + so.maxZ) / 2;
     b.rspan(
       'fabric',
-      [so.minX + 0.025, 0.385, z0],
-      [so.maxX - 0.19, 0.525, z1],
-      '#5b7a99',
-      0.038,
+      [so.minX + 0.04, 0.1, so.minZ + 0.01],
+      [so.maxX, 0.39, so.maxZ - 0.01],
+      '#4c6988',
+      0.03,
       2
+    );
+    for (const [z0, z1] of [
+      [so.minZ + 0.15, soMidZ - 0.008],
+      [soMidZ + 0.008, so.maxZ - 0.15],
+    ]) {
+      // Plump rounded seat cushions and contoured back cushions.
+      b.rspan(
+        'fabric',
+        [so.minX + 0.025, 0.385, z0],
+        [so.maxX - 0.19, 0.525, z1],
+        '#5b7a99',
+        0.038,
+        2
+      );
+      b.rbox(
+        'fabric',
+        [so.maxX - 0.14, 0.67, (z0 + z1) / 2],
+        [0.16, 0.38, z1 - z0 - 0.01],
+        '#557392',
+        0.042,
+        2,
+        0,
+        0,
+        -0.12
+      );
+    }
+    // Rear upholstered back shell behind the back cushions.
+    b.rspan(
+      'fabric',
+      [so.maxX - 0.11, 0.38, so.minZ + 0.12],
+      [so.maxX, 0.85, so.maxZ - 0.12],
+      '#46617e',
+      0.03,
+      2
+    );
+    // Rolled armrests flanking both ends.
+    for (const z of [so.minZ, so.maxZ - 0.15])
+      b.rspan('fabric', [so.minX + 0.035, 0.36, z], [so.maxX, 0.65, z + 0.15], '#486584', 0.044, 2);
+    for (const z of [so.minZ + 0.06, so.maxZ - 0.06])
+      for (const x of [so.minX + 0.09, so.maxX - 0.08]) {
+        b.cylinder('oak', [x, F + 0.015, z], 0.022, 0.015, 0.09, '#6a4a2e', 8);
+        b.cylinder('metal', [x, F, z], 0.016, 0.015, 0.018, '#b08d57', 8);
+      }
+    // Plump rounded scatter cushions.
+    b.rbox(
+      'fabric',
+      [so.maxX - 0.27, 0.65, so.minZ + 0.42],
+      [0.13, 0.34, 0.34],
+      '#d39a45',
+      0.04,
+      2,
+      0.12,
+      0,
+      0.28
     );
     b.rbox(
       'fabric',
-      [so.maxX - 0.14, 0.67, (z0 + z1) / 2],
-      [0.16, 0.38, z1 - z0 - 0.01],
-      '#557392',
-      0.042,
+      [so.maxX - 0.27, 0.65, so.maxZ - 0.45],
+      [0.13, 0.32, 0.32],
+      '#b5573c',
+      0.04,
       2,
+      -0.1,
       0,
-      0,
-      -0.12
+      0.28
     );
+    // Armchair, angled at the coffee table: rounded seat, winged contoured back, rolled arms.
+    b.local([S.armchair.x, 0, S.armchair.z], (Math.PI * 3) / 4, (l) => {
+      l.rspan('fabric', [-0.38, 0.1, -0.36], [0.38, 0.39, 0.38], '#c49236', 0.032, 2);
+      l.rspan('fabric', [-0.28, 0.385, -0.25], [0.28, 0.51, 0.34], '#d6a54d', 0.038, 2);
+      l.rbox('fabric', [0, 0.65, -0.29], [0.62, 0.46, 0.17], '#c9963a', 0.045, 2, 0, -0.14);
+      l.rspan('fabric', [-0.385, 0.36, -0.26], [-0.255, 0.63, 0.37], '#bd8b33', 0.042, 2);
+      l.rspan('fabric', [0.255, 0.36, -0.26], [0.385, 0.63, 0.37], '#bd8b33', 0.042, 2);
+      l.rbox('fabric', [0, 0.6, -0.17], [0.36, 0.22, 0.11], '#4f6d8c', 0.035, 2, 0, -0.24);
+      for (const [x, z] of [
+        [-0.31, -0.31],
+        [0.31, -0.31],
+        [-0.31, 0.31],
+        [0.31, 0.31],
+      ]) {
+        l.cylinder('oak', [x, FACILITY_FLOOR_TOP + 0.015, z], 0.022, 0.015, 0.09, '#6a4a2e', 8);
+        l.cylinder('metal', [x, FACILITY_FLOOR_TOP, z], 0.016, 0.015, 0.018, '#b08d57', 8);
+      }
+    });
   }
-  // Rear upholstered back shell behind the back cushions.
-  b.rspan(
-    'fabric',
-    [so.maxX - 0.11, 0.38, so.minZ + 0.12],
-    [so.maxX, 0.85, so.maxZ - 0.12],
-    '#46617e',
-    0.03,
-    2
-  );
-  // Rolled armrests flanking both ends.
-  for (const z of [so.minZ, so.maxZ - 0.15])
-    b.rspan('fabric', [so.minX + 0.035, 0.36, z], [so.maxX, 0.65, z + 0.15], '#486584', 0.044, 2);
-  for (const z of [so.minZ + 0.06, so.maxZ - 0.06])
-    for (const x of [so.minX + 0.09, so.maxX - 0.08]) {
-      b.cylinder('oak', [x, F + 0.015, z], 0.022, 0.015, 0.09, '#6a4a2e', 8);
-      b.cylinder('metal', [x, F, z], 0.016, 0.015, 0.018, '#b08d57', 8);
-    }
-  // Plump rounded scatter cushions.
-  b.rbox(
-    'fabric',
-    [so.maxX - 0.27, 0.65, so.minZ + 0.42],
-    [0.13, 0.34, 0.34],
-    '#d39a45',
-    0.04,
-    2,
-    0.12,
-    0,
-    0.28
-  );
-  b.rbox(
-    'fabric',
-    [so.maxX - 0.27, 0.65, so.maxZ - 0.45],
-    [0.13, 0.32, 0.32],
-    '#b5573c',
-    0.04,
-    2,
-    -0.1,
-    0,
-    0.28
-  );
-  // Armchair, angled at the coffee table: rounded seat, winged contoured back, rolled arms.
-  b.local([S.armchair.x, 0, S.armchair.z], (Math.PI * 3) / 4, (l) => {
-    l.rspan('fabric', [-0.38, 0.1, -0.36], [0.38, 0.39, 0.38], '#c49236', 0.032, 2);
-    l.rspan('fabric', [-0.28, 0.385, -0.25], [0.28, 0.51, 0.34], '#d6a54d', 0.038, 2);
-    l.rbox('fabric', [0, 0.65, -0.29], [0.62, 0.46, 0.17], '#c9963a', 0.045, 2, 0, -0.14);
-    l.rspan('fabric', [-0.385, 0.36, -0.26], [-0.255, 0.63, 0.37], '#bd8b33', 0.042, 2);
-    l.rspan('fabric', [0.255, 0.36, -0.26], [0.385, 0.63, 0.37], '#bd8b33', 0.042, 2);
-    l.rbox('fabric', [0, 0.6, -0.17], [0.36, 0.22, 0.11], '#4f6d8c', 0.035, 2, 0, -0.24);
-    for (const [x, z] of [
-      [-0.31, -0.31],
-      [0.31, -0.31],
-      [-0.31, 0.31],
-      [0.31, 0.31],
-    ]) {
-      l.cylinder('oak', [x, FACILITY_FLOOR_TOP + 0.015, z], 0.022, 0.015, 0.09, '#6a4a2e', 8);
-      l.cylinder('metal', [x, FACILITY_FLOOR_TOP, z], 0.016, 0.015, 0.018, '#b08d57', 8);
-    }
-  });
   // Coffee table on the rug.
   b.local([S.coffeeTable.x, 0, S.coffeeTable.z], 0, (l) => table(l, 0.45, 0.27, 0.42));
   const rug = S.rug;
@@ -1393,14 +1684,18 @@ function buildStaffRoom(b: FacilityBuilder) {
     [0, 0, 1, 1]
   );
   // Notice board, photographs of the mill's history, clock.
-  b.layer = 'dressing';
+  b.layer = LIVED_IN ? 'homely' : 'dressing';
   b.box('oak', [i.minX + 0.015, 1.55, -32.8], [0.03, 1.06, 1.56], C.oak);
   b.quad('print', [i.minX + 0.033, 1.55, -32.8], 1.5, 1.0, '+x', '#ffffff', 'noticeBoard');
+  if (LIVED_IN) pinUp(b, [i.minX + 0.033, 1.55, -32.8], Math.PI / 2, STAFF_BOARD);
   framedPrint(b, [i.minX, 1.55, -31.15], '+x', 0.48, 0.36, 'photoWaterMill');
   framedPrint(b, [i.minX, 1.55, -30.25], '+x', 0.48, 0.36, 'photoWagons');
   framedPrint(b, [-15.72, 1.6, i.maxZ], '-z', 0.4, 0.3, 'photoRollerHall');
-  b.cylinder('satin', [-13.35, 2.52, i.maxZ - 0.03], 0.17, 0.17, 0.03, '#2c3b35', 28, 'z');
-  b.quad('print', [-13.35, 2.52, i.maxZ - 0.033], 0.3, 0.3, '-z', '#ffffff', 'clock');
+  // ART A18: one clock to a room; this second one goes when A18 is on for good.
+  if (!CLOCKS_RUN) {
+    b.cylinder('satin', [-13.35, 2.52, i.maxZ - 0.03], 0.17, 0.17, 0.03, '#2c3b35', 28, 'z');
+    b.quad('print', [-13.35, 2.52, i.maxZ - 0.033], 0.3, 0.3, '-z', '#ffffff', 'clock');
+  }
   // Kitchen things: sculpted electric kettle, mugs with curved handles, tea tins, rounded microwave.
   b.cylinder('satin', [-13.7, top, -36.2], 0.098, 0.102, 0.018, '#2b2d30', 18);
   b.cylinder('metal', [-13.7, top + 0.018, -36.2], 0.092, 0.095, 0.022, '#cfd5d8', 18);
@@ -1429,6 +1724,7 @@ function buildStaffRoom(b: FacilityBuilder) {
       10
     );
   });
+  b.layer = 'dressing';
   ['#2f5d8a', '#b5352b', '#e2b12f'].forEach((col, k) => {
     const x = -16.1 + k * 0.13;
     const h = 0.15 - k * 0.02;
@@ -1732,6 +2028,7 @@ function buildStaffRoom(b: FacilityBuilder) {
   b.cylinder('satin', [-12.425, 0.965, fz + 0.003], 0.013, 0.013, 0.007, '#d5a03a', 10, 'z');
   // Framed calendar on the south wall above the recycling bins
   framedPrint(b, [-11.82, 1.44, i.minZ], '+z', 0.36, 0.36, 'calendar', '#4a3a2c');
+  b.layer = LIVED_IN ? 'homely' : 'dressing';
   // West wall architectural craft: fluted panel radiator under noticeboard + oak coat-hook rail with draped hi-vis jacket & tote
   const radX0 = i.minX + 0.022;
   const radX1 = i.minX + 0.095;
@@ -1760,54 +2057,60 @@ function buildStaffRoom(b: FacilityBuilder) {
     b.cylinder('metal', [i.minX + 0.024, 1.6, pz], 0.01, 0.01, 0.036, '#b08d57', 8, 'x');
     b.cylinder('metal', [i.minX + 0.058, 1.6, pz], 0.015, 0.015, 0.01, '#b08d57', 8, 'x');
   }
-  // Draped hi-vis safety jacket on hook 1 (strictly proud of 0.02 m dado rail)
-  b.rspan(
-    'fabric',
-    [i.minX + 0.028, 1.06, -34.23],
-    [i.minX + 0.112, 1.58, -33.99],
-    '#e5c136',
-    0.022,
-    2
-  );
-  b.rspan(
-    'fabric',
-    [i.minX + 0.028, 0.96, -34.23],
-    [i.minX + 0.112, 1.1, -33.99],
-    '#2a3846',
-    0.016,
-    1
-  );
-  for (const ry of [1.14, 1.32] as const) {
-    b.span('satin', [i.minX + 0.108, ry, -34.22], [i.minX + 0.117, ry + 0.038, -34.0], '#d6dde0');
+  if (LIVED_IN) {
+    drawPeggedVest(b.shape.bind(b), [i.minX, 1.6, -34.12], '#e5c136', '#a78d24', '#d6dde0');
+    drawSaggingBag(b.shape.bind(b), [i.minX, 1.6, -33.78], '#e6dcc8', '#b56042', '#8a5d3b');
+  } else {
+    // ART finRooms: these flat pieces go when finRooms is on for good.
+    // Draped hi-vis safety jacket on hook 1 (strictly proud of 0.02 m dado rail)
+    b.rspan(
+      'fabric',
+      [i.minX + 0.028, 1.06, -34.23],
+      [i.minX + 0.112, 1.58, -33.99],
+      '#e5c136',
+      0.022,
+      2
+    );
+    b.rspan(
+      'fabric',
+      [i.minX + 0.028, 0.96, -34.23],
+      [i.minX + 0.112, 1.1, -33.99],
+      '#2a3846',
+      0.016,
+      1
+    );
+    for (const ry of [1.14, 1.32] as const) {
+      b.span('satin', [i.minX + 0.108, ry, -34.22], [i.minX + 0.117, ry + 0.038, -34.0], '#d6dde0');
+    }
+    // Woven canvas tote bag hanging on hook 3
+    b.rspan(
+      'fabric',
+      [i.minX + 0.028, 1.12, -33.89],
+      [i.minX + 0.092, 1.44, -33.67],
+      '#e6dcc8',
+      0.014,
+      1
+    );
+    b.rspan(
+      'fabric',
+      [i.minX + 0.03, 1.12, -33.888],
+      [i.minX + 0.095, 1.24, -33.672],
+      '#b56042',
+      0.01,
+      1
+    );
+    b.torus(
+      'fabric',
+      [i.minX + 0.056, 1.49, -33.78],
+      0.075,
+      0.008,
+      Math.PI,
+      '#8a5d3b',
+      [0, Math.PI / 2, 0],
+      6,
+      10
+    );
   }
-  // Woven canvas tote bag hanging on hook 3
-  b.rspan(
-    'fabric',
-    [i.minX + 0.028, 1.12, -33.89],
-    [i.minX + 0.092, 1.44, -33.67],
-    '#e6dcc8',
-    0.014,
-    1
-  );
-  b.rspan(
-    'fabric',
-    [i.minX + 0.03, 1.12, -33.888],
-    [i.minX + 0.095, 1.24, -33.672],
-    '#b56042',
-    0.01,
-    1
-  );
-  b.torus(
-    'fabric',
-    [i.minX + 0.056, 1.49, -33.78],
-    0.075,
-    0.008,
-    Math.PI,
-    '#8a5d3b',
-    [0, Math.PI / 2, 0],
-    6,
-    10
-  );
   framedPrint(b, [i.minX, 2.02, -33.96], '+x', 0.44, 0.3, 'rota', '#4a3a2c');
   // Woven cotton floor runners: kitchenette runner rug & muted bordered dining area rug under center table
   b.rspan('fabric', [-16.1, F, -35.8], [-13.0, F + 0.007, -35.12], '#2d3a3e', 0.003, 1);
@@ -1827,9 +2130,16 @@ function buildStaffRoom(b: FacilityBuilder) {
   b.rspan('fabric', [-15.55, F, -34.62], [-13.65, F + 0.006, -32.78], '#31424e', 0.003, 1);
   b.span('fabric', [-15.42, F + 0.006, -34.49], [-13.78, F + 0.009, -32.91], '#c7baa3');
   b.span('fabric', [-15.35, F + 0.009, -34.42], [-13.85, F + 0.011, -32.98], '#d8ceb9');
+  b.layer = 'dressing';
   // Linen table runners (0.26 m wide), fruit bowl with banana & apples, teapot, biscuit plate, mugs with handles & grounded vase flowers.
-  const [tn, ts] = [S.tables[1], S.tables[0]];
-  for (const tb of [tn, ts] as const) {
+  // ART B18: the north table (tn) and everything on it goes when B18 is on for good.
+  const ts = S.tables[0];
+  const tn: { readonly x: number; readonly z: number } | undefined = S.tables[1];
+  if (FLOUR_LAB_ON)
+    b.local(STAFF_TEA_TABLE.centre, 0, (l) =>
+      drawTeaThings((key, g, colour) => l.shape(key, g, colour))
+    );
+  for (const tb of tn ? [tn, ts] : [ts]) {
     b.span(
       'fabric',
       [tb.x - 0.56, 0.74, tb.z - 0.13],
@@ -1845,58 +2155,74 @@ function buildStaffRoom(b: FacilityBuilder) {
       );
     }
   }
-  b.cylinder('satin', [tn.x, 0.745, tn.z], 0.14, 0.08, 0.07, '#f1ebe0', 18);
-  for (const [dx, dz, col] of [
-    [0.04, 0.02, '#e88a2a'],
-    [-0.05, 0.03, '#e88a2a'],
-    [0.0, -0.05, '#9cbf3a'],
-    [-0.04, -0.03, '#c84232'],
-  ] as const)
-    b.dodeca('satin', [tn.x + dx, 0.822, tn.z + dz], [0.038, 0.036, 0.038], col);
-  // Curved yellow banana resting along the fruit bowl rim
-  b.torus(
-    'satin',
-    [tn.x + 0.045, 0.825, tn.z - 0.03],
-    0.068,
-    0.016,
-    Math.PI * 0.72,
-    '#e8c436',
-    [Math.PI / 2 - 0.25, 0.3, 0.6],
-    6,
-    10
-  );
-  // Glazed teal ceramic teapot on oak trivet & small biscuit plate on the foreground dining table
-  b.cylinder('oak', [tn.x - 0.26, 0.74, tn.z - 0.24], 0.085, 0.085, 0.008, '#9a6d3f', 14);
-  b.dodeca('satin', [tn.x - 0.26, 0.812, tn.z - 0.24], [0.076, 0.062, 0.076], '#3f7f7a');
-  b.cylinder('satin', [tn.x - 0.26, 0.868, tn.z - 0.24], 0.034, 0.042, 0.018, '#3f7f7a', 12);
-  b.cylinder('satin', [tn.x - 0.26, 0.886, tn.z - 0.24], 0.014, 0.012, 0.014, '#e6dcc8', 10);
-  b.torus(
-    'satin',
-    [tn.x - 0.19, 0.818, tn.z - 0.24],
-    0.04,
-    0.009,
-    Math.PI,
-    '#3f7f7a',
-    [0, 0, -Math.PI / 2],
-    6,
-    10
-  );
-  b.box('satin', [tn.x - 0.34, 0.835, tn.z - 0.24], [0.065, 0.018, 0.018], '#3f7f7a', 0, 0, -0.55);
-  b.cylinder('satin', [tn.x + 0.06, 0.74, tn.z + 0.24], 0.078, 0.056, 0.012, '#f5f1e8', 16);
-  b.cylinder('paint', [tn.x + 0.04, 0.752, tn.z + 0.23], 0.028, 0.028, 0.009, '#b88346', 12);
-  b.cylinder('paint', [tn.x + 0.08, 0.754, tn.z + 0.25], 0.028, 0.028, 0.009, '#6e4228', 12);
+  if (tn) {
+    b.cylinder('satin', [tn.x, 0.745, tn.z], 0.14, 0.08, 0.07, '#f1ebe0', 18);
+    for (const [dx, dz, col] of [
+      [0.04, 0.02, '#e88a2a'],
+      [-0.05, 0.03, '#e88a2a'],
+      [0.0, -0.05, '#9cbf3a'],
+      [-0.04, -0.03, '#c84232'],
+    ] as const)
+      b.dodeca('satin', [tn.x + dx, 0.822, tn.z + dz], [0.038, 0.036, 0.038], col);
+    // Curved yellow banana resting along the fruit bowl rim
+    b.torus(
+      'satin',
+      [tn.x + 0.045, 0.825, tn.z - 0.03],
+      0.068,
+      0.016,
+      Math.PI * 0.72,
+      '#e8c436',
+      [Math.PI / 2 - 0.25, 0.3, 0.6],
+      6,
+      10
+    );
+    // Glazed teal ceramic teapot on oak trivet & small biscuit plate on the foreground dining table
+    b.cylinder('oak', [tn.x - 0.26, 0.74, tn.z - 0.24], 0.085, 0.085, 0.008, '#9a6d3f', 14);
+    b.dodeca('satin', [tn.x - 0.26, 0.812, tn.z - 0.24], [0.076, 0.062, 0.076], '#3f7f7a');
+    b.cylinder('satin', [tn.x - 0.26, 0.868, tn.z - 0.24], 0.034, 0.042, 0.018, '#3f7f7a', 12);
+    b.cylinder('satin', [tn.x - 0.26, 0.886, tn.z - 0.24], 0.014, 0.012, 0.014, '#e6dcc8', 10);
+    b.torus(
+      'satin',
+      [tn.x - 0.19, 0.818, tn.z - 0.24],
+      0.04,
+      0.009,
+      Math.PI,
+      '#3f7f7a',
+      [0, 0, -Math.PI / 2],
+      6,
+      10
+    );
+    b.box(
+      'satin',
+      [tn.x - 0.34, 0.835, tn.z - 0.24],
+      [0.065, 0.018, 0.018],
+      '#3f7f7a',
+      0,
+      0,
+      -0.55
+    );
+    b.cylinder('satin', [tn.x + 0.06, 0.74, tn.z + 0.24], 0.078, 0.056, 0.012, '#f5f1e8', 16);
+    b.cylinder('paint', [tn.x + 0.04, 0.752, tn.z + 0.23], 0.028, 0.028, 0.009, '#b88346', 12);
+    b.cylinder('paint', [tn.x + 0.08, 0.754, tn.z + 0.25], 0.028, 0.028, 0.009, '#6e4228', 12);
+  }
   // Round biscuit tin & four tea mugs (with curved handles) on cork coasters on both dining tables
-  b.cylinder('satin', [tn.x + 0.34, 0.74, tn.z - 0.24], 0.095, 0.095, 0.072, '#345e78', 16);
-  b.cylinder('metal', [tn.x + 0.34, 0.812, tn.z - 0.24], 0.098, 0.098, 0.016, '#dfd6be', 16);
+  if (tn) {
+    b.cylinder('satin', [tn.x + 0.34, 0.74, tn.z - 0.24], 0.095, 0.095, 0.072, '#345e78', 16);
+    b.cylinder('metal', [tn.x + 0.34, 0.812, tn.z - 0.24], 0.098, 0.098, 0.016, '#dfd6be', 16);
+  }
   for (const [mx, mz, mCol, hYaw] of [
-    [tn.x - 0.34, tn.z + 0.22, '#c65c44', 0.4],
-    [tn.x + 0.28, tn.z + 0.23, '#e8e2d4', -0.5],
+    ...(tn
+      ? ([
+          [tn.x - 0.34, tn.z + 0.22, '#c65c44', 0.4],
+          [tn.x + 0.28, tn.z + 0.23, '#e8e2d4', -0.5],
+        ] as const)
+      : []),
     [ts.x - 0.32, ts.z - 0.22, '#46746e', 0.2],
     [ts.x + 0.34, ts.z + 0.21, '#d9a438', -0.7],
   ] as const) {
     b.cylinder('oak', [mx, 0.74, mz], 0.052, 0.052, 0.006, '#a67b4c', 12);
     b.cylinder('satin', [mx, 0.746, mz], 0.038, 0.035, 0.086, mCol, 12);
-    b.cylinder('satin', [mx, 0.826, mz], 0.032, 0.032, 0.006, '#4a2c1a', 10);
+    b.cylinder('satin', [mx, SOFT ? 0.8275 : 0.826, mz], 0.032, 0.032, 0.006, '#4a2c1a', 10);
     b.torus(
       'satin',
       [mx + Math.cos(hYaw) * 0.036, 0.79, mz + Math.sin(hYaw) * 0.036],
@@ -1927,44 +2253,51 @@ function buildStaffRoom(b: FacilityBuilder) {
   }
   b.span('satin', [ts.x - 0.44, 0.74, ts.z + 0.15], [ts.x - 0.2, 0.754, ts.z + 0.33], '#3a627c');
   b.span('satin', [ts.x - 0.41, 0.754, ts.z + 0.17], [ts.x - 0.19, 0.764, ts.z + 0.32], '#f2ece0');
-  b.cylinder('glass', [ts.x, 0.745, ts.z], 0.05, 0.06, 0.16, '#cfe3e8', 12);
-  for (let k = 0; k < 6; k++) {
-    const a = k * 1.05;
-    const tipX = ts.x + Math.cos(a) * 0.055;
-    const tipZ = ts.z + Math.sin(a) * 0.055;
-    const tipY = 0.945 + (k % 2) * 0.036;
-    // Green stem seated inside the glass vase reaching directly to the flower bloom
-    b.cylinder(
-      'foliage',
-      [ts.x + Math.cos(a) * 0.016, 0.755, ts.z + Math.sin(a) * 0.016],
-      0.004,
-      0.005,
-      tipY - 0.755,
-      '#365f32',
-      5
-    );
-    // Angular faceted green foliage collar at the vase mouth
-    b.dodeca(
-      'foliage',
-      [ts.x + Math.cos(a + 0.5) * 0.052, 0.912, ts.z + Math.sin(a + 0.5) * 0.052],
-      [0.034, 0.016, 0.024],
-      k % 2 ? C.leaf : C.leafDark,
-      [0.35, a, 0.2]
-    );
-    // Faceted flower head mounted on the stem tip
-    b.dodeca(
-      'foliage',
-      [tipX, tipY, tipZ],
-      [0.028, 0.024, 0.028],
-      ['#e8c33c', '#f4f0e6', '#d9725a'][k % 3],
-      [0.2, a, 0.15]
-    );
+  if (SOFT) {
+    drawJugOfFlowers(b.shape.bind(b), [ts.x, 0.745, ts.z]);
+    hardHat(b, [ts.x + 0.02, 0.74, ts.z - 0.268], 0.4, '#e9c23c');
+  }
+  // ART endHall: this vase of lumps goes when endHall is on for good.
+  else {
+    b.cylinder('glass', [ts.x, 0.745, ts.z], 0.05, 0.06, 0.16, '#cfe3e8', 12);
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.05;
+      const tipX = ts.x + Math.cos(a) * 0.055;
+      const tipZ = ts.z + Math.sin(a) * 0.055;
+      const tipY = 0.945 + (k % 2) * 0.036;
+      // Green stem seated inside the glass vase reaching directly to the flower bloom
+      b.cylinder(
+        'foliage',
+        [ts.x + Math.cos(a) * 0.016, 0.755, ts.z + Math.sin(a) * 0.016],
+        0.004,
+        0.005,
+        tipY - 0.755,
+        '#365f32',
+        5
+      );
+      // Angular faceted green foliage collar at the vase mouth
+      b.dodeca(
+        'foliage',
+        [ts.x + Math.cos(a + 0.5) * 0.052, 0.912, ts.z + Math.sin(a + 0.5) * 0.052],
+        [0.034, 0.016, 0.024],
+        k % 2 ? C.leaf : C.leafDark,
+        [0.35, a, 0.2]
+      );
+      // Faceted flower head mounted on the stem tip
+      b.dodeca(
+        'foliage',
+        [tipX, tipY, tipZ],
+        [0.028, 0.024, 0.028],
+        ['#e8c33c', '#f4f0e6', '#d9725a'][k % 3],
+        [0.2, a, 0.15]
+      );
+    }
   }
   // Magazines and a mug on the coffee table.
   b.span('satin', [-12.7, 0.42, -31.0], [-12.42, 0.43, -30.8], '#2f5d8a');
   b.span('satin', [-12.66, 0.43, -30.98], [-12.4, 0.438, -30.79], '#e3b341');
   b.cylinder('satin', [-12.15, 0.42, -30.9], 0.041, 0.037, 0.092, '#f4efe4', 14);
-  b.cylinder('satin', [-12.15, 0.506, -30.9], 0.034, 0.034, 0.006, '#4a2c1a', 12);
+  b.cylinder('satin', [-12.15, SOFT ? 0.5075 : 0.506, -30.9], 0.034, 0.034, 0.006, '#4a2c1a', 12);
   b.torus(
     'satin',
     [-12.111, 0.466, -30.9],
@@ -1977,9 +2310,13 @@ function buildStaffRoom(b: FacilityBuilder) {
     10
   );
   // Floor lamp by the sofa.
-  b.cylinder('metal', [-11.05, F, -29.25], 0.14, 0.15, 0.025, '#2b2d30', 18);
-  b.cylinder('metal', [-11.05, F, -29.25], 0.012, 0.012, 1.42, '#b08d57', 8);
-  b.cylinder('lamp', [-11.05, 1.32, -29.25], 0.14, 0.2, 0.26, '#ffd9a0', 20);
+  if (ROOM_CRAFT_ON) drawFloorLamp(b.shape.bind(b), [-11.05, F, -29.25]);
+  else {
+    // ART B19: this solid shade goes when B19 is on for good.
+    b.cylinder('metal', [-11.05, F, -29.25], 0.14, 0.15, 0.025, '#2b2d30', 18);
+    b.cylinder('metal', [-11.05, F, -29.25], 0.012, 0.012, 1.42, '#b08d57', 8);
+    b.cylinder('lamp', [-11.05, 1.32, -29.25], 0.14, 0.2, 0.26, '#ffd9a0', 20);
+  }
   // Plants: a tall one in the south-east corner, small ones on the north sill.
   plant(b, [-11.05, F, -36.08], 1.2, 1, true);
   for (const [k, x] of [-14.9, -13.35, -11.8].entries())
@@ -2004,49 +2341,56 @@ function buildStaffRoom(b: FacilityBuilder) {
   }
   // Round Retro Cream & Mill-Teal Kitchen Wall Clock mounted cleanly above the left-wall noticeboard
   // Strictly X-separated layers facing +x (bezel -> collar -> dial -> pips -> hands -> cap).
-  const wClkX = i.minX + 0.004;
-  const wClkY = 2.46;
-  const wClkZ = -32.8;
-  b.cylinder('satin', [wClkX, wClkY, wClkZ], 0.19, 0.19, 0.038, '#2f6b68', 24, 'x');
-  b.cylinder('satin', [wClkX + 0.038, wClkY, wClkZ], 0.172, 0.172, 0.006, '#e8dec9', 24, 'x');
-  b.cylinder('paint', [wClkX + 0.044, wClkY, wClkZ], 0.16, 0.16, 0.006, '#f7f0df', 24, 'x');
-  for (let h = 0; h < 12; h += 1) {
-    const ang = (h / 12) * Math.PI * 2;
-    const isQ = h % 3 === 0;
-    const rad = 0.132;
-    const hw = isQ ? 0.009 : 0.0045;
-    b.span(
+  if (CLOCKS_RUN) {
+    if (LIVED_IN) b.layer = 'homely';
+    drawRoomClock(b.shape.bind(b), 'staff-room');
+    b.layer = 'dressing';
+  } else {
+    // ART A18: the stopped clock goes when A18 is on for good.
+    const wClkX = i.minX + 0.004;
+    const wClkY = 2.46;
+    const wClkZ = -32.8;
+    b.cylinder('satin', [wClkX, wClkY, wClkZ], 0.19, 0.19, 0.038, '#2f6b68', 24, 'x');
+    b.cylinder('satin', [wClkX + 0.038, wClkY, wClkZ], 0.172, 0.172, 0.006, '#e8dec9', 24, 'x');
+    b.cylinder('paint', [wClkX + 0.044, wClkY, wClkZ], 0.16, 0.16, 0.006, '#f7f0df', 24, 'x');
+    for (let h = 0; h < 12; h += 1) {
+      const ang = (h / 12) * Math.PI * 2;
+      const isQ = h % 3 === 0;
+      const rad = 0.132;
+      const hw = isQ ? 0.009 : 0.0045;
+      b.span(
+        'satin',
+        [wClkX + 0.05, wClkY + Math.cos(ang) * rad - hw, wClkZ + Math.sin(ang) * rad - hw],
+        [wClkX + 0.054, wClkY + Math.cos(ang) * rad + hw, wClkZ + Math.sin(ang) * rad + hw],
+        isQ ? '#254f4d' : '#758582'
+      );
+    }
+    b.box(
       'satin',
-      [wClkX + 0.05, wClkY + Math.cos(ang) * rad - hw, wClkZ + Math.sin(ang) * rad - hw],
-      [wClkX + 0.054, wClkY + Math.cos(ang) * rad + hw, wClkZ + Math.sin(ang) * rad + hw],
-      isQ ? '#254f4d' : '#758582'
+      [wClkX + 0.057, wClkY + 0.017, wClkZ - 0.024],
+      [0.004, 0.078, 0.011],
+      '#1f2c2e',
+      0,
+      -0.95
     );
+    b.box(
+      'satin',
+      [wClkX + 0.062, wClkY + 0.036, wClkZ + 0.026],
+      [0.004, 0.116, 0.008],
+      '#1f2c2e',
+      0,
+      0.62
+    );
+    b.box(
+      'satin',
+      [wClkX + 0.067, wClkY - 0.032, wClkZ + 0.022],
+      [0.003, 0.105, 0.004],
+      '#b83a32',
+      0,
+      2.55
+    );
+    b.cylinder('satin', [wClkX + 0.069, wClkY, wClkZ], 0.014, 0.014, 0.006, '#c4a050', 12, 'x');
   }
-  b.box(
-    'satin',
-    [wClkX + 0.057, wClkY + 0.017, wClkZ - 0.024],
-    [0.004, 0.078, 0.011],
-    '#1f2c2e',
-    0,
-    -0.95
-  );
-  b.box(
-    'satin',
-    [wClkX + 0.062, wClkY + 0.036, wClkZ + 0.026],
-    [0.004, 0.116, 0.008],
-    '#1f2c2e',
-    0,
-    0.62
-  );
-  b.box(
-    'satin',
-    [wClkX + 0.067, wClkY - 0.032, wClkZ + 0.022],
-    [0.003, 0.105, 0.004],
-    '#b83a32',
-    0,
-    2.55
-  );
-  b.cylinder('satin', [wClkX + 0.069, wClkY, wClkZ], 0.014, 0.014, 0.006, '#c4a050', 12, 'x');
   // Paired Retro Mint-Green & Charcoal Pedal Recycling and Compost Bins along east kitchenette return wall
   // Strictly clear of fridge door, kitchenette runner rug, corner plant, sofa and walking aisles.
   for (const [bz, rad, h, bodyCol, lidCol, badgeCol, isCompost] of [
@@ -2178,56 +2522,58 @@ function buildStaffRoom(b: FacilityBuilder) {
       -tilt,
     ]);
   }
-  // Foreground break table (tn) craft: knitted teal tea-cozy over ceramic teapot,
-  // folded morning newspaper, and walnut-framed checkerboard coasters.
-  const tcX = tn.x - 0.26;
-  const tcZ = tn.z - 0.24;
-  b.cylinder('fabric', [tcX, 0.748, tcZ], 0.086, 0.089, 0.026, '#efe7d6', 16);
-  b.cylinder('fabric', [tcX, 0.774, tcZ], 0.075, 0.086, 0.084, '#2a6662', 16);
-  b.cylinder('fabric', [tcX, 0.822, tcZ], 0.083, 0.085, 0.018, '#e6dbc6', 16);
-  b.cylinder('fabric', [tcX, 0.858, tcZ], 0.024, 0.075, 0.038, '#2a6662', 16);
-  for (const ribAng of [0.55, 1.15, 2.0, 2.6, -0.55, -1.15, -2.0, -2.6] as const) {
-    b.box(
-      'fabric',
-      [tcX + Math.cos(ribAng) * 0.081, 0.816, tcZ + Math.sin(ribAng) * 0.081],
-      [0.01, 0.078, 0.012],
-      '#357a75',
-      -ribAng
-    );
-  }
-  b.dodeca('fabric', [tcX, 0.908, tcZ], [0.022, 0.02, 0.022], '#d99a3a', [0.2, 0.6, 0.1]);
-  // Folded morning newspaper resting cleanly on east-center runner (strictly clear of fruit bowl, tin & mugs)
-  b.local([tn.x + 0.38, 0.748, tn.z + 0.015], 0.12, (l) => {
-    l.rspan('paint', [-0.125, 0, -0.1], [0.125, 0.008, 0.1], '#e6decc', 0.002, 1);
-    l.rspan('paint', [-0.122, 0.008, -0.097], [0.122, 0.015, 0.097], '#f4efe2', 0.002, 1);
-    l.span('satin', [-0.108, 0.015, -0.084], [0.108, 0.018, -0.056], '#233038');
-    l.span('satin', [-0.104, 0.015, -0.044], [-0.012, 0.018, 0.038], '#7c868c');
-    for (const cz of [-0.04, -0.012, 0.016, 0.044, 0.07] as const) {
-      l.span('satin', [0.006, 0.015, cz], [0.104, 0.018, cz + 0.012], '#5f696e');
+  if (tn) {
+    // Foreground break table (tn) craft: knitted teal tea-cozy over ceramic teapot,
+    // folded morning newspaper, and walnut-framed checkerboard coasters.
+    const tcX = tn.x - 0.26;
+    const tcZ = tn.z - 0.24;
+    b.cylinder('fabric', [tcX, 0.748, tcZ], 0.086, 0.089, 0.026, '#efe7d6', 16);
+    b.cylinder('fabric', [tcX, 0.774, tcZ], 0.075, 0.086, 0.084, '#2a6662', 16);
+    b.cylinder('fabric', [tcX, 0.822, tcZ], 0.083, 0.085, 0.018, '#e6dbc6', 16);
+    b.cylinder('fabric', [tcX, 0.858, tcZ], 0.024, 0.075, 0.038, '#2a6662', 16);
+    for (const ribAng of [0.55, 1.15, 2.0, 2.6, -0.55, -1.15, -2.0, -2.6] as const) {
+      b.box(
+        'fabric',
+        [tcX + Math.cos(ribAng) * 0.081, 0.816, tcZ + Math.sin(ribAng) * 0.081],
+        [0.01, 0.078, 0.012],
+        '#357a75',
+        -ribAng
+      );
     }
-    l.span('satin', [-0.104, 0.015, 0.054], [-0.012, 0.018, 0.078], '#5f696e');
-  });
-  // Walnut-framed mill-teal & cream checkerboard coasters (stack of 2 + 1 visitor coaster)
-  for (const [cx, cy, cz, cyaw] of [
-    [tn.x + 0.03, 0.74, tn.z - 0.26, 0.04],
-    [tn.x + 0.032, 0.748, tn.z - 0.258, 0.22],
-    [tn.x - 0.44, 0.748, tn.z - 0.02, -0.08],
-  ] as const) {
-    b.local([cx, cy, cz], cyaw, (l) => {
-      l.rspan('oak', [-0.046, 0, -0.046], [0.046, 0.005, 0.046], '#5c3c24', 0.002, 1);
-      for (let gx = 0; gx < 3; gx += 1) {
-        for (let gz = 0; gz < 3; gz += 1) {
-          const x0 = -0.039 + gx * 0.026;
-          const z0 = -0.039 + gz * 0.026;
-          l.span(
-            'satin',
-            [x0, 0.005, z0],
-            [x0 + 0.025, 0.008, z0 + 0.025],
-            (gx + gz) % 2 === 0 ? '#2f6b68' : '#f3ede0'
-          );
-        }
+    b.dodeca('fabric', [tcX, 0.908, tcZ], [0.022, 0.02, 0.022], '#d99a3a', [0.2, 0.6, 0.1]);
+    // Folded morning newspaper resting cleanly on east-center runner (strictly clear of fruit bowl, tin & mugs)
+    b.local([tn.x + 0.38, 0.748, tn.z + 0.015], 0.12, (l) => {
+      l.rspan('paint', [-0.125, 0, -0.1], [0.125, 0.008, 0.1], '#e6decc', 0.002, 1);
+      l.rspan('paint', [-0.122, 0.008, -0.097], [0.122, 0.015, 0.097], '#f4efe2', 0.002, 1);
+      l.span('satin', [-0.108, 0.015, -0.084], [0.108, 0.018, -0.056], '#233038');
+      l.span('satin', [-0.104, 0.015, -0.044], [-0.012, 0.018, 0.038], '#7c868c');
+      for (const cz of [-0.04, -0.012, 0.016, 0.044, 0.07] as const) {
+        l.span('satin', [0.006, 0.015, cz], [0.104, 0.018, cz + 0.012], '#5f696e');
       }
+      l.span('satin', [-0.104, 0.015, 0.054], [-0.012, 0.018, 0.078], '#5f696e');
     });
+    // Walnut-framed mill-teal & cream checkerboard coasters (stack of 2 + 1 visitor coaster)
+    for (const [cx, cy, cz, cyaw] of [
+      [tn.x + 0.03, 0.74, tn.z - 0.26, 0.04],
+      [tn.x + 0.032, 0.748, tn.z - 0.258, 0.22],
+      [tn.x - 0.44, 0.748, tn.z - 0.02, -0.08],
+    ] as const) {
+      b.local([cx, cy, cz], cyaw, (l) => {
+        l.rspan('oak', [-0.046, 0, -0.046], [0.046, 0.005, 0.046], '#5c3c24', 0.002, 1);
+        for (let gx = 0; gx < 3; gx += 1) {
+          for (let gz = 0; gz < 3; gz += 1) {
+            const x0 = -0.039 + gx * 0.026;
+            const z0 = -0.039 + gz * 0.026;
+            l.span(
+              'satin',
+              [x0, 0.005, z0],
+              [x0 + 0.025, 0.008, z0 + 0.025],
+              (gx + gz) % 2 === 0 ? '#2f6b68' : '#f3ede0'
+            );
+          }
+        }
+      });
+    }
   }
   // Slatted Oak Water-Cooler & Paper-Cup Dispenser Pedestal tucked beside left-wall radiator
   // Centered at (-17.09, -31.72), facing +x: clear of door swing, chairs, radiator, noticeboard & framed prints.
@@ -2303,6 +2649,8 @@ function buildStaffRoom(b: FacilityBuilder) {
   b.cylinder('paint', [cupX, 0.565, cupZ], 0.029, 0.023, 0.06, '#f6f3eb', 12);
   b.layer = 'shell';
   for (const t of S.tables) pendant(b, t.x, t.z, 0.6, '#3f6f68');
+  if (FLOUR_LAB_ON)
+    pendant(b, STAFF_TEA_TABLE.centre[0], STAFF_TEA_TABLE.centre[2], 0.6, '#3f6f68');
   panelLight(b, -12.3, -30.8, 0.9, 0.3);
   panelLight(b, -15.6, -35.4, 0.9, 0.3);
 }
@@ -2734,7 +3082,7 @@ function buildLockers(b: FacilityBuilder) {
   // Full-length bevelled-frame mirror and a trailing plant on the lockers.
   const ex = L.interior.maxX;
   b.rspan('oak', [ex - 0.034, 0.45, -33.46], [ex, 1.95, -32.64], '#4a3a2c', 0.01, 2);
-  b.span('satin', [ex - 0.038, 0.5, -33.4], [ex - 0.033, 1.9, -32.7], '#b7c3c8');
+  b.span(MIRROR, [ex - 0.038, 0.5, -33.4], [ex - 0.033, 1.9, -32.7], '#b7c3c8');
   plant(b, [L.westBank.minX + 0.22, 1.88, -33.0], 0.5, 2);
   // Wave CA + CN locker-room craft: faceted trailing vines on locker-top plants, detailed hard hats & PPE crates,
   // holdall straps, ear defenders, south-wall framed safety/rota prints flanking the clock, detailed west-wall notice board,
@@ -2925,48 +3273,52 @@ function buildLockers(b: FacilityBuilder) {
     );
   }
   // Strictly Z-separated brushed-steel wall clock & flanking framed safety/rota prints on south wall above southBank
-  const lClkX = -23.35;
-  const lClkY = 2.28;
   const lMinZ = L.interior.minZ;
-  b.cylinder('metal', [lClkX, lClkY, lMinZ + 0.002], 0.145, 0.145, 0.024, '#98a2a8', 20, 'z');
-  b.cylinder('satin', [lClkX, lClkY, lMinZ + 0.027], 0.126, 0.126, 0.005, '#f6f4ec', 20, 'z');
-  for (let h = 0; h < 12; h += 1) {
-    const ang = (h / 12) * Math.PI * 2;
-    const isQ = h % 3 === 0;
-    b.span(
+  if (CLOCKS_RUN) drawRoomClock(b.shape.bind(b), 'lockers');
+  else {
+    // ART A18: the stopped clock goes when A18 is on for good.
+    const lClkX = -23.35;
+    const lClkY = 2.28;
+    b.cylinder('metal', [lClkX, lClkY, lMinZ + 0.002], 0.145, 0.145, 0.024, '#98a2a8', 20, 'z');
+    b.cylinder('satin', [lClkX, lClkY, lMinZ + 0.027], 0.126, 0.126, 0.005, '#f6f4ec', 20, 'z');
+    for (let h = 0; h < 12; h += 1) {
+      const ang = (h / 12) * Math.PI * 2;
+      const isQ = h % 3 === 0;
+      b.span(
+        'satin',
+        [
+          lClkX + Math.sin(ang) * 0.102 - (isQ ? 0.009 : 0.005),
+          lClkY + Math.cos(ang) * 0.102 - (isQ ? 0.009 : 0.005),
+          lMinZ + 0.033,
+        ],
+        [
+          lClkX + Math.sin(ang) * 0.102 + (isQ ? 0.009 : 0.005),
+          lClkY + Math.cos(ang) * 0.102 + (isQ ? 0.009 : 0.005),
+          lMinZ + 0.036,
+        ],
+        isQ ? '#1c2428' : '#707b82'
+      );
+    }
+    b.box(
       'satin',
-      [
-        lClkX + Math.sin(ang) * 0.102 - (isQ ? 0.009 : 0.005),
-        lClkY + Math.cos(ang) * 0.102 - (isQ ? 0.009 : 0.005),
-        lMinZ + 0.033,
-      ],
-      [
-        lClkX + Math.sin(ang) * 0.102 + (isQ ? 0.009 : 0.005),
-        lClkY + Math.cos(ang) * 0.102 + (isQ ? 0.009 : 0.005),
-        lMinZ + 0.036,
-      ],
-      isQ ? '#1c2428' : '#707b82'
+      [lClkX + 0.024, lClkY + 0.028, lMinZ + 0.039],
+      [0.008, 0.072, 0.004],
+      '#1c2428',
+      0,
+      0,
+      -0.58
     );
+    b.box(
+      'satin',
+      [lClkX - 0.032, lClkY + 0.012, lMinZ + 0.041],
+      [0.086, 0.007, 0.004],
+      '#2c5a6e',
+      0,
+      0,
+      -0.22
+    );
+    b.cylinder('metal', [lClkX, lClkY, lMinZ + 0.042], 0.01, 0.01, 0.006, '#7a848a', 10, 'z');
   }
-  b.box(
-    'satin',
-    [lClkX + 0.024, lClkY + 0.028, lMinZ + 0.039],
-    [0.008, 0.072, 0.004],
-    '#1c2428',
-    0,
-    0,
-    -0.58
-  );
-  b.box(
-    'satin',
-    [lClkX - 0.032, lClkY + 0.012, lMinZ + 0.041],
-    [0.086, 0.007, 0.004],
-    '#2c5a6e',
-    0,
-    0,
-    -0.22
-  );
-  b.cylinder('metal', [lClkX, lClkY, lMinZ + 0.042], 0.01, 0.01, 0.006, '#7a848a', 10, 'z');
   framedPrint(b, [-24.22, 2.42, lMinZ], '+z', 0.34, 0.48, 'firstAidPoster', '#31424c');
   framedPrint(b, [-22.52, 2.38, lMinZ], '+z', 0.48, 0.32, 'rota', '#31424c');
   // Wall-mounted steel PPE Dispenser Station (earplugs & safety glasses/masks) above the hamper bin, below the high window sill
@@ -3037,39 +3389,43 @@ function buildLockers(b: FacilityBuilder) {
   b.rspan('oak', [lMinX, 2.04, -34.55], [lMinX + 0.032, 2.52, -33.45], '#6b4d32', 0.006, 1);
   b.span('satin', [lMinX + 0.03, 2.08, -34.5], [lMinX + 0.038, 2.48, -33.5], '#c7a474');
   // Pinned safety notice sheets with crisp text-rule lines & colorful pushpins strictly stepped along +X
-  b.span('paint', [lMinX + 0.038, 2.15, -34.44], [lMinX + 0.044, 2.45, -34.14], '#f6f5ef');
-  b.span('satin', [lMinX + 0.044, 2.39, -34.42], [lMinX + 0.048, 2.435, -34.16], '#267d4a');
-  for (let rl = 0; rl < 4; rl += 1) {
-    b.span(
-      'paint',
-      [lMinX + 0.044, 2.34 - rl * 0.044, -34.41],
-      [lMinX + 0.047, 2.354 - rl * 0.044, -34.19 - (rl % 2) * 0.04],
-      '#6a7075'
-    );
+  // ART finRooms: the ruled sheets go when finRooms is on for good.
+  if (LIVED_IN) pinUp(b, [lMinX + 0.038, 2.28, -34], Math.PI / 2, LOCKER_BOARD);
+  else {
+    b.span('paint', [lMinX + 0.038, 2.15, -34.44], [lMinX + 0.044, 2.45, -34.14], '#f6f5ef');
+    b.span('satin', [lMinX + 0.044, 2.39, -34.42], [lMinX + 0.048, 2.435, -34.16], '#267d4a');
+    for (let rl = 0; rl < 4; rl += 1) {
+      b.span(
+        'paint',
+        [lMinX + 0.044, 2.34 - rl * 0.044, -34.41],
+        [lMinX + 0.047, 2.354 - rl * 0.044, -34.19 - (rl % 2) * 0.04],
+        '#6a7075'
+      );
+    }
+    b.cylinder('satin', [lMinX + 0.048, 2.435, -34.29], 0.011, 0.011, 0.008, '#c83c32', 8, 'x');
+    b.span('paint', [lMinX + 0.038, 2.12, -34.08], [lMinX + 0.044, 2.43, -33.8], '#f8f2cf');
+    b.span('satin', [lMinX + 0.044, 2.37, -34.06], [lMinX + 0.048, 2.415, -33.82], '#d99a26');
+    for (let rl = 0; rl < 5; rl += 1) {
+      b.span(
+        'paint',
+        [lMinX + 0.044, 2.33 - rl * 0.04, -34.05],
+        [lMinX + 0.047, 2.342 - rl * 0.04, -33.83],
+        '#847f72'
+      );
+    }
+    b.cylinder('satin', [lMinX + 0.048, 2.415, -33.94], 0.011, 0.011, 0.008, '#2a6bb0', 8, 'x');
+    b.span('paint', [lMinX + 0.038, 2.16, -33.75], [lMinX + 0.044, 2.41, -33.54], '#edf3f6');
+    b.span('satin', [lMinX + 0.044, 2.355, -33.73], [lMinX + 0.048, 2.395, -33.56], '#2f5d8a');
+    for (let rl = 0; rl < 3; rl += 1) {
+      b.span(
+        'paint',
+        [lMinX + 0.044, 2.305 - rl * 0.044, -33.72],
+        [lMinX + 0.047, 2.319 - rl * 0.044, -33.58],
+        '#6e7b84'
+      );
+    }
+    b.cylinder('satin', [lMinX + 0.048, 2.395, -33.645], 0.011, 0.011, 0.008, '#2d8a4e', 8, 'x');
   }
-  b.cylinder('satin', [lMinX + 0.048, 2.435, -34.29], 0.011, 0.011, 0.008, '#c83c32', 8, 'x');
-  b.span('paint', [lMinX + 0.038, 2.12, -34.08], [lMinX + 0.044, 2.43, -33.8], '#f8f2cf');
-  b.span('satin', [lMinX + 0.044, 2.37, -34.06], [lMinX + 0.048, 2.415, -33.82], '#d99a26');
-  for (let rl = 0; rl < 5; rl += 1) {
-    b.span(
-      'paint',
-      [lMinX + 0.044, 2.33 - rl * 0.04, -34.05],
-      [lMinX + 0.047, 2.342 - rl * 0.04, -33.83],
-      '#847f72'
-    );
-  }
-  b.cylinder('satin', [lMinX + 0.048, 2.415, -33.94], 0.011, 0.011, 0.008, '#2a6bb0', 8, 'x');
-  b.span('paint', [lMinX + 0.038, 2.16, -33.75], [lMinX + 0.044, 2.41, -33.54], '#edf3f6');
-  b.span('satin', [lMinX + 0.044, 2.355, -33.73], [lMinX + 0.048, 2.395, -33.56], '#2f5d8a');
-  for (let rl = 0; rl < 3; rl += 1) {
-    b.span(
-      'paint',
-      [lMinX + 0.044, 2.305 - rl * 0.044, -33.72],
-      [lMinX + 0.047, 2.319 - rl * 0.044, -33.58],
-      '#6e7b84'
-    );
-  }
-  b.cylinder('satin', [lMinX + 0.048, 2.395, -33.645], 0.011, 0.011, 0.008, '#2d8a4e', 8, 'x');
   // Compact 2-tier steel corner utility caddy filling the recess between westBank (-35.60) and southBank (-36.06)
   for (const [cx, cz] of [
     [-24.87, -36.01],
@@ -3265,10 +3621,13 @@ function buildLockers(b: FacilityBuilder) {
     1
   );
   b.span('satin', [-20.665, 0.515, lMinZ + 0.054], [-20.215, 1.545, lMinZ + 0.058], '#b89448');
-  b.span('satin', [-20.65, 0.53, lMinZ + 0.058], [-20.23, 1.53, lMinZ + 0.062], '#b8cad2');
+  b.span(MIRROR, [-20.65, 0.53, lMinZ + 0.058], [-20.23, 1.53, lMinZ + 0.062], '#b8cad2');
   // Subtle diagonal pale reflection highlight bands on the mirror face (+3 mm proud)
-  b.box('paint', [-20.49, 1.24, lMinZ + 0.065], [0.22, 0.028, 0.003], '#d8e6ec', 0, 0, 0.62);
-  b.box('paint', [-20.38, 0.88, lMinZ + 0.065], [0.26, 0.018, 0.003], '#d0e0e7', 0, 0, 0.62);
+  // ART finRooms: these go when finRooms is on for good.
+  if (!LIVED_IN) {
+    b.box('paint', [-20.49, 1.24, lMinZ + 0.065], [0.22, 0.028, 0.003], '#d8e6ec', 0, 0, 0.62);
+    b.box('paint', [-20.38, 0.88, lMinZ + 0.065], [0.26, 0.018, 0.003], '#d0e0e7', 0, 0, 0.62);
+  }
   // Slim oak bottom vanity lip beneath the mirror frame
   b.rspan('oak', [-20.73, 0.432, lMinZ], [-20.15, 0.46, lMinZ + 0.095], C.oak, 0.005, 1);
   // 3. Slatted oak & canvas work-coverall laundry hamper seated neatly beside the dark-blue PPE bin
@@ -3637,7 +3996,7 @@ function buildToilets(b: FacilityBuilder) {
     2
   );
   b.span(
-    'satin',
+    MIRROR,
     [v.minX + 0.065, 1.165, i.minZ + 0.031],
     [v.maxX - 0.065, 1.935, i.minZ + 0.036],
     '#b7c3c8'
@@ -4187,7 +4546,7 @@ function buildAccessibleWc(b: FacilityBuilder) {
   );
   // Framed seated-height mirror with chamfered dark-oak trim, brushed-steel inner bezel, flush LED bar & slate-teal splashback
   b.rspan('oak', [i.maxX - 0.026, 0.87, -30.58], [i.maxX, 1.93, -29.97], '#4a3a2c', 0.008, 2);
-  b.span('satin', [i.maxX - 0.03, 0.9, -30.55], [i.maxX - 0.024, 1.9, -30.0], '#b7c3c8');
+  b.span(MIRROR, [i.maxX - 0.03, 0.9, -30.55], [i.maxX - 0.024, 1.9, -30.0], '#b7c3c8');
   b.span('metal', [i.maxX - 0.033, 0.896, -30.554], [i.maxX - 0.026, 0.905, -29.996], '#c7ccce');
   b.span('metal', [i.maxX - 0.033, 1.895, -30.554], [i.maxX - 0.026, 1.904, -29.996], '#c7ccce');
   b.span('metal', [i.maxX - 0.033, 0.905, -30.554], [i.maxX - 0.026, 1.895, -30.545], '#c7ccce');
@@ -4910,7 +5269,15 @@ function buildManagerOffice(b: FacilityBuilder) {
   b.cylinder('oak', [vmX, top, vmZ], 0.048, 0.048, 0.006, '#a67b4c', 12);
   b.cylinder('satin', [vmX, top + 0.006, vmZ], 0.038, 0.035, 0.086, '#f4efe4', 14);
   b.cylinder('satin', [vmX, top + 0.034, vmZ], 0.039, 0.039, 0.016, '#2f5d5a', 14);
-  b.cylinder('satin', [vmX, top + 0.086, vmZ], 0.032, 0.032, 0.004, '#4a2c1a', 12);
+  b.cylinder(
+    'satin',
+    [vmX, top + (SOFT ? 0.0895 : 0.086), vmZ],
+    0.032,
+    0.032,
+    0.004,
+    '#4a2c1a',
+    12
+  );
   b.torus(
     'satin',
     [vmX, top + 0.048, vmZ + 0.036],
@@ -5035,7 +5402,16 @@ function buildManagerOffice(b: FacilityBuilder) {
   );
   b.cylinder('satin', [d.x + 0.5, top, d.z - 0.12], 0.045, 0.042, 0.1, '#f4efe4', 16);
   b.cylinder('satin', [d.x + 0.5, top + 0.03, d.z - 0.12], 0.046, 0.046, 0.02, '#2f5d5a', 16);
-  b.cylinder('satin', [d.x + 0.5, top + 0.088, d.z - 0.12], 0.04, 0.04, 0.004, '#4a2c1a', 14);
+  // `endHall`: what is in a cup stands a hair over its closed top, or it flickers or is hidden.
+  b.cylinder(
+    'satin',
+    [d.x + 0.5, top + (SOFT ? 0.0975 : 0.088), d.z - 0.12],
+    0.04,
+    0.04,
+    0.004,
+    '#4a2c1a',
+    14
+  );
   b.torus(
     'satin',
     [d.x + 0.544, top + 0.054, d.z - 0.12],
@@ -5062,8 +5438,12 @@ function buildManagerOffice(b: FacilityBuilder) {
   b.cylinder('metal', [lx - 0.015, top + 0.26, d.z + 0.31], 0.016, 0.016, 0.03, '#b08d57', 12, 'x');
   b.box('satin', [lx, top + 0.338, d.z + 0.175], [0.016, 0.016, 0.31], '#2b2d30', 0, 0.52);
   b.cylinder('metal', [lx, top + 0.415, d.z + 0.04], 0.018, 0.02, 0.03, '#b08d57', 12);
-  b.cylinder('satin', [lx, top + 0.31, d.z + 0.04], 0.032, 0.085, 0.11, '#2f5d5a', 18);
-  b.quad('lamp', [lx, top + 0.312, d.z + 0.04], 0.13, 0.13, '-y', '#ffd9a0');
+  if (ROOM_CRAFT_ON) drawDeskLampHead(b.shape.bind(b), [lx, top + 0.318, d.z + 0.04], '#2f5d5a');
+  else {
+    // ART B19: this shut shade goes when B19 is on for good.
+    b.cylinder('satin', [lx, top + 0.31, d.z + 0.04], 0.032, 0.085, 0.11, '#2f5d5a', 18);
+    b.quad('lamp', [lx, top + 0.312, d.z + 0.04], 0.13, 0.13, '-y', '#ffd9a0');
+  }
   // Slanted office desk telephone with LCD strip and cradled curved handset.
   b.rbox(
     'satin',
@@ -5334,7 +5714,9 @@ function buildManagerOffice(b: FacilityBuilder) {
   b.cylinder('satin', [fpX, F, fpZ], 0.19, 0.155, 0.38, '#e3ddd0', 16);
   b.cylinder('satin', [fpX, F + 0.35, fpZ], 0.205, 0.2, 0.045, '#c69e6d', 16);
   b.cylinder('fabric', [fpX, F + 0.37, fpZ], 0.175, 0.175, 0.02, '#4a3626', 14);
-  for (let f = 0; f < 10; f += 1) {
+  // ART finRooms: the card palm goes when finRooms is on for good.
+  if (LIVED_IN) palm((g, colour) => b.shape('foliage', g, colour), [fpX, F + 0.38, fpZ], 0.62, 3);
+  for (let f = LIVED_IN ? 10 : 0; f < 10; f += 1) {
     const isOuter = f < 6;
     const ang = ((isOuter ? f : f - 6) / (isOuter ? 6 : 4)) * Math.PI * 2 + (isOuter ? 0.2 : 0.75);
     const h = isOuter ? 0.38 + (f % 3) * 0.1 : 0.62 + (f % 2) * 0.12;
@@ -5401,43 +5783,47 @@ function buildManagerOffice(b: FacilityBuilder) {
   );
   // Round Brushed-Brass & Cream Office Wall Clock centered on the south back wall above both framed prints
   // Strictly Z-separated layers facing +z (bezel -> collar -> dial -> pips -> hands -> cap).
-  const mClkX = 13.15;
-  const mClkY = 2.34;
-  const mClkZ = i.minZ + 0.004;
-  b.cylinder('satin', [mClkX, mClkY, mClkZ], 0.19, 0.19, 0.03, '#c4a050', 24, 'z');
-  b.cylinder('satin', [mClkX, mClkY, mClkZ + 0.03], 0.174, 0.174, 0.006, '#9d7b38', 24, 'z');
-  b.cylinder('paint', [mClkX, mClkY, mClkZ + 0.036], 0.164, 0.164, 0.006, '#f6f1e4', 24, 'z');
-  for (let h = 0; h < 12; h += 1) {
-    const ang = (h / 12) * Math.PI * 2;
-    const isQ = h % 3 === 0;
-    const rad = 0.135;
-    const hw = isQ ? 0.009 : 0.0045;
-    b.span(
+  if (CLOCKS_RUN) drawRoomClock(b.shape.bind(b), 'manager');
+  else {
+    // ART A18: the stopped clock goes when A18 is on for good.
+    const mClkX = 13.15;
+    const mClkY = 2.34;
+    const mClkZ = i.minZ + 0.004;
+    b.cylinder('satin', [mClkX, mClkY, mClkZ], 0.19, 0.19, 0.03, '#c4a050', 24, 'z');
+    b.cylinder('satin', [mClkX, mClkY, mClkZ + 0.03], 0.174, 0.174, 0.006, '#9d7b38', 24, 'z');
+    b.cylinder('paint', [mClkX, mClkY, mClkZ + 0.036], 0.164, 0.164, 0.006, '#f6f1e4', 24, 'z');
+    for (let h = 0; h < 12; h += 1) {
+      const ang = (h / 12) * Math.PI * 2;
+      const isQ = h % 3 === 0;
+      const rad = 0.135;
+      const hw = isQ ? 0.009 : 0.0045;
+      b.span(
+        'satin',
+        [mClkX + Math.sin(ang) * rad - hw, mClkY + Math.cos(ang) * rad - hw, mClkZ + 0.042],
+        [mClkX + Math.sin(ang) * rad + hw, mClkY + Math.cos(ang) * rad + hw, mClkZ + 0.046],
+        isQ ? '#1f282c' : '#6b7278'
+      );
+    }
+    b.box(
       'satin',
-      [mClkX + Math.sin(ang) * rad - hw, mClkY + Math.cos(ang) * rad - hw, mClkZ + 0.042],
-      [mClkX + Math.sin(ang) * rad + hw, mClkY + Math.cos(ang) * rad + hw, mClkZ + 0.046],
-      isQ ? '#1f282c' : '#6b7278'
+      [mClkX + 0.028, mClkY + 0.035, mClkZ + 0.049],
+      [0.008, 0.115, 0.004],
+      '#1b2226',
+      0,
+      0,
+      -0.68
     );
+    b.box(
+      'satin',
+      [mClkX - 0.025, mClkY + 0.015, mClkZ + 0.054],
+      [0.011, 0.078, 0.004],
+      '#1b2226',
+      0,
+      0,
+      1.02
+    );
+    b.cylinder('satin', [mClkX, mClkY, mClkZ + 0.056], 0.014, 0.014, 0.008, '#c4a050', 12, 'z');
   }
-  b.box(
-    'satin',
-    [mClkX + 0.028, mClkY + 0.035, mClkZ + 0.049],
-    [0.008, 0.115, 0.004],
-    '#1b2226',
-    0,
-    0,
-    -0.68
-  );
-  b.box(
-    'satin',
-    [mClkX - 0.025, mClkY + 0.015, mClkZ + 0.054],
-    [0.011, 0.078, 0.004],
-    '#1b2226',
-    0,
-    0,
-    1.02
-  );
-  b.cylinder('satin', [mClkX, mClkY, mClkZ + 0.056], 0.014, 0.014, 0.008, '#c4a050', 12, 'z');
   // North packing-floor windowsill craft (y = 0.854, z in [-28.8125, -28.6925]):
   // MillOS safety-yellow hard hat, potted faceted succulent in teal planter, and stacked cloth-bound mill ledgers.
   const sillY = 0.854;
@@ -5898,41 +6284,45 @@ function buildMeetingRoom(b: FacilityBuilder) {
     b.cylinder('metal', [i.maxX - 0.105, 1.818, pz - 0.11], 0.014, 0.014, 0.22, '#c4a050', 12, 'z');
   }
   // Round 3D Meeting Room Wall Clock on west wall above the framed gallery (strictly X-separated along +x)
-  const mrClkX = i.minX + 0.004;
-  const mrClkY = 2.2;
-  const mrClkZ = t.z;
-  b.cylinder('satin', [mrClkX, mrClkY, mrClkZ], 0.175, 0.175, 0.032, '#2c3b35', 28, 'x');
-  b.cylinder('metal', [mrClkX + 0.032, mrClkY, mrClkZ], 0.16, 0.16, 0.006, '#c4a050', 28, 'x');
-  b.cylinder('paint', [mrClkX + 0.038, mrClkY, mrClkZ], 0.148, 0.148, 0.006, '#f6f2e8', 28, 'x');
-  for (let h = 0; h < 12; h += 1) {
-    const ang = (h / 12) * Math.PI * 2;
-    const isQ = h % 3 === 0;
-    const rad = 0.122;
-    const hw = isQ ? 0.0085 : 0.0045;
-    b.span(
+  if (CLOCKS_RUN) drawRoomClock(b.shape.bind(b), 'meeting');
+  else {
+    // ART A18: the stopped clock goes when A18 is on for good.
+    const mrClkX = i.minX + 0.004;
+    const mrClkY = 2.2;
+    const mrClkZ = t.z;
+    b.cylinder('satin', [mrClkX, mrClkY, mrClkZ], 0.175, 0.175, 0.032, '#2c3b35', 28, 'x');
+    b.cylinder('metal', [mrClkX + 0.032, mrClkY, mrClkZ], 0.16, 0.16, 0.006, '#c4a050', 28, 'x');
+    b.cylinder('paint', [mrClkX + 0.038, mrClkY, mrClkZ], 0.148, 0.148, 0.006, '#f6f2e8', 28, 'x');
+    for (let h = 0; h < 12; h += 1) {
+      const ang = (h / 12) * Math.PI * 2;
+      const isQ = h % 3 === 0;
+      const rad = 0.122;
+      const hw = isQ ? 0.0085 : 0.0045;
+      b.span(
+        'satin',
+        [mrClkX + 0.044, mrClkY + Math.cos(ang) * rad - hw, mrClkZ + Math.sin(ang) * rad - hw],
+        [mrClkX + 0.048, mrClkY + Math.cos(ang) * rad + hw, mrClkZ + Math.sin(ang) * rad + hw],
+        isQ ? '#1e2826' : '#717b78'
+      );
+    }
+    b.box(
       'satin',
-      [mrClkX + 0.044, mrClkY + Math.cos(ang) * rad - hw, mrClkZ + Math.sin(ang) * rad - hw],
-      [mrClkX + 0.048, mrClkY + Math.cos(ang) * rad + hw, mrClkZ + Math.sin(ang) * rad + hw],
-      isQ ? '#1e2826' : '#717b78'
+      [mrClkX + 0.051, mrClkY + 0.022, mrClkZ - 0.02],
+      [0.004, 0.072, 0.01],
+      '#1e2826',
+      0,
+      -0.75
     );
+    b.box(
+      'satin',
+      [mrClkX + 0.055, mrClkY + 0.034, mrClkZ + 0.024],
+      [0.004, 0.105, 0.008],
+      '#1e2826',
+      0,
+      0.58
+    );
+    b.cylinder('metal', [mrClkX + 0.058, mrClkY, mrClkZ], 0.012, 0.012, 0.006, '#c4a050', 12, 'x');
   }
-  b.box(
-    'satin',
-    [mrClkX + 0.051, mrClkY + 0.022, mrClkZ - 0.02],
-    [0.004, 0.072, 0.01],
-    '#1e2826',
-    0,
-    -0.75
-  );
-  b.box(
-    'satin',
-    [mrClkX + 0.055, mrClkY + 0.034, mrClkZ + 0.024],
-    [0.004, 0.105, 0.008],
-    '#1e2826',
-    0,
-    0.58
-  );
-  b.cylinder('metal', [mrClkX + 0.058, mrClkY, mrClkZ], 0.012, 0.012, 0.006, '#c4a050', 12, 'x');
   // Brushed-steel glassware tray beneath pinched-neck glass water carafe and four tapered glass tumblers.
   const sbY = 0.8;
   const sbZ = sb.minZ + 0.23;
@@ -6132,7 +6522,15 @@ function buildMeetingRoom(b: FacilityBuilder) {
     b.cylinder('oak', [mx2, t.top, mz2], 0.048, 0.048, 0.006, '#a87d4b', 12);
     b.cylinder('satin', [mx2, t.top + 0.006, mz2], 0.036, 0.032, 0.082, '#f4efe4', 14);
     b.cylinder('satin', [mx2, t.top + 0.032, mz2], 0.037, 0.037, 0.016, band, 14);
-    b.cylinder('satin', [mx2, t.top + 0.08, mz2], 0.03, 0.03, 0.004, '#4a2c1a', 12);
+    b.cylinder(
+      'satin',
+      [mx2, t.top + (SOFT ? 0.0855 : 0.08), mz2],
+      0.03,
+      0.03,
+      0.004,
+      '#4a2c1a',
+      12
+    );
     b.torus(
       'satin',
       [mx2 + hSign * 0.035, t.top + 0.048, mz2],
@@ -6284,7 +6682,9 @@ function buildMeetingRoom(b: FacilityBuilder) {
   b.cylinder('satin', [mFpX, F, mFpZ], 0.19, 0.155, 0.38, '#e3ddd0', 16);
   b.cylinder('satin', [mFpX, F + 0.35, mFpZ], 0.205, 0.2, 0.045, '#c69e6d', 16);
   b.cylinder('fabric', [mFpX, F + 0.37, mFpZ], 0.175, 0.175, 0.02, '#4a3626', 14);
-  for (let f = 0; f < 10; f += 1) {
+  // ART finRooms: the card palm goes when finRooms is on for good.
+  if (LIVED_IN) palm((g, colour) => b.shape('foliage', g, colour), [mFpX, F + 0.38, mFpZ], 0.62, 5);
+  for (let f = LIVED_IN ? 10 : 0; f < 10; f += 1) {
     const isOuter = f < 6;
     const ang = ((isOuter ? f : f - 6) / (isOuter ? 6 : 4)) * Math.PI * 2 + (isOuter ? 0.2 : 0.75);
     const h = isOuter ? 0.38 + (f % 3) * 0.1 : 0.62 + (f % 2) * 0.12;
@@ -6343,7 +6743,27 @@ function buildMeetingRoom(b: FacilityBuilder) {
       [i.minX + 0.028, 1.752, pz + 0.248],
       '#f4efe2'
     );
-    b.quad('print', [i.minX + 0.031, 1.56, pz], 0.44, 0.33, '+x', '#ffffff', region);
+    if (LIVED_IN) {
+      // Each under its own lamp: brightest along the top, and the room's light alone at the foot.
+      const lit = (w: number, h: number, x: number, most: number) => {
+        const g = new THREE.PlaneGeometry(w, h, 1, 6).rotateY(Math.PI / 2).translate(x, 1.56, pz);
+        const p = g.getAttribute('position');
+        const tint = new Float32Array(p.count).map(
+          (_, k) => 1 + most * Math.max(0, (p.getY(k) - 1.39) / 0.36) ** 1.7
+        );
+        return g.setAttribute('tint', new THREE.BufferAttribute(tint, 1));
+      };
+      b.shape('paint', lit(0.496, 0.384, i.minX + 0.0295, 0.7), '#f4efe2');
+      const print = lit(0.44, 0.33, i.minX + 0.031, 1.5);
+      mapUvRect(print, atlasUv(region));
+      b.shape('print', print);
+      b.span(
+        'lamp',
+        [i.minX + 0.098, 1.82, pz - 0.1],
+        [i.minX + 0.114, 1.832, pz + 0.1],
+        '#ffe6b8'
+      );
+    } else b.quad('print', [i.minX + 0.031, 1.56, pz], 0.44, 0.33, '+x', '#ffffff', region);
     // Brushed-brass gallery picture light mounted cleanly above each print (y ~ 1.84, strictly below clock)
     b.rspan(
       'satin',
@@ -6600,20 +7020,28 @@ function buildFirstAid(b: FacilityBuilder) {
       '#eceee9'
     );
   }
-  for (let p = 0; p < 5; p += 1) {
-    const pz = -34.46 + p * 0.052;
-    const pxOff = (p % 2 === 0 ? -1 : 1) * 0.014;
-    b.cylinder(
-      'fabric',
-      [crX + pxOff, 0.44, pz],
-      0.024,
-      0.026,
-      crY - 0.46,
-      p % 2 === 0 ? '#b4d2ce' : '#a2c4c0',
-      10
-    );
+  if (SOFT)
+    drawGatheredCurtain(b.shape.bind(b), { at: [crX, F, -34.32], rail: crY, wide: 0.36 }, [
+      '#b4d2ce',
+      '#2f5d5a',
+    ]);
+  // ART endHall: these tubes go when endHall is on for good.
+  else {
+    for (let p = 0; p < 5; p += 1) {
+      const pz = -34.46 + p * 0.052;
+      const pxOff = (p % 2 === 0 ? -1 : 1) * 0.014;
+      b.cylinder(
+        'fabric',
+        [crX + pxOff, 0.44, pz],
+        0.024,
+        0.026,
+        crY - 0.46,
+        p % 2 === 0 ? '#b4d2ce' : '#a2c4c0',
+        10
+      );
+    }
+    b.rspan('fabric', [crX - 0.046, 1.12, -34.49], [crX + 0.046, 1.18, -34.21], '#2f5d5a', 0.01, 1);
   }
-  b.rspan('fabric', [crX - 0.046, 1.12, -34.49], [crX + 0.046, 1.18, -34.21], '#2f5d5a', 0.01, 1);
   // Clinical sink unit with recessed dark plinth, twin cabinet doors, chrome D-handles,
   // stainless bowl rim, elbow lever tap, and contrasting towel/soap dispensers.
   const s = R.sinkUnit;
@@ -6785,47 +7213,51 @@ function buildFirstAid(b: FacilityBuilder) {
   b.span('satin', [23.33, 1.58, i.minZ + 0.244], [23.41, 1.72, i.minZ + 0.252], '#278f50');
   b.span('satin', [23.3, 1.61, i.minZ + 0.244], [23.44, 1.69, i.minZ + 0.252], '#278f50');
   // Strictly Z-separated brushed-steel clinical wall clock centered above cabinet (`[23.57, 2.1, i.minZ]`)
-  const fClkX = 23.57;
-  const fClkY = 2.1;
-  b.cylinder('metal', [fClkX, fClkY, i.minZ + 0.002], 0.145, 0.145, 0.024, '#9aa4aa', 20, 'z');
-  b.cylinder('satin', [fClkX, fClkY, i.minZ + 0.027], 0.126, 0.126, 0.005, '#f7f8f6', 20, 'z');
-  for (let h = 0; h < 12; h += 1) {
-    const ang = (h / 12) * Math.PI * 2;
-    const isQ = h % 3 === 0;
-    b.span(
+  if (CLOCKS_RUN) drawRoomClock(b.shape.bind(b), 'first-aid');
+  else {
+    // ART A18: the stopped clock goes when A18 is on for good.
+    const fClkX = 23.57;
+    const fClkY = 2.1;
+    b.cylinder('metal', [fClkX, fClkY, i.minZ + 0.002], 0.145, 0.145, 0.024, '#9aa4aa', 20, 'z');
+    b.cylinder('satin', [fClkX, fClkY, i.minZ + 0.027], 0.126, 0.126, 0.005, '#f7f8f6', 20, 'z');
+    for (let h = 0; h < 12; h += 1) {
+      const ang = (h / 12) * Math.PI * 2;
+      const isQ = h % 3 === 0;
+      b.span(
+        'satin',
+        [
+          fClkX + Math.sin(ang) * 0.102 - (isQ ? 0.009 : 0.005),
+          fClkY + Math.cos(ang) * 0.102 - (isQ ? 0.009 : 0.005),
+          i.minZ + 0.033,
+        ],
+        [
+          fClkX + Math.sin(ang) * 0.102 + (isQ ? 0.009 : 0.005),
+          fClkY + Math.cos(ang) * 0.102 + (isQ ? 0.009 : 0.005),
+          i.minZ + 0.036,
+        ],
+        isQ ? '#1c2428' : '#707b82'
+      );
+    }
+    b.box(
       'satin',
-      [
-        fClkX + Math.sin(ang) * 0.102 - (isQ ? 0.009 : 0.005),
-        fClkY + Math.cos(ang) * 0.102 - (isQ ? 0.009 : 0.005),
-        i.minZ + 0.033,
-      ],
-      [
-        fClkX + Math.sin(ang) * 0.102 + (isQ ? 0.009 : 0.005),
-        fClkY + Math.cos(ang) * 0.102 + (isQ ? 0.009 : 0.005),
-        i.minZ + 0.036,
-      ],
-      isQ ? '#1c2428' : '#707b82'
+      [fClkX + 0.024, fClkY + 0.028, i.minZ + 0.039],
+      [0.008, 0.072, 0.004],
+      '#1c2428',
+      0,
+      0,
+      -0.65
     );
+    b.box(
+      'satin',
+      [fClkX - 0.034, fClkY + 0.012, i.minZ + 0.041],
+      [0.088, 0.007, 0.004],
+      '#c4342b',
+      0,
+      0,
+      -0.2
+    );
+    b.cylinder('metal', [fClkX, fClkY, i.minZ + 0.042], 0.01, 0.01, 0.006, '#7a848a', 10, 'z');
   }
-  b.box(
-    'satin',
-    [fClkX + 0.024, fClkY + 0.028, i.minZ + 0.039],
-    [0.008, 0.072, 0.004],
-    '#1c2428',
-    0,
-    0,
-    -0.65
-  );
-  b.box(
-    'satin',
-    [fClkX - 0.034, fClkY + 0.012, i.minZ + 0.041],
-    [0.088, 0.007, 0.004],
-    '#c4342b',
-    0,
-    0,
-    -0.2
-  );
-  b.cylinder('metal', [fClkX, fClkY, i.minZ + 0.042], 0.01, 0.01, 0.006, '#7a848a', 10, 'z');
   // 2. Rolling 2-tier stainless medical supply trolley (`[23.76, F, -34.05]`, clear of bin & couch)
   const tx = 23.76;
   const tz = -34.05;
@@ -6969,7 +7401,9 @@ function buildFirstAid(b: FacilityBuilder) {
   b.cylinder('satin', [faX, F, faZ], 0.175, 0.145, 0.36, '#e3ddd0', 16);
   b.cylinder('satin', [faX, F + 0.33, faZ], 0.19, 0.185, 0.04, '#c69e6d', 16);
   b.cylinder('fabric', [faX, F + 0.35, faZ], 0.16, 0.16, 0.02, '#4a3626', 14);
-  for (let f = 0; f < 8; f += 1) {
+  // ART finRooms: the card palm goes when finRooms is on for good.
+  if (LIVED_IN) palm((g, colour) => b.shape('foliage', g, colour), [faX, F + 0.36, faZ], 0.42, 7);
+  for (let f = LIVED_IN ? 8 : 0; f < 8; f += 1) {
     const isOuter = f < 5;
     const ang = ((isOuter ? f : f - 5) / (isOuter ? 5 : 3)) * Math.PI * 2 + (isOuter ? 0.3 : 0.9);
     const h = isOuter ? 0.34 + (f % 2) * 0.09 : 0.54 + (f % 2) * 0.1;
@@ -7409,6 +7843,10 @@ function buildPlanterGreenery(
 /** On the hall side: door signs, pictograms, lamps over the doors, planters, the AED. */
 function buildFrontage(b: FacilityBuilder) {
   b.glow = 0;
+  if (LIVED_IN) {
+    b.layer = 'dressing';
+    drawHoseBoard((key, geometry, colour) => b.shape(key, geometry, colour));
+  }
   const face = -28.6 + H;
   b.layer = 'fittings';
   const pictos: [number, AtlasRegion][] = [
@@ -7873,11 +8311,45 @@ export interface FacilityGeometrySet {
 
 let cached: FacilityGeometrySet | null = null;
 
+/**
+ * What Low keeps of the staff room stands in two places: in `dressing`, with its
+ * own materials, and in `homely` for Low, where paint, steel and oak join the
+ * satin, so that the board, the pictures, the clock, the radiator, the kettle, the
+ * mugs and the rugs are three draws, and the mirrors a fourth. Only one of the two is ever drawn.
+ */
+function shareHomely(parts: Map<string, THREE.BufferGeometry[]>) {
+  for (const [id, list] of [...parts]) {
+    const [layer, key] = id.split(':');
+    if (layer !== 'homely') continue;
+    parts.set(`dressing:${key}`, [
+      ...(parts.get(`dressing:${key}`) ?? []),
+      ...list.map((g) => g.clone()),
+    ]);
+    if (key !== 'paint' && key !== 'metal' && key !== 'oak') continue;
+    parts.set('homely:satin', [...(parts.get('homely:satin') ?? []), ...list]);
+    parts.delete(id);
+  }
+  // The four mirrors hang in two layers: one draw, and none from far off.
+  const mirrors = ['fittings:mirror', 'dressing:mirror'].flatMap((id) => {
+    const list = parts.get(id) ?? [];
+    parts.delete(id);
+    return list;
+  });
+  if (mirrors.length) {
+    parts.set('dressing:mirror', mirrors);
+    parts.set(
+      'homely:mirror',
+      mirrors.map((g) => g.clone())
+    );
+  }
+  return parts;
+}
+
 /** Build (once) and return the merged geometry for both blocks. */
 export function getFacilityGeometry(): FacilityGeometrySet {
   if (cached) return cached;
   const merged = new Map<string, THREE.BufferGeometry>();
-  for (const [id, list] of buildFacilityParts()) {
+  for (const [id, list] of shareHomely(buildFacilityParts())) {
     const g = mergeGeometries(list, false);
     for (const part of list) part.dispose();
     if (!g) continue;

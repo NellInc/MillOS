@@ -8,7 +8,7 @@
  * (aiAccommodation.ts), from the agreements and schedules alone.
  */
 
-import type { AIDecision, AlertData, MachineData } from '../types';
+import type { AIDecision, AlertData, MachineData, StrategicReadings } from '../types';
 import { getWearConfig, useProductionStore } from '../stores/productionStore';
 import { useBreakdownStore } from '../stores/breakdownStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
@@ -16,32 +16,32 @@ import { useUIStore } from '../stores/uiStore';
 import { useAIConfigStore } from '../stores/aiConfigStore';
 import { useWorkplaceStore } from '../stores/workplaceStore';
 import type { WorkplaceState } from '../types/workplace';
+import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
+import { openQuestions, usePartnerProposalStore } from '../stores/partnerProposalStore';
+import { openProgramme } from '../stores/programmeCommitment';
 import { cloudAIClient, type CloudResult } from './cloudAIClient';
 import { chatgptClient } from './chatgptClient';
 import { SpendCapError } from './spendBudget';
 import { webgpuClient } from './webgpuClient';
 import { initializeOnDeviceOperator } from './onDeviceOperator';
+import { isOpenOrder, strategicBrief } from './strategicBrief';
+import { strategicFingerprint, strategicRequestDue } from './strategicCadence';
 import { logger } from './logger';
 import { readPlantClock } from './timeFormatting';
 import { createTranslator, formatFixed, getLocale, translate, type Locale } from '../i18n';
 import { aiEngineMessages as msg } from './aiEngine.messages';
-import { alertText, sanitizeKeyedLine } from '../i18n/alertCopy';
+import { alertText, registerAlertCatalog, sanitizeKeyedLine } from '../i18n/alertCopy';
 import { resetAccommodationDecisions, stepAccommodationDecisions } from './aiAccommodation';
 
+// The failure the AI panel shows is kept with its key (aiConfigStore modelFailure).
+const AI_ENGINE_CATALOG = 'aiEngine';
+registerAlertCatalog(AI_ENGINE_CATALOG, msg);
+
+/** The strategic layer's pace is its own (strategicCadence.ts). */
 export const AI_ENGINE_TIMING = {
   tacticalDecisionInterval: 6000,
-  strategicDecisionInterval: 45000,
-  predictionUpdateInterval: 5000,
   metricsUpdateInterval: 1500,
   loopInterval: 2000,
-  trendAnalysisCooldown: 60000,
-  correlationAnalysisCooldown: 45000,
-  anomalyDetectionCooldown: 30000,
-  heatmapAnalysisCooldown: 90000,
-  optimizationAnalysisCooldown: 45000,
-  predictionAnalysisCooldown: 90000,
-  safetyAnalysisCooldown: 30000,
-  weatherDecisionCooldown: 120000,
 } as const;
 
 type DecisionType = AIDecision['type'];
@@ -363,13 +363,12 @@ function keyedText(
   };
 }
 
-function decisionForType(type: DecisionType, machine: MachineData): KeyedDecision {
+function decisionForType(type: FiledType, machine: MachineData): KeyedDecision {
   const temperature = finite(machine.metrics?.temperature);
   const vibration = finite(machine.metrics?.vibration);
-  const load = finite(machine.metrics?.load);
   const wear = finite(machine.metrics?.wear);
-  // A fixed figure per kind of card. It never moves with the player's answers:
-  // agreement with the player is not evidence that the card was right.
+  // `confidence` is a fixed figure per kind of card, kept for the record's
+  // shape and shown nowhere: it measures nothing.
   const common = {
     id: makeId(`plant-${type}`),
     timestamp: new Date(),
@@ -380,17 +379,6 @@ function decisionForType(type: DecisionType, machine: MachineData): KeyedDecisio
   };
 
   switch (type) {
-    case 'coordination':
-      return {
-        ...common,
-        ...keyedText({
-          action: { key: 'coordinationAction', params: { machine: machine.name } },
-          reasoning: { key: 'coordinationReasoning', params: { machineId: machine.id, load } },
-          impact: { key: 'coordinationImpact' },
-        }),
-        confidence: 78,
-        priority: load > 90 ? 'high' : 'medium',
-      };
     case 'maintenance':
       return {
         ...common,
@@ -413,47 +401,22 @@ function decisionForType(type: DecisionType, machine: MachineData): KeyedDecisio
         confidence: 94,
         priority: 'critical',
       };
-    case 'prediction':
-      return {
-        ...common,
-        ...keyedText({
-          action: { key: 'predictionAction', params: { machine: machine.name } },
-          reasoning: {
-            key: 'predictionReasoning',
-            params: { temperature, vibration, load, wear },
-          },
-          impact: { key: 'predictionImpact' },
-        }),
-        confidence: 76,
-        priority: temperature >= 80 || vibration >= 4.5 ? 'high' : 'medium',
-      };
-    case 'optimization':
-      return {
-        ...common,
-        ...keyedText({
-          action: { key: 'optimizationAction', params: { machine: machine.name } },
-          reasoning: {
-            key: 'optimizationReasoning',
-            params: { load, efficiency: finite(machine.metrics?.efficiency, 100) },
-          },
-          impact: { key: 'optimizationImpact' },
-        }),
-        confidence: 74,
-        priority: load > 90 ? 'high' : 'medium',
-      };
   }
 }
 
 /**
- * The card kinds the rules layer files: each one does something when accepted
- * (safety idles a running unit, maintenance eases a tripped unit back, an
- * optimization trims the line rate). 'prediction' and 'coordination' changed
- * nothing when accepted (review 10, F3) and are no longer filed; the floor
- * decisions they stood beside are the partner's proposals now
+ * The card kinds the rules layer files: each one answers something wrong on the
+ * floor and does something when accepted (safety idles a running unit,
+ * maintenance eases a tripped unit back). 'prediction' and 'coordination'
+ * changed nothing when accepted (review 10, F3); an 'optimization' trimmed the
+ * line rate of a healthy plant by 2%, over and over (LS5). None is filed any
+ * more, and the floor decisions they stood beside are the partner's proposals
  * (systems/partnerProposalRuntime.ts). Saved ones still read, and a pending one
  * is withdrawn (retireRemovedCards).
  */
-const FILED_TYPES: ReadonlySet<DecisionType> = new Set(['safety', 'maintenance', 'optimization']);
+type FiledType = Extract<DecisionType, 'safety' | 'maintenance'>;
+const isFiledType = (type: DecisionType): type is FiledType =>
+  type === 'safety' || type === 'maintenance';
 
 export function generateContextAwareDecision(forceType?: DecisionType): AIDecision | null {
   const machines = getMachines();
@@ -489,17 +452,10 @@ export function generateContextAwareDecision(forceType?: DecisionType): AIDecisi
     finite(machine.metrics?.temperature) >= 80 ||
     finite(machine.metrics?.vibration) >= 4.5 ||
     finite(machine.metrics?.wear) >= 85;
-  const warning =
-    machine.status === 'warning' ||
-    finite(machine.metrics?.temperature) >= 65 ||
-    finite(machine.metrics?.vibration) >= 3 ||
-    finite(machine.metrics?.load) >= 88 ||
-    finite(machine.metrics?.wear) >= 65;
-  // A unit in warning is the partner's to propose on (its wear prediction), not a card's.
-  const type =
-    forceType ??
-    (emergencyTest ? 'safety' : critical ? 'maintenance' : warning ? null : 'optimization');
-  if (type === null || !FILED_TYPES.has(type)) return null;
+  // A unit in warning is the partner's to propose on (its wear prediction), not
+  // a card's, and a healthy plant needs no card at all.
+  const type = forceType ?? (emergencyTest ? 'safety' : critical ? 'maintenance' : null);
+  if (type === null || !isFiledType(type)) return null;
   // Only the player (or the agent) resolves a pending card, and the store
   // refuses every admission once its 50 cards are all unresolved. So file no
   // copy of a card still waiting, and stop filing tactical cards with room
@@ -526,7 +482,7 @@ export function reactToAlert(alert: AlertData): AIDecision | null {
   if (!machine) return null;
   // Alarms only (scheduleAlertReactions files nothing else): no 'prediction' card.
   if (alert.type !== 'critical' && alert.type !== 'safety' && alert.type !== 'warning') return null;
-  const type: DecisionType =
+  const type: FiledType =
     alert.type === 'critical' || alert.type === 'safety' ? 'safety' : 'maintenance';
   const base = decisionForType(type, machine);
   const reaction: KeyedDecision = {
@@ -576,14 +532,6 @@ export function applyDecisionEffects(
         clock.setReleaseStatus?.(machine.id, 'warning');
       } else store.updateMachineStatus?.(machine.id, 'warning');
     }
-  } else if (decision.type === 'optimization' && !decision.id.startsWith('strategic-')) {
-    // A load-balancing decision trims the line rate by 2%, as its impact text
-    // says. Strategic guidance only records priorities, and a stopped line
-    // stays stopped. Working if no accepted decision silently changes pace.
-    // The player's rate runs 0-200%: the trim only ever lowers it, and a rate
-    // at or under its 55% floor is left as it is.
-    const current = finite(store.productionSpeed, 1);
-    if (current > 0.55) store.setProductionSpeed?.(Math.max(0.55, current * 0.98));
   }
 
   store.updateDecisionStatus?.(
@@ -940,6 +888,12 @@ export function strategicPeopleSummary(workplace: WorkplaceState) {
   };
 }
 
+function floorBrief(): string[] {
+  const { orders, elapsedMinutes } = useOperationsCampaignStore.getState();
+  const { proposals } = usePartnerProposalStore.getState();
+  return strategicBrief({ orders, proposals, minute: elapsedMinutes });
+}
+
 /**
  * With two machines in warning, the local 4B named the milder one in 7 of 30
  * answers; with this line, 0 of 30, nothing else worse (D-028). Measured on the
@@ -948,13 +902,9 @@ export function strategicPeopleSummary(workplace: WorkplaceState) {
 export const STRATEGIC_SEVERITY_LINE =
   'When more than one machine is in warning, focus on the one with the worst readings: highest wear, then vibration, then temperature.';
 
-export function strategicPrompt(
-  machines: MachineData[],
-  { severityRanking = false }: { severityRanking?: boolean } = {}
-): string {
-  const production = useProductionStore.getState();
-  const simulation = useGameSimulationStore.getState();
-  const people = strategicPeopleSummary(useWorkplaceStore.getState().workplace);
+/** Copy only the readings that the prompt and its saved evidence share. */
+function strategicReadings(machines: MachineData[]): StrategicReadings {
+  const { throughput, efficiency, uptime, quality } = useProductionStore.getState().metrics;
   const telemetry = machines.map((machine) => ({
     id: machine.id,
     status: machine.status,
@@ -963,6 +913,27 @@ export function strategicPrompt(
     vibration: finite(machine.metrics?.vibration),
     wear: finite(machine.metrics?.wear),
   }));
+  return {
+    capturedAt: Date.now(),
+    asOf: readPlantClock(),
+    metrics: { throughput, efficiency, uptime, quality },
+    telemetry,
+  };
+}
+
+/** Only cloud models get the orders, programme and open cards via `floor` (D-028). */
+type PromptOptions = { severityRanking?: boolean; floor?: boolean };
+
+export function strategicPrompt(machines: MachineData[], options: PromptOptions = {}): string {
+  return promptForReadings(strategicReadings(machines), options);
+}
+
+function promptForReadings(
+  { metrics, telemetry }: StrategicReadings,
+  { severityRanking = false, floor = false }: PromptOptions
+): string {
+  const simulation = useGameSimulationStore.getState();
+  const people = strategicPeopleSummary(useWorkplaceStore.getState().workplace);
   return [
     'You are the strategic controller for a staffed grain mill digital twin with autonomous logistics.',
     'Return one JSON object only: {"priorities": 1-3 short imperative strings (under 80 characters each), "reasoning": 1-2 sentences, "insight"?: string, "tradeoff"?: string, "focusMachine"?: one equipment id from the telemetry, "actionPlan"?: [immediate, short-term, preparation] as 3 strings}.',
@@ -983,7 +954,8 @@ export function strategicPrompt(
         ]
       : []),
     `Plant period: ${simulation.currentShift}. Weather: ${simulation.weather}.`,
-    `Production: ${JSON.stringify(production.metrics)}.`,
+    `Production: ${JSON.stringify(metrics)}.`,
+    ...(floor ? floorBrief() : []),
     `Equipment telemetry: ${JSON.stringify(telemetry)}.`,
   ].join('\n');
 }
@@ -1049,6 +1021,12 @@ let strategicRequestEpoch = 0;
 let strategicDecisionPromise: Promise<AIDecision | null> | null = null;
 let strategicDecisionKey: string | null = null;
 
+/** The connection a request is made for: another mode, model or account is another request. */
+function strategicRequestKey(): string {
+  const { aiMode, llmBackend, connectionEpoch } = useAIConfigStore.getState();
+  return `${aiMode}:${llmBackend}:${connectionEpoch}`;
+}
+
 async function runStrategicDecision(
   requestEpoch: number,
   requestMode: string,
@@ -1078,32 +1056,39 @@ async function runStrategicDecision(
     }
   });
   config.setStrategicThinking(true);
-  try {
-    // The severity line is measured on the local model only (D-028).
-    const prompt = strategicPrompt(getMachines(), {
-      severityRanking: requestBackend === 'webgpu',
+  // The player has changed the model, its account or the mode since asking.
+  const overtaken = () => requestEpoch !== strategicRequestEpoch || configurationChanged;
+  const failed = (key: 'modelNoAnswer' | 'modelUnreadable') =>
+    useAIConfigStore.getState().setModelFailure({
+      message: translate(msg, key),
+      copy: { catalog: AI_ENGINE_CATALOG, key },
     });
+  try {
+    const onDevice = requestBackend === 'webgpu';
+    // The severity line is measured on the local model only (D-028), and only
+    // the cloud models have room for the orders and cards.
+    const input = strategicReadings(getMachines());
+    const prompt = promptForReadings(input, { severityRanking: onDevice, floor: !onDevice });
     const result = await llm.generateContent(prompt);
-    if (
-      requestEpoch !== strategicRequestEpoch ||
-      configurationChanged ||
-      !result ||
-      !llm.isConnected() ||
-      !isStrategicLayerActive() ||
-      useAIConfigStore.getState().aiMode !== requestMode ||
-      useAIConfigStore.getState().llmBackend !== requestBackend ||
-      useAIConfigStore.getState().connectionEpoch !== requestConnectionEpoch
-    ) {
+    if (overtaken() || !llm.isConnected() || !isStrategicLayerActive()) return null;
+    if (!result) {
+      failed('modelNoAnswer');
       return null;
     }
     const liveConfig = useAIConfigStore.getState();
     const strategic = parseStrategicResponse(result.text);
-    if (!strategic) return null;
+    if (!strategic) {
+      failed('modelUnreadable');
+      return null;
+    }
+    liveConfig.setModelFailure(null);
     // Only keep a focus machine the plant actually has, so neither the decision
     // nor the Strategic tab's "Focus" chip points at an asset that isn't there.
     const machineIds = new Set(getMachines().map((machine) => machine.id));
     const focusMachine =
-      strategic.focusMachine && machineIds.has(strategic.focusMachine)
+      strategic.focusMachine &&
+      machineIds.has(strategic.focusMachine) &&
+      input.telemetry.some(({ id }) => id === strategic.focusMachine)
         ? strategic.focusMachine
         : undefined;
     const copy: DecisionCopy = {
@@ -1125,6 +1110,8 @@ async function runStrategicDecision(
       reasoning: [strategic.reasoning, strategic.insight, strategic.tradeoff]
         .filter(Boolean)
         .join(' '),
+      advisory: { state: 'recorded', execution: 'not-applicable', input },
+      // Legacy wire fields. A filed plan has no calibrated score or control receipt.
       confidence: 85,
       machineId: focusMachine,
       status: 'completed',
@@ -1138,13 +1125,16 @@ async function runStrategicDecision(
       insight: strategic.insight,
       tradeoff: strategic.tradeoff,
       focusMachine,
+      asOf: input.asOf,
     });
     return recorded;
   } catch (error) {
+    const late = overtaken();
     // A refusal only a reconnect clears (unverified OpenRouter billing, a
     // revoked key, spent credit) would fail every later plan in silence, under
     // a badge still reading Hybrid. It stands down to the free rules layer and
-    // says why, as the spend cap does; a rate limit or timeout just retries.
+    // says why, as the spend cap does. A rate limit or timeout keeps the mode:
+    // the AI panel shows the reason, and the next change in the plant asks again.
     const cloudCopy = sanitizeKeyedLine((error as { copy?: unknown } | null)?.copy);
     if (
       error instanceof SpendCapError ||
@@ -1172,6 +1162,14 @@ async function runStrategicDecision(
       );
       if (!chatgptClient.isConnected()) void current.refreshChatGPT();
     }
+    // Said last: standing down to the rules clears an earlier failure. A request
+    // the player's own change cancelled did not fail.
+    if (!late && cloudCopy?.key !== 'cancelledAfterChange') {
+      const own = error instanceof Error ? error.message.trim() : '';
+      if (own)
+        useAIConfigStore.getState().setModelFailure({ message: own, copy: cloudCopy ?? null });
+      else failed('modelNoAnswer');
+    }
     logger.ai.error('Strategic decision generation failed', error);
     return null;
   } finally {
@@ -1181,7 +1179,7 @@ async function runStrategicDecision(
 
 export function generateStrategicDecision(): Promise<AIDecision | null> {
   const config = useAIConfigStore.getState();
-  const requestKey = `${config.aiMode}:${config.llmBackend}:${config.connectionEpoch}`;
+  const requestKey = strategicRequestKey();
   if (strategicDecisionPromise && strategicDecisionKey === requestKey) {
     return strategicDecisionPromise;
   }
@@ -1236,8 +1234,8 @@ export function isDeferralReturned(decisionId: string): boolean {
 }
 
 /**
- * A saved card of a kind no longer filed, still pending, is withdrawn: its
- * buttons changed nothing. Answered ones keep their record.
+ * A saved card of a kind no longer filed, still pending, is withdrawn.
+ * Answered ones keep their record.
  */
 function retireRemovedCards(): void {
   const store = useProductionStore.getState();
@@ -1245,7 +1243,7 @@ function retireRemovedCards(): void {
     if (
       decision.status === 'pending' &&
       !decision.id.startsWith('strategic-') &&
-      !FILED_TYPES.has(decision.type)
+      !isFiledType(decision.type)
     )
       store.updateDecisionStatus?.(decision.id, 'superseded', translate(msg, 'cardRetired'));
 }
@@ -1292,9 +1290,38 @@ function sweepDeferredDecisions(): void {
 let loopInterval: ReturnType<typeof setInterval> | null = null;
 let lastTactical = 0;
 let lastStrategic = 0;
+/** The plant as the last request found it; null when this connection has given no plan yet. */
+let askedFingerprint: string | null = null;
 let lastMetrics = 0;
 let lastLoopAt = 0;
 let engineUsers = 0;
+
+/** What a planner would call news about the plant (strategicCadence.ts). */
+function currentFingerprint(): string {
+  const simulation = useGameSimulationStore.getState();
+  const campaign = useOperationsCampaignStore.getState();
+  const config = useAIConfigStore.getState();
+  const people = strategicPeopleSummary(useWorkplaceStore.getState().workplace);
+  const orders = campaign.orders.filter(isOpenOrder);
+  return strategicFingerprint({
+    shift: simulation.currentShift,
+    weather: simulation.weather,
+    emergency: Boolean(simulation.emergencyActive),
+    drill: Boolean(simulation.emergencyDrillMode),
+    machines: getMachines(),
+    incidents: campaign.incidents.filter((incident) => incident.phase !== 'resolved'),
+    orders,
+    minute: campaign.elapsedMinutes,
+    programme: openProgramme(orders)?.key ?? null,
+    cards: openQuestions(usePartnerProposalStore.getState().proposals).map(({ id }) => id),
+    // Who is here and what is unresolved; the minutes worked climb on their own.
+    people:
+      people &&
+      `${people.peopleOnShift}/${people.coverInProgress}/${people.openObjections}/${people.refusalsRespected}`,
+    locale: getLocale(),
+    source: `${config.llmBackend}:${config.connectionEpoch}`,
+  });
+}
 
 function aiLoop(): void {
   const now = Date.now();
@@ -1324,7 +1351,9 @@ function aiLoop(): void {
   // The cadence itself stays on wall time that elapses with the clock
   // running, not game time. It is a reading rate for a person: on game time
   // 4x would file a pending card every 1.5 real seconds (and spend 4x the
-  // LLM budget), and 1/2x would leave the panel silent for 12 s.
+  // LLM budget), and 1/2x would leave the panel silent for 12 s. The strategic
+  // interval is a floor: a request goes when the plant has changed since the
+  // last one, or on a slow heartbeat (strategicCadence.ts).
   //
   // A hidden browser tab stops the frame loop that runs the plant clock, so it
   // holds the engine the same way (this interval keeps firing, throttled).
@@ -1345,11 +1374,17 @@ function aiLoop(): void {
     }
   }
 
-  if (
-    isStrategicLayerActive() &&
-    now - lastStrategic >= AI_ENGINE_TIMING.strategicDecisionInterval
+  // A model that went away starts over when it is back: its first plan waits on
+  // the interval alone.
+  if (!isStrategicLayerActive()) askedFingerprint = null;
+  // Nothing is asked over a request still out: its answer is about the plant
+  // before this change, so the change waits for it and then asks.
+  else if (
+    !(strategicDecisionPromise && strategicDecisionKey === strategicRequestKey()) &&
+    strategicRequestDue(now - lastStrategic, askedFingerprint, currentFingerprint)
   ) {
     lastStrategic = now;
+    askedFingerprint = currentFingerprint();
     void generateStrategicDecision();
   }
 }
@@ -1363,6 +1398,7 @@ export function initializeAIEngine(): () => void {
   if (!loopInterval) {
     lastTactical = Date.now();
     lastStrategic = Date.now();
+    askedFingerprint = null;
     lastLoopAt = Date.now();
     lastMetrics = 0;
     loopInterval = setInterval(aiLoop, AI_ENGINE_TIMING.loopInterval);

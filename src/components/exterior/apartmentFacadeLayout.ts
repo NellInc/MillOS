@@ -15,7 +15,17 @@
  * `apartmentFloorLow/High` uniforms these are): the three-storey cut keeps the
  * first two bands and lowers the top one.
  */
+import { artOn } from '../../runtime/artSwitches';
+
 export type ApartmentFloors = 3 | 4;
+
+/**
+ * The real front (+z) wall, read off the delivered meshes' own vertices: the
+ * wall, its navy floor bands, and its cornice, at every corner of both blocks.
+ * `shell.maxZ` is the porch, 2.3 m further out, and nothing on the storeys
+ * above may run to it (A14).
+ */
+export const APARTMENT_FRONT = { wall: 6.437, band: 6.573, cornice: 6.675 } as const;
 
 const WINDOW_BANDS: Record<ApartmentFloors, readonly (readonly [number, number])[]> = {
   4: [
@@ -60,7 +70,9 @@ export function apartmentFacadeLayout(floors: ApartmentFloors) {
     tops: windowBands.slice(1).map(([bottom]) => bottom - 1.0 + 0.03),
     /** Runs out of the stair tower's side (5 cm into it) to near the far corner. */
     minZ: stairTower.maxZ - 0.05,
-    maxZ: shell.maxZ - 0.35,
+    // ART A14flats: `shell.maxZ - 0.35` goes when A14flats is on for good, and
+    // with it the column at 8.0, which this filters out below.
+    maxZ: artOn('A14flats') ? APARTMENT_FRONT.wall + 0.07 : shell.maxZ - 0.35,
   } as const;
   /**
    * Square concrete columns under the galleries' outer edge, ground to the top

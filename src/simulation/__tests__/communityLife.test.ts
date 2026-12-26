@@ -25,7 +25,6 @@ import {
   communityAgreementResponse,
   advanceCommunityAgreementClock,
   COMMUNITY_WALK_SPEED_MPS,
-  COMMUNITY_CYCLE_SPEED_MPS,
   COMMUNITY_SEAT_RAMP,
   STANDARD_HOURS_PER_REAL_SECOND,
   communityPassengerWalkHours,
@@ -35,10 +34,26 @@ import {
   MILL_ROUTINE_HOURS,
   communityRootYaw,
   communityStillHour,
+  type CommunityPerson,
   type CommunityPose,
 } from '../communityLife';
+import { atDoorway, doorwayOf } from '../doorways';
+import {
+  BAKERY_STOP,
+  CART_REACH,
+  CART_X,
+  courierGone,
+  courierPhases,
+  courierRound,
+  cyclistRide,
+  DROPS,
+  RIDE_SPEED,
+  SLOT_AHEAD,
+} from '../villageRounds';
 import { STANDARD_GAME_SPEED } from '../pace';
 import { COMMUNITY_ANCHORS } from '../../constants/communityLayout';
+import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { fromRoads, ROAD_BANDS } from '../../constants/villageStreets';
 import { BUS_STOP } from '../../constants/publicRealmLayout';
 import { createWorkplace, transitionWorkplace } from '../bilateralWorkplace';
 import {
@@ -47,8 +62,27 @@ import {
   DOCK_PLATFORM_OBSTACLES,
 } from '../../constants/factoryObstacles';
 
+/** Where somebody's day begins and ends (C15): at the back of the room behind their own door. */
+const indoors = (person: CommunityPerson) => {
+  const door = person.day && !person.shuttle ? doorwayOf(person.day.door) : undefined;
+  return door && atDoorway(door, door.end[0], 0, door.end[1]);
+};
+
+/** Whether somebody stands still at any moment between two hours, as with a hand on a door (C15). */
+const standsBetween = (person: CommunityPerson, from: number, to: number) =>
+  Array.from({ length: 19 }, (_, i) => from + ((to - from) * (i + 1)) / 20).some(
+    (hour) => sampleCommunityPerson(person, hour).activity !== 'walking'
+  );
+
+/** The hour at the middle of one thing the courier does on the round (C12). */
+const during = ({ from, to }: { from: number; to: number }) =>
+  COMMUNITY_COURIER_SCHEDULE.start + ((from + to) / 2) * STANDARD_HOURS_PER_REAL_SECOND;
+
 /** Whole-day deterministic sweeps; their run time follows machine load, not the code. */
 const SWEEP = { timeout: 60_000 };
+
+/** C2: how much faster than the timetable's pace a walker may go, to make up a turn or a start. */
+const MADE_UP = 1.075;
 
 describe('fictional campaign worker presentation', () => {
   const workplace = () => {
@@ -136,7 +170,12 @@ describe('fictional campaign worker presentation', () => {
         expect(held.seated).toBe(before.seated);
         if (held.seated)
           expect(
-            person.stops.some((s) => s.seated && String(s.position) === String(held.position))
+            // Sitting down or getting up, the hips are on their way over the seat.
+            person.stops.some(
+              (s) =>
+                s.seated &&
+                Math.hypot(s.position[0] - held.position[0], s.position[2] - held.position[2]) < 0.3
+            )
           ).toBe(true);
         const resumed = sampleCommunityPerson(
           person,
@@ -145,7 +184,7 @@ describe('fictional campaign worker presentation', () => {
         // Resuming continues from the held point: one walking step of 0.00001 h at most.
         expect(
           Math.hypot(resumed.position[0] - held.position[0], resumed.position[2] - held.position[2])
-        ).toBeLessThanOrEqual(0.00001 / WALK_HOURS_PER_METRE + 1e-9);
+        ).toBeLessThanOrEqual((MADE_UP * 0.00001) / WALK_HOURS_PER_METRE + 1e-9);
         expect(advanceCommunityAgreementClock(heldHour, 0, null)).toBe(heldHour);
         const safetyHour = advanceCommunityPeopleClock(hour, hour + 12, 12, true, true);
         expect(advanceCommunityAgreementClock(hour, safetyHour - hour, null)).toBe(hour);
@@ -171,13 +210,14 @@ describe('fictional campaign worker presentation', () => {
 
 describe('inhabited world routines', () => {
   it('gives every mill role a real, dedicated seated rest and a closed safe route', () => {
-    const obstacles = [
-      ...createMachineObstacles(0.33),
-      ...createConveyorObstacles(),
-      ...DOCK_PLATFORM_OBSTACLES,
-    ];
     const seats = new Set<string>();
     for (const person of COMMUNITY_ROSTER.filter((p) => p.district === 'mill')) {
+      const obstacles = [
+        // Whoever works at a mill has both hands on it, so they stand closer than others pass.
+        ...createMachineObstacles(person.machineId?.startsWith('rm-') ? 0.17 : 0.33),
+        ...createConveyorObstacles(),
+        ...DOCK_PLATFORM_OBSTACLES,
+      ];
       const seat = person.stops.find((s) => s.seated);
       expect(seat, person.id).toBeDefined();
       expect(seats.has(String(seat!.position)), `${person.id} has exclusive seat`).toBe(false);
@@ -200,6 +240,13 @@ describe('inhabited world routines', () => {
   it('gives every mill resident a lane of their own: no shared line, no stop on a route', () => {
     type P = readonly [number, number];
     const mill = COMMUNITY_ROSTER.filter((p) => p.district === 'mill');
+    const atTea = [
+      'mill-quality-bench',
+      'mill-operator-west',
+      'mill-operator-east',
+      'mill-engineer',
+    ];
+    const atTheLab = ['mill-quality', 'mill-quality-bench'];
     const segments = (person: (typeof mill)[number]) =>
       person.stops
         .map((s, i) => {
@@ -233,6 +280,10 @@ describe('inhabited world routines', () => {
             const u = [q[0] - p[0], q[1] - p[1]],
               v = [s[0] - r[0], s[1] - r[1]];
             if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) continue; // crossings are timed
+            // One way in to tea for all four, each at their own time (constants/teaBreak.test.ts).
+            if ([a, b].every((person) => atTea.includes(person.id))) continue;
+            // One way into the laboratory: she brings her flour to his bench (C13).
+            if ([a, b].every((person) => atTheLab.includes(person.id))) continue;
             const close =
               [r, s].some((x) => toSegment(x, [p, q]) < 0.6) ||
               [p, q].some((x) => toSegment(x, [r, s]) < 0.6);
@@ -319,9 +370,9 @@ describe('inhabited world routines', () => {
     for (let h = 11.5; h < 12; h += 0.001)
       cyclist = Math.max(cyclist, realSpeed(sampleCommunityCyclist, h));
     // A leisurely village cyclist, roughly 8 to 10 km/h.
-    expect(COMMUNITY_CYCLE_SPEED_MPS).toBeGreaterThan(2);
-    expect(COMMUNITY_CYCLE_SPEED_MPS).toBeLessThan(3);
-    expect(cyclist).toBeCloseTo(COMMUNITY_CYCLE_SPEED_MPS, 3);
+    expect(RIDE_SPEED).toBeGreaterThan(2);
+    expect(RIDE_SPEED).toBeLessThan(3);
+    expect(cyclist).toBeCloseTo(RIDE_SPEED, 3);
     for (const id of ['bus-arriving', 'bus-departing']) {
       const person = COMMUNITY_ROSTER.find((p) => p.id === id)!;
       let fastest = 0;
@@ -406,14 +457,14 @@ describe('inhabited world routines', () => {
             expect(
               Math.hypot(shown.position[0] - door[0], shown.position[2] - door[2]),
               `${p.id} at the door at ${h}`
-            ).toBeLessThanOrEqual(step / WALK_HOURS_PER_METRE + 1e-9);
+            ).toBeLessThanOrEqual((MADE_UP * step) / WALK_HOURS_PER_METRE + 1e-9);
           }
           if (!a.visible || !b.visible) continue;
           // No posture pop: sitting and rising ramp, and the body never jumps.
           expect(Math.abs(amount(b) - amount(a)), `${p.id} seat at ${h}`).toBeLessThan(0.05);
-          expect(Math.abs(b.position[1] - a.position[1]), `${p.id} height at ${h}`).toBeLessThan(
-            0.03
-          );
+          // On the bench the platform's 48 mm are the seat's floor offset, not the root's height.
+          const height = (pose: CommunityPose) => pose.position[1] + (pose.seat ? 0.048 : 0);
+          expect(Math.abs(height(b) - height(a)), `${p.id} height at ${h}`).toBeLessThan(0.03);
           if (a.seated || a.seat) expect(a.seat, `${p.id} seat cue at ${h}`).toBeDefined();
         }
       }
@@ -442,7 +493,7 @@ describe('inhabited world routines', () => {
       ).toBeGreaterThan(1);
     }
   );
-  it('eases passenger starts and arrivals without moving anchors, times or the path', () => {
+  it('walks passengers between their anchors in steps, on time and without a rush', () => {
     for (const [id, start, leg] of [
       ['bus-arriving', 7.16, 'alight'],
       ['bus-arriving', 11.52, 'board'],
@@ -450,31 +501,25 @@ describe('inhabited world routines', () => {
       ['bus-departing', 15.52, 'board'],
     ] as const) {
       const person = COMMUNITY_ROSTER.find((p) => p.id === id)!;
-      // The walk lasts as long as its authored distance takes at walking pace,
-      // with the brief starting and stopping ramps added.
       const walk = communityPassengerWalkHours(id, leg);
+      const distance = (a: CommunityPose, b: CommunityPose) =>
+        Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]);
       const from = sampleCommunityPerson(person, start),
         to = sampleCommunityPerson(person, start + walk);
-      const distance = (a: typeof from, b: typeof from) =>
-        Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]);
-      const total = distance(from, to);
-      expect(walk).toBeGreaterThan(total * WALK_HOURS_PER_METRE);
-      expect(walk).toBeLessThan((total * WALK_HOURS_PER_METRE) / 0.85);
-      expect(distance(sampleCommunityPerson(person, start - walk * 0.01), from)).toBe(0);
-      expect(distance(sampleCommunityPerson(person, start + walk * 1.01), to)).toBe(0);
-      const early = sampleCommunityPerson(person, start + walk * 0.01);
-      const late = sampleCommunityPerson(person, start + walk * 0.99);
-      expect(distance(from, early) / total).toBeLessThan(0.001);
-      expect(distance(late, to) / total).toBeLessThan(0.001);
-      expect(distance(from, sampleCommunityPerson(person, start + walk / 2)) / total).toBeCloseTo(
-        0.5,
-        6
-      );
-      for (let step = 0; step <= 30; step++) {
-        const hour = start + (step * walk) / 30,
-          pose = sampleCommunityPerson(person, hour);
-        expect(distance(from, pose) + distance(pose, to)).toBeCloseTo(total, 6);
-        expect(sampleCommunityPerson(person, hour)).toEqual(pose);
+      // Aboard, or on the kerb with only the turn round still to make.
+      const before = sampleCommunityPerson(person, start - 0.02);
+      if (before.visible) expect(distance(before, from)).toBeLessThan(0.35);
+      const after = sampleCommunityPerson(person, start + walk + 0.03);
+      if (after.visible) expect(distance(to, after)).toBeLessThan(0.35);
+      let previous = from;
+      for (let step = 1; step <= 60; step++) {
+        const pose = sampleCommunityPerson(person, start + (step * walk) / 60);
+        if (!pose.visible) break;
+        expect(distance(previous, pose)).toBeLessThanOrEqual(
+          (MADE_UP * walk) / 60 / WALK_HOURS_PER_METRE + 1e-9
+        );
+        expect(sampleCommunityPerson(person, start + (step * walk) / 60)).toEqual(pose);
+        previous = pose;
       }
     }
   });
@@ -496,45 +541,49 @@ describe('inhabited world routines', () => {
       );
       expect(person.task).not.toMatch(/flour|delivering|unloading/i);
     }
-    const s = COMMUNITY_COURIER_SCHEDULE;
-    const inspecting = (s.inspect + s.returning) / 2;
-    expect(sampleCommunityDelivery(inspecting).visible).toBe(true);
-    expect(sampleCommunityDelivery(inspecting).moving).toBe(false);
-    expect(sampleCommunityDelivery((s.pull + s.gone) / 2).moving).toBe(true);
-  });
-  it('puts the courier to work only at the cart: gripping it or standing at it to check', () => {
-    const s = COMMUNITY_COURIER_SCHEDULE;
-    const courier = COMMUNITY_ROSTER.find((p) => p.id === 'village-courier')!;
-    for (let h = s.start; h < s.gone; h += 0.0005) {
-      const pose = sampleCommunityPerson(courier, h),
-        cart = sampleCommunityDelivery(h);
-      if (pose.activity !== 'working') continue;
-      const atRail = h >= s.inspect && h < s.returning;
-      expect(!!cart.cartGrip || atRail, `courier working away from the cart at ${h}`).toBe(true);
-      // At the rail she faces the cart side, 0.35 m off it (cart sides +-0.4).
-      if (atRail && !cart.cartGrip) {
-        expect(pose.rotation).toBeCloseTo(Math.PI / 2, 9);
-        expect(cart.cartX - 0.4 - pose.position[0]).toBeCloseTo(0.35, 9);
-        expect(Math.abs(pose.position[2] - cart.cartZ)).toBeLessThan(1e-9);
-      }
+    // Standing at every door to put something down, and on the way again at the end (C12).
+    const atDoors = courierPhases().filter(({ does }) => does === 'lay');
+    expect(atDoors).toHaveLength(DROPS.length);
+    for (const lay of atDoors) {
+      expect(sampleCommunityDelivery(during(lay)).visible).toBe(true);
+      expect(sampleCommunityDelivery(during(lay)).moving).toBe(false);
     }
-    // Turning on the spot before taking the handle is a stance, not work.
-    expect(sampleCommunityPerson(courier, (s.turn + s.pull) / 2).activity).toBe('idle');
+    expect(sampleCommunityDelivery(during(courierPhases().at(-1)!)).moving).toBe(true);
   });
-  it("gives the baker's counterless street stop its own task for its own loop", () => {
+  it('has the courier stand within reach of the cart and of every door she serves', () => {
+    const courier = COMMUNITY_ROSTER.find((p) => p.id === 'village-courier')!;
+    for (let h = COMMUNITY_COURIER_SCHEDULE.start; h < courierGone(); h += 0.0005) {
+      const { activity } = sampleCommunityPerson(courier, h);
+      expect(activity, `courier at ${h}`).toBe(courierRound(h)!.walking ? 'walking' : 'idle');
+    }
+    for (const { does, drop, from, to } of courierPhases()) {
+      if (does !== 'take' && does !== 'lay') continue;
+      const { position, rotation } = sampleCommunityPerson(courier, during({ from, to }));
+      const [x, z] = does === 'take' ? [CART_X, position[2]] : DROPS[drop].step;
+      // Facing the thing she lifts off the cart, or the step she puts it down on.
+      expect(Math.hypot(x - position[0], z - position[2])).toBeLessThan(
+        does === 'take' ? SLOT_AHEAD + 1e-6 : 0.5
+      );
+      expect(Math.cos(Math.atan2(x - position[0], z - position[2]) - rotation)).toBeGreaterThan(
+        0.999
+      );
+    }
+  });
+  it('keeps the baker behind her counter, with no stop on the street side of it', () => {
     const baker = COMMUNITY_ROSTER.find((p) => p.id === 'village-baker')!;
     expect(baker.stops.filter((stop) => stop.task === COMMUNITY_BAKERY_SERVING_TASK)).toHaveLength(
-      1
+      0
     );
   });
   it('walks the courier forwards at walking pace and turns before taking the cart', () => {
-    const s = COMMUNITY_COURIER_SCHEDULE;
-    expect(s.start).toBeGreaterThanOrEqual(9);
-    expect(s.gone).toBeLessThanOrEqual(11);
+    const { start } = COMMUNITY_COURIER_SCHEDULE;
+    expect(start).toBeGreaterThanOrEqual(9);
+    expect(courierGone()).toBeLessThanOrEqual(11);
     const step = 0.00005;
-    let previous = sampleCommunityDelivery(s.start - step);
+    // She comes into the street with her hands on the cart already.
+    let previous = sampleCommunityDelivery(start);
     let turnStart = NaN;
-    for (let h = s.start; h < s.gone + 0.01; h += step) {
+    for (let h = start + step; h < courierGone() + 0.01; h += step) {
       const now = sampleCommunityDelivery(h),
         ahead = sampleCommunityDelivery(h + 1e-7);
       const dx = ahead.x - now.x,
@@ -546,7 +595,7 @@ describe('inhabited world routines', () => {
         expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), `heading at ${h}`).toBeLessThan(
           0.6
         );
-        expect(moved / 1e-7, `pace at ${h}`).toBeLessThanOrEqual(1 / WALK_HOURS_PER_METRE + 1e-3);
+        expect(moved / 1e-7, `pace at ${h}`).toBeLessThanOrEqual(MADE_UP / WALK_HOURS_PER_METRE);
       }
       if (now.rotation !== previous.rotation) turnStart = h;
       // A held grip couples the body to the cart, so the turn must already be done.
@@ -565,14 +614,15 @@ describe('inhabited world routines', () => {
       const a = sampleCommunityDelivery(h),
         b = sampleCommunityDelivery(h + 0.0005);
       // Half a step of walking either side of the street end at most.
-      const reach = 0.0005 / WALK_HOURS_PER_METRE;
+      const reach = (MADE_UP * 0.0005) / WALK_HOURS_PER_METRE;
       if (a.visible !== b.visible)
         expect(Math.abs(b.z - COMMUNITY_STREET_END_Z), `courier at ${h}`).toBeLessThanOrEqual(
           reach
         );
+      // The cart comes and goes with her, an arm's length up the street (C12).
       if (a.cartVisible !== b.cartVisible)
         expect(Math.abs(b.cartZ - COMMUNITY_STREET_END_Z), `cart at ${h}`).toBeLessThanOrEqual(
-          reach
+          CART_REACH.push + reach
         );
     }
     expect(sampleCommunityDelivery(12).cartVisible).toBe(false);
@@ -622,7 +672,10 @@ describe('inhabited world routines', () => {
         const still = communityStillHour(person, h);
         // Avoid allocating matchers for hundreds of thousands of clock ticks.
         if (!(still <= h)) throw new Error(`${person.id} jumped ahead from ${h} to ${still}`);
-        if (now.activity !== 'walking' && !now.departingDuty && !Object.is(still, h))
+        // C12: the courier is also held at the start of what she lifts or puts down.
+        const begins = person.id === 'village-courier' ? courierRound(h)?.begins : undefined;
+        const lifting = begins !== undefined && Math.abs(still - begins) < 1e-6;
+        if (now.activity !== 'walking' && !now.departingDuty && !lifting && !Object.is(still, h))
           throw new Error(`${person.id} held at ${still} instead of ${h}`);
         // Mid-trip the shown moment does not move, so neither does the body.
         if (
@@ -631,16 +684,20 @@ describe('inhabited world routines', () => {
           now.activity === 'walking' &&
           previous.activity === 'walking'
         ) {
-          if (Math.abs(still - previousStill) > 1e-9) cuts++;
+          if (Math.abs(still - previousStill) > 1e-9 && !standsBetween(person, h - step, h)) cuts++;
         }
-        // What is shown is a stop, or the very start of a trip from a doorway (a
-        // village door, the bus door) or the street end: never part-way along.
+        // What is shown is a stop, or the very start of a trip from a doorway (a village
+        // door, the room behind it, the bus door) or the street end: never part-way along.
         const shown = sampleCommunityPerson(person, still);
         if (shown.activity === 'walking') {
           const [x, , z] = shown.position;
+          const room = indoors(person);
           const origins = [
             [BUS_STOP.x + 1.1, BUS_STOP.z - 2.4],
             ...(person.day ? [[person.day.door[0], person.day.door[2]]] : []),
+            ...(room ? [[room[0], room[2]]] : []),
+            // C12: a foot down beside the bakery's counter.
+            ...(person.role === 'Cyclist' ? [[...BAKERY_STOP]] : []),
           ];
           const atOrigin = origins.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 1e-6);
           if (!atOrigin && !(Math.abs(z - COMMUNITY_STREET_END_Z) < 1e-6))
@@ -649,13 +706,15 @@ describe('inhabited world routines', () => {
         previous = now;
         previousStill = still;
       }
-      // Consecutive legs through a waypoint are one trip; only an arrival cuts.
-      expect(cuts, `${person.id} restarted a trip mid-walk`).toBe(0);
+      // Consecutive legs through a waypoint are one trip; only an arrival cuts. The cyclist's
+      // day is one ride with a stop at the bakery every hour.
+      const arrivals = person.role === 'Cyclist' ? cyclistRide().stops.length : 0;
+      expect(cuts, `${person.id} restarted a trip mid-walk`).toBe(arrivals);
     }
-    // The cyclist waits at the street end, where the ride begins.
+    // Between two stops the cyclist is shown at the last of them.
     const cyclist = COMMUNITY_ROSTER.find((p) => p.role === 'Cyclist')!;
     const parked = sampleCommunityPerson(cyclist, communityStillHour(cyclist, 14));
-    expect(parked.position[2]).toBeCloseTo(COMMUNITY_STREET_END_Z, 9);
+    expect(parked.position[2]).toBeCloseTo(BAKERY_STOP[1], 6);
     expect(parked.visible).toBe(true);
   });
   it('releases mill duties before turning and departs forwards on the unchanged route at both paces', () => {
@@ -688,8 +747,13 @@ describe('inhabited world routines', () => {
             const pose = sampleCommunityPerson(person, hour);
             yaw = communityRootYaw(yaw, pose.rotation, dt, { moving: true });
             if (frame < frames) {
-              expect(pose.position).toEqual(stop.position);
-              expect(pose.activity).toBe('idle');
+              // Hands down first; the turn and the first stride come out of the last seconds.
+              if (pose.activity === 'idle') expect(pose.position).toEqual(stop.position);
+              else expect(pose.activity).toBe('walking');
+              if (frame < frames * 0.25) expect(pose.activity).toBe('idle');
+              expect(
+                Math.hypot(pose.position[0] - stop.position[0], pose.position[2] - stop.position[2])
+              ).toBeLessThan(0.9);
             }
             if (frame === frames + 1) {
               expect(pose.activity).toBe('walking');
@@ -698,14 +762,20 @@ describe('inhabited world routines', () => {
               expect(
                 Math.sin(yaw) * dx + Math.cos(yaw) * dz,
                 `${person.id}/${pace} forwards`
-              ).toBeGreaterThan(0);
+              ).toBeGreaterThan(-1e-9); // A driver turns after leaving, not before.
               const travelled = (COMMUNITY_WALK_SPEED_MPS * dt * pace) / STANDARD_GAME_SPEED;
-              expect(Math.hypot(dx, dz)).toBeCloseTo(travelled, 8);
+              expect(Math.hypot(dx, dz)).toBeLessThanOrEqual(MADE_UP * travelled);
               const heading = Math.atan2(
                 next.position[0] - stop.position[0],
                 next.position[2] - stop.position[2]
               );
-              expect(pose.rotation).toBeCloseTo(heading, 10);
+              // A driver turns after leaving, and a short way is still part of the turn.
+              const way = Math.hypot(
+                next.position[0] - stop.position[0],
+                next.position[2] - stop.position[2]
+              );
+              if (way > 3 && !person.id.includes('forklift'))
+                expect(Math.cos(pose.rotation - heading)).toBeGreaterThan(0.9);
             }
             expect(communityRootYaw(yaw, pose.rotation, dt, { moving: false })).toBe(yaw);
             previous = pose;
@@ -743,7 +813,7 @@ describe('inhabited world routines', () => {
   });
   it('retains recall and agreement observation text while departure hands remain idle', () => {
     const person = COMMUNITY_ROSTER.find((p) => p.id === 'mill-quality')!;
-    const hour = person.stops[0].hours - person.phase - STANDARD_GAME_SPEED / 3600;
+    const hour = person.stops[0].hours - person.phase - (3.5 * STANDARD_GAME_SPEED) / 3600;
     const pose = sampleCommunityPerson(person, hour);
     const operations = {
       machines: [],
@@ -959,10 +1029,19 @@ describe('inhabited world routines', () => {
       task: pose.task,
     });
   });
-  it('brings village residents out of and back into their own doors, standing', SWEEP, () => {
+  it('brings village residents out from behind their own doors and back, standing', SWEEP, () => {
     const step = 0.0002;
     const village = COMMUNITY_ROSTER.filter((p) => p.district === 'village' && p.stops.length);
     expect(village.map((p) => p.id).sort()).toEqual([
+      'market-breadseller',
+      'market-cheesemonger',
+      'market-greengrocer',
+      'market-harvest',
+      'market-shopper-bench',
+      'market-shopper-east',
+      'market-shopper-elder',
+      'market-shopper-tall',
+      'market-shopper-west',
       'village-baker',
       'village-gardener',
       'village-hall-clerk',
@@ -971,7 +1050,8 @@ describe('inhabited world routines', () => {
       'village-shopkeeper',
     ]);
     for (const person of village) {
-      const door = person.day!.door;
+      // Seen from the first step to the last, and those are out of sight, behind a shut door.
+      const room = indoors(person)!;
       let transitions = 0;
       for (let h = 0; h < 24; h += 0.01) {
         let lo = h,
@@ -987,9 +1067,9 @@ describe('inhabited world routines', () => {
         transitions++;
         const shown = sampleCommunityPerson(person, before ? lo : hi);
         expect(
-          Math.hypot(shown.position[0] - door[0], shown.position[2] - door[2]),
-          `${person.id} at its door at ${h}`
-        ).toBeLessThan(1e-6);
+          Math.hypot(shown.position[0] - room[0], shown.position[2] - room[2]),
+          `${person.id} behind its door at ${h}`
+        ).toBeLessThan(1e-3);
         // Standing, or in their own wheelchair: never on a seat cue at a door.
         expect(!!shown.seat, `${person.id} off any seat at ${h}`).toBe(false);
         expect(shown.seated, `${person.id} standing at ${h}`).toBe(
@@ -1058,7 +1138,7 @@ describe('inhabited world routines', () => {
       transitions++;
       const shown = a.visible ? a : b;
       expect(Math.abs(shown.z - COMMUNITY_STREET_END_Z), `cyclist at ${h}`).toBeLessThanOrEqual(
-        (0.0002 * COMMUNITY_CYCLE_SPEED_MPS) / STANDARD_HOURS_PER_REAL_SECOND + 1e-9
+        (0.0002 * RIDE_SPEED) / STANDARD_HOURS_PER_REAL_SECOND + 1e-9
       );
     }
     expect(transitions).toBe(2);
@@ -1117,23 +1197,23 @@ describe('positive scene presence evidence', () => {
 });
 
 describe('village daily details', () => {
-  it('rides a continuous grounded route inside the existing west street', () => {
+  it('rides a continuous grounded route on the ring of streets', () => {
+    const middle = SITE_LAYOUT.landmarks.village.position[0];
     for (let h = 11; h < 18; h += 0.003) {
       const p = sampleCommunityCyclist(h),
         next = sampleCommunityCyclist(h + 0.00001);
-      expect(p.x).toBeGreaterThanOrEqual(-203.201);
-      expect(p.x).toBeLessThanOrEqual(-200.799);
-      expect(p.z).toBeGreaterThanOrEqual(32.799);
-      // The loop, plus the ride in from and back out to the street end.
+      // On the carriageway, but for the ride in from and back out to the street end.
+      if (p.z < 55) expect(fromRoads(p.x - middle, p.z)).toBeLessThan(ROAD_BANDS.kerb + 0.35);
       expect(p.z).toBeLessThanOrEqual(COMMUNITY_STREET_END_Z + 0.001);
       // One 0.00001 h step at riding speed, never a jump.
       expect(Math.hypot(p.x - next.x, p.z - next.z)).toBeLessThanOrEqual(
-        (0.00001 * COMMUNITY_CYCLE_SPEED_MPS) / STANDARD_HOURS_PER_REAL_SECOND + 1e-9
+        (0.00001 * RIDE_SPEED) / STANDARD_HOURS_PER_REAL_SECOND + 1e-9
       );
       expect(p.visible).toBe(true);
       const dx = next.x - p.x,
         dz = next.z - p.z;
-      expect(dx * Math.sin(p.rotation) + dz * Math.cos(p.rotation)).toBeGreaterThan(0);
+      // Forwards, or stood at the bakery.
+      expect(dx * Math.sin(p.rotation) + dz * Math.cos(p.rotation)).toBeGreaterThanOrEqual(0);
     }
     expect(sampleCommunityCyclist(10).visible).toBe(false);
     expect(sampleCommunityCyclist(20).visible).toBe(false);
@@ -1192,7 +1272,7 @@ describe('bounded personnel presentation between actual simulation ticks', () =>
               pose.position[0] - previous[index].position[0],
               pose.position[2] - previous[index].position[2]
             )
-          ).toBeLessThanOrEqual(COMMUNITY_WALK_SPEED_MPS / 60 + 1e-8);
+          ).toBeLessThanOrEqual((MADE_UP * COMMUNITY_WALK_SPEED_MPS) / 60 + 1e-8);
         }
         previous[index] = pose;
       });
@@ -1231,10 +1311,10 @@ describe('bounded personnel presentation between actual simulation ticks', () =>
   });
 });
 
-it('notices an approaching colleague on the actual rounds, not a hidden or departing one', () => {
-  const pair = ['mill-operator-east', 'mill-engineer'].map((id) => {
+it('notices somebody approaching on the actual rounds, not a hidden or departing one', () => {
+  const pair = ['market-shopper-east', 'market-shopper-west'].map((id) => {
     const person = COMMUNITY_ROSTER.find((p) => p.id === id)!;
-    return { person, pose: sampleCommunityPerson(person, 3.788) };
+    return { person, pose: sampleCommunityPerson(person, 10.65) };
   });
   const [a, b] = pair;
   expect(passingNeighbour(a.person, a.pose, pair)).toBe(b);
@@ -1431,32 +1511,35 @@ describe('analytic seat arrival and departure support', () => {
           next = person.stops[(i + 1) % person.stops.length];
         if (node.seated) {
           const sample = (at: number) => sampleCommunityPerson(person, start + at);
-          const beginning = sample(1e-7),
-            settled = sample(node.hours * 0.5),
-            standing = sample(node.hours - COMMUNITY_SEAT_RAMP.standing / 2),
-            outgoing = sample(node.hours + 0.00001),
-            incoming = sample(-0.00001);
-          expect(beginning.seat?.amount, person.id).toBeLessThan(0.001);
+          // They come to stand in front of it, turn, sit; get up, stand, and go.
+          expect(sample(-0.00001).seat).toBeUndefined();
+          expect(sample(node.hours + 0.00001).seated).toBe(false);
+          const settled = sample(node.hours * 0.5);
+          expect(settled.position).toEqual(node.position);
           expect(settled.seat).toMatchObject({
             amount: 1,
             support: 1,
             position: node.position,
             rotation: node.rotation,
           });
-          expect(standing.seated).toBe(true);
-          expect(standing.seat?.amount).toBe(0);
-          expect(standing.position).toEqual(node.position);
-          expect(outgoing.seated).toBe(false);
-          expect(outgoing.seat).toMatchObject({ amount: 0, support: 1 });
-          expect(incoming.seat).toMatchObject({ amount: 0, support: 1 });
-          for (let j = 0; j <= 60; j++) {
-            const at = (node.hours * j) / 60,
-              p = sample(Math.min(node.hours - 1e-7, at + 1e-7));
-            expect(p.position).toEqual(node.position);
-            expect(p.seat!.amount).toBeGreaterThanOrEqual(0);
-            expect(p.seat!.amount).toBeLessThanOrEqual(1);
-            expect(p.seat!.support).toBe(1);
+          let sat = 0;
+          for (let j = 0; j <= 600; j++) {
+            const p = sample((node.hours * j) / 600);
+            expect(
+              Math.hypot(p.position[0] - node.position[0], p.position[2] - node.position[2]),
+              `${person.id} beside the seat`
+            ).toBeLessThan(3);
+            if (!p.seat) {
+              expect(p.seated).toBe(false);
+              continue;
+            }
+            expect(p.seated).toBe(true);
+            expect(p.seat.amount).toBeGreaterThanOrEqual(0);
+            expect(p.seat.amount).toBeLessThanOrEqual(1);
+            expect(p.seat.support).toBe(1);
+            if (p.seat.amount === 1) sat++;
           }
+          expect(sat, `${person.id} rests`).toBeGreaterThan(400);
         }
         start +=
           node.hours +
@@ -1475,7 +1558,7 @@ describe('analytic seat arrival and departure support', () => {
         {
           position: [0, 0, 0] as [number, number, number],
           rotation: 0,
-          hours: 0.03,
+          hours: 0.09,
           activity: 'break' as const,
           task: 'Rest',
           seated: true,
@@ -1489,7 +1572,7 @@ describe('analytic seat arrival and departure support', () => {
         },
       ],
     };
-    const out = sampleCommunityPerson(person, 0.015);
+    const out = sampleCommunityPerson(person, 0.05);
     for (let t = 0; t < routineDuration(person); t += 0.0002) {
       sampleCommunityPerson(person, t, out);
       if (out.seat) {
@@ -1508,13 +1591,13 @@ describe('analytic seat arrival and departure support', () => {
       ['bus-arriving', 12],
       ['bus-departing', 8],
     ] as const) {
-      sampleCommunityPerson(person, 0.015, out);
+      sampleCommunityPerson(person, 0.05, out);
       expect(out.seat).toBeDefined();
       sampleCommunityPerson(COMMUNITY_ROSTER.find((p) => p.id === id)!, hour, out);
       expect(out.seat, id).toBeUndefined();
     }
     // A seated commuter replaces a reused cue with its own bench place.
-    sampleCommunityPerson(person, 0.015, out);
+    sampleCommunityPerson(person, 0.05, out);
     sampleCommunityPerson(COMMUNITY_ROSTER.find((p) => p.id === 'bus-departing')!, 12, out);
     expect(out.seat?.position).not.toEqual(person.stops[0].position);
     expect(out.seat?.rotation).toBe(-Math.PI / 2);

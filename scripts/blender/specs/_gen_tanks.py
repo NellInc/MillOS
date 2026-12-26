@@ -15,6 +15,11 @@ import json
 import math
 import os
 
+if __package__:
+    from .metadata_snapshot import publish_metadata
+else:
+    from metadata_snapshot import publish_metadata
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -172,8 +177,7 @@ else:
         add(n, r, l, d, cap, head=TORI_2_1, girth_seam=False, inset=None)
 
 out = os.path.join(HERE, "tanks-exterior.json")
-with open(out, "w") as fh:
-    json.dump(entries, fh, indent=1)
+publish_metadata(out, json.dumps(entries, indent=1))
 print("wrote", out)
 
 # Normalised head tables, for exact transcription into TypeScript.

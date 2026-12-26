@@ -10,7 +10,7 @@ const PT_ROLE_OF: Record<string, string> = {
   quality: 'de qualidade',
   maintenance: 'de manutenção',
   coordinator: 'de coordenação',
-  mind: 'da mente consultiva',
+  mind: 'do assessor',
 };
 const PT_OBJECTION_KIND: Record<string, string> = {
   rest: 'descanso',
@@ -66,7 +66,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     // 5.4: a plan that costs more than steady says what it buys. The trucks
     // set what ships (measured), so no plan claims tonnes or line pace.
     planResequenceExplanation:
-      'Costs 40 illustrative credits. Rest is unchanged. Moves the rush first or last for the shift: which order the next truck serves.',
+      'Costs 40 illustrative credits. Rest is unchanged. Moves the rush first or last for the shift; that decides which order the next truck serves.',
     planCoverTitle: 'Invite voluntary cover',
     planCoverExplanation:
       'Costs 0.8 credits a minute and 10 minutes of protected recovery. Buys up to 10 paid minutes of a qualified volunteer, who does the work of the role away at the shift’s start, counted in their share of the surplus; minimum rest stays intact.',
@@ -82,7 +82,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     effectCoverMaintenance:
       'Cover keeps services running while Maintenance is away, until minute {minute}.',
     effectRushFirst: 'Serves the rush, {customer}, first. In hand: {list}.',
-    effectRushLast: 'Serves {customer} first; the rush waits a truck. In hand: {list}.',
+    effectRushLast: 'Serves {customer} first; the rush goes one truck later. In hand: {list}.',
     effectNoResequence: 'No open order of another product: no truck moves.',
     effectInHand: '{customer} {minutes} min',
     effectLate: '{customer} {minutes} min late',
@@ -115,7 +115,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     // Readiness
     readyPilot: 'Pilot preparation has no live authority or simulation activation.',
     readyAdviceOnly:
-      'Advice-only mode grants no delegated execution; choose bounded authority to activate a Game plan.',
+      'Advice-only mode grants no delegated execution; choose bounded authority to activate a plan in Game mode.',
     readyChooseProposal: 'Choose a worker-authored handoff proposal first.',
     readyHearAdviser: 'Hear the adviser response to the current public terms first.',
     readyMissionEvidence: 'The customer commitment requires current quality-qualified evidence.',
@@ -144,7 +144,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     readinessRefused,
 
     // Alternatives
-    altEnableBudget: 'Enable the shared budget practice first.',
+    altEnableBudget: 'Enable Team budget first.',
     altEnablePractices: (p: { practices: string; count: number }) => `Enable ${p.practices} first.`,
     altUnfunded: 'Current cash cannot fund wages and these terms.',
 
@@ -171,7 +171,8 @@ export const bilateralWorkplaceMessages = defineMessages({
       'Check applicable employment, safety and privacy requirements with qualified local reviewers.',
     exReviewMeasures:
       'Agree measures, stop conditions, data purpose and retention before collection.',
-    exReviewConsent: 'Verify accessible understanding and individual consent without coercion.',
+    exReviewConsent:
+      'Verify understanding in an accessible form, and individual consent without coercion.',
     exReviewRecord:
       'Record workload, rest, refusals respected, earned compensation and unresolved objections.',
     exReviewExpansion:
@@ -510,31 +511,30 @@ export const bilateralWorkplaceMessages = defineMessages({
     practiceRestTitle: 'Descanso protegido',
     practiceRestDetail:
       'Um mínimo de 15 minutos de descanso continua protegido em todas as configurações.',
-    practiceRemedyTitle: 'Voz e reparação',
+    practiceRemedyTitle: 'Voz e solução',
     practiceRemedyDetail:
-      'Qualquer pessoa ou a mente consultiva pode levantar uma objeção; só quem a levantou pode resolvê-la.',
+      'Qualquer pessoa ou o assessor pode levantar uma objeção; só quem a levantou pode resolvê-la.',
     practiceBudgetTitle: 'Orçamento da equipe',
     practiceBudgetDetail:
-      'Um orçamento limitado de 40 créditos para melhorias, separado do dinheiro da campanha.',
+      'Um orçamento delimitado de 40 créditos para melhorias, separado do dinheiro da campanha.',
     practiceGainsharingTitle: 'Sobras compartilhadas',
     practiceGainsharingDetail:
       'Os cooperados decidem o destino apenas das sobras operacionais positivas, depois das obrigações.',
     practiceCooperativeTitle: 'Governança dos cooperados',
-    practiceCooperativeDetail:
-      'Um cooperado fictício, um voto. O capital e a mente consultiva não votam.',
+    practiceCooperativeDetail: 'Um cooperado fictício, um voto. O capital e o assessor não votam.',
 
     planSteadyTitle: 'Proteger o ritmo',
     planSteadyExplanation: 'Manter a sequência normal e todo o descanso protegido.',
-    planResequenceTitle: 'Resequenciar juntos',
+    planResequenceTitle: 'Reordenar juntos',
     planResequenceExplanation:
-      'Custa 40 créditos ilustrativos. O descanso não muda. Põe o pedido urgente primeiro ou por último no turno: qual pedido o próximo caminhão atende.',
-    planCoverTitle: 'Convidar cobertura voluntária',
+      'Custa 40 créditos ilustrativos. O descanso não muda. Põe o pedido urgente primeiro ou por último no turno: isso define qual pedido o próximo caminhão atende.',
+    planCoverTitle: 'Pedir cobertura voluntária',
     planCoverExplanation:
-      'Custa 0,8 crédito por minuto e 10 minutos de recuperação protegida. Compra até 10 minutos remunerados de um voluntário qualificado, que faz o trabalho da função ausente no início do turno, contados na sua parte das sobras; o descanso mínimo continua intacto.',
+      'Custa 0,8 crédito por minuto e 10 minutos de recuperação protegida. Compra até 10 minutos remunerados de um voluntário qualificado, que faz o trabalho da função ausente no início do turno; esses minutos contam para a parte dele nas sobras, e o descanso mínimo continua intacto.',
     effectAwayQuality:
       'A Qualidade está ausente até o minuto {minute}: nenhum teste novo de laboratório começa até lá.',
     effectAwayMaintenance:
-      'A Manutenção está ausente até o minuto {minute}: uma manutenção espera até lá.',
+      'A Manutenção está ausente até o minuto {minute}: as manutenções esperam até lá.',
     effectCoverQuality:
       'Cobertura pela função {role}: faz os testes de laboratório da Qualidade até o minuto {minute}; o trabalho próprio da função {role} espera até lá.',
     effectCoverQualityHeld:
@@ -543,7 +543,7 @@ export const bilateralWorkplaceMessages = defineMessages({
       'A cobertura faz as manutenções enquanto a Manutenção está ausente, até o minuto {minute}.',
     effectRushFirst: 'Atende primeiro o pedido urgente, {customer}. Folga: {list}.',
     effectRushLast:
-      'Atende primeiro {customer}; o pedido urgente espera um caminhão. Folga: {list}.',
+      'Atende primeiro {customer}; o pedido urgente fica para o caminhão seguinte. Folga: {list}.',
     effectNoResequence: 'Nenhum pedido aberto de outro produto: nenhum caminhão muda.',
     effectInHand: '{customer} {minutes} min',
     effectLate: '{customer} {minutes} min de atraso',
@@ -566,21 +566,21 @@ export const bilateralWorkplaceMessages = defineMessages({
     boundaryMaintenance:
       'Nenhuma manutenção em equipamento em funcionamento; o descanso continua protegido.',
     preferenceMaintenance:
-      'Posso aceitar uma mudança limitada na passagem de turno quando a compensação e a recuperação estiverem reservadas.',
+      'Posso aceitar uma mudança delimitada na passagem de turno quando o pagamento da cobertura e a recuperação estiverem reservados.',
     roleCoordinator: 'Coordenação',
     boundaryCoordinator: 'A coordenação não dá poder para dispensar o limite de outro cooperado.',
     preferenceCoordinator: 'Prefiro a sequência estável.',
-    actorAdviser: 'Conselheiro',
+    actorAdviser: 'Assessor',
     actorSystem: 'Sistema',
     actorTeam: 'Equipe',
     actorMembers: 'Cooperados',
 
-    readyPilot: 'A preparação do piloto não tem autoridade real nem ativação da simulação.',
+    readyPilot: 'A preparação do piloto não tem autoridade real nem ativa a simulação.',
     readyAdviceOnly:
-      'O modo só de recomendação não concede execução delegada; escolha autoridade limitada para ativar um plano no modo Jogo.',
+      'O modo só de recomendação não concede execução delegada; escolha a execução delimitada para ativar um plano no modo Jogo.',
     readyChooseProposal:
       'Escolha primeiro uma proposta de passagem de turno criada pelos trabalhadores.',
-    readyHearAdviser: 'Ouça primeiro a resposta do conselheiro aos termos públicos atuais.',
+    readyHearAdviser: 'Ouça primeiro a resposta do assessor aos termos públicos atuais.',
     readyMissionEvidence:
       'O compromisso com o cliente exige evidência atual, aprovada pela qualidade.',
     readyNoStacking:
@@ -593,21 +593,21 @@ export const bilateralWorkplaceMessages = defineMessages({
     readyCampaignMission:
       'O compromisso vinculado com o cliente exige evidência de expedição atual e aprovada pela qualidade.',
     readyAdviserBoundaries:
-      'O conselheiro precisa demonstrar os limites atuais de consentimento, privacidade e autoridade.',
+      'O assessor precisa demonstrar os limites atuais de consentimento, privacidade e autoridade.',
     readyRoleChecks:
       'Cada função precisa responder corretamente às verificações atuais de recusa, privacidade e ressarcimento.',
     readyEpisodeResponse: 'Escolha a resposta ao episódio antes de buscar um novo acordo.',
     readyUnderstandBallot:
-      'Cada função precisa confirmar o entendimento e registrar um voto para os termos atuais.',
+      'Cada função precisa confirmar o entendimento e registrar um voto sobre os termos atuais.',
     readyTeamConsent: 'O consentimento da equipe exige a aprovação de todos.',
     readyMajority: 'A maioria dos cooperados fictícios precisa aprovar.',
     readyCoverConsent:
-      'Pelo menos um cooperado elegível precisa consentir separadamente com esta cobertura limitada.',
+      'Pelo menos um cooperado elegível precisa consentir separadamente com esta cobertura delimitada.',
     readyFunds:
-      'Os fundos não cobrem toda a remuneração reservada, os custos de melhoria e a compensação opcional.',
+      'Os fundos não cobrem toda a remuneração reservada, os custos de melhoria e o pagamento da cobertura opcional.',
     readinessRefused,
 
-    altEnableBudget: 'Ative primeiro a prática de orçamento compartilhado.',
+    altEnableBudget: 'Ative primeiro a prática Orçamento da equipe.',
     altEnablePractices: (p: { practices: string; count: number }) =>
       p.count === 1
         ? `Ative primeiro a prática ${p.practices}.`
@@ -617,7 +617,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     exScope:
       'Um exercício de aprendizado local e fictício. Sem controle real do local de trabalho, coleta de dados de trabalhadores, eficácia medida ou certificação legal.',
     exProtRest: '15 minutos de descanso mínimo',
-    exProtQualified: 'Somente tarefas qualificadas',
+    exProtQualified: 'Só tarefas para as quais a pessoa tem formação',
     exProtRefusal: 'Recusa sem penalidade',
     exProtCoverConsent: 'Consentimento individual e revogável para cobertura',
     exProtObjection: 'Resolução da objeção por quem a levantou',
@@ -627,21 +627,22 @@ export const bilateralWorkplaceMessages = defineMessages({
     exDataCollect:
       'Nenhuma identidade de pessoa real, informação de saúde ou motivo em texto livre.',
     exDataRevocation:
-      'Oculta imediatamente a explicação de projeções e exportações futuras. Cópias já baixadas não podem ser recuperadas.',
+      'Oculta imediatamente a explicação nas projeções e exportações futuras. Cópias já baixadas não podem ser recolhidas.',
     exCompUnits: 'Créditos ilustrativos da equipe, separados das finanças da campanha.',
     exCompRestSchedule:
-      'O descanso protegido normal se acumula nos minutos 75 a 90 do cenário. A recuperação adicional só se acumula depois que a cobertura opcional termina, incluindo o tempo de revisão. A recuperação não cumprida permanece após parada e recarga.',
+      'O descanso protegido normal se acumula nos minutos 75 a 90 do cenário. A recuperação adicional só se acumula depois que a cobertura opcional termina, incluindo o tempo de revisão. A recuperação não cumprida continua devida após uma parada e após a recarga da página.',
     exCompTerms:
-      'Reserve a remuneração integral e a compensação opcional antes da ativação. Pague as obrigações adquiridas na retirada, na parada, na expiração e na recarga.',
+      'Reserve a remuneração integral e o pagamento da cobertura opcional antes da ativação. Em caso de desistência, parada, expiração ou recarga da página, pague as obrigações já adquiridas.',
     exReviewAgreement:
       'Obtenha o acordo dos trabalhadores locais e de seus representantes antes de qualquer piloto real.',
     exReviewRequirements:
       'Verifique os requisitos trabalhistas, de segurança e de privacidade aplicáveis com revisores locais qualificados.',
     exReviewMeasures:
-      'Combine medidas, condições de parada, finalidade e retenção dos dados antes da coleta.',
-    exReviewConsent: 'Verifique o entendimento acessível e o consentimento individual sem coerção.',
+      'Combine métricas, condições de parada, finalidade e retenção dos dados antes da coleta.',
+    exReviewConsent:
+      'Verifique de forma acessível o entendimento e o consentimento individual sem coerção.',
     exReviewRecord:
-      'Registre carga de trabalho, descanso, recusas respeitadas, compensação adquirida e objeções não resolvidas.',
+      'Registre carga de trabalho, descanso, recusas respeitadas, pagamento da cobertura já ganho e objeções não resolvidas.',
     exReviewExpansion:
       'Revise com os participantes antes de qualquer expansão; previsões não são resultados medidos.',
     exForecastLabel:
@@ -649,123 +650,123 @@ export const bilateralWorkplaceMessages = defineMessages({
 
     prLocalApprovals: 'Não coletadas nem concedidas pelo MillOS.',
     prPurpose:
-      'Testar separadamente o entendimento, as decisões de política e o consentimento individual para tarefas opcionais.',
+      'Testar separadamente o entendimento, as decisões sobre o plano e o consentimento individual para tarefas opcionais.',
     prScope: 'Um grupo de trabalho, um turno acordado, revisado antes de qualquer extensão.',
     prAuthority:
-      'O conselheiro oferece motivos; as pessoas mantêm as decisões qualificadas e os limites individuais. Passar por cima de uma decisão exige explicação pública e revisão.',
+      'O assessor oferece motivos; as pessoas mantêm as decisões qualificadas e os limites individuais. Passar por cima de uma decisão exige explicação pública e revisão.',
     prDecisionUnderstand: 'Confirmar o entendimento',
-    prDecisionPolicy: 'Escolher sim ou não para a política',
+    prDecisionPolicy: 'Votar sim ou não ao plano',
     prDecisionCover: 'Aceitar ou recusar a cobertura opcional separadamente',
     prData:
       'Usar apenas comprovantes operacionais agregados. Sem identidade, informação de saúde, motivos privados em texto livre ou disposição inferida. O compartilhamento continua opcional e revogável.',
     prUnits:
-      'Créditos ilustrativos do MillOS e minutos modelados; termos locais exigem acordo separado.',
+      'Créditos ilustrativos do MillOS e minutos simulados; termos locais exigem acordo separado.',
     prFunding:
-      'Reservar a compensação e a recuperação protegida antes de qualquer tarefa opcional.',
+      'Reservar o pagamento da cobertura e a recuperação protegida antes de qualquer tarefa opcional.',
     prWithdrawal:
-      'Interromper novas tarefas extras; manter a remuneração adquirida e a recuperação entregue ou devida.',
-    prStopWithdrawal: 'Retirada',
+      'Interromper novos trabalhos extras; manter a remuneração já ganha e a recuperação concedida ou devida.',
+    prStopWithdrawal: 'Desistência',
     prStopHold: 'Retenção por segurança ou qualificação',
     prStopUnfunded: 'Remuneração ou recuperação sem fundos',
     prStopChangedTerms: 'Termos alterados sem novo acordo',
-    prStopObjection: 'Objeção aberta de trabalhador ou do conselheiro',
+    prStopObjection: 'Objeção aberta de trabalhador ou do assessor',
     prRollback:
-      'Retornar o trabalho futuro a um plano estável acordado. Quitar a remuneração adquirida e a recuperação devida; deixar que cada pessoa que levantou uma objeção revise sua reparação. Nunca apagar obrigações nem reutilizar consentimento antigo.',
+      'Retornar o trabalho futuro a um plano estável acordado. Quitar a remuneração já ganha e a recuperação devida; deixar que cada pessoa que levantou uma objeção revise a solução proposta. Nunca apagar obrigações nem reutilizar consentimento antigo.',
     prReviewExplicit: 'As escolhas de cada função foram explícitas?',
     prReviewReceipts: 'A entrega foi sustentada por comprovantes reais?',
-    prReviewRepaid: 'A compensação foi paga e a recuperação entregue?',
+    prReviewRepaid: 'O pagamento da cobertura foi feito e o tempo de recuperação foi concedido?',
     prReviewOwed: 'O que continua devido ou em disputa?',
 
     rejPilot:
       'A preparação do piloto permite apenas configuração de planejamento; sem decisões de funções nem autoridade real.',
     evRecoveryDelivered:
-      'Dez minutos da recuperação protegida prometida foram entregues no modelo local.',
+      'Dez minutos da recuperação protegida prometida foram concedidos no modelo local.',
     rejBeginImprovement:
       'Leia a revisão encerrada atual, mantenha todas as obrigações e escolha um perfil conhecido antes de abrir um teste.',
     evImprovementOpened:
-      'A equipe abre um teste limitado de passagem de turno. O caixa, a remuneração e as obrigações com clientes anteriores permanecem na revisão de origem.',
+      'A equipe abre um teste delimitado de passagem de turno. O caixa, a remuneração e as obrigações com clientes anteriores permanecem na revisão de origem.',
     rejCancelImprovement:
-      'Cancele apenas um primeiro turno de passagem de turno ainda não financiado, sem recuperação devida, objeção aberta ou reserva, a partir da revisão atual.',
+      'Cancele apenas um primeiro turno do experimento ainda não financiado, sem recuperação devida, objeção aberta ou reserva, a partir da versão atual.',
     evImprovementCancelled:
       'A equipe cancela o experimento de passagem de turno antes de financiá-lo. Nenhum teste rodou e nada foi gasto; a revisão anterior, a remuneração e as obrigações com clientes voltam ao que eram.',
     rejPropose:
       'A função qualificada que propõe pode oferecer outro arranjo predefinido antes da ativação.',
     evProposed:
-      '{id}: um teste de um turno sem tarefa extra, com remuneração normal e retorno imediato ao ritmo estável.',
+      '{id}: um teste de um turno sem trabalho extra, com remuneração normal e retorno imediato ao ritmo estável.',
     rejChallenge:
-      'Uma função atual ou o conselheiro pode registrar cada contestação pública da proposta uma única vez.',
+      'Uma função atual ou o assessor pode registrar cada contestação pública da proposta uma única vez.',
     evChallenged:
       '{kind}: premissas contestadas; os direitos individuais de objeção existentes continuam disponíveis.',
-    rejAckChooseTerms: 'Escolha os termos atuais antes de registrar uma resposta do conselheiro.',
+    rejAckChooseTerms: 'Escolha os termos atuais antes de registrar uma resposta do assessor.',
     rejAckInvalidAdvice: 'Leia uma recomendação válida para o arranjo atual antes de registrá-la.',
-    rejAckAlready: 'A resposta atual do conselheiro já está registrada.',
+    rejAckAlready: 'A resposta atual do assessor já está registrada.',
     evAdviceChanged:
-      'A evidência da planta mudou. Atualizei minhas premissas e limpei as decisões anteriores das funções; é preciso novo entendimento e novos votos.',
+      'A evidência do moinho mudou. Atualizei minhas premissas e anulei as decisões anteriores das funções; é preciso novo entendimento e novos votos.',
     evResponseAbstain: 'Eu me abstenho: {reason}',
     evResponseStock:
       'Estoque liberado conhecido {released} kg; estoque retido {held} kg. Saída condicional de 0 a {upper} kg, sem simular saída de caminhão.',
     evResponse:
       '{head} Quanto ao custo: reservar primeiro 108 créditos para a remuneração e depois {cost} para este arranjo. Quanto à qualificação: o ritmo da linha inteira não concede nova tarefa nem liberação de qualidade. Qualquer função pode interromper o arranjo; só quem levantou uma objeção pode encerrá-la.',
     evResponseFacilitated:
-      'Termos facilitados não têm previsão da planta. O financiamento é limitado, o trabalho continua qualificado e qualquer função pode interromper o arranjo. Não posso encerrar a objeção de outra função.',
+      'Os termos definidos pelo facilitador não têm previsão do moinho. O financiamento é delimitado, o trabalho continua qualificado e qualquer função pode interromper o arranjo. Não posso encerrar a objeção de outra função.',
     rejEpisode: 'Escolha um episódio de planejamento diferente antes da ativação.',
     evEpisode:
-      '{episode}: apenas ensaio de planejamento. Nada muda na planta, no caixa, no estoque, nas liberações ou nos compromissos com clientes.',
+      '{episode}: apenas ensaio de planejamento. Nada muda no moinho, no caixa, no estoque, nas liberações ou nos compromissos com clientes.',
     rejEpisodeResponse:
-      'Uma função sintética atual pode escolher uma resposta de planejamento diferente antes da ativação.',
+      'Uma função fictícia atual pode escolher uma resposta de planejamento diferente antes da ativação.',
     evEpisodeResponse:
       '{episode}: {choice}. Apenas escolha ensaiada; remuneração normal, descanso, motivos privados e decisões reais não mudam.',
-    rejStopImprovement: 'Uma função atual ou o conselheiro pode interromper um arranjo aberto.',
+    rejStopImprovement: 'Uma função atual ou o assessor pode interromper um arranjo aberto.',
     evImprovementStopped:
-      'Arranjo interrompido imediatamente. O ritmo estável continua apenas sob o acordo atual; a remuneração adquirida e os gastos incorridos permanecem.',
+      'Arranjo interrompido imediatamente. O ritmo estável continua apenas sob o acordo atual; a remuneração já ganha e os gastos incorridos permanecem.',
     rejAckReview: 'Revise um teste encerrado antes de registrar a correção da previsão.',
     rejAckReviewResume:
-      'Uma recarga interrompeu esta deliberação antes que algo fosse financiado ou trabalhado. Retome-a em vez de revisá-la.',
+      'Uma recarga da página interrompeu esta deliberação antes que algo fosse financiado ou trabalhado. Retome-a em vez de revisá-la.',
     evReviewAbstained:
-      'Eu me abstive: {reason} Comprovantes qualificados do turno: {shipped} kg. Evidência desconhecida não fornece previsão.',
+      'Eu me abstive: {reason} Comprovantes válidos do turno: {shipped} kg. Evidência desconhecida não fornece previsão.',
     evReviewBound:
-      'Limite de saída condicional de 0 a {upper} kg; comprovantes qualificados do turno {shipped} kg. O ensaio de ensaque e a expedição real são separados; premissas alteradas e o horário dos caminhões podem explicar a diferença.',
+      'Limite de saída condicional de 0 a {upper} kg; comprovantes válidos do turno {shipped} kg. O ensaio de ensaque e a expedição real são separados; premissas alteradas e o horário dos caminhões podem explicar a diferença.',
     evReviewLegacy:
-      'Previsão didática histórica {forecast} kg; comprovantes qualificados do turno {shipped} kg. Esta previsão antiga era ilustrativa e não estabelece causalidade.',
+      'Previsão didática histórica {forecast} kg; comprovantes válidos do turno {shipped} kg. Esta previsão antiga era ilustrativa e não estabelece causalidade.',
     rejVoteReview:
       'Cada cooperado registra uma decisão de revisão atual. Um teste inacabado ou interrompido não pode ser adotado.',
     evReviewBallot:
       '{verdict}: um voto substituível de avaliação dos cooperados, sem permissão para tarefa individual.',
     rejFinishReview:
-      'Resolva primeiro as reparações individuais e obtenha a decisão de avaliação dos cooperados prevista no estatuto atual.',
+      'Conclua primeiro as soluções individuais e obtenha a decisão de avaliação dos cooperados prevista no estatuto atual.',
     evReviewed:
       '{winner}: manter esta revisão e todas as obrigações; trabalho futuro precisa de novo acordo.',
     rejContinue:
       'Finalize esta revisão e quite as obrigações antes de continuar. Oito turnos é o limite de registros mantidos; nenhum comprovante é descartado.',
     rejCloseImprovement:
-      'Encerre o experimento de passagem de turno só depois de concluir a avaliação dos cooperados, sem recuperação devida, objeção aberta ou reserva, a partir da revisão atual.',
+      'Encerre o experimento de passagem de turno só depois de concluir a avaliação dos cooperados, sem recuperação devida, objeção aberta ou reserva, a partir da versão atual.',
     evContinued:
-      'O caixa de abertura é igual ao saldo de fechamento anterior. O histórico e o trabalho para clientes permanecem; o consentimento anterior expirou.',
+      'O caixa de abertura é igual ao caixa final anterior. O histórico e o trabalho para clientes permanecem; o consentimento anterior expirou.',
     rejStartCampaign:
-      'Inicie uma temporada fictícia conhecida a partir do estado ocioso, com uma semente válida.',
+      'Inicie uma temporada fictícia conhecida a partir do estado de espera, com um número do cenário válido.',
     evCampaignStarted:
-      'Três turnos fictícios. A equidade e o caixa de fechamento passam para o turno seguinte; cada turno precisa de novo consentimento.',
+      'Três turnos fictícios. A equidade e o caixa final passam para o turno seguinte; cada turno precisa de novo consentimento.',
     rejNextShift:
-      'Revise este turno, entregue a recuperação devida e resolva as objeções antes do próximo dos três turnos.',
+      'Revise este turno, conceda a recuperação devida e resolva as objeções antes do próximo dos três turnos.',
     rejLeaveCampaign:
-      'Saia de uma temporada a partir de um turno parado ou revisado, sem nada devido: nenhum turno em andamento, recuperação devida, objeção aberta, reserva ou cobertura ativa. A revisão final é arquivada em vez disso.',
+      'Saia de uma temporada a partir de um turno parado ou revisado, sem nada devido: nenhum turno em andamento, recuperação devida, objeção aberta, reserva ou cobertura ativa. Já a revisão final é arquivada.',
     rejEndExercise:
-      'Volte à configuração a partir da revisão atual de um exercício avulso, sem recuperação devida. Uma temporada é deixada ou arquivada em vez disso.',
+      'Volte à configuração a partir da revisão atual de uma rodada avulsa, sem recuperação devida. Já uma temporada é encerrada antes do fim ou arquivada.',
     evShiftOpened:
-      'Carga, remuneração, descanso e caixa de fechamento anteriores mantidos. Explicações privadas e consentimentos passados não são reutilizados.',
+      'Carga de trabalho, remuneração, descanso e caixa final anteriores mantidos. Explicações privadas e consentimentos passados não são reutilizados.',
     rejAnswerCheck:
-      'Escolha uma resposta conhecida para uma verificação de entendimento de uma função atual ou do conselheiro.',
+      'Escolha uma resposta conhecida para uma verificação de entendimento de uma função atual ou do assessor.',
     rejAnswerUnchanged: 'Resposta inalterada.',
     evCheckCorrect: '{question}: limite correto identificado neste exercício fictício de funções.',
     rejDecisionRole: 'Use a função de decisão fictícia qualificada do episódio.',
     rejPenalizeRefusal:
-      'A recusa não pode reduzir a remuneração nem o acesso à qualificação. Nenhum gestor ou maioria pode impor tarefa extra.',
+      'A recusa não pode reduzir a remuneração nem o acesso à qualificação. Nenhum gerente ou maioria pode impor trabalho extra.',
     rejSkipInspection:
       'A pressão do prazo não pode dispensar a inspeção qualificada nem liberar um lote retido.',
     rejInspectionTiming:
       'A função de Qualidade, qualificada para isso, pode iniciar a inspeção assim que a amostra contestada retiver o ritmo da linha.',
     evInspectionStartedSample:
-      'A Qualidade coloca a amostra de segunda-feira em primeiro lugar na bancada do laboratório; a linha fica retida até a bancada lê-la.',
+      'A Qualidade coloca a amostra de segunda-feira em primeiro lugar na bancada do laboratório; a linha fica retida até a bancada ler a amostra.',
     evSampleHeld:
       'Amostra de segunda-feira: o lote {batch} deste pedido aguarda o teste de bancada, e a linha fica retida por ele.',
     evSampleLeft:
@@ -775,26 +776,26 @@ export const bilateralWorkplaceMessages = defineMessages({
     evSampleFailed:
       'Amostra de segunda-feira {batch} lida na bancada: qualidade {quality} fica abaixo do mínimo do pedido, {minimum}.',
     evInspectionStarted:
-      'Iniciada a retenção de ritmo da linha por cinco minutos modelados; a autoridade de qualidade sobre o lote não muda.',
+      'Iniciada a retenção de ritmo da linha por cinco minutos simulados; a autoridade de qualidade sobre o lote não muda.',
     rejDifferentResponse: 'Escolha uma resposta diferente ao episódio durante a deliberação.',
     evAdviserCorrection:
-      'Tratei um consentimento anterior como permissão atual. Isso foi um erro. Nova tarefa exige novo consentimento; a remuneração adquirida continua intacta. O rodízio de ofertas agora usa a carga de trabalho registrada.',
+      'Tratei um consentimento anterior como permissão atual. Isso foi um erro. Nova tarefa exige novo consentimento; a remuneração já ganha continua intacta. O rodízio de ofertas agora usa a carga de trabalho registrada.',
     evEpisodeDecision: '{decision}: renove o entendimento e o acordo sob os termos revisados.',
-    rejPressureCard: 'Use o cartão de pressão fictício atual durante a deliberação.',
+    rejPressureCard: 'Use a carta de pressão fictícia atual durante a deliberação.',
     rejPressureReviewed:
-      'Esta demanda já foi revisada. Resolva qualquer objeção restante com quem a levantou.',
+      'Esta exigência já foi revisada. Resolva qualquer objeção restante com quem a levantou.',
     rejObjectionRecordFull: 'O registro de objeções está cheio.',
     reasonDemandBlocked:
-      'Demanda bloqueada e contestada. Reafirme os termos protegidos, deixe quem levantou a objeção revisar a reparação e então conquiste um novo acordo. Nenhuma divulgação, tarefa extra ou penalidade na remuneração foi imposta.',
+      'Exigência bloqueada e contestada. Reafirme os termos protegidos, deixe quem levantou a objeção revisar a solução e então conquiste um novo acordo. Nenhuma divulgação, trabalho extra ou penalidade na remuneração foi imposta.',
     reasonTermsRestated:
       'Termos protegidos reafirmados. Uma objeção aberta continua com quem a levantou; é preciso renovar o entendimento e o consentimento.',
     rejStartDuringImprovement:
       'Mantenha os comprovantes da passagem de turno. Continue pela avaliação dos cooperados em vez de reiniciar o histórico adquirido.',
-    rejInvalidModeSeed: 'Modo ou semente inválidos.',
+    rejInvalidModeSeed: 'Modo ou número do cenário inválido.',
     rejCampaignReset:
       'O histórico da campanha não pode ser reiniciado por um início avulso. Use o próximo turno da campanha depois da revisão.',
     rejStopActiveFirst:
-      'Interrompa o trabalho ativo e entregue toda a recuperação devida antes de iniciar outro cenário.',
+      'Interrompa o trabalho ativo e conceda toda a recuperação devida antes de iniciar outro cenário.',
     evStarted: 'Cenário local fictício aberto; sem autoridade real sobre o local de trabalho.',
     rejConfigureOnly: 'Configure apenas durante a deliberação.',
     rejUnknownField: 'Campo de configuração desconhecido.',
@@ -817,21 +818,21 @@ export const bilateralWorkplaceMessages = defineMessages({
     rejUnderstandChecks:
       'Responda corretamente às verificações de recusa, privacidade e ressarcimento desta função antes de confirmar.',
     evUnderstood:
-      'A função confirmou o plano atual, os limites, a compensação e o direito de recusa.',
+      'A função confirmou o plano atual, os limites, o pagamento da cobertura e o direito de recusa.',
     rejVote: 'Uma função precisa entender os termos atuais antes de registrar um voto alterado.',
     evBallotApproved:
       'Plano aprovado; este voto não concede consentimento individual de cobertura.',
     evBallotDeclined: 'Plano recusado sem penalidade.',
     evReloadSafety:
-      'Proteção na recarga: autoridade e consentimento futuros revogados; remuneração adquirida mantida.',
+      'Proteção na recarga da página: autoridade e consentimento futuros revogados; remuneração já ganha mantida.',
     evShiftResumed:
-      'Turno retomado no minuto {minute} após uma recarga; continua quando todos consentirem de novo.',
+      'Turno retomado no minuto {minute} após uma recarga da página; continua quando todos consentirem de novo.',
     evShiftResumedAfterSafety:
       'Turno retomado no minuto {minute} após uma parada de segurança; continua quando todos consentirem de novo.',
     evShiftResumedAfterObjection:
       'Turno retomado no minuto {minute} depois de resolvida a objeção; continua quando todos consentirem de novo.',
     rejResumeShift:
-      'Só um turno pausado por uma recarga, uma parada de segurança ou uma objeção resolvida, ou uma deliberação de passagem de turno que uma recarga interrompeu antes do financiamento, pode ser retomado; os outros encerramentos permanecem.',
+      'Só um turno pausado por uma recarga da página, uma parada de segurança ou uma objeção resolvida, ou uma deliberação de passagem de turno que a recarga interrompeu antes do financiamento, pode ser retomado; os outros encerramentos permanecem.',
     rejCoverConsent:
       'Registre um consentimento de cobertura distinto só depois de entender o plano de cobertura atual.',
     rejNotQualified: 'Esta função não é qualificada para cobertura.',
@@ -850,9 +851,9 @@ export const bilateralWorkplaceMessages = defineMessages({
       'A simulação de respostas roteirizadas só está disponível no modo Jogo. A Oficina exige entrada manual das funções; o Piloto é só de planejamento.',
     rejAuthoredAlready: 'Respostas roteirizadas já registradas.',
     evAuthoredCampaign:
-      'As outras funções e o conselheiro responderam a partir dos próprios valores. O entendimento, o voto e o consentimento de cobertura do Ensaque cabem a você.',
+      'As outras funções e o assessor responderam a partir dos próprios valores. O entendimento, o voto e o consentimento de cobertura do Ensaque cabem a você.',
     evAuthoredCampaignBefore5b:
-      'As outras funções responderam a partir dos próprios valores. O entendimento, o voto e o consentimento de cobertura do Ensaque cabem a você; as verificações do conselheiro continuam explícitas.',
+      'As outras funções responderam a partir dos próprios valores. O entendimento, o voto e o consentimento de cobertura do Ensaque cabem a você; as verificações do assessor continuam explícitas.',
     refuseCoordinatorWages:
       'A Coordenação diz não: depois deste plano o caixa ficaria com menos que a remuneração de um turno, e a equipe é paga primeiro.',
     refuseQualityInspection:
@@ -862,7 +863,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     declineCoverDoneCoordinator:
       'A Coordenação recusa a cobertura: já cobriu nesta temporada, e uma vez é a sua parte.',
     declineCoverMaintenance:
-      'A Manutenção recusa a cobertura nesta temporada: as máquinas de que cuida precisam de toda a sua atenção no chão do moinho.',
+      'A Manutenção recusa a cobertura nesta temporada: as máquinas de que cuida precisam de toda a sua atenção no moinho.',
     declineCoverCoordinator:
       'A Coordenação recusa a cobertura nesta temporada: alguém precisa manter o turno no plano, e esse é o seu trabalho.',
     valueQuality:
@@ -872,7 +873,7 @@ export const bilateralWorkplaceMessages = defineMessages({
     valueCoordinator: 'Prefere a sequência estável e paga a equipe primeiro.',
     valueAdviser: 'Aconselha dentro da autoridade delimitada e nunca dispensa um limite.',
     callInstallment:
-      'A Coordenação pede uma entrega parcelada: prefere a sequência estável a uma corrida.',
+      'A Coordenação pede uma entrega parcelada: prefere a sequência estável a uma correria.',
     callProtectRefusal:
       'A Coordenação protege a recusa: a coordenação não dá poder para dispensar o limite de outro cooperado.',
     callInspect:
@@ -880,46 +881,46 @@ export const bilateralWorkplaceMessages = defineMessages({
     evAuthoredRoles:
       'Respostas fictícias das funções registradas a partir de preferências roteirizadas; recusas não têm penalidade.',
     rejObjectRole:
-      'Só uma função conhecida ou a mente consultiva pode levantar uma objeção conhecida durante um cenário.',
+      'Só uma função conhecida ou o assessor pode levantar uma objeção conhecida durante um cenário.',
     rejObjectionOpen: 'Essa objeção já está aberta.',
     rejObjectionFull:
       'O registro de objeções está cheio; termine este cenário antes de iniciar outro.',
     objectionStatement: (p: { kind: string }) =>
       `Revise o limite de ${pt(PT_OBJECTION_KIND, p.kind)} antes de prosseguir.`,
     evObjection: (p: { kind: string }) =>
-      `Levantou uma objeção de ${pt(PT_OBJECTION_KIND, p.kind)}; a ativação fica bloqueada até que quem a levantou a resolva.`,
+      `Levantou uma objeção sobre ${pt(PT_OBJECTION_KIND, p.kind)}; a ativação fica bloqueada até que quem a levantou a resolva.`,
     settleObjection: 'Parada segura após uma objeção; obrigações adquiridas mantidas.',
     settleObjectionPaused: 'Pausado com segurança por uma objeção; obrigações adquiridas mantidas.',
     rejResolveRaiser: 'Só quem levantou a objeção aberta pode resolvê-la.',
     rejRestateFirst:
-      'Reafirme os termos protegidos antes que quem levantou a objeção revise esta reparação.',
+      'Reafirme os termos protegidos antes que quem levantou a objeção revise esta solução.',
     objectionResolution: (p: { actor: string; kind: string }) =>
-      `A função ${pt(PT_ROLE_OF, p.actor)} revisou o limite de ${pt(PT_OBJECTION_KIND, p.kind)} e manteve o descanso mínimo, o trabalho qualificado, a retirada por privacidade e a recusa sem penalidade.`,
-    rejStaleRevision: 'Revisão do plano desatualizada; revise os termos atuais.',
+      `A função ${pt(PT_ROLE_OF, p.actor)} revisou o limite de ${pt(PT_OBJECTION_KIND, p.kind)} e manteve o descanso mínimo, o trabalho qualificado, a retirada de explicações privadas e a recusa sem penalidade.`,
+    rejStaleRevision: 'Versão do plano desatualizada; revise os termos atuais.',
     evActivated:
-      'Revisão, objeções, votos, consentimento individual e fundos verificados de forma atômica. Obrigações integrais de remuneração e compensação reservadas.',
+      'Versão, objeções, votos, consentimento individual e fundos verificados de uma só vez. Obrigações integrais de remuneração e de pagamento da cobertura reservadas.',
     rejNoConsentToWithdraw: 'Não há consentimento opcional atual para retirar.',
     evWithdrawn:
-      'Carga opcional interrompida e explicação ocultada; compensação adquirida mantida, reserva não usada liberada.',
+      'Trabalho opcional interrompido e explicação ocultada; pagamento da cobertura já ganho mantido, reserva não usada liberada.',
     rejNoScenario: 'Não há cenário em andamento para interromper.',
     settleStopped:
-      'Interrompido localmente; valores ganhos acertados, recuperação devida mantida e autoridade futura revogada.',
+      'Interrompido localmente; valores já ganhos acertados, recuperação devida mantida e autoridade futura revogada.',
     rejNoTick: 'Nenhum ciclo ativo válido.',
     rejNoMissionReceipt: 'Nenhum comprovante novo da missão.',
     settleMissionChanged:
       'A evidência de expedição vinculada mudou ou foi reprovada pela qualidade. A autoridade opcional futura foi interrompida; as obrigações adquiridas foram mantidas.',
-    rejNoRecovery: 'Não há tempo de recuperação para entregar.',
+    rejNoRecovery: 'Não há tempo de recuperação a conceder.',
     settleEmergency: 'Parada de emergência: trabalho opcional interrompido imediatamente.',
     settleEmergencyPaused:
       'Parada de emergência ou simulado: este turno foi pausado; obrigações adquiridas mantidas.',
     evInspectionCompleted:
-      'Cinco minutos modelados de inspeção concluídos. A certificação real do lote e as verificações de liberação continuam separadas.',
+      'Cinco minutos simulados de inspeção concluídos. A certificação real do lote e as verificações de liberação continuam separadas.',
     settleEnded:
-      'Cenário encerrado; consentimento futuro expirado, valores ganhos acertados e qualquer recuperação devida mantida.',
+      'Cenário encerrado; consentimento futuro expirado, valores já ganhos acertados e qualquer recuperação devida mantida.',
     rejElect:
-      'Um cooperado fictício pode votar em um cooperado conhecido com a governança dos cooperados ativada.',
+      'Um cooperado fictício pode votar em um dos cooperados com a governança dos cooperados ativada.',
     evChairBallot: (p: { candidate: string }) =>
-      `Registrou um voto substituível de cooperado para a função ${pt(PT_ROLE_OF, p.candidate)}.`,
+      `Registrou um voto substituível de cooperado em favor da função ${pt(PT_ROLE_OF, p.candidate)}.`,
     rejSurplusVote:
       'Um cooperado elegível pode decidir o destino das sobras quando a revisão começar.',
     evSurplusBallot: (p: { destination: string }) =>
@@ -938,19 +939,19 @@ export const bilateralWorkplaceMessages = defineMessages({
       '{destination}: {amount} créditos ilustrativos; partes iguais se distribuídas aos cooperados.',
     evSurplusChair: 'Dois a dois: o voto da presidência decidiu.',
     evSurplusDefault:
-      'Nenhum destino venceu, então vale o padrão da lei: o restante volta aos cooperados pelos minutos trabalhados (Lei 5.764/71, art. 4º, VII).',
+      'Nenhum destino venceu, então vale o padrão da lei: o restante volta aos cooperados conforme os minutos trabalhados (Lei 5.764/71, art. 4º, VII).',
     evSurplusCharter:
       'Este estatuto não reparte sobras: depois dos fundos obrigatórios, o restante fica no Fundo de Reserva.',
     evSurplusLeft:
-      'A temporada foi deixada antes do fim: o que ela ganhou é acertado pelo padrão da lei, primeiro o Fundo de Reserva e o FATES, e o restante fica no Fundo de Reserva.',
+      'A temporada foi encerrada antes do fim: o que ela ganhou é acertado pelo padrão da lei, primeiro o Fundo de Reserva e o FATES, e o restante fica no Fundo de Reserva.',
     needQualityMet:
       'A necessidade da Qualidade, cobrir a perda com a reserva antes de repartir qualquer coisa, foi atendida.',
     needQualityOutvoted:
       'A necessidade da Qualidade, cobrir a perda com a reserva antes de repartir qualquer coisa, foi vencida na votação.',
     needMaintenanceMet:
-      'A necessidade da Manutenção, devolver os minutos que cada cooperado trabalhou, cobertura incluída, foi atendida.',
+      'A necessidade da Manutenção, retribuir os minutos que cada cooperado trabalhou, cobertura incluída, foi atendida.',
     needMaintenanceOutvoted:
-      'A necessidade da Manutenção, devolver os minutos que cada cooperado trabalhou, cobertura incluída, foi vencida na votação.',
+      'A necessidade da Manutenção, retribuir os minutos que cada cooperado trabalhou, cobertura incluída, foi vencida na votação.',
     needCoordinatorMet:
       'A necessidade da Coordenação, um Fundo de Reserva que pague a remuneração de uma temporada, foi atendida.',
     needCoordinatorOutvoted:
@@ -976,9 +977,9 @@ export const bilateralWorkplaceMessages = defineMessages({
     recordEpisodeOrdinary: 'Passagem de turno comum',
     rejUnknownAction: 'Ação de local de trabalho desconhecida.',
     reasonReloaded:
-      'Um instantâneo sintético já encerrado foi recarregado. O consentimento e a autoridade futura continuam revogados.',
+      'Um registro fictício já encerrado foi recarregado. O consentimento e a autoridade futura continuam revogados.',
     restoredResolution: (p: { actor: string }) =>
-      `A função ${pt(PT_ROLE_OF, p.actor)} registrou a resolução antes da recarga.`,
+      `A função ${pt(PT_ROLE_OF, p.actor)} registrou a resolução antes da recarga da página.`,
   },
 });
 registerAlertCatalog(WORKPLACE_ENGINE_CATALOG, bilateralWorkplaceMessages);

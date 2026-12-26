@@ -4,8 +4,27 @@
  * Global configuration for all tests.
  */
 
-import { vi, afterEach, expect } from 'vitest';
+import { registerHooks } from 'node:module';
+import { fiberEvents, useFiberTimer } from '../../scripts/lib/fiberTimer';
+import { vi, afterAll, afterEach, expect } from 'vitest';
 import * as matchers from '@testing-library/jest-dom/matchers';
+
+// Native dependencies bypass Vite in Vitest forks. Resolve their Three
+// imports to the same ESM entry, without its deprecated CommonJS wrapper.
+const threeHooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'three')
+      return next(specifier, { ...context, conditions: ['node', 'import'] });
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    const result = next(url, context);
+    if (fiberEvents.test(url) && result.source != null)
+      return { ...result, source: useFiberTimer(result.source.toString()) };
+    return result;
+  },
+});
+afterAll(() => threeHooks.deregister());
 
 // Extend vitest's expect with jest-dom matchers
 expect.extend(matchers);
@@ -196,6 +215,7 @@ const mockIndexedDB = {
 Object.defineProperty(global, 'indexedDB', {
   value: mockIndexedDB,
   writable: true,
+  configurable: true,
 });
 
 // Mock IDBKeyRange for IndexedDB queries

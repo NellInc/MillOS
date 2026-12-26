@@ -2,13 +2,14 @@
  * AI Settings Modal for MillOS
  *
  * Configure the strategic AI backend:
- * - Public: OpenRouter BYOK for Haiku 5.5 High (default) and Luna 6 High
- *   (both recommended), or Sol 6.1 High and Gemini 3.8 Flash.
+ * - Public: OpenRouter BYOK for the models in CLOUD_MODELS (cloudAIClient.ts),
+ *   each tile with the most an hour of plans can cost.
  * - Localhost: the same four models direct (Anthropic, OpenAI, Google BYOK),
  *   plus ChatGPT companion sign-in.
  * - Local (WebGPU): on-device Qwen3.5-4B neural core via @mlc-ai/web-llm — no
  *   API key, no cost, no data leaving the device after the one-time weight
- *   download. Mirrors the CABAL workspace WebGPU brain.
+ *   download. Its tile only selects it; the Download button states the size and
+ *   starts it. Mirrors the CABAL workspace WebGPU brain.
  */
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
@@ -35,6 +36,7 @@ import {
   CLOUD_MODELS,
   DIRECT_BACKENDS,
   isLocalCompanionHost,
+  maxHourlyCostUsd,
   openRouterTwin,
   type CloudBackend,
   type CloudModel,
@@ -50,6 +52,8 @@ import {
   fastLaneVramGb,
   fastLaneModelId,
 } from '../utils/webgpuClient';
+import { isLocalModelDownloaded } from '../utils/localModelFiles';
+import { STRATEGIC_INTERVAL_SECONDS } from '../utils/strategicCadence';
 import { keyedText } from '../i18n/alertCopy';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
@@ -179,7 +183,9 @@ const VisualizationToggles: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium">{toggle.label}</span>
               {toggle.key && (
-                <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-600 rounded">{toggle.key}</kbd>
+                <kbd className="px-1.5 py-0.5 text-[0.6875rem] bg-slate-600 rounded">
+                  {toggle.key}
+                </kbd>
               )}
             </div>
           </button>
@@ -205,7 +211,7 @@ const WebGPUModelPanel: React.FC = () => {
   const webgpuAdapterWarning = useAIConfigStore((s) => s.webgpuAdapterWarning);
   const webgpuAdapterWarningCopy = useAIConfigStore((s) => s.webgpuAdapterWarningCopy);
   const webgpuModelId = useAIConfigStore((s) => s.webgpuModelId);
-  const loadWebGPUModel = useAIConfigStore((s) => s.loadWebGPUModel);
+  const downloadWebGPUModel = useAIConfigStore((s) => s.downloadWebGPUModel);
   const cancelWebGPUModelLoad = useAIConfigStore((s) => s.cancelWebGPUModelLoad);
   const unloadWebGPUModel = useAIConfigStore((s) => s.unloadWebGPUModel);
   const deleteWebGPUCache = useAIConfigStore((s) => s.deleteWebGPUCache);
@@ -218,8 +224,10 @@ const WebGPUModelPanel: React.FC = () => {
   const [cacheInfo, setCacheInfo] = useState<{
     cached: boolean;
     anyCached: boolean;
+    /** The main model is here, whatever else the next load needs. */
+    mainCached: boolean;
     size: string | null;
-  }>({ cached: false, anyCached: false, size: null });
+  }>({ cached: false, anyCached: false, mainCached: false, size: null });
   // A routing-lane build is a download of its own; a same-build lane adds nothing.
   const laneDownloadGb = fastLaneDownloadGb(webgpuModelId);
   const [busy, setBusy] = useState(false);
@@ -242,8 +250,8 @@ const WebGPUModelPanel: React.FC = () => {
     try {
       const lane = fastLaneDownloadGb(webgpuModelId) > 0 ? fastLaneModelId(webgpuModelId) : null;
       const [mainCached, laneCached, storage] = await Promise.all([
-        WebGPUClient.isModelCached(webgpuModelId),
-        lane ? WebGPUClient.isModelCached(lane) : Promise.resolve(false),
+        isLocalModelDownloaded(webgpuModelId),
+        lane ? isLocalModelDownloaded(lane) : Promise.resolve(false),
         WebGPUClient.getCacheStorageSize(),
       ]);
       if (!mountedRef.current || seq !== cacheReqSeqRef.current) return;
@@ -252,11 +260,12 @@ const WebGPUModelPanel: React.FC = () => {
       setCacheInfo({
         cached,
         anyCached: mainCached || laneCached,
+        mainCached,
         size: storage?.formatted ?? null,
       });
     } catch {
       if (!mountedRef.current || seq !== cacheReqSeqRef.current) return;
-      setCacheInfo({ cached: false, anyCached: false, size: null });
+      setCacheInfo({ cached: false, anyCached: false, mainCached: false, size: null });
     }
   }, [webgpuModelId, fastLane]);
 
@@ -296,11 +305,11 @@ const WebGPUModelPanel: React.FC = () => {
   }, [keepActionFocus, isLoadingState, webgpuModelReady, cacheInfo.cached, busy]);
 
   const handleLoad = useCallback(async () => {
-    await loadWebGPUModel();
+    await downloadWebGPUModel();
     if (mountedRef.current) {
       await refreshCache();
     }
-  }, [loadWebGPUModel, refreshCache]);
+  }, [downloadWebGPUModel, refreshCache]);
 
   const handleUnload = useCallback(async () => {
     setBusy(true);
@@ -338,7 +347,7 @@ const WebGPUModelPanel: React.FC = () => {
       </div>
 
       {/* Model info */}
-      <div className="flex justify-between text-[11px] text-slate-300 font-mono">
+      <div className="flex justify-between text-[0.6875rem] text-slate-300 font-mono">
         <span>{t('modelInfo', { model: DEFAULT_WEBGPU_MODEL_LABEL })}</span>
         <span>{t('backendInfo')}</span>
       </div>
@@ -353,7 +362,7 @@ const WebGPUModelPanel: React.FC = () => {
 
       {/* Adapter advisory (OOM / perf risk) */}
       {supported && webgpuAdapterWarning && (
-        <div className="flex items-start gap-2 text-[11px] text-amber-400 leading-relaxed">
+        <div className="flex items-start gap-2 text-[0.6875rem] text-amber-400 leading-relaxed">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
           <span>{keyedText(webgpuAdapterWarningCopy ?? undefined, webgpuAdapterWarning)}</span>
         </div>
@@ -362,7 +371,7 @@ const WebGPUModelPanel: React.FC = () => {
       {/* Progress */}
       {isLoadingState && (
         <div>
-          <div className="flex justify-between text-[10px] text-slate-300 font-mono mb-1">
+          <div className="flex justify-between text-[0.6875rem] text-slate-300 font-mono mb-1">
             <span className="uppercase tracking-wider">
               {webgpuStatus === 'compiling' ? t('compilingShaders') : t('downloadingWeights')}
             </span>
@@ -375,7 +384,7 @@ const WebGPUModelPanel: React.FC = () => {
             />
           </div>
           {webgpuMessage && (
-            <p className="text-[10px] text-slate-300 mt-1 truncate">{webgpuMessage}</p>
+            <p className="text-[0.6875rem] text-slate-300 mt-1 truncate">{webgpuMessage}</p>
           )}
           <button
             type="button"
@@ -401,8 +410,7 @@ const WebGPUModelPanel: React.FC = () => {
       {/* Actions */}
       {supported && (
         <div className="space-y-2">
-          {/* Load / retry — normally unnecessary (the model auto-downloads when
-              you select this backend); shown as a fallback for the idle/error case. */}
+          {/* The one way a download starts: choosing the tile only chooses it. */}
           {!webgpuModelReady && !isLoadingState && (
             <button
               type="button"
@@ -422,7 +430,8 @@ const WebGPUModelPanel: React.FC = () => {
                   ? t('loadModel')
                   : t('downloadAndLoad', {
                       size: formatFixed(
-                        DEFAULT_WEBGPU_MODEL_SIZE.downloadGb + (fastLane ? laneDownloadGb : 0),
+                        (cacheInfo.mainCached ? 0 : DEFAULT_WEBGPU_MODEL_SIZE.downloadGb) +
+                          (fastLane ? laneDownloadGb : 0),
                         1
                       ),
                     })}
@@ -493,7 +502,7 @@ const WebGPUModelPanel: React.FC = () => {
             </p>
           )}
 
-          <p className="text-[10px] text-slate-300 font-mono">
+          <p className="text-[0.6875rem] text-slate-300 font-mono">
             {cacheInfo.cached
               ? cacheInfo.size
                 ? t('cachedWithSize', { size: cacheInfo.size })
@@ -1025,9 +1034,14 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                       >
                         <Cloud className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                         <div className="text-xs font-medium">{CLOUD_MODELS[backend].label}</div>
-                        <div className="text-[10px] opacity-80">
+                        <div className="text-[0.6875rem] opacity-80">
                           {CLOUD_MODELS[backend].provider} •{' '}
                           {CLOUD_MODELS[backend].recommended ? t('recommended') : 'BYOK'}
+                        </div>
+                        <div className="text-[0.6875rem] tabular-nums">
+                          {t('hourlyCeiling', {
+                            amount: formatFixed(maxHourlyCostUsd(backend), 2),
+                          })}
                         </div>
                       </button>
                     );
@@ -1048,7 +1062,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 >
                   <Cloud className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                   <div className="text-xs font-medium">{t('chatgptPlan')}</div>
-                  <div className="text-[10px] opacity-80">{t('localCompanion')}</div>
+                  <div className="text-[0.6875rem] opacity-80">{t('localCompanion')}</div>
                 </button>
                 <button
                   type="button"
@@ -1064,7 +1078,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                 >
                   <Cpu className="w-4 h-4 mx-auto mb-1" aria-hidden="true" />
                   <div className="text-xs font-medium">{t('localWebGPU')}</div>
-                  <div className="text-[10px] opacity-80">{t('onDeviceFree')}</div>
+                  <div className="text-[0.6875rem] opacity-80">{t('onDeviceFree')}</div>
                 </button>
               </div>
             </div>
@@ -1118,7 +1132,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                   ? t('noCap')
                   : t('capSet', { cap: formatFixed(spendCapUsd, 2) })}
               </p>
-              <p className="text-[10px] text-slate-300">{t('costNote')}</p>
+              <p className="text-[0.6875rem] text-slate-300">{t('costNote')}</p>
               {capError && (
                 <p role="alert" className="text-xs text-red-400">
                   {capError}
@@ -1248,7 +1262,7 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     </label>
                   </>
                 )}
-                <p className="text-[10px] text-slate-300 leading-relaxed">
+                <p className="text-[0.6875rem] text-slate-300 leading-relaxed">
                   {t('keyMemoryNote', { provider: CLOUD_MODELS[cloudBackend].provider })}{' '}
                   {cloudBackend.startsWith('openrouter-')
                     ? t('keyCheckFree')
@@ -1371,7 +1385,9 @@ export function AISettingsModal({ isOpen, onClose }: AISettingsModalProps) {
                     <h3 className="text-sm font-semibold text-white mb-1">{t('considerHybrid')}</h3>
                     <p className="text-xs text-slate-300 leading-relaxed">
                       <strong className="text-teal-300">{t('hybridMode')}</strong>
-                      {t('hybridExplanation')}
+                      {t('hybridExplanation', {
+                        seconds: formatFixed(STRATEGIC_INTERVAL_SECONDS, 0),
+                      })}
                     </p>
                     <p className="text-xs text-slate-300 mt-2">
                       <strong className="text-cyan-400">

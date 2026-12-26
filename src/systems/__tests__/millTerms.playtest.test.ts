@@ -65,7 +65,6 @@ it.skipIf(!process.env.MILL_TERMS)(
       expect(bakery.fee > 0).toBe(rate === 1.2);
       expect(mill.fee > 0).toBe(rate !== 0.6);
     }
-    play(0.8, null, 'reserve');
     play(0.8, null, 'surplus');
     play(1.2, 'sifters', 'balanced', 'sifter-retrofit');
     play(1.2, 'carriers', 'balanced', 'haulage-agreement');

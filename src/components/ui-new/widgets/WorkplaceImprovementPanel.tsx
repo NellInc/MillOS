@@ -186,7 +186,7 @@ export function WorkplaceImprovementPanel({
             report={report}
             onStart={() => {
               // A live season runs at standard pace, as from the play card.
-              useGameSimulationStore.getState().setGameSpeed(STANDARD_GAME_SPEED);
+              useGameSimulationStore.getState().choosePace(STANDARD_GAME_SPEED, 'workplace');
               perform(
                 {
                   changed: true,

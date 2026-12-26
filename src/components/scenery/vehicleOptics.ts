@@ -1,6 +1,7 @@
 import { Vector4, type MeshStandardMaterial } from 'three';
 import { WAY_LAMPS, WAY_TREES } from '../../constants/meadowWay';
 import { visualTerm } from '../../runtime/visualTerms';
+import { LIVE_SKY } from '../../simulation/liveSky';
 
 const way = visualTerm('journeyWay');
 const lights = visualTerm('journeyLight');
@@ -21,7 +22,8 @@ export function updateCoachGlass(
   weather: string,
   seconds: number
 ) {
-  rain.set(weather === 'storm' ? 1 : weather === 'rain' ? 0.66 : 0, seconds, 0, 0);
+  const named = weather === 'storm' ? 1 : weather === 'rain' ? 0.66 : 0;
+  rain.set(LIVE_SKY.on ? Math.min(1, LIVE_SKY.precipitation) : named, seconds, 0, 0);
   // Park against the outside posts. The simulation clock stops both the
   // actual blade and its track; reduced motion supplies zero seconds.
   const phase = rain.x ? seconds * (weather === 'storm' ? 5.2 : 3.2) : 0;

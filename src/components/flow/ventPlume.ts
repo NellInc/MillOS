@@ -5,6 +5,8 @@
  * through can be pinned by arithmetic (ventPlume.test.ts) rather than by eye.
  */
 
+import { MILL_AUTHORED, MILL_BANKS_ON } from '../../constants/millBank';
+
 export type VentKind = 'steam' | 'dust' | 'exhaust';
 export type Vec3 = [number, number, number];
 
@@ -17,7 +19,9 @@ export const MILL_LOUVRE_FACE_X = -2.412;
 export const MILL_LOUVRE_THICKNESS = 0.018;
 
 /** The vent each roller mill breathes through, relative to its anchor. */
-export const MILL_VENT_OFFSET: Readonly<Vec3> = [-2.85, 2.3, -0.5];
+export const MILL_VENT_OFFSET: Readonly<Vec3> = MILL_BANKS_ON
+  ? [-4.62 * MILL_AUTHORED, 1.45 * MILL_AUTHORED, -0.58 * MILL_AUTHORED] // the bank's west cheek (B11)
+  : [-2.85, 2.3, -0.5]; // ART B11: goes when B11 is on for good
 
 /**
  * The louvre plume, in vent-relative metres and metres per plant second. The

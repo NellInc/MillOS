@@ -71,7 +71,7 @@ describe('Workplace lane, seventh pass: a resumed shift receipt', () => {
   it('and in Portuguese', () => {
     setLocale('pt-BR');
     expect(resumedAt('pt-BR')).toBe(
-      'Turno retomado no minuto 37 após uma recarga; continua quando todos consentirem de novo.'
+      'Turno retomado no minuto 37 após uma recarga da página; continua quando todos consentirem de novo.'
     );
   });
 });

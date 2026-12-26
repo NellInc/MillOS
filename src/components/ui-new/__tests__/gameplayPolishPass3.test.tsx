@@ -242,4 +242,45 @@ describe('Pass 3 gameplay, educational portals, and debrief upgrades', () => {
     expect(closedCard).toHaveTextContent('1/1');
     expect(closedCard).toHaveTextContent('+£1,500');
   });
+
+  it('counts on the scorecard only the orders already due, so an A shift does not read 1/3', () => {
+    const outcome = (id: string, dueAtMinute: number, completedAtMinute: number | null) => ({
+      id,
+      customer: 'Harbour Bakery',
+      requiredKg: 1000,
+      shippedKg: completedAtMinute === null ? 0 : 1000,
+      dueAtMinute,
+      completedAtMinute,
+      qualityFailureKg: 0,
+    });
+    const report = (id: string, orderOutcomes: ReturnType<typeof outcome>[]) =>
+      ({
+        id,
+        shiftKey: 'morning',
+        shiftLabel: 'Morning shift',
+        startedAtMinute: 0,
+        endedAtMinute: 240,
+        grade: 'A',
+        summary: '',
+        metrics: useOperationsCampaignStore.getState().shiftMetrics,
+        orderOutcomes,
+        openRisks: [],
+        choices: [],
+        narration: [],
+      }) as never;
+    const shown = (orderOutcomes: ReturnType<typeof outcome>[]) => {
+      useOperationsCampaignStore.setState({ reports: [report('rep-due', orderOutcomes)] });
+      const view = render(<ShiftDebrief />);
+      const text = screen.getAllByTestId('shift-scorecard').at(-1)!.textContent;
+      view.unmount();
+      return text;
+    };
+    // Two of the programme's three are open and due later: nothing was late.
+    expect(
+      shown([outcome('a', 240, 175), outcome('b', 360, null), outcome('c', 480, null)])
+    ).toMatch(/On time1\/1/);
+    // One left open past its time is late.
+    expect(shown([outcome('a', 240, 175), outcome('b', 200, null)])).toMatch(/On time1\/2/);
+    expect(shown([outcome('b', 360, null)])).toMatch(/On time--/);
+  });
 });

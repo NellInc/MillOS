@@ -9,9 +9,10 @@
  * 1 is the incident's own figure, 0 removes it, and the answers' costs are
  * priced from what the ledger charges (simulation/incidentProposal.ts).
  *
- * The first answer of each kind does nothing on the plant but choose its
- * shares; it is what the guide's free Mitigate and the agent's mitigate command
- * give a plant-raised incident, so that no button beats both costed answers.
+ * The first answer of each kind spends nothing on the plant: it chooses its
+ * shares, and "test first" asks the lab for its retests. It is what the guide's
+ * free Mitigate and the agent's mitigate command give a plant-raised incident,
+ * so that no button beats both costed answers.
  * A Chronicle-raised incident met without an answer keeps today's halving.
  */
 import type { IncidentKind } from '../stores/operationsCampaignStore';
@@ -31,6 +32,8 @@ export type IncidentAction =
   | 'relief'
   /** dust_filter_pressure: change the filter now (one filter from stores). */
   | 'filter'
+  /** supplier_contamination: the lab retests what the supplier alert holds. */
+  | 'retest'
   /** supplier_contamination: recall what the supplier alert holds. */
   | 'recall';
 
@@ -81,10 +84,10 @@ export const INCIDENT_RESPONSES: Record<
     { id: 'wait', shares: share(0, 0, 0, 0, 0), action: 'none' },
     { id: 'relief', shares: share(0, 0, 0, 0, 0), action: 'relief' },
   ],
-  // Test first (the lab's hold isolates the notified flour; dispatch reopens)
-  // or recall now (the held flour is scrapped and the quality loss ends).
+  // Test first (the bench retests the flour on hold, and trucks load again once
+  // it passes) or recall now (that flour is scrapped and the quality loss ends).
   supplier_contamination: [
-    { id: 'test-first', shares: share(0.5, 0.5, 0.5, 0, 0), action: 'none' },
+    { id: 'test-first', shares: share(0.5, 0.5, 0.5, 0, 0), action: 'retest' },
     { id: 'recall', shares: share(0.5, 0.5, 0, 0, 0), action: 'recall' },
   ],
   // Pack slower (throughput falls with the shortage, the lower draw stays) or
@@ -123,6 +126,7 @@ export function incidentResponse(kind: IncidentKind, id: unknown): IncidentRespo
 
 /**
  * Game minutes a plant-raised incident lasts once answered (a game rule): two
- * game hours, about a shift's quarter. It then resolves by itself.
+ * game hours, about a shift's quarter. It then resolves by itself. A hot
+ * bearing is over sooner, with its mill's repair.
  */
 export const PLANT_INCIDENT_MINUTES = 120;

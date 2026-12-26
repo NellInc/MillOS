@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { artOn } from '../../runtime/artSwitches';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import {
@@ -17,6 +18,9 @@ import {
   ExteriorLampPool,
   NO_LAMP_GLOW,
 } from './ExteriorLighting';
+
+/** ART finYard: the pad the heads stand on is 16 cm thick, and they stood with their feet in it. */
+const ON_PAD = artOn('finYard') ? 0.16 : 0;
 
 /**
  * Ground floods on the silo battery.
@@ -44,7 +48,7 @@ export const SILO_FLOOD = {
   /** Ground offset of a flood head beyond the shell, metres. */
   standoff: 1.2,
   /** Height of the lens centre, metres: where the light leaves the head. */
-  headY: 0.36,
+  headY: 0.36 + ON_PAD,
   /** The lens sits this far in front of the head's centre, toward the bin. */
   lensInset: 0.26,
   /**
@@ -266,7 +270,7 @@ export function SiloFloodlights() {
       // Tipped back 35 degrees so the head throws up the drum.
       _tilt.setFromAxisAngle(_axisX, -0.6);
       _quaternion.multiply(_tilt);
-      _position.set(fixture.position[0], 0.32, fixture.position[2]);
+      _position.set(fixture.position[0], 0.32 + ON_PAD, fixture.position[2]);
       _matrix.compose(_position, _quaternion, _scale);
       heads?.setMatrixAt(index, _matrix);
       // The lens faces the bin, just proud of the housing's front.

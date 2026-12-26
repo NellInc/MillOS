@@ -428,6 +428,20 @@ export const DOCK_FLOOD_POOLS = [
   { x: -2.6, u: 10.5, radius: 11 },
   { x: 2.6, u: 10.5, radius: 11 },
 ] as const;
+/**
+ * endNight: over the tipping grid the light comes from the three lamps that hang under the canopy
+ * (`LoadingDockCanopy`, u 8). The two wide pools above laid ten lux of amber on the whole apron, so
+ * concrete, brick and paint all went one peach. Each lamp now lights the ground under itself and
+ * lets go before the next one's. The wide pair stays (`wide`) at a quarter: it carries the
+ * wall, the board over the canopy and KEEP CLEAR, which a working dock leaves lit.
+ */
+export const TIP_LAMPS = {
+  xs: [-20 / 3, 0, 20 / 3],
+  u: 8,
+  radius: 3.35,
+  look: { lux: 2.2, warmth: 1 },
+  wide: { lux: 1.3, warmth: 1 },
+} as const;
 
 /**
  * The yard's four perimeter masts (TruckBay.tsx, 14 m poles at x +/-30). Their
@@ -504,3 +518,51 @@ export const DOCK_FACADE_LINES = {
   subtitle: { y: DOCK_FACADE_BOARD.bottom + 0.5, fontSize: 0.54 },
   z: DOCK_FACADE_BOARD.z + DOCK_FACADE_BOARD.depth / 2 + 0.012,
 } as const;
+
+/**
+ * THE SAME PAINT WITH LESS OF IT (finPaving). Green, blue, yellow and red lay side
+ * by side where one lorry stands. A mill's dock has two white lines to back along,
+ * one yellow box for pallets, and red where nobody may stand: the stop bar and
+ * KEEP CLEAR. 0.15 m wide, as road gangs lay it; the mask holds it together far off.
+ */
+export const DOCK_WHITE = '#cfcabd';
+export const DOCK_PLAIN_LINE_WIDTH = 0.15;
+
+/** A painted box's outline: the ends run its full width, the sides between them. */
+const outline = (id: string, area: Omit<DockMarking, 'id'>): DockMarking[] => {
+  const { x, width, u0, u1, color } = area;
+  const line = DOCK_PLAIN_LINE_WIDTH;
+  const side = (name: string, by: number): DockMarking => ({
+    id: `${id}-${name}`,
+    x: x + (by * (width - line)) / 2,
+    width: line,
+    u0: u0 + line,
+    u1: u1 - line,
+    color,
+  });
+  return [
+    { id: `${id}-near`, x, width, u0, u1: u0 + line, color },
+    { id: `${id}-far`, x, width, u0: u1 - line, u1, color },
+    side('west', -1),
+    side('east', 1),
+  ];
+};
+
+export const DOCK_PLAIN_MARKINGS: readonly DockMarking[] = [
+  ...[-1.5, 1.5].map((x) => ({
+    id: `bay-edge-${x < 0 ? 'west' : 'east'}`,
+    x,
+    width: DOCK_PLAIN_LINE_WIDTH,
+    u0: DOCK_PAINT_START_U,
+    u1: BAY_U1,
+    color: DOCK_WHITE,
+  })),
+  ...outline('staging', {
+    x: -4,
+    width: 4,
+    u0: STAGING_U0,
+    u1: STAGING_U1,
+    color: DOCK_PAINT.yellow,
+  }),
+  ...outline('keep-clear', DOCK_KEEP_CLEAR),
+];

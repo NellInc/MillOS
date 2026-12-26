@@ -45,4 +45,15 @@ describe("the planner's pause", () => {
     view.unmount();
     expect(layoutHeld()).toBe(false);
   });
+
+  it('goes with Run, which leaves the stop for a refused save alone', () => {
+    useGameSimulationStore.getState().holdClock('restoreFailed');
+    render(<LayoutPlanner onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause mill', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run production' }));
+    const { gameSpeed, clockHolds } = useGameSimulationStore.getState();
+    expect(clockHolds.map((hold) => hold.holder)).toEqual(['restoreFailed']);
+    expect(gameSpeed).toBe(0);
+    useGameSimulationStore.getState().releaseClock('restoreFailed');
+  });
 });

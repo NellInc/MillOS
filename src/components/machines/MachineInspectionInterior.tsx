@@ -29,6 +29,11 @@ import {
 } from './machineInspectionGeometry';
 import { machineInspectionCamera, machineInspectionYaw } from './machineInspectionCamera';
 
+const ROLL_HEIGHT = 2.28;
+const wheat = new THREE.Color('#edaf49');
+const flake = new THREE.Color('#cf8036');
+const middlings = new THREE.Color('#fff1cc');
+
 /** Mutated by the incumbent assembly owner before this frame callback. */
 export interface MachineInspectionPose {
   phase: number | null;
@@ -81,7 +86,8 @@ export function MachineInspectionInterior({
         'painted',
         light
       ),
-      lining: taskLitMaterial(kind === 'mill' ? '#749396' : '#b2c2c0', 'metal', light, 0.28),
+      // The pale cut end of the grain needs a dark surface behind it.
+      lining: taskLitMaterial(kind === 'silo' ? '#b2c2c0' : '#46666e', 'metal', light, 0.28),
       metal: taskLitMaterial(
         kind === 'mill' ? '#384b52' : kind === 'silo' ? '#22625f' : '#354f55',
         'metal',
@@ -89,7 +95,7 @@ export function MachineInspectionInterior({
         0.55
       ),
       brass: Object.assign(taskLitMaterial('#d39b4a', 'metal', light, 0.52), { roughness: 0.43 }),
-      screens: taskLitMaterial('#8b9c9a', 'metal', light, 0.45),
+      screens: taskLitMaterial('#516d74', 'metal', light, 0.45),
       roller: Object.assign(taskLitMaterial('#c3d5db', 'metal', light, 0.6), {
         roughness: 0.37,
         vertexColors: true,
@@ -113,20 +119,10 @@ export function MachineInspectionInterior({
     [scale]
   );
   const kernel = useMemo(inspectionKernel, []);
-  // Fixed grades, one instanced draw. The pale particles are the fraction
-  // that fits through the mesh, rather than a tint changing with time.
-  const grades = useMemo(() => {
-    const rgb = new Float32Array(3 * STOCK_COUNT);
-    const color = new THREE.Color();
-    for (let i = 0; i < STOCK_COUNT; i++) {
-      const fine = fineStock(kind, i);
-      color
-        .set(fine ? '#fff0ca' : '#edaf49')
-        .multiplyScalar(0.76 + (i % 5) * 0.06)
-        .toArray(rgb, i * 3);
-    }
-    return new THREE.InstancedBufferAttribute(rgb, 3);
-  }, [kind]);
+  const grades = useMemo(
+    () => new THREE.InstancedBufferAttribute(new Float32Array(3 * STOCK_COUNT), 3),
+    []
+  );
   const scratch = useMemo(
     () => ({
       point: new THREE.Vector3(),
@@ -225,6 +221,7 @@ export function MachineInspectionInterior({
         last.kind = kind;
         last.mesh = particles.current;
         last.scale = scratch.scale;
+        let recoloured = false;
         for (let i = 0; i < STOCK_COUNT; i++) {
           // Trace the same handful from edge to edge, without wrapping it
           // back into the feed at the last notch of the control.
@@ -233,6 +230,16 @@ export function MachineInspectionInterior({
               ? sampleTravel(sample, i)
               : (t * (kind === 'sifter' ? 0.36 : 0.75) + i * 0.61803398875) % 1;
           sampleMachineInspectionGrain(kind, stage, progress, scratch.point, i);
+          // In authored metres, before installation scales the point. Match
+          // the two fractions the next machine receives, even turning back.
+          const whole = kind === 'mill' && scratch.point.y >= ROLL_HEIGHT;
+          const fine = !whole && fineStock(kind === 'mill' ? 'sifter' : kind, i);
+          const tint = whole ? wheat : fine ? middlings : flake;
+          const gain = 0.76 + (i % 5) * 0.06;
+          if (grades.getY(i) !== Math.fround(tint.g * gain)) {
+            grades.setXYZ(i, tint.r * gain, tint.g * gain, tint.b * gain);
+            recoloured = true;
+          }
           scratch.point.multiply(scratch.scale);
           const radius = kernelScale(kind, i);
           // Stock skims the cloth lengthwise rather than tumbling through it.
@@ -240,7 +247,11 @@ export function MachineInspectionInterior({
             kind === 'sifter'
               ? 0.21 * Math.sin(progress * 16 + i)
               : progress * (i % 2 ? 8 : -6) + i;
-          scratch.particleSize.set(radius, radius, kind === 'mill' ? radius * 0.45 : radius);
+          // A thin flake of bran, a compact pale crumb or a creased berry.
+          if (whole) scratch.particleSize.set(1, 1, 0.45);
+          else if (fine) scratch.particleSize.set(0.43, 0.88, 0.8);
+          else scratch.particleSize.set(0.86, 1.05, 0.31);
+          scratch.particleSize.multiplyScalar(radius);
           scratch.matrix
             .makeRotationZ(angle)
             .scale(scratch.particleSize)
@@ -248,6 +259,7 @@ export function MachineInspectionInterior({
             .setPosition(scratch.point);
           particles.current.setMatrixAt(i, scratch.matrix);
         }
+        if (recoloured) grades.needsUpdate = true;
         particles.current.instanceMatrix.needsUpdate = true;
       }
     }
@@ -291,14 +303,14 @@ export function MachineInspectionInterior({
               ref={rollA}
               geometry={geometry.roller}
               material={materials.roller}
-              position={at(0, 2.28, -0.49)}
+              position={at(0, ROLL_HEIGHT, -0.49)}
               castShadow
             />
             <mesh
               ref={rollB}
               geometry={geometry.roller}
               material={materials.roller}
-              position={at(0, 2.28, 0.49)}
+              position={at(0, ROLL_HEIGHT, 0.49)}
               castShadow
             />
           </>

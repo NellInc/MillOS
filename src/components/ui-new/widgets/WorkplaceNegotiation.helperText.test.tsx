@@ -128,7 +128,7 @@ describe('the Thursday negotiation without disclaimers', () => {
         screen.getByText(
           locale === 'en'
             ? 'The adviser corrected reused consent.'
-            : 'O conselheiro corrigiu o consentimento reaproveitado.',
+            : 'O assessor corrigiu o consentimento reaproveitado.',
           { exact: true }
         )
       ).toBeInTheDocument();

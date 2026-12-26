@@ -9,6 +9,7 @@ import hashlib
 import json
 import pathlib
 import re
+import runpy
 import subprocess
 import sys
 import time
@@ -17,6 +18,7 @@ import wave
 import requests
 
 ROOT = pathlib.Path(__file__).resolve().parent
+publish_metadata = runpy.run_path(str(ROOT.parents[1] / "scripts" / "metadata_snapshot.py"))["publish_metadata"]
 SCRATCH = pathlib.Path('/Users/nellwatson/.gemini/antigravity/brain/ba1644bf-e677-44de-96ba-99556dad50a9/scratch/millos-explainer')
 SCRATCH.mkdir(parents=True, exist_ok=True)
 API = 'https://openrouter.ai/api/v1'
@@ -32,9 +34,7 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def write_json(path: pathlib.Path, obj) -> None:
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    tmp.write_text(json.dumps(obj, indent=2) + '\n', encoding='utf-8')
-    tmp.replace(path)
+    publish_metadata(path, json.dumps(obj, indent=2) + '\n')
 
 
 def get_openrouter_key() -> str:

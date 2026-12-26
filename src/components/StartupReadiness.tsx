@@ -16,22 +16,42 @@ import {
   StartupFrameWindow,
   subscribeStartup,
 } from '../utils/startupReadiness';
+import { createStartupFirstDraws, type StartupFirstDraws } from '../utils/startupFirstDraws';
+import { getRuntimeMode } from '../runtime/runtimeMode';
 import { isPostProcessingActive, useGraphicsStore } from '../stores/graphicsStore';
+import { leftOutOf, onlyShown, prepareLeftOut } from './startupHidden';
 
 /** Visible time one truck prewarm attempt may hold the cover before it is deferred. */
 const TRUCK_PREPARATION_WINDOW_MS = 15000;
 /** Per-tick CPU budget for shader uniform/attribute metadata inspection so the cover stays responsive. */
 const SHADER_POLL_BUDGET_MS = 12;
+// A small recompile can finish synchronously without a second queue.
+const WORLD_LINK_BATCH = 16;
+/**
+ * Between two looks at the world's links: the more there are to ask after, the longer. The driver
+ * finishes a handful a second on a slow Mac, and asking after 400 of them every 10 ms kept a quarter
+ * of a processor busy. The last few are still asked after every 10 ms.
+ */
+const linkPollMs = (pending: number): number => Math.min(50, 10 + pending / 8);
+/**
+ * How many of the prepared materials one look asks after; the next look goes on from there. There
+ * are two looks a frame, and with all 3,600 materials in each they took 5 ms of the 33 a slow Mac
+ * has, while the frames were being timed. All of them are asked when a preparation is done, right
+ * before readiness is certified and when a slow scene is opened.
+ * Working if a material changed anywhere in the world never certifies.
+ */
+const MATERIALS_A_LOOK = 512;
 
 /** CPU ticks remain live while the actual callers withhold unfinished world draws. */
 export function StartupReadiness(): null {
   const windowRef = useRef(new StartupFrameWindow());
   const lastDrawRef = useRef(getStartupDrawSerial());
-  const preparationGuardRef = useRef<() => boolean>(() => false);
+  const preparationGuardRef = useRef<(whole?: boolean) => boolean>(() => false);
   // Strict readiness certifies prepared trucks; a deferred prewarm admits only
   // the explicit slow-device open. Working if a deferred truck never marks ready.
   const trucksPreparedRef = useRef<() => boolean>(() => false);
   const retireObserversRef = useRef<() => void>(() => {});
+  const openedRef = useRef<() => void>(() => {});
   const ready = useSyncExternalStore(subscribeStartup, () => getStartupSnapshot().ready);
   const { gl: renderer, scene, camera: mainCamera } = useThree();
   useEffect(() => {
@@ -63,6 +83,10 @@ export function StartupReadiness(): null {
       truckMetadataMilliseconds: 0,
       stagedMaps: 0,
       stagingMilliseconds: 0,
+      firstDraws: 0,
+      firstDrawsLeft: 0,
+      leftOut: 0,
+      leftOutCompletedAt: 0,
     };
     scene.userData.startupPreparation = telemetry;
     let target: THREE.WebGLRenderTarget | null = null;
@@ -89,13 +113,51 @@ export function StartupReadiness(): null {
       toneMapping: THREE.ToneMapping;
       materials: Map<THREE.Material, Stamp>;
       programs: Set<PreparedProgram>;
+      /** Where in `checks` the next look begins. */
+      nextCheck: number;
       ready: boolean;
       /** Outlived its window: released the cover's barrier, still polled. */
       deferred?: boolean;
     };
     let world: Configuration | undefined;
     let trucks: Configuration | undefined;
+    // A benchmark page has everything compiled before its frames are measured (D-145).
+    const { benchmark, operationalCapture } = getRuntimeMode();
+    const coverWaitsForAll = benchmark && !operationalCapture;
+    const shown = coverWaitsForAll ? scene : onlyShown(scene);
+    let leftOut: THREE.Object3D[] = [];
+    let endLeftOut: (() => void) | undefined;
+    // Called every frame once the cover is off, strictly ready or opened by hand.
+    openedRef.current = () => {
+      if (!leftOut.length || !world?.ready || cancelled || failed) return;
+      const objects = leftOut;
+      leftOut = [];
+      endLeftOut?.();
+      endLeftOut = prepareLeftOut({
+        renderer,
+        scene,
+        camera: mainCamera,
+        objects,
+        // What it shares with the world is the compiler's own change, as with the trucks.
+        compiled: (materials) => {
+          for (const material of materials) {
+            const stamp = world?.materials.get(material);
+            if (!stamp) continue;
+            stamp.version = material.version;
+            stamp.key = material.customProgramCacheKey();
+          }
+        },
+        done: () => {
+          telemetry.leftOutCompletedAt = performance.now();
+        },
+      });
+    };
     let stagingTimer: ReturnType<typeof setTimeout> | undefined;
+    let firstDraws: StartupFirstDraws | undefined;
+    const endFirstDraws = () => {
+      firstDraws?.dispose();
+      firstDraws = undefined;
+    };
     const finishTask = (error = false) => {
       if (release) {
         release(error);
@@ -108,6 +170,7 @@ export function StartupReadiness(): null {
       failed = true;
       clearTimeout(stagingTimer);
       clearTimeout(timer);
+      endFirstDraws();
       clearTimeout(deadlineTimer);
       showDeferred(false);
       beginTask();
@@ -149,7 +212,7 @@ export function StartupReadiness(): null {
     };
     document.addEventListener('visibilitychange', onVisibility);
     const colourSpace = () => target?.texture.colorSpace ?? renderer.outputColorSpace;
-    const current = (configuration: Configuration): boolean => {
+    const current = (configuration: Configuration, whole: boolean): boolean => {
       if (renderer.getContext().isContextLost())
         throw new Error('Shader context was lost during preparation');
       // Camera movement after an explicit slow open can retire a material
@@ -178,10 +241,13 @@ export function StartupReadiness(): null {
         renderer.toneMapping !== configuration.toneMapping
       )
         return false;
-      // Check every live material without copying the entire assembly on
+      // Check the live materials without copying the entire assembly on
       // each poll and each draw in the stable-frame window.
-      for (let i = 0; i < configuration.checks.length; i++) {
-        const config = configuration.checks[i];
+      const { checks } = configuration;
+      const looks = whole ? checks.length : Math.min(checks.length, MATERIALS_A_LOOK);
+      for (let i = 0; i < looks; i++) {
+        if (configuration.nextCheck >= checks.length) configuration.nextCheck = 0;
+        const config = checks[configuration.nextCheck++];
         const material = config.material;
         if (material.version !== config.version) return false;
         if (
@@ -198,6 +264,7 @@ export function StartupReadiness(): null {
     const invalidate = () => {
       clearTimeout(stagingTimer);
       clearTimeout(timer);
+      endFirstDraws();
       disarmTruckWindow();
       showDeferred(false);
       world = undefined;
@@ -205,10 +272,12 @@ export function StartupReadiness(): null {
       setStartupShaderProgress(0, 0);
       beginTask();
     };
-    const valid = (): boolean => {
+    const valid = (whole = false): boolean => {
       if (cancelled || failed) return false;
+      // Nothing is admitted while the world links, and its poll checks it until then.
+      if (world && !world.ready) return false;
       try {
-        if ((world && !current(world)) || (trucks && !current(trucks))) {
+        if ((world && !current(world, whole)) || (trucks && !current(trucks, whole))) {
           invalidate();
           return false;
         }
@@ -220,7 +289,7 @@ export function StartupReadiness(): null {
     };
     preparationGuardRef.current = valid;
     trucksPreparedRef.current = () => !!trucks?.ready;
-    const compile = (objects: THREE.Object3D[], truck = false): Configuration => {
+    const compile = (objects: THREE.Object3D[]): Configuration => {
       const previousTarget = renderer.getRenderTarget();
       const cubeFace = renderer.getActiveCubeFace();
       const mipLevel = renderer.getActiveMipmapLevel();
@@ -231,9 +300,10 @@ export function StartupReadiness(): null {
         scene.updateMatrixWorld();
         mainCamera.updateMatrixWorld();
         for (const object of objects) {
-          const submitted = truck
-            ? renderer.compile(object, mainCamera, scene)
-            : renderer.compile(object, mainCamera);
+          const submitted =
+            object === scene
+              ? renderer.compile(object, mainCamera)
+              : renderer.compile(object, mainCamera, scene);
           for (const material of submitted) {
             const { programs: variants } = renderer.properties.get(material) as {
               programs?: Map<string, PreparedProgram>;
@@ -266,6 +336,7 @@ export function StartupReadiness(): null {
         materials,
         checks: Array.from(materials.values()),
         programs,
+        nextCheck: 0,
         ready: false,
       };
     };
@@ -407,7 +478,9 @@ export function StartupReadiness(): null {
     // Loading-bar counts: programs linked of those submitted, world then trucks.
     // A re-submission abandons the old configuration. The loading bar must
     // not keep its materials and linked programs alive for the whole visit.
-    const remainingBy = new WeakMap<Configuration, Set<PreparedProgram>>();
+    // Working if the count climbs while the links finish, not only once the
+    // last one has: it stood at 0 for the world's whole link otherwise.
+    const unlinkedBy = new WeakMap<Configuration, Set<PreparedProgram>>();
     const reportShaders = () => {
       let total = 0;
       let linked = 0;
@@ -416,29 +489,36 @@ export function StartupReadiness(): null {
         total += configuration.programs.size;
         linked +=
           configuration.programs.size -
-          (configuration.ready ? 0 : (remainingBy.get(configuration)?.size ?? 0));
+          (configuration.ready ? 0 : (unlinkedBy.get(configuration)?.size ?? 0));
       }
       setStartupShaderProgress(linked, total);
     };
     const poll = (configuration: Configuration, truck: boolean) => {
       const remaining = new Set(configuration.programs);
-      remainingBy.set(configuration, remaining);
+      // Three's first getUniforms() queries the driver for the link log.
+      // Reading it while hundreds of other links are queued can synchronise
+      // the browser with the GPU process. Drain the world completion queries
+      // first, then inspect metadata in a separate task. Trucks are independent
+      // and retain their per-program progress and visible-time deadline.
+      const linking = !truck && remaining.size >= WORLD_LINK_BATCH ? new Set(remaining) : null;
+      unlinkedBy.set(configuration, linking ?? remaining);
       // Keep the cursor across slices. A pending KHR link query itself can
       // exhaust a slice on High. Restarting at the first entry each time
       // would starve later programs, even those that have already linked.
-      let cursor = remaining.values();
+      let cursor = (linking ?? remaining).values();
       const check = () => {
         if (cancelled || failed || (truck ? trucks : world) !== configuration) return;
         try {
-          if (!current(configuration)) {
+          if (!current(configuration, false)) {
             invalidate();
             return;
           }
-          const beforeCount = remaining.size;
+          const pending = linking?.size ? linking : remaining;
+          const beforeCount = pending.size;
           const batchStart = performance.now();
           let yieldedMidBatch = false;
           let first = true;
-          while (remaining.size) {
+          while (pending.size) {
             if (!first && performance.now() - batchStart >= SHADER_POLL_BUDGET_MS) {
               yieldedMidBatch = true;
               break;
@@ -446,11 +526,15 @@ export function StartupReadiness(): null {
             first = false;
             const entry = cursor.next();
             if (entry.done) {
-              cursor = remaining.values();
+              cursor = pending.values();
               break;
             }
             const program = entry.value;
-            if (!program.isReady()) continue;
+            if (pending === linking) {
+              if (program.isReady()) pending.delete(program);
+              continue;
+            }
+            if (!linking && !program.isReady()) continue;
             // Completion polling never replaces Three's real link/error/metadata checks.
             const metadataAt = performance.now();
             try {
@@ -465,7 +549,23 @@ export function StartupReadiness(): null {
             remaining.delete(program);
           }
           reportShaders();
-          if (!remaining.size) {
+          if (pending === linking && pending.size) {
+            // The graphics process has little to do while the driver links the rest.
+            if (firstDraws && !yieldedMidBatch && !getStartupSnapshot().opened) {
+              firstDraws.step(linking);
+              telemetry.firstDraws = firstDraws.drawn;
+              telemetry.firstDrawsLeft = firstDraws.left;
+            }
+            timer = setTimeout(check, yieldedMidBatch ? 0 : linkPollMs(pending.size));
+          } else if (pending === linking) {
+            endFirstDraws();
+            cursor = remaining.values();
+            timer = setTimeout(check, 0);
+          } else if (!remaining.size) {
+            if (!current(configuration, true)) {
+              invalidate();
+              return;
+            }
             configuration.ready = true;
             // A succeeded attempt retires its window, so a later re-preparation
             // gets a fresh one; a deferred one that finishes late certifies too.
@@ -474,7 +574,7 @@ export function StartupReadiness(): null {
               finishTask();
               showDeferred(false);
             } else telemetry.worldCompletedAt = performance.now();
-          } else if (yieldedMidBatch && channel && remaining.size < beforeCount) {
+          } else if (yieldedMidBatch && channel && pending.size < beforeCount) {
             channel.port1.onmessage = check;
             channel.port2.postMessage(null);
           } else timer = setTimeout(check, yieldedMidBatch ? 0 : configuration.deferred ? 250 : 10);
@@ -482,7 +582,12 @@ export function StartupReadiness(): null {
           fail(error);
         }
       };
-      if (truck && configuration.programs.size > 0) timer = setTimeout(check, 10);
+      if (linking) {
+        reportShaders();
+        renderer.getContext().flush();
+        firstDraws = createStartupFirstDraws({ renderer, scene, camera: mainCamera, target });
+        timer = setTimeout(check, 0);
+      } else if (truck && configuration.programs.size > 0) timer = setTimeout(check, 10);
       else check();
     };
     const prepare = (beautyTarget: THREE.WebGLRenderTarget | null): boolean => {
@@ -512,14 +617,19 @@ export function StartupReadiness(): null {
         observeDoubleSideDraws();
         return true;
       }
-      if (failed) return false;
+      // A live truck poll with no admission above is still pending. The
+      // first valid() already checked both material sets, and invalidation
+      // clears trucks. Avoid scanning them again until the poll advances.
+      if (failed || trucks) return false;
       try {
         if (renderer.getContext().isContextLost()) throw new Error('Startup shader context lost');
         beginTask();
         if (!world) {
-          // Prepare the finished, unfiltered beauty assembly, never N8AO's subset.
+          // Prepare the finished beauty assembly, never N8AO's subset: what is hidden follows.
           telemetry.worldSubmittedAt = performance.now();
-          world = compile([scene]);
+          world = compile([shown]);
+          leftOut = coverWaitsForAll ? [] : leftOutOf(scene);
+          telemetry.leftOut = leftOut.length;
           telemetry.worldMaterials = world.materials.size;
           telemetry.worldPrograms = world.programs.size;
           poll(world, false);
@@ -534,7 +644,7 @@ export function StartupReadiness(): null {
             const full = scene.getObjectByName(name)?.getObjectByName('truck-full-detail');
             return full ? [full] : [];
           });
-          trucks = compile(fullTrucks, true);
+          trucks = compile(fullTrucks);
           if (trucks.programs.size > 0) armTruckWindow();
           // Only compiler-owned shared materials advance during these submissions.
           // Their actual variants are checked by the truck poll too.
@@ -543,7 +653,7 @@ export function StartupReadiness(): null {
           world.checks = Array.from(world.materials.values());
           poll(trucks, true);
         }
-        const admitted = valid();
+        const admitted = valid(true);
         if (admitted) observeDoubleSideDraws();
         return admitted;
       } catch (error) {
@@ -555,6 +665,8 @@ export function StartupReadiness(): null {
     return () => {
       cancelled = true;
       clearTimeout(stagingTimer);
+      endFirstDraws();
+      endLeftOut?.();
       channel?.port1.close();
       channel?.port2.close();
       clearTimeout(timer);
@@ -570,23 +682,25 @@ export function StartupReadiness(): null {
       finishTask();
       preparationGuardRef.current = () => false;
       trucksPreparedRef.current = () => false;
+      openedRef.current = () => {};
     };
   }, [renderer, scene, mainCamera]);
   useFrame(
     ({ gl }) => {
       const startup = getStartupSnapshot();
+      if (startup.ready || startup.opened) openedRef.current();
       if (startup.ready) return;
       const data = document.documentElement.dataset;
       const serial = getStartupDrawSerial();
       const completedDraw = serial > lastDrawRef.current;
       lastDrawRef.current = serial;
-      const prerequisitesReady = (): boolean =>
+      const prerequisitesReady = (whole = false): boolean =>
         data.millosWorldReady === 'true' &&
         data.millosStaticBatchesPending === '0' &&
         getStartupSnapshot().pendingAssets === 0 &&
         getStartupSnapshot().pendingTasks === 0 &&
         getStartupSnapshot().errors === 0 &&
-        preparationGuardRef.current() &&
+        preparationGuardRef.current(whole) &&
         document.visibilityState !== 'hidden' &&
         !gl.getContext().isContextLost();
       const revision = (): string =>
@@ -600,24 +714,26 @@ export function StartupReadiness(): null {
         ].join(':');
       const frameRevision = revision();
       const graphics = useGraphicsStore.getState().graphics;
-      if (
-        windowRef.current.sample({
-          now: performance.now(),
-          prerequisitesReady: completedDraw && prerequisitesReady(),
-          revision: frameRevision,
-        }) &&
-        trucksPreparedRef.current()
-      ) {
+      const frame = {
+        now: performance.now(),
+        prerequisitesReady: completedDraw && prerequisitesReady(),
+        revision: frameRevision,
+      };
+      const settled = windowRef.current.sample(frame) && trucksPreparedRef.current();
+      if (settled && preparationGuardRef.current(true)) {
         markStartupReady();
         retireObserversRef.current();
       } else {
+        // What the last look at everything found makes these frames the old world's.
+        if (settled) windowRef.current.sample({ ...frame, prerequisitesReady: false });
         setStartupSettleFrames(windowRef.current.onTime);
         markStartupPrepared(
           windowRef.current.prepared,
           () =>
-            prerequisitesReady() &&
+            prerequisitesReady(true) &&
             revision() === frameRevision &&
-            useGraphicsStore.getState().graphics === graphics
+            useGraphicsStore.getState().graphics === graphics,
+          windowRef.current.sustainedSlow
         );
       }
       if (!isPostProcessingActive(graphics)) {

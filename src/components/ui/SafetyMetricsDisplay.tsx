@@ -114,7 +114,7 @@ export const SafetyMetricsDisplay: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <Activity className="w-3.5 h-3.5 text-green-500" aria-hidden="true" />
           <span
-            className={`text-[10px] font-bold uppercase tracking-wider ${
+            className={`text-[0.6875rem] font-bold uppercase tracking-wider ${
               theme === 'light' ? 'text-slate-600' : 'text-slate-300'
             }`}
           >
@@ -123,7 +123,7 @@ export const SafetyMetricsDisplay: React.FC = () => {
         </div>
         <span
           data-testid="safety-interlock-pill"
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold border ${
             forkliftEmergencyStop
               ? theme === 'light'
                 ? 'bg-rose-100 text-rose-800 border-rose-300'
@@ -161,7 +161,7 @@ export const SafetyMetricsDisplay: React.FC = () => {
             {formatFixed(safeStops, 0)}
           </div>
           <div
-            className={`text-[10px] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+            className={`text-[0.6875rem] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('stops')}
           </div>
@@ -174,14 +174,14 @@ export const SafetyMetricsDisplay: React.FC = () => {
             />
           </div>
           <div
-            className={`text-[11px] font-bold tabular-nums leading-tight ${
+            className={`text-[0.6875rem] font-bold tabular-nums leading-tight ${
               theme === 'light' ? 'text-green-700' : 'text-green-400'
             }`}
           >
             {timeSinceIncident}
           </div>
           <div
-            className={`text-[10px] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+            className={`text-[0.6875rem] uppercase ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('lastEvent')}
           </div>

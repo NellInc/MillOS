@@ -2,7 +2,7 @@
  * The compact layout (a phone, or a narrow window with a keyboard): the verb
  * keys open and close the same sheets the dock does, and the achievements list,
  * which a phone could not reach (report 09 F3), opens from the More menu's
- * flag over the scene.
+ * flag over the scene. The guided delivery's card waits out a forklift stop.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { useKeyboardShortcuts } from '../../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../../stores/uiStore';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { useSafetyStore } from '../../../stores/safetyStore';
 import { STANDARD_GAME_SPEED } from '../../../simulation/pace';
 import { dispatchOpenDatalinks } from '../../../utils/millosNavigation';
 
@@ -94,6 +95,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useSafetyStore.setState({ forkliftEmergencyStop: false });
   useUIStore.setState({ showAchievements: false });
   useMobileControlStore.setState({ mobilePanelVisible: false, mobilePanelContent: null });
 });
@@ -108,6 +110,13 @@ describe('the verb keys in the compact layout', () => {
     expect(sheet()).toBeNull();
     expect(root.hasAttribute('inert')).toBe(false);
     expect(root.hasAttribute('aria-hidden')).toBe(false);
+  });
+
+  it('keeps the sheet under a requested case, which closes back onto it', () => {
+    useMobileControlStore.getState().openMobilePanel('ai');
+    renderGame();
+    act(() => dispatchOpenDatalinks('school:partner'));
+    expect(sheet()).toBe('ai');
   });
 
   it('open and close the Overview, Safety and Chronicle sheets', () => {
@@ -128,6 +137,20 @@ describe('the verb keys in the compact layout', () => {
     renderGame();
     press('b');
     expect(screen.getByRole('dialog', { name: 'Notifications' })).toBeTruthy();
+  });
+});
+
+// The stop's title and Release and this card had one place there.
+describe('the guided delivery on a phone', () => {
+  it('stands aside while the forklifts are stopped, and comes back', () => {
+    useUIStore.setState({ journeyVisible: true });
+    renderGame();
+    const card = () => document.querySelector('[data-shift-guide]');
+    expect(card()).not.toBeNull();
+    act(() => useSafetyStore.setState({ forkliftEmergencyStop: true }));
+    expect(card()).toBeNull();
+    act(() => useSafetyStore.setState({ forkliftEmergencyStop: false }));
+    expect(card()).not.toBeNull();
   });
 });
 

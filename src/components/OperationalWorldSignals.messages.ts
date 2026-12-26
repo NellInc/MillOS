@@ -3,10 +3,11 @@ import { defineMessages } from '../i18n';
 /**
  * Beacon labels float over live incident markers (not painted signage). Each
  * line stays within 22 characters so the 6 m label width holds two lines.
+ * `{machine}` is the failed mill's painted designation (R.M. 103).
  */
 export const operationalWorldSignalsMessages = defineMessages({
   en: {
-    hotBearing: 'R.M. 101 HOT BEARING',
+    hotBearing: '{machine} HOT BEARING',
     filterPressureHigh: 'FILTER PRESSURE HIGH',
     sitePowerDip: 'SITE POWER DIP',
     shippingTruckDelay: 'SHIPPING TRUCK DELAY',
@@ -21,7 +22,7 @@ export const operationalWorldSignalsMessages = defineMessages({
     hoverOpenResponse: '{label}\nOPEN RESPONSE',
   },
   'pt-BR': {
-    hotBearing: 'R.M. 101 MANCAL QUENTE',
+    hotBearing: '{machine} MANCAL QUENTE',
     filterPressureHigh: 'PRESSÃO ALTA NO FILTRO',
     sitePowerDip: 'QUEDA DE TENSÃO',
     shippingTruckDelay: 'ATRASO NA EXPEDIÇÃO',

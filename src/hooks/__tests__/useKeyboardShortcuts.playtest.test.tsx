@@ -155,6 +155,19 @@ it('T still says TARGET ON when the card can show', () => {
   expect(setQualityNotification).toHaveBeenLastCalledWith('TARGET ON');
 });
 
+// A machine's Inspector has the card's place in a small window, not in a wide one.
+it.each([
+  [700, 'TARGET ON WHEN THIS CARD CLOSES'],
+  [1280, 'TARGET ON'],
+])('T with a machine picked, %i px wide, says %s', (wide, notice) => {
+  const before = window.innerWidth;
+  window.innerWidth = wide;
+  renderHook(() => useKeyboardShortcuts({ ...config, selectedMachine: { id: 'rm-101' } as never }));
+  press('t');
+  expect(setQualityNotification).toHaveBeenLastCalledWith(notice);
+  window.innerWidth = before;
+});
+
 // PLAYTEST-14: + and - show the new line rate in the shortcut notice.
 it('+ and - show the new line rate', () => {
   renderHook(() => useKeyboardShortcuts(config));

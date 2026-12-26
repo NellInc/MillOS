@@ -25,6 +25,8 @@ import {
   createPumpIslandGeometry,
   STATION_SIGN_SPILL,
 } from './GasStationInstanced';
+import { createGradePanels } from './exterior/pumpFinish';
+import { LABEL_CELLS } from './exterior/pumpLabels';
 import { GAS_STATION_SITE } from '../constants/siteLayout';
 
 it('spills the sign face over the layby car, softly, with a stable light count (litSignSpill)', () => {
@@ -128,8 +130,9 @@ describe('instanced station finish', () => {
     // 170 plus 20 south-wall parts (notice board 8, ice chest 5, vending
     // machine 7): the shop's z -5 face, which a player at the caravan door
     // faces, was a blank 8 m wall.
-    expect(STATION_DETAIL_LAYOUT.opaque).toHaveLength(190);
-    expect(STATION_DETAIL_LAYOUT.emitters).toHaveLength(159);
+    // The pumps' blank plates went when their labels were painted (endCars).
+    expect(STATION_DETAIL_LAYOUT.opaque).toHaveLength(179);
+    expect(STATION_DETAIL_LAYOUT.emitters).toHaveLength(7);
     for (const layout of [STATION_DETAIL_LAYOUT.opaque, STATION_DETAIL_LAYOUT.emitters]) {
       const mesh = instances(layout);
       expect(Array.from(mesh.instanceMatrix.array).every(Number.isFinite)).toBe(true);
@@ -369,6 +372,9 @@ describe('instanced station finish', () => {
   it('keeps pump face trim above the nozzle holders and readouts inside their bezels', () => {
     const trims = instances(STATION_DETAIL_LAYOUT.opaque);
     const lenses = instances(STATION_DETAIL_LAYOUT.emitters);
+    // The figures are painted on the pumps' one sheet of labels (endCars).
+    const labels = new THREE.Mesh(createGradePanels(), new THREE.MeshBasicMaterial());
+    labels.updateMatrixWorld(true);
     STATION_DETAIL_LAYOUT.opaque.forEach((detail, index) => {
       if (!detail.part.startsWith('pump-')) return;
       const bounds = instanceBounds(trims, index);
@@ -379,9 +385,8 @@ describe('instanced station finish', () => {
       for (const side of [-1, 1]) {
         const direction = new THREE.Vector3(0, 0, -side);
         const readoutRay = new THREE.Raycaster(new THREE.Vector3(x, 1.245, side * 2), direction);
-        const first = readoutRay.intersectObjects([trims, lenses], false)[0];
-        expect(first.object).toBe(lenses);
-        expect(STATION_DETAIL_LAYOUT.emitters[first.instanceId!].part).toBe('pump-readout');
+        const first = readoutRay.intersectObjects([trims, lenses, labels], false)[0];
+        expect(first.object).toBe(labels);
         const bezelRay = new THREE.Raycaster(new THREE.Vector3(x + 0.17, 1.1, side * 2), direction);
         const bezel = bezelRay.intersectObject(trims, false)[0];
         expect(STATION_DETAIL_LAYOUT.opaque[bezel.instanceId!].part).toBe('pump-bezel');
@@ -389,6 +394,8 @@ describe('instanced station finish', () => {
       }
     dispose(trims);
     dispose(lenses);
+    labels.geometry.dispose();
+    labels.material.dispose();
   });
 
   it('embeds the inset island edge without changing the vehicle or hose clearance', () => {
@@ -483,34 +490,36 @@ describe('instanced station finish', () => {
     dispose(mesh);
   });
 
-  it('renders two readable 0.00 rows on all four faces without adding text draws', () => {
-    const mesh = instances(STATION_DETAIL_LAYOUT.emitters);
+  it('paints a lit reading on all four faces without adding text draws', () => {
+    // No digits built of bars any more: what the sale comes to is on the pumps' sheet of labels (endCars).
     expect(
       STATION_DETAIL_LAYOUT.emitters.filter((detail) => detail.part === 'pump-readout')
-    ).toHaveLength(152);
+    ).toHaveLength(0);
+    const labels = new THREE.Mesh(createGradePanels(), new THREE.MeshBasicMaterial());
+    labels.updateMatrixWorld(true);
+    const [, , w, h] = LABEL_CELLS.readingUnleaded;
+    const seen = new Set<string>();
     for (const x of [-3, 3])
-      for (const side of [-1, 1])
-        for (const y of [1.205, 1.08]) {
-          const hit = (dx: number, dy: number) => {
-            const ray = new THREE.Raycaster(
-              new THREE.Vector3(x + side * dx, y + dy, side * 2),
-              new THREE.Vector3(0, 0, -side),
-              0,
-              1 // Isolate this face; the opaque pump body blocks the opposite display in-scene.
-            );
-            return ray.intersectObject(mesh, false)[0];
-          };
-          for (const digitX of [-0.085, 0, 0.07]) {
-            for (const dy of [-0.04, 0.04]) expect(hit(digitX, dy)).toBeDefined();
-            for (const dx of [-0.02, 0.02])
-              for (const dy of [-0.02, 0.02]) expect(hit(digitX + dx, dy)).toBeDefined();
-            // A real zero has an open centre, unlike the old solid readout bar.
-            expect(hit(digitX, 0)).toBeUndefined();
-          }
-          expect(hit(-0.048, -0.038)).toBeDefined();
-          expect(hit(0.048, -0.038)).toBeUndefined();
-        }
-    dispose(mesh);
+      for (const side of [-1, 1]) {
+        const ray = new THREE.Raycaster(
+          new THREE.Vector3(x + side * 0.1, 1.205, side * 2),
+          new THREE.Vector3(0, 0, -side),
+          0,
+          1 // This face alone.
+        );
+        const { uv } = ray.intersectObject(labels, false)[0];
+        const cell = x < 0 ? LABEL_CELLS.readingDiesel : LABEL_CELLS.readingUnleaded;
+        const [across, down] = [uv!.x * 1024 - cell[0], (1 - uv!.y) * 1024 - cell[1]];
+        // Right of the middle and in the upper half from either lane: it reads forwards.
+        expect(across).toBeGreaterThan(w / 2);
+        expect(across).toBeLessThan(w);
+        expect(down).toBeGreaterThan(0);
+        expect(down).toBeLessThan(h / 2);
+        seen.add(`${x < 0}`);
+      }
+    expect(seen.size).toBe(2);
+    labels.geometry.dispose();
+    labels.material.dispose();
   });
 
   it('grounds the kickplate and seats gaskets in both glazing and mullions, clear of the door', () => {
@@ -620,15 +629,15 @@ describe('station retail contents and sightlines', () => {
     dispose(group);
   });
 
-  it('reproduces buried slush hoppers and seats their bases above the reduced pedestal', async () => {
+  it('draws the slush machine at the reduced height its turning tanks stand on (F13)', async () => {
     const group = await deliveredBody('station-slushie-machine');
     expect(new THREE.Box3().setFromObject(group).max.y).toBeGreaterThan(1.6);
     group.scale.fromArray(STATION_RETAIL.slushBaseScale);
     group.updateMatrixWorld(true);
     expect(new THREE.Box3().setFromObject(group).max.y).toBeCloseTo(0.9, 5);
-    const ledge = STATION_DETAIL_LAYOUT.opaque.find((part) => part.part === 'retail-slush-ledge')!;
-    expect(ledge.position[1] - ledge.size[1] / 2).toBeCloseTo(0.9, 6);
-    expect(ledge.position[1] + ledge.size[1] / 2).toBeCloseTo(1.3 - 0.6 / 2, 6);
+    expect(STATION_DETAIL_LAYOUT.opaque.some((part) => part.part === 'retail-slush-ledge')).toBe(
+      false
+    );
     dispose(group);
   });
 

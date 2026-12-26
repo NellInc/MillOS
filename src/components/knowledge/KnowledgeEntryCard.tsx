@@ -408,7 +408,7 @@ export function KnowledgeEntryCard({
 
         {/* Brief / Summary */}
         <div className="millos-card mb-6 rounded-xl p-4">
-          <h4 className="text-[11px] font-semibold text-cyan-200 uppercase tracking-[0.1em] mb-2">
+          <h4 className="text-[0.6875rem] font-semibold text-cyan-200 uppercase tracking-[0.1em] mb-2">
             {t('inBrief')}
           </h4>
           <p className="text-slate-200 leading-relaxed">{entry.brief}</p>
@@ -430,7 +430,7 @@ export function KnowledgeEntryCard({
                 {checkT('heading')}
               </h4>
               {checkPassed && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[0.6875rem] font-semibold text-emerald-200">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   {checkT('passedBadge')}
                 </span>

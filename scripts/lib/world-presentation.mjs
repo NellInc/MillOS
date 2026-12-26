@@ -207,6 +207,21 @@ export function installColdRenderAttribution() {
 // Only the validator's fixed 1440x1000 overview uses this crop. It excludes
 // the header, soundtrack, dock, target control and right-hand Overview panel.
 // Working if a blank canvas with a fully rendered HUD still fails presentation.
+/**
+ * The overview camera as src/constants/siteLayout.ts writes it, or null. A pose
+ * may stand behind an art switch, `(artOn('F1view') ? [new] : [old])`; the page
+ * under test has every switch on, so the first triple is the one it uses.
+ */
+export function authoredOverviewPose(layoutSource) {
+  const from = layoutSource.search(/\boverview:\s*\{/);
+  if (from < 0) return null;
+  const text = layoutSource.slice(from).replace(/\/\/.*$/gm, '');
+  const pose = text.match(
+    /^overview:\s*\{\s*position:\s*(?:\(artOn\('\w+'\)\s*\?\s*)?(\[[^\]]+\])[^{}]*?\btarget:\s*(?:\(artOn\('\w+'\)\s*\?\s*)?(\[[^\]]+\])/
+  );
+  return pose && { position: JSON.parse(pose[1]), target: JSON.parse(pose[2]) };
+}
+
 export function inspectWorldPresentation(png) {
   const { raw, width, height } = decodeRGB(png);
   assert.equal(width, 1440, 'World presentation requires its authored viewport');

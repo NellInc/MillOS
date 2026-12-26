@@ -13,6 +13,8 @@
  * while, or as a last resort beside it; failing all of that, it is towed.
  */
 import { forkliftInDockLane } from '../../constants/dockLoading';
+import { FORKLIFT_SEAT_VIEW } from '../../constants/forkliftSeatView';
+import { artOn } from '../../runtime/artSwitches';
 import {
   FORKLIFT_MAXIMUM_STEERING_RADIANS,
   FORKLIFT_MAXIMUM_STEERING_RATE,
@@ -67,8 +69,14 @@ export interface ManualForkliftState {
  */
 export type ManualFootprintBlocked = (x: number, z: number, radius: number) => boolean;
 
-/** Seated eye, in the forklift's own frame (+z is forward, toward the mast). */
-export const FORKLIFT_SEAT_EYE: readonly [number, number, number] = [0, 1.78, -0.42];
+/**
+ * Seated eye, in the forklift's own frame (+z is forward, toward the mast).
+ * Under the overhead guard, whose bars run from 1.73 to 1.79 m: a view that
+ * began 80 cm out never showed that the eye was up among them (A20).
+ */
+export const FORKLIFT_SEAT_EYE: readonly [number, number, number] =
+  // ART D2, A20: the others go when both are on for good
+  artOn('D2') ? FORKLIFT_SEAT_VIEW.eye : artOn('A20') ? [0, 1.55, -0.42] : [0, 1.78, -0.42];
 /** Highest the driver may raise the forks: the autopilot's pallet clearance lift. */
 export const MANUAL_FORK_MAXIMUM_METRES = 0.72;
 /** Fork travel rate under the lift lever, m/s. */

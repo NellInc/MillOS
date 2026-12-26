@@ -735,11 +735,17 @@ const unchangedSourceHashes = {
   // 2026-12-06, reviewed (Wave HU): canopyTint saturation/lightness tuning; hedge placement unchanged.
   // 2026-12-09, reviewed (D-132): leaf-hued crown materials, depth shading, low
   // proxy shadow casters and clutter tufts; hedge placement unchanged.
+  // 2026-12-24, reviewed (art entries E2, A5, A8, E4, all switched off by default): joined
+  // far boles and crowns, branching stands for oak and birch, wet weather on leaves, lawn
+  // tufts. Switched off, every plant keeps its geometry and material; hedge placement unchanged either way.
+  // 2026-12-26, reviewed (E17): crowns follow the year; hedge placement unchanged.
   'src/components/scenery/InstancedFoliage.tsx':
-    'b8c1ac3559d3d7527b4511619211a1919b3f6fbf84e8642f985ce60ae9044e7f',
+    '351cb7949f4665af60afb5197232cd2f858e632c93617f23e1484740f4dc471a',
   // 2026-12-05, reviewed (cee862a0): wind driver material/uniform updates; placement unchanged.
+  // 2026-12-26, reviewed (E6): gusts cross the valley as a front and pass; plants stand where
+  // they stood.
   'src/components/scenery/WindDriver.tsx':
-    'd39401cf1d8b928ce2a069a6e1f37e867aed6e90f83ff2b54981289100c7b968',
+    '0a957572fac93e0343e8a9e944834b292df1d0469b544f46dc37cb5eab63e4d3',
   // 2026-12-05, reviewed (cee862a0): surface finish tuning; heights/grounding unchanged.
   // 2026-12-06, reviewed (Waves HL-HU): material-only surface finish tuning; heights/grounding unchanged.
   // 2026-12-06, reviewed (Wave IU): material-only wet-puddle direct specular sheen; heights/grounding unchanged.
@@ -750,16 +756,22 @@ const unchangedSourceHashes = {
   // seams, per-plate tone and rain streaks on the tanks; heights/grounding unchanged.
   // 2026-12-14: reviewed v25 fibre, tilled ground and cloud shading. All four
   // terrain grids retain their clipped support and clearance, with no displacement change.
-  'src/utils/worldSurface.ts': '3fccb77bb6674cc76831246f3fd20bffdfe44304bd38e109a7ea99f3d494aabc',
+  // 2026-12-26, reviewed (A8, A12, D13, finSky, endGround, E17): rain, wear and the season on a
+  // finish. Colour, gloss and shading only; heights/grounding unchanged.
+  'src/utils/worldSurface.ts': 'b8813ef551d4e69778ccb9fc656eedae25c52f706fd4e4adbf26764b426ad560',
   // Current f8de1b6 delivery preserves its generated-surface and material owners.
   // This placement-only repair must keep those full-file inputs exact.
+  // 2026-12-26, reviewed: a material the lamp-shadow sweep has wrapped hands on its own hooks and
+  // not the wrapper; no geometry.
   'src/components/models/GeneratedGeometrySurface.tsx':
-    'e5d1b63f9e14829abe5c98be94235d79f68d6512cf79b4a9d83849df67d6a1b2',
+    '53469286e8f4ba1d030099120f9531cd53750323ec1ba1d86006cfe21d6cb353',
   // Re-baselined 2026-11-06 under Nell's 'FIX EVERYTHING USE YOUR BEST JUDGMENT';
   // reviewed in test-results/art-review/maps-ab-1 (picnic-shelter): the only
   // change is the brickCarport canopy ground-bounce branch (canopyBounce.ts).
+  // 2026-12-26, reviewed (A14, C15, F3, F8, finPub, finForecourt, finSky, E17): named models are
+  // mended or given their year as they load. None of them is the hedge.
   'src/components/models/GeneratedModel.tsx':
-    '12a31b7a41e5c6c821daace45921fda5d51a11d4086e0bdfb27d4693928f531a',
+    'fab2dd42b353e8b31aaf78e58b019ac8846609d4c38733d3d587dba2b08ee07b',
   // Re-baselined 2026-11-06 under Nell's 'FIX EVERYTHING USE YOUR BEST JUDGMENT';
   // reviewed by blind A/B test-results/art-review/fx-ab1 (forge, fx-b0-noon vs
   // fx-b2-noon): the parkland leader covers the bole's flat top. Branches only;
@@ -769,35 +781,53 @@ const unchangedSourceHashes = {
   // 2026-12-06, reviewed (Wave HU): TREE_FOLIAGE_MATERIALS tint tuning; geometry and placement unchanged.
   // 2026-12-09, reviewed (D-132): valley groves and woodland seeding, trunk
   // spacing and foliage variants; the riverbank hedge and its trees are untouched.
+  // 2026-12-26, reviewed (A5, E2, D20, endYard, endFarm): joined far crowns, branching trees in
+  // the same places, the planted strips of the yard and trees on the new hillside; the riverbank
+  // hedge and the ground under it are unchanged.
   'src/components/exterior/ExteriorVegetation.tsx':
-    '27cca75846e4f39443c1b95b35d722d517d06bbe2a959f7390f73967ceafeaf1',
+    'b5d23d5fe1f97d58dfe1b8d23743acb38afd669d1d0be75b8c878579de9bde7d',
   // 2026-11-07, reviewed: adds only the railway road's dirt band (D-047),
   // far from the riverbank; no existing region changed.
   // 2026-12-09, reviewed (D-133): splat regions follow the one ground-character
   // map; the generator samples no height.
+  // 2026-12-26, reviewed (E4, finPaving, endStreet): ragged lawns, edges cut sharp under their
+  // kerbs, the lane out of the village; the generator samples no height.
+  // 2026-12-26, reviewed: adds `clearOfRegions`, the quick form of a question the grass asked
+  // region by region. No region, colour or height changed.
   'src/components/terrain/splatMapGenerator.ts':
-    '6eb3cb63d14f60ee84fc0798ec82c4ef10968650a3c8de127bfa91f83f34c29f',
+    '2d0778c685ca557a5846c62c7a4c8a1b80c255002e5fd88d036bcb33251a8f61',
   // 2026-12-09, reviewed (D-133): one yard paving tint (YARD_CONCRETE_GAIN) and a
   // road tarmac gain; colours only.
+  // 2026-12-26, reviewed (E4, endStreet): two optional words for a region, `worn` and `kept`; no
+  // height.
   'src/components/terrain/terrainTypes.ts':
-    'e4d0106b657a4a0ecb65eaf9985c61e975353070b0625c390fab4905266dc6f1',
+    '060077a1e5be1da40844608299c8a7a19f50853825289dce46ff49fec2c76ef9',
   // 2026-12-05, reviewed (cee862a0): terrain material tuning; heightfield/grounding unchanged.
   // 2026-12-06, reviewed (Wave HU): roughnessRemap tuning; heightfield and grounding unchanged.
   // 2026-12-09, reviewed (D-133): binds the ground-character map and the yard's own
   // tarmac map; heightfield and grounding unchanged.
+  // 2026-12-26, reviewed (E4, endGround, endWater): how the ground is shaded; heightfield and
+  // grounding unchanged.
   'src/components/terrain/TerrainGround.tsx':
-    'edaac1b58ab849ec164388aa0e587e25592f384a81c1b9b6e50d779ef8a12224',
+    'c375f1f2009e35acdc1561dd2706a0390b55f9ef1725712fd3ce93fc448d0ffe',
   // 2026-11-08, reviewed: the south road's west edge line now stops at the
   // shuttle turnaround apron (STATION_ROAD_TURNAROUND_GAP_START); nothing else changed.
-  'src/constants/siteLayout.ts': 'd1fa67be90ffa789b1d56d5b954eefdbbc3585ba2e8631643e23868ecbf24092',
+  // 2026-12-26, reviewed (F1view, A6, D11): two opening cameras, the place of the stone dinosaur
+  // and of the lay-by at the petrol station; no road, river or bank moved.
+  'src/constants/siteLayout.ts': 'b0de54f3a9f2af43e62e75bf48e288c57af2f82f6da31bd1b94d0193069a528b',
   // 2026-11-07, reviewed: adds RENDER_ORDER.steamPlume (12); no value changed.
+  // 2026-12-26, reviewed: adds `litCopyBehindCasing` and `FOOT_SIGHT_NEAR` (A20); no value
+  // changed.
   'src/constants/renderLayers.ts':
-    '2013ca3b18e583e05efd7a596cb1643a810a09e7f2aa270ec95d6a77345561fb',
+    'd96be4cb03d725ebe7b556eb3ca0ddcd885a1dca1f14ce1c338a23a6b1820538',
   // 2026-11-07, reviewed: adds the town hall ramp, landings and porticos to the
   // walking height and step rule (townHallWalkingHeight, townHallBlocks); the
   // riverbank, river and bridges sample exactly as before.
+  // 2026-12-26, reviewed (E8, F5, finWater, endFarm): the canal lock, the banks of the canal, the
+  // castle terrace and the tunnel hillside are walked on; the river, its bank and its bridges
+  // sample as before.
   'src/utils/castleNavigation.ts':
-    '15afb6eebaa2806e8f2a455f5263b9dd498656c6a9cbbd0a80f199eb46fd9f6e',
+    '420fdc5652bf4a0d85f470c1e72a530de9839a788993e208fe8e035896530588',
   // Re-baselined 2026-11-06 under Nell's 'FIX EVERYTHING USE YOUR BEST JUDGMENT';
   // reviewed in test-results/art-review/groupB-after2 (markings, receiving): dock
   // rubber and shelter fabric finishes only.
@@ -809,7 +839,11 @@ const unchangedSourceHashes = {
   // geometry, material or position changed.
   // 2026-12-09, reviewed (D-139, D-135): the label gate reads YARD_LABEL_GATE, and
   // KEEP CLEAR is lettered larger, as road paint is; nothing was moved.
-  'src/components/TruckBay.tsx': 'cbe5d9692bebf20389994e24afa560da62bd9fd2b7f03138dbd30313aa9bfd36',
+  // 2026-12-26, reviewed (the art entries of the yard, B1 to finYard and endYard): fittings,
+  // paint, lorries and light. The fixture above reads the receiving road at the same [16, 120].
+  // The same day, reviewed: a yard that comes back goes on with the lorry it left at the dock
+  // (truckbay/yardLeftOff.ts); no geometry, material or position changed.
+  'src/components/TruckBay.tsx': '20ada32eed6eae1e98c3e4beb56904380e2c6033714f7972d7f9fa0d7a652e35',
   'public/models/world/hedge-unit.glb':
     '808a45bf2a900a731887ef2605cec8a8de691b6c15e8440a3f82d64b0d8cf81b',
   // 2026-11-28, reviewed (Round 7 polish): metallic PBR cast-iron ends/bolts
@@ -845,7 +879,9 @@ it('preserves shared foliage, atlas, terrain, bridge, navigation, receiving-road
   // segment count and stone weathering (contact shade, a wet band, algae, moss) in
   // their vertex colours; ring, earth, water, footbridge and navigation geometry
   // stay identical.
+  // 2026-12-26, reviewed (endWater): the shore's edge thins out under the water too, as
+  // vertex alpha; no point of any geometry moved.
   expect(createHash('sha256').update(retained).digest('hex')).toBe(
-    '9ed7250883719115802c30642699d38d8e2924cad0b249a780814c115b9fea76'
+    '4d05ad647d9cf725a3f23cc16fd562beb047dd09418e593d5b3987ea17775f00'
   );
 });

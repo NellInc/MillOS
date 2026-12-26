@@ -134,30 +134,31 @@ export const workplaceParticipationMessages = defineMessages({
     regionLabel: 'Responsabilidade pelas decisões',
     ownershipPrefix: 'Responsabilidade pelas decisões:',
     soloRolePlay: 'encenação individual',
-    roleTurn: 'vez de {role}',
-    facilitatorHandover: 'passagem pelo facilitador',
-    adviser: 'Conselheiro',
+    roleTurn: 'vez da função {role}',
+    facilitatorHandover: 'o facilitador passa a vez',
+    adviser: 'Assessor',
     interactionMode: 'Modo de interação',
     optionSolo: 'Encenação individual',
     optionSeparate: 'Cada um na sua vez, com facilitação',
-    turnOnly: 'Somente {role} pode registrar as decisões de função desta vez.',
-    mandateChecksLegend: 'Verificações do mandato atual',
-    mandateChecksStatus: 'Verificações do mandato: {done} de {total} conferem com o acordo atual.',
+    turnOnly: 'Nesta vez, somente a função {role} pode registrar as decisões.',
+    mandateChecksLegend: 'Verificações da autorização atual',
+    mandateChecksStatus:
+      'Verificações da autorização: {done} de {total} conferem com o acordo atual.',
     turnCheckLabel: 'Verificação da vez: {prompt}',
     selectAnswer: 'Selecione uma resposta',
     matchesTerms: 'Confere com os termos atuais. ',
-    needsAnotherLook: 'Precisa de outra revisão. ',
+    needsAnotherLook: 'Vale olhar de novo. ',
     endTurn: 'Encerrar a vez do participante',
     handOver: 'Passar para a função fictícia',
     beginTurn: 'Iniciar a vez do participante',
 
     seasonSummary: 'Jogue uma temporada cooperativa de três turnos',
-    seasonRoute: 'Caminho de adoção da temporada',
+    seasonRoute: 'Perfil de adoção da temporada',
     startSeason: 'Iniciar a temporada com o compromisso atual com o cliente',
 
     fairnessSummary: 'Comprovantes individuais de equidade',
     fairnessLabel: 'Equidade: {role}',
-    qualifiedTasks: 'Tarefas habilitadas: {tasks}. Tarefa atual: {task}.',
+    qualifiedTasks: 'Qualificação para: {tasks}. Tarefa atual: {task}.',
     taskLabel: (p: { task: string }) => pick(PT_TASK, p.task),
     dutyLine: (p: {
       duty: string;
@@ -171,9 +172,9 @@ export const workplaceParticipationMessages = defineMessages({
     dutyVolunteered: 'se ofereceu',
     dutyDeclined: 'recusou',
     payLine:
-      'Remuneração conquistada e distribuições aos cooperados: {earned}. Compensação paga: {paid}. Remuneração reservada: {wages}. Compensação reservada: {reserved}.',
+      'Remuneração já ganha e distribuições aos cooperados: {earned}. Pagamento da cobertura efetuado: {paid}. Remuneração reservada: {wages}. Pagamento da cobertura reservado: {reserved}.',
     restLine:
-      'Descanso concedido: {rest} min. Recuperação concedida: {recovery} min. Recuperação devida: {owed} min.',
+      'Descanso concedido: {rest} min. Tempo de recuperação concedido: {recovery} min. Tempo de recuperação devido: {owed} min.',
     openObjections: (p: CountParams) =>
       p.count === 1
         ? `${p.formatted} objeção aberta mantida.`
@@ -205,12 +206,12 @@ export const workplaceParticipationMessages = defineMessages({
     debriefDeliveryShort: (p: { customer: string; delivered: string; target: string }) =>
       `${p.customer}: ${p.delivered} de ${p.target} kg entregues`,
     debriefDeliveryBlocked: (p: { customer: string }) =>
-      `${p.customer}: a evidência de entrega não está mais atual`,
+      `${p.customer}: a evidência de entrega está desatualizada`,
     debriefAgreementHonoured: 'Acordo de trabalho cumprido',
     debriefAgreementIncomplete: 'Acordo de trabalho não concluído',
-    debriefSobrasOpen: 'Sobras da temporada a decidir: {pool} créditos',
+    debriefSobrasOpen: 'Sobras da temporada a destinar: {pool} créditos',
     debriefSobras: 'Sobras {pool}: Fundo de Reserva {reserve}, FATES {fates}',
-    debriefSobrasMembers: 'Devolvidas aos cooperados pelos minutos trabalhados: {amount}',
+    debriefSobrasMembers: 'Devolvidas aos cooperados conforme os minutos trabalhados: {amount}',
     debriefSobrasCommunity: 'Destinadas à comunidade: {amount}',
     debriefSobrasReserve: 'Retidas no Fundo de Reserva: {amount}',
   },

@@ -1,7 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, type TestInfo } from '@playwright/test';
-
-export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+import { WCAG_TAGS } from '../../src/test/wcagTags';
 
 export async function expectNoWcagViolations(page: Page, testInfo: TestInfo, state: string) {
   // A newly visible sidebar is still fading in. Sample its settled colours,

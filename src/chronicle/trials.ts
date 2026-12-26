@@ -141,7 +141,7 @@ export const TRIALS: readonly TrialDefinition[] = [
     briefing:
       'The county food-standards office will audit three consecutive shift closes: a passed QC test in each, no quality failure and no unresolved high-severity incident.',
     floor:
-      'On the floor it tests a batch put through Test batch on Overview every shift, flour over each order’s minimum, and high-severity incidents recovered before the close.',
+      'On the floor it asks for a batch put through Test batch on Overview every shift, flour over each order’s minimum, and high-severity incidents recovered before the close.',
     pressureBeat: 'The auditors are halfway through their file. Every shift close is being read.',
   },
   dispatchTrial(

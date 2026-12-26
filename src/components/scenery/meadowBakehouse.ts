@@ -3,6 +3,16 @@ import { BAKERY, MEADOW_ROW } from '../../constants/meadowWay';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { createLinearDataTexture } from '../../utils/textureGenerator';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { windowMiddle } from '../../constants/meadowBakery';
+import { artOn } from '../../runtime/artSwitches';
+import { bread } from './breadShapes';
+import { crustLoaf } from './crustLoaf';
+import type { Baked } from '../village/square/bakedLoaves';
+import { END_SQUARE } from '../village/square/endSquare';
+import { dressBakery, ovenGlow, ROOM_LAMPS } from './meadowBakeryRoom';
+import { cames } from './shopFronts';
+import { breadWindow, caseLamps, caseLights } from './shopGoods';
+import { lampLitMaterial, lightShop, type Lamp } from './shopLight';
 
 const mid = (BAKERY.left + BAKERY.end) / 2;
 const x = BAKERY.counter;
@@ -41,6 +51,34 @@ function loaf(b: PlotGeometry, cx: number, base: number, z: number, brown: boole
   g.computeVertexNormals();
 }
 
+/** The morning's bread on one board of the counter, a kind to a board, as it was slid off the peel. */
+function counterBread(b: PlotGeometry, board: number, z: number) {
+  const put = (kind: Baked, dx: number, dz: number, turn: number, bake: number, size = 1) =>
+    crustLoaf(b, kind, [x + dx, 0.85, z + dz], { turn, bake, size, around: 26 });
+  if (board === 0) {
+    // The middle of the counter is the customer's: his loaf is laid last.
+    put('cob', -0.32, -0.37, 0.3, 0.7);
+    put('cob', -0.19, -0.17, 1.2, 0.35);
+    return;
+  }
+  if (board < 0)
+    for (let i = 0; i < 5; i++)
+      put(
+        'bloomer',
+        -0.255 + 0.02 * (i % 2),
+        (i - 2) * 0.2,
+        1.57 + 0.14 * ((i % 3) - 1),
+        (i * 0.37) % 1
+      );
+  else {
+    for (let i = 0; i < 3; i++)
+      put('tin', -0.25, -0.46 + i * 0.16, 1.57 + 0.05 * i, (i * 0.41) % 1, 1.1);
+    put('ringed', -0.34, 0.13, 0.2, 0.55);
+    put('cob', -0.16, 0.3, 0.9, 0.8);
+    put('ringed', -0.35, 0.45, 1.9, 0.3);
+  }
+}
+
 function dresser(b: PlotGeometry, z: number) {
   for (const side of [-1, 1])
     b.box([0.32, 2.36, 0.067], [rear + 0.17, 1.18, z + side * 0.83], walnut);
@@ -50,6 +88,18 @@ function dresser(b: PlotGeometry, z: number) {
     const y = 0.94 + row * 0.45;
     b.box([0.35, 0.056, 1.605], [rear + 0.185, y - 0.028, z], oak);
     b.box([0.018, 0.014, 1.58], [rear + 0.368, y - 0.031, z], brass);
+    if (row === 1 && artOn('F7')) {
+      // Bread stands among the jars once the room is a baker's (F7).
+      const side = Math.sign(z - mid);
+      for (let i = 0; i < 4; i++)
+        bread(b, side > 0 ? 'cob' : 'tin', [rear + 0.19, y, z + (i - 1.5) * 0.36], {
+          turn: side > 0 ? i : Math.PI / 2 + 0.12 * ((i % 3) - 1),
+          bake: (i * 0.37 + 0.3) % 1,
+          seed: i + 3,
+          size: 1.12,
+        });
+      continue;
+    }
     for (let i = 0; i < 5; i++) {
       const u = z + (i - 2) * 0.29;
       if (row === 0) {
@@ -125,6 +175,28 @@ function finish(b: PlotGeometry) {
   return { geometry: g, material };
 }
 
+/** The counter and the room round it, under all the lamps of both (F7). */
+function finishRoom(b: PlotGeometry) {
+  const m = windowMiddle(0);
+  const all: Lamp[] = [
+    ...lamps.map((d): Lamp => ({ at: [lampX, 2.161, mid + d], power: 1, bulb: 0.176 })),
+    ...ROOM_LAMPS,
+    ...caseLamps(m),
+  ];
+  const geometry = lightShop(b.finish({ keepIndices: true }), all, 0.075, (light, p, n) => {
+    const [X, Y] = p;
+    const behind = X < x + 0.02;
+    return ovenGlow(
+      light *
+        (behind && Y < 0.16 ? 0.44 : 1) *
+        (n[1] < -0.6 && Y < 2.1 ? 0.52 : 1) *
+        (X < rear + 0.08 ? 0.72 : 1),
+      p
+    );
+  });
+  return { geometry, material: lampLitMaterial([255, 198, 134], 6.2) };
+}
+
 export function makeBakehouse() {
   const b = new PlotGeometry();
   // Split the tiled wall and oak worktop into bays so the light pools
@@ -141,7 +213,9 @@ export function makeBakehouse() {
       b.box([0.018, 0.35, 0.692], [x - 0.022, 0.419, u], enamel);
     }
     b.box([0.44, 0.04, 1.2], [x - 0.254, 0.83, z], walnut);
-    for (const side of [-1, 1])
+    if (END_SQUARE) counterBread(b, d, z);
+    // ART endSquare: `loaf` goes when it is on for good; its bread is half a metre long.
+    for (const side of END_SQUARE ? [] : [-1, 1])
       if (d !== 0 || side < 0) loaf(b, x - 0.23, 0.85, z + side * 0.28, side > 0);
     const lampZ = mid + lamps[i];
     b.box([0.022, 0.396, 0.022], [lampX, 2.5, lampZ], walnut);
@@ -203,10 +277,23 @@ export function makeBakehouse() {
     b.box([6.99, 0.143, 0.126], [rear + 3.5, 2.469, mid + side * 2.747], enamel);
     b.box([6.99, 0.023, 0.13], [rear + 3.5, 2.393, mid + side * 2.747], brass);
   }
+  if (artOn('F7')) {
+    dressBakery(b);
+    breadWindow(b, windowMiddle(0), false);
+    caseLights(b, 0, windowMiddle(0));
+    cames(b, 0);
+  }
   // Removing the customer's loaf shortens this one draw, with no rebuild.
   const count = b.parts.reduce((n, g) => n + (g.index?.count ?? g.attributes.position.count), 0);
-  loaf(b, x - 0.23, 0.85, mid + 0.28, true);
-  const { geometry, material } = finish(b);
+  if (END_SQUARE)
+    crustLoaf(b, 'bloomer', [x - 0.25, 0.85, mid + 0.27], {
+      turn: 1.35,
+      bake: 0.5,
+      around: 26,
+    });
+  else loaf(b, x - 0.23, 0.85, mid + 0.28, true);
+  // ART F7: `finish` goes when F7 is on for good.
+  const { geometry, material } = artOn('F7') ? finishRoom(b) : finish(b);
   return {
     geometry,
     material,

@@ -532,4 +532,22 @@ describe('computeSafetyScore', () => {
     expect(computeSafetyScore({ routeConflicts: 1 })).toBe(99);
     expect(computeSafetyScore({ nearMisses: 50, safetyStops: 50, routeConflicts: 50 })).toBe(0);
   });
+
+  it('wins back half of what it lost each day, however long the game', () => {
+    const score = () => computeSafetyScore(useSafetyStore.getState().safetyMetrics);
+    const { recordSafetyStop, incrementDaysSafe } = useSafetyStore.getState();
+    for (let i = 0; i < 40; i++) recordSafetyStop();
+    expect(score()).toBe(0);
+    incrementDaysSafe();
+    expect(score()).toBe(50);
+    // A new stop costs what it always did, from where the score stands.
+    recordSafetyStop();
+    expect(score()).toBe(43);
+    for (let i = 0; i < 6; i++) incrementDaysSafe();
+    expect(score()).toBe(100);
+    // The counts on the Stops card and in the report are not touched.
+    expect(useSafetyStore.getState().safetyMetrics.safetyStops).toBe(41);
+    recordSafetyStop();
+    expect(score()).toBe(93);
+  });
 });

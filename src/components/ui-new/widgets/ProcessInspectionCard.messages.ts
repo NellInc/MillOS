@@ -27,6 +27,10 @@ export const processInspectionMessages = defineMessages({
     readTurns: 'Turns. Front: {front}. Back: {back}.',
     resetModel: 'Reset the model',
     traceSample: 'Follow a sample',
+    trySieve: '{fine} fine pieces and {coarse} flakes',
+    splitSample: 'All the fines caught!',
+    filledSack: 'One full sack!',
+    tryGate: 'Slide the gate to fill one sack.',
     screenReading: 'Through the mesh: {through}. Off the end: {over}.',
     cycleGate: 'Cycle the model gate',
     shut: 'Gate shut',
@@ -54,12 +58,16 @@ export const processInspectionMessages = defineMessages({
     correct: 'Correto.',
     completed: 'Lição concluída',
     turnModel: 'Girar o modelo',
-    front: 'Dianteiro',
-    rear: 'Traseiro',
+    front: 'Da frente',
+    rear: 'De trás',
     turns: 'Voltas',
-    readTurns: 'Voltas. Dianteiro: {front}. Traseiro: {back}.',
+    readTurns: 'Voltas. Da frente: {front}. De trás: {back}.',
     resetModel: 'Redefinir o modelo',
     traceSample: 'Acompanhar uma amostra',
+    trySieve: '{fine} partículas finas e {coarse} flocos',
+    splitSample: 'Todos os finos separados!',
+    filledSack: 'Um saco cheio!',
+    tryGate: 'Deslize a comporta para encher um saco.',
     screenReading: 'Pela tela: {through}. Pela extremidade: {over}.',
     cycleGate: 'Mover a comporta do modelo',
     shut: 'Comporta fechada',
@@ -106,7 +114,7 @@ export const processInspectionLessons = {
         'O grão cai da alimentação entre dois rolos com finas saliências, as estrias, ao longo deles.',
       question0: 'Que trabalho fazem rolos estriados como estes?',
       a0: 'Abrir o grão por cisalhamento',
-      b0: 'Moer semolinas até virar farinha',
+      b0: 'Moer semolinas até virarem farinha',
       retry0: 'Rolos estriados e lisos fazem trabalhos diferentes. Tente novamente.',
       title1: 'Duas velocidades',
       text1:
@@ -120,7 +128,7 @@ export const processInspectionLessons = {
       retry2: 'Observe a estria mais grossa de cada rolo. Tente novamente.',
       title3: 'Para o plansifter',
       text3:
-        'O produto quebrado sai por baixo dos rolos para ser peneirado. Cada quebra seguinte tem estrias mais finas e os rolos mais próximos que a anterior.',
+        'O produto quebrado sai por baixo dos rolos para ser peneirado. Cada quebra seguinte tem estrias mais finas e uma abertura menor entre os rolos que a anterior.',
     },
   }),
   sifter: defineMessages({
@@ -136,7 +144,7 @@ export const processInspectionLessons = {
       text1:
         'The stack swings in a small circle while the stock travels across each screen, and fine stock falls through.',
       title2: 'Along the deck',
-      text2: 'This is one deck of the stack, with its stream of stock.',
+      text2: 'Can you catch all the pale crumbs while the larger flakes are still on the screen?',
       question2: 'Where does this deck send what stays on top of its screen?',
       a2: 'Back up to the deck above',
       b2: 'Off the end of the deck, to the next passage',
@@ -157,10 +165,11 @@ export const processInspectionLessons = {
       text1:
         'O conjunto descreve um pequeno círculo enquanto o produto percorre cada tela, e o produto fino a atravessa.',
       title2: 'Ao longo da peneira',
-      text2: 'Esta é uma das peneiras do conjunto, com o seu fluxo de produto.',
+      text2:
+        'Consegue separar todas as partículas claras com os flocos maiores ainda sobre a tela?',
       question2: 'Para onde esta peneira manda o que fica sobre a tela?',
       a2: 'De volta para a peneira de cima',
-      b2: 'Para fora da ponta da peneira, rumo à passagem seguinte',
+      b2: 'Pela ponta da peneira, para a passagem seguinte',
       retry2: 'Siga o fluxo ao longo da peneira. Tente novamente.',
       title3: 'Saídas do plansifter',
       text3:
@@ -192,7 +201,7 @@ export const processInspectionLessons = {
     'pt-BR': {
       title0: 'Tremonha intermediária',
       text0:
-        'A farinha pronta entra na tremonha intermediária acima da estação de enchimento para que os sacos recebam cargas discretas enquanto os plansifters rodam continuamente.',
+        'A farinha pronta entra na tremonha intermediária acima da estação de enchimento para que os sacos recebam cargas separadas enquanto os plansifters rodam continuamente.',
       question0: 'O que retém a farinha entre um saco e outro?',
       a0: 'A tremonha intermediária acima da comporta',
       b0: 'O bocal de descarga abaixo da comporta',
@@ -202,7 +211,7 @@ export const processInspectionLessons = {
         'Guardar a farinha na tremonha desacopla a moagem contínua do ensaque intermitente; cada carga medida desce pelo bocal até o saco posicionado.',
       title2: 'Comporta dosadora',
       text2: 'Abaixo da tremonha fica uma comporta dosadora deslizante sobre um bocal fechado.',
-      question2: 'Como a comporta dosadora controla cada carga de saco?',
+      question2: 'Como a comporta dosadora controla a carga de cada saco?',
       a2: 'Fica totalmente aberta entre os sacos',
       b2: 'Desliza para abrir na carga e depois fecha',
       retry2: 'Observe a placa horizontal logo abaixo do cone da tremonha. Tente novamente.',
@@ -296,7 +305,7 @@ export const processInspectionLessons = {
       retry2: 'Observe as barras horizontais instaladas acima da cama do piso. Tente novamente.',
       title3: 'Coleta tranquila',
       text3:
-        'Os ovos são recolhidos com calma nos ninhos separados enquanto os coprodutos do moinho ajudam a alimentar o quintal, fechando o ciclo tradicional entre moinho e criação.',
+        'Os ovos são recolhidos com calma nos ninhos separados enquanto os coprodutos do moinho ajudam a alimentar as aves, fechando o ciclo tradicional entre moinho e criação.',
     },
   }),
 };

@@ -1,0 +1,99 @@
+name: Plant calibration
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 0'
+  push:
+    branches: [main]
+    paths:
+      - 'src/simulation/**'
+      - 'src/systems/**'
+      - 'src/stores/**'
+      - 'src/chronicle/**'
+      - 'scripts/playtest-instrument.mjs'
+      - '.github/workflows/calibration.yml'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [partner, chronicle-0, chronicle-1, chronicle-2, chronicle-3, chronicle-4, chronicle-5]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - name: Record the compact scenario and forecast error
+        if: matrix.arm == 'partner'
+        env:
+          MILLOS_COMPACT_OUT: test-results/playtest/compact.json
+        run: |
+          mkdir -p test-results/playtest
+          npm test -- src/systems/__tests__/plantCalibration.test.ts
+          test -s "$MILLOS_COMPACT_OUT"
+      - name: Measure ten shifts with the partner
+        if: matrix.arm == 'partner'
+        run: |
+          npm run playtest:plant -- --suite=partner
+          test -s test-results/playtest/plant-partner.json
+      - name: Measure eight of the 48 Chronicle runs
+        if: matrix.arm != 'partner'
+        env:
+          ARM: ${{ matrix.arm }}
+        run: npm run playtest:chronicle -- --shard="${ARM#chronicle-}/6"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: calibration-${{ matrix.arm }}
+          path: test-results/playtest/
+          if-no-files-found: error
+          retention-days: 30
+
+  compare:
+    needs: measure
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: calibration-*
+          merge-multiple: true
+          path: test-results/playtest
+      - name: Check complete paired seed sets and tuning gates
+        shell: bash
+        run: |
+          echo "$GITHUB_SHA" > test-results/playtest/revision.txt
+          npm run playtest:chronicle -- --gates=test-results/playtest/chronicle-probe 2>&1 |
+            tee test-results/playtest/gates.log
+      - name: Retain measurements with their assumptions and reference for review
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: measured-plant-${{ github.sha }}
+          path: |
+            test-results/playtest/
+            src/chronicle/measuredPlant.ts
+            src/systems/__tests__/chronicleProbe.playtest.test.ts
+            src/systems/__tests__/plantMeasure.playtest.test.ts
+          if-no-files-found: error
+          retention-days: 30

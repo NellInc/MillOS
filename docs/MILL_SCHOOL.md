@@ -42,4 +42,16 @@ The following checks are local to MillOS. All trials can be discarded without a 
 4. **Overview > Batch genealogy.** Choose a buyer and run a trial order against a frozen stock and dock projection. Check committed loads first, then assay, grade, remaining kilograms, split trucks and deadline. Compare projected gross sales with the full order. Release the trial to discard the plan. Trial loads never reserve actual stock and exclude future production for the new buyer.
 5. **SCADA.** Use the roller setpoint worksheet to compare hypothetical drive ratios and displacement conventions at idle, rated and overdrive. Under Tags, export a snapshot. The offline reader validates metadata, units, quality, timestamps and readings against the installed catalogue, preserving explicit missing samples. The local aliases and candidate categories require partner review before namespace integration.
 
+## A page of its own, 23 December 2026
+
+The same eight cases open without the mill at `/school/`. The page is a second entry in `vite.config.ts` (`school/index.html`, `src/school/main.tsx`).
+
+* **One set of cases.** The game and the page both draw `src/components/knowledge/MillSchoolCases.tsx`, with the words in `MillSchool.messages.ts` and the exercise in `millPractice.ts`. The game adds the knowledge store and the practice clock (`MillSchool.tsx`); the page adds its address, language, print sheet and case notes (`src/school/`).
+* **Links.** `school/?case=grey` opens one case, and `&lang=pt-BR` opens it in Portuguese. Without `lang` the page follows the game's rule: the saved language, then English. An unknown case opens the list. The ids are in `caseList.ts`, which also writes and reads the address; the titles are `schoolCopy[locale][id]`.
+* **What it loads.** `src/school/schoolGraph.test.ts` walks the page's imports and fails if they reach three, the tick, the audio manager, the save system or App. Spout lengths come from `src/simulation/spoutRuns.ts`, which the drawn curves are built from, so a case settles with the same transit times as the plant. `scripts/lib/school-page-guards.mjs` checks the built files the same way.
+* **Nothing is kept.** Solved ticks last until the page closes. The game's record would bring in the save system, and on a shared classroom computer it would show one learner's work to the next. Only the language is stored.
+* **Printing.** Print gives the case on the screen: the brief, its three records, both decisions, blank lines for an answer, and the notes with their sources. It carries no answer, verdict, time or instructor observation. Instructor review stays memory-only and never prints.
+* **Teachers' guide.** `public/landing/teachers.html` and `teachers.pt-BR.html`. The guide says that the cases have not been piloted. Change that only when the Education gate above has closed.
+* **Public address.** `scripts/build-pages-staging.mjs` serves the page at `/school/` in every release, so a link in a lesson plan survives a version change. A build without the page, the guide or the front page's link fails staging.
+
 Keep the calibration and adoption gates above open for mill-specific data, external review and field trials. No retrofit of live instrument limits, new fan charge, contractual gate, certification or field write is implied.

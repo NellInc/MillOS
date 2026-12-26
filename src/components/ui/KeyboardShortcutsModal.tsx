@@ -5,6 +5,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useT } from '../../i18n';
+import { walkKeyMessages } from '../walkKeys.messages';
 import { keyboardShortcutsModalMessages } from './KeyboardShortcutsModal.messages';
 
 interface KeyboardShortcutsModalProps {
@@ -22,6 +23,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
   const modalRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(modalRef as React.RefObject<HTMLElement>, isOpen, onClose);
   const t = useT(keyboardShortcutsModalMessages);
+  const walk = useT(walkKeyMessages);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -43,6 +45,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           { key: t('keyScroll'), description: t('zoom') },
           { key: '1-7', description: t('cameraPresets') },
           { key: '0', description: t('resetCamera') },
+          { key: '9', description: walk('picture') },
           { key: 'V', description: t('firstPerson') },
           { key: 'Shift', description: t('sprint') },
         ],
@@ -92,8 +95,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         category: t('categoryFirstPerson'),
         items: [
           { key: t('keySpace'), description: t('jump') },
-          { key: `E / ${t('keyClick')}`, description: t('interact') },
+          { key: `E / ${t('keyClick')}`, description: walk('act') },
+          { key: 'G', description: walk('map') },
+          { key: ',', description: walk('fleetMap') },
           { key: 'R / Q', description: t('forks') },
+          { key: 'ESC', description: walk('freeMouse') },
         ],
       },
       {
@@ -101,7 +107,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         items: [{ key: 'X', description: t('forkliftStop') }],
       },
     ],
-    [t]
+    [t, walk]
   );
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -268,7 +274,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             filteredShortcuts.map((section) => (
               <div key={section.category}>
                 <h3
-                  className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${
+                  className={`text-[0.6875rem] font-bold uppercase tracking-wider mb-2 ${
                     theme === 'light' ? 'text-slate-700' : 'text-slate-300'
                   }`}
                 >
@@ -288,7 +294,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                         {item.description}
                       </span>
                       <kbd
-                        className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded-md border ${
+                        className={`px-2 py-0.5 text-[0.6875rem] font-mono font-bold rounded-md border ${
                           theme === 'light'
                             ? 'bg-white text-slate-700 border-slate-300'
                             : 'millos-well border-cyan-300/25 text-cyan-200'
@@ -310,10 +316,12 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             theme === 'light' ? 'border-slate-200' : 'border-cyan-200/15 bg-[#040e17]/40'
           }`}
         >
-          <p className={`text-[10px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
+          <p
+            className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+          >
             {t('pressBefore')}{' '}
             <kbd
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+              className={`px-1.5 py-0.5 rounded-md text-[0.6875rem] font-mono ${
                 theme === 'light'
                   ? 'bg-slate-200 text-slate-600'
                   : 'millos-well border-cyan-300/25 text-cyan-200'

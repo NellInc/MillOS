@@ -176,7 +176,7 @@ it('generated lanterns use the existing live dusk/weather driver without rebuild
     expect(shader.fragmentShader).toContain('step(lampLensHeights.x, vLampRestHeight)');
     expect(shader.fragmentShader).toContain('1.0 - step(lampLensHeights.y, vLampRestHeight)');
     expect(shader.uniforms.lampLensHeights.value.toArray()).toEqual([3.935, 4.245]);
-    expect(material.customProgramCacheKey()).toBe('millos-generated-lamp-lens-v2');
+    expect(material.customProgramCacheKey()).toBe('millos-generated-lamp-lens-v3');
   } finally {
     EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity = original;
     material.dispose();
@@ -875,7 +875,7 @@ it('composes a facade finish on the apartments without losing their window shade
   expect(hasWorldSurface(material)).toBe(true);
   expect(material.userData.millosWorldSurfaceComposed).toBe(true);
   expect(material.customProgramCacheKey()).toBe(
-    `${APARTMENT_FACADE_CACHE_KEY}_${WORLD_SURFACE_CACHE_KEY}`
+    `${APARTMENT_FACADE_CACHE_KEY}-lived-2_${WORLD_SURFACE_CACHE_KEY}`
   );
   const lib = THREE.ShaderLib.physical;
   const shader = {

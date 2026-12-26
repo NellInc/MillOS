@@ -18,7 +18,7 @@ export const timelinePlaybackMessages = defineMessages({
     decisionMarkersLabel: 'Recorded AI decision markers',
     jumpToDecision: 'Jump to decision: {action}',
     pausePlayback: 'Pause playback',
-    playPlayback: 'Play playback',
+    playPlayback: 'Start playback',
     playbackSpeed: 'Playback speed',
     aiDecisions: 'AI Decisions ({count})',
     decisions: 'Decisions this session',

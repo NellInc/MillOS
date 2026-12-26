@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../constants/siteLayout';
+import { artOn } from '../runtime/artSwitches';
 import { getTexture, hash } from '../utils/textureGenerator';
 import { FLOOR_GRIT_CELL, SURFACE_GRIT_GLSL } from '../utils/surfaceGrit';
 
@@ -146,6 +147,28 @@ export const FORKLIFT_ROUTES = [
   { axis: 'z' as const, centre: 43, halfWidth: 2.6, from: -32, to: 32 },
 ];
 
+// ART endNight: the ring's four routes stopped dead at its corners, one at x 32 and the next at
+// z 44, so the square between them was left dull with two ruled edges; by the front door the noon
+// sun showed it as a pale sheet on the floor. Each end is round now, as trucks turn.
+const ROUND_ENDS = artOn('endNight');
+
+/** How well (0 to 1) a point is polished by a route's traffic. */
+function routePolish(
+  route: (typeof FORKLIFT_ROUTES)[number],
+  worldX: number,
+  worldZ: number,
+  feather = 1.1
+): number {
+  const along = route.axis === 'x' ? worldZ : worldX;
+  const across = Math.abs((route.axis === 'x' ? worldX : worldZ) - route.centre);
+  const past = Math.max(route.from - along, along - route.to, 0);
+  if (past === 0) return bandMask(across, 0, route.halfWidth, feather);
+  if (!ROUND_ENDS) return 0;
+  // Softer the further past the end: a short ramp from gloss to matt showed the noon sun as rings.
+  const soft = feather + Math.min(past, 2.5);
+  return bandMask(Math.sqrt(across * across + past * past), 0, route.halfWidth, soft);
+}
+
 /** Dock aprons take the heaviest traffic in the building. */
 const DOCK_APRONS = [
   { halfWidth: 15, minZ: 30, maxZ: 50 },
@@ -278,10 +301,10 @@ function floorMacroInto(
   let drive = 0;
   let tyre = 0;
   for (const route of FORKLIFT_ROUTES) {
+    drive = Math.max(drive, routePolish(route, worldX, worldZ));
     const along = route.axis === 'x' ? worldZ : worldX;
     if (along < route.from || along > route.to) continue;
     const across = route.axis === 'x' ? worldX : worldZ;
-    drive = Math.max(drive, bandMask(across, route.centre, route.halfWidth, 1.1));
     // Twin tyre tracks, scuffed darker than the polish around them.
     tyre = Math.max(
       tyre,
@@ -588,10 +611,7 @@ export function sampleFloorWork(
   // the forklifts run, scuffed by tyres (the macro's polish and arcs lie under it).
   let route = 0;
   for (const lane of FORKLIFT_ROUTES) {
-    const along = lane.axis === 'x' ? worldZ : worldX;
-    if (along < lane.from || along > lane.to) continue;
-    const across = lane.axis === 'x' ? worldX : worldZ;
-    route = Math.max(route, bandMask(across, lane.centre, lane.halfWidth, 1.2));
+    route = Math.max(route, routePolish(lane, worldX, worldZ, 1.2));
   }
   const scuff = route * (0.3 + 0.7 * fleck);
   dust = Math.max(dust, route * 0.18 * drift);
@@ -791,7 +811,7 @@ export function floorTrackPivots(): FloorPoint[] {
 }
 
 /** The hall's pads standing on the slab, [minX, maxX, minZ, maxZ] (buildProcessPads). */
-const WEAR_PADS: readonly (readonly [number, number, number, number])[] = WORK_PADS.map(
+export const WEAR_PADS: readonly (readonly [number, number, number, number])[] = WORK_PADS.map(
   ([minX, maxX, minZ, maxZ]) => [minX, maxX, minZ, maxZ] as const
 );
 
@@ -813,7 +833,7 @@ const g = (value: number): string => {
 };
 
 /** The wear helpers alone, shared by the slab and the floor paint. */
-const FLOOR_WEAR_GLSL_FUNCTIONS = /* glsl */ `
+export const FLOOR_WEAR_GLSL_FUNCTIONS = /* glsl */ `
 float halLine( float e, float w, float f ) {
   f = max( f, 1e-4 );
   return clamp( ( min( e + 0.5 * f, 0.5 * w ) - max( e - 0.5 * f, -0.5 * w ) ) / f, 0.0, 1.0 );
@@ -865,7 +885,7 @@ uniform float uHalFloorWear;${FLOOR_WEAR_GLSL_FUNCTIONS}`;
  * `halFx`, `halFz`, `halTyre` and `halPol` in scope. One source for the slab and
  * the paint over it, so a wheel path runs on across a painted line.
  */
-function floorTrackGlsl(): string {
+export function floorTrackGlsl(): string {
   const segments = floorTrackSegments()
     .map(
       (s, i) =>
@@ -1012,7 +1032,7 @@ export const PAINT_WEAR = {
 /** The paint's plane in its geometry: a unit box's top (`xz`) or a unit plane (`xy`). */
 export type FloorPaintPlane = 'xz' | 'xy';
 
-const paintWearVertexGlsl = (plane: FloorPaintPlane): string => {
+export const paintWearVertexGlsl = (plane: FloorPaintPlane): string => {
   const across = plane === 'xz' ? 2 : 1;
   return /* glsl */ `
 {
@@ -1204,7 +1224,12 @@ ${options.afterEmissive ?? ''}`
 export function getFloorMacroMaps(size: number = FLOOR_MACRO_SIZE): FloorMacroMaps {
   let built: FloorMacroMaps | null = null;
   const build = () => (built ??= buildFloorMacroMaps(size));
-  const albedo = getTexture(`factory-floor-macro-albedo-v4-${size}`, () => build().albedo);
-  const surface = getTexture(`factory-floor-macro-surface-v3-${size}`, () => build().surface);
+  // A name of its own, or the bake worker, which cannot see the page's switches, hands in the old one.
+  const ends = ROUND_ENDS ? '-round2' : '';
+  const albedo = getTexture(`factory-floor-macro-albedo-v4${ends}-${size}`, () => build().albedo);
+  const surface = getTexture(
+    `factory-floor-macro-surface-v3${ends}-${size}`,
+    () => build().surface
+  );
   return { albedo, surface };
 }

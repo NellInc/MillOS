@@ -20,6 +20,9 @@ Detailed recommendations for addressing Medium and Low priority accessibility is
 
 ### 18. Insufficient Text Size (WCAG 1.4.4 Resize Text - Level AA)
 
+> Partly done 2026-12-24: interface text is sized in rem, so the interface scale enlarges all of
+> it, and none is under 11 px. `eslint.config.js` holds both.
+
 **Issue:** Many labels use 8-10px font sizes, below the recommended 12px minimum.
 
 **Impact:** Users with low vision struggle to read small text, even at 200% zoom.

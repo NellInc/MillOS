@@ -21,6 +21,7 @@ import {
 import { applyWindShader, advanceWind, WIND_UNIFORMS, WIND_PERIOD } from '../WindDriver';
 import { createTreeMatrix, treeFormFromPosition } from '../treeForms';
 import { FOLIAGE_ALPHA_TEST } from '../../../textures/foliage';
+import { GUST } from '../../../shaders/gustField';
 
 describe('canopy cage geometry', () => {
   const geo = createCanopyCage({ radius: 1.8, height: 1.5, centerY: 3.2, taper: 0 });
@@ -106,7 +107,7 @@ describe('wind shader injection', () => {
     expect(shader.uniforms.uWindTime).toBe(WIND_UNIFORMS.uWindTime);
     expect(shader.vertexShader).toContain('uniform float uWindTime;');
     // Phase must come from WORLD position or gusts do not travel as a front.
-    expect(shader.vertexShader).toContain('millosWindWorld.x * 0.35');
+    expect(shader.vertexShader).toContain('millosGustAt( millosWindWorld.xz )');
     // Instance rotation must be undone or every tree leans its own way.
     expect(shader.vertexShader).toContain('#ifdef USE_INSTANCING');
     // Parent-group yaw must be undone too, or the village, the farm and the
@@ -128,7 +129,8 @@ describe('wind shader injection', () => {
         fragmentShader: '#include <common>\nvoid main(){}',
       };
       material.onBeforeCompile(shader as never, null as never);
-      for (const [key, uniform] of Object.entries(WIND_UNIFORMS)) {
+      // The gusts (E6) bring their own force in place of the older one.
+      for (const [key, uniform] of Object.entries({ ...WIND_UNIFORMS, ...GUST })) {
         expect(shader.uniforms[key]).toBe(uniform);
       }
     }

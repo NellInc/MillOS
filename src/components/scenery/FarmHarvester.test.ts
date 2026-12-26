@@ -270,7 +270,7 @@ it('lights all six working optics and both rear lamps without making the bonnet 
   try {
     for (const s of [-1, 1]) {
       for (const x of [0.43, 0.574, 0.718]) {
-        const [r, g, b] = lens(s * x, 2.71, 1);
+        const [r, g, b] = lens(s * x, 2.93, 1);
         expect(r).toBeGreaterThanOrEqual(250);
         expect(g).toBeGreaterThan(218);
         expect(b).toBeGreaterThan(172);
@@ -279,7 +279,7 @@ it('lights all six working optics and both rear lamps without making the bonnet 
       expect(r).toBeGreaterThan(180);
       expect(g + b).toBeLessThan(r / 2);
     }
-    expect(lens(0, 2.837, 1)).toEqual([0, 0, 0]);
+    expect(lens(0, 3.057, 1)).toEqual([0, 0, 0]);
   } finally {
     face.material.dispose();
   }

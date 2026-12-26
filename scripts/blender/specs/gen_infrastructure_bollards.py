@@ -21,6 +21,11 @@ import json
 import math
 import os
 
+if __package__:
+    from .metadata_snapshot import publish_metadata
+else:
+    from metadata_snapshot import publish_metadata
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -209,8 +214,7 @@ for name in RENDER:
         )
 
 out = os.path.join(HERE, "infrastructure-bollards.json")
-with open(out, "w") as fh:
-    json.dump(spec, fh, indent=1)
+publish_metadata(out, json.dumps(spec, indent=1))
 print(f"wrote {out}")
 
 for name in RENDER:

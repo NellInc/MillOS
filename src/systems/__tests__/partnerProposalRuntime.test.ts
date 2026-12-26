@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { STANDARD_GAME_SPEED } from '../../simulation/pace';
 import { resetUnifiedTickState, unifiedGameTick } from '../UnifiedGameTick';
 import type { TickContext } from '../CentralTickSystem';
@@ -19,11 +19,13 @@ import {
 import { readSavedProposals, usePartnerProposalStore } from '../../stores/partnerProposalStore';
 import {
   answerPartnerProposal,
+  stepPartnerProposals,
   EXPECTED_REPAIR_MINUTES,
   FAILURE_PARTS,
 } from '../partnerProposalRuntime';
 import {
   defaultDelegationFor,
+  resolveProposal,
   PROGRAMME_WINDOW_MINUTES,
   PROPOSAL_KIND_IDS,
   SERVICE_WINDOW_MINUTES,
@@ -42,8 +44,11 @@ import { MachineType, type MachineData } from '../../types';
 import { PART_PRICE, wearWarningIgnored } from '../../stores/breakdownStore';
 import { getWearConfig } from '../../stores/productionStore';
 import { serviceAwaitingCrew, unitInService } from '../unitService';
+import { provideCrewAvailability } from '../../simulation/workplaceCrew';
+import type { PartnerMemory } from '../../simulation/partnerMemory';
 import { formatProposalPrice, proposalReasonText } from '../../simulation/partnerProposalText';
-import { setLocale } from '../../i18n';
+import { setLocale, translate } from '../../i18n';
+import { partnerProposalMessages } from '../../simulation/partnerProposals.messages';
 
 // Plan item 3.0. A floor decision arrives as the partner's proposal with a
 // window on the game clock; unanswered, the partner's choice runs at the
@@ -431,6 +436,152 @@ describe('a service proposal', () => {
   });
 });
 
+describe('what the bell and the logbook say', () => {
+  const late0 = { asked: 'bellCommitmentProposed', window: 24, number: 2, kg: 11500, late: 0 };
+
+  // The card said "2 orders at risk of lateness" and the bell "all on time".
+  it('an early programme that puts orders at risk is not called all on time', () => {
+    const say = (risk?: number) =>
+      translate(partnerProposalMessages, 'bellAsked', {
+        ...late0,
+        ...(risk === undefined ? {} : { risk }),
+      });
+    expect(say(2)).toContain('11,500 kg, 2 orders at risk of lateness. Partner: wait.');
+    expect(say(1)).toContain('1 order at risk of lateness');
+    expect(say(0)).toContain('all on time');
+    expect(say()).toContain('all on time');
+  });
+
+  /** The answer the partner was agreed to give on a kind, as settling a matter leaves it. */
+  const agree = (agreements: PartnerMemory['agreements']) =>
+    usePartnerProposalStore.getState().setMemory({
+      session: useMaterialFlowStore.getState().sessionId,
+      from: 'day-0-morning',
+      to: 'day-0-morning',
+      reviewed: null,
+      kinds: {},
+      agreements,
+    });
+
+  function offerEarly() {
+    const { orders } = useOperationsCampaignStore.getState();
+    useOperationsCampaignStore.setState({
+      elapsedMinutes: 100,
+      orders: orders.slice(1),
+      activeOrderId: orders[1].id,
+    });
+    tick();
+    return open('commitment') as PartnerProposal<'commitment'>;
+  }
+
+  it('its bell carries the orders at risk its card prices, and taking it says what waiting gives up', () => {
+    agree({ commitment: { answer: 'take' } });
+    const early = offerEarly();
+    const price = (id: string) => early.options.find((option) => option.id === id)!.price;
+    const bell = () => useUIStore.getState().alerts.map(({ copy }) => copy?.params);
+    expect(bell()).toContainEqual(expect.objectContaining({ risk: price('take').lateOrders }));
+    expect(early.defaultOptionId).toBe('take');
+    // Taking it nets £912 more than waiting.
+    const store = usePartnerProposalStore.getState();
+    store.setProposals(
+      store.proposals.map((card) =>
+        card.id !== early.id
+          ? card
+          : {
+              ...card,
+              options: card.options.map((option) => ({
+                ...option,
+                price: { ...option.price, net: option.id === 'take' ? 912 : 0 },
+              })),
+            }
+      ),
+      store.sequence
+    );
+    while (open('commitment')?.id === early.id) tick();
+    const told = useUIStore
+      .getState()
+      .alerts.find((alert) => alert.id === `partner-decided-${early.id}`)!;
+    expect(told.message).not.toContain('Waiting costs nothing');
+    expect(told.message).toContain('Waiting would cost £912');
+  });
+
+  it('across a shift change, still prices the programme that taking it books', () => {
+    useGameSimulationStore.getState().setGameTime(21.9);
+    tick();
+    const early = offerEarly();
+    const shift = () => useOperationsCampaignStore.getState().currentShiftKey;
+    const before = shift();
+    for (let i = 0; i < 600 && shift() === before; i++) tick();
+    expect(shift()).not.toBe(before);
+    const card = open('commitment') as PartnerProposal<'commitment'>;
+    const had = new Set(useOperationsCampaignStore.getState().orders.map((order) => order.id));
+    expect(answerPartnerProposal(card.id, 'take')).toBe(true);
+    const booked = useOperationsCampaignStore
+      .getState()
+      .orders.filter((order) => !had.has(order.id))
+      .reduce((sum, order) => sum + order.requiredKg, 0);
+    expect(booked).not.toBe(early.facts.committedKg);
+    expect(card.facts.committedKg).toBe(booked);
+  });
+
+  const wear = (answer?: string) => {
+    usePartnerProposalStore.getState().setDelegation('service', 'decide');
+    if (answer) agree({ service: { answer } });
+    useProductionStore.setState({ machines: [mill()] });
+    useBreakdownStore
+      .getState()
+      .addPredictiveAlert(
+        'rm-101',
+        'R.M. 101',
+        { vibration: 1, temperature: 50, load: 80 },
+        600,
+        'mechanical'
+      );
+    tick();
+    const decided = proposals().find((candidate) => candidate.kind === 'service')!;
+    return {
+      decided,
+      bell: useUIStore
+        .getState()
+        .alerts.find((alert) => alert.id === `partner-decided-${decided.id}`),
+    };
+  };
+
+  // The unit was still running: Maintenance was away, and the bell said "offline".
+  it('a service asked for while Maintenance is away is not told as the unit taken offline', () => {
+    provideCrewAvailability((role) => (role === 'maintenance' ? 6 : 0));
+    onTestFinished(() => provideCrewAvailability(null));
+    const { decided, bell } = wear();
+    expect(decided.resolution?.ran).toBe(true);
+    expect(unitInService('rm-101')).toBe(false);
+    expect(bell?.message).toContain('It starts when Maintenance is back.');
+    expect(bell?.message).not.toContain('offline');
+  });
+
+  // Agreed to run on, the bell still said the partner took the unit offline.
+  it('an agreed "run on" is not told as a service', () => {
+    const { decided, bell } = wear('run-on');
+    expect(decided.resolution).toMatchObject({ optionId: 'run-on', decidedBy: 'partner' });
+    expect(bell).toBeUndefined();
+  });
+
+  // The words of the line followed the language and the name before them did not.
+  it('a record’s source follows the language with its line', () => {
+    completeProgramme();
+    tick();
+    const first = open('programme')!;
+    answerPartnerProposal(first.id, 'hold');
+    const entry = () =>
+      useOperationsCampaignStore.getState().logbook.find((line) => line.relatedId === first.id);
+    while (!entry()) tick();
+    expect(entry()?.source).toBe('You');
+    setLocale('pt-BR');
+    expect(entry()).toMatchObject({ source: 'Você', message: expect.stringMatching(/^Você/) });
+    setLocale('en');
+    expect(entry()?.source).toBe('You');
+  });
+});
+
 describe('what the runtime reads from other stores', () => {
   it('pins each failure’s parts and the expected repair minutes against triggerBreakdown', () => {
     const minutes: number[] = [];
@@ -532,3 +683,67 @@ describe('what the runtime reads from other stores', () => {
     expect(open('service')).toBeUndefined();
   });
 });
+
+it.each(['same', 'changed', 'delegated'])(
+  'rings once for changed early advice only (%s)',
+  (mode) => {
+    const inputs = { qualityOf: () => 99, wearPace: () => 0, wearMultiplier: 1, qualityPenalty: 0 };
+    const campaign = useOperationsCampaignStore.getState();
+    useOperationsCampaignStore.setState({
+      elapsedMinutes: 100,
+      orders: campaign.orders.slice(1),
+      activeOrderId: campaign.orders[1].id,
+    });
+    stepPartnerProposals(inputs);
+    const offered = open('commitment')! as PartnerProposal<'commitment'>;
+    // Hold the current dock fixed and vary only the previous recommendation.
+    const previous = resolveProposal(
+      {
+        ...offered,
+        raisedAtMinute: 0,
+        defaultOptionId:
+          mode === 'same'
+            ? offered.defaultOptionId
+            : offered.defaultOptionId === 'wait'
+              ? 'take'
+              : 'wait',
+      },
+      'wait',
+      'operator',
+      0,
+      true
+    );
+    const store = usePartnerProposalStore.getState();
+    store.setProposals([previous]);
+    if (mode === 'delegated') store.setDelegation('commitment', 'decide');
+    useUIStore.setState({ alerts: [] });
+    stepPartnerProposals(inputs);
+    // The programme's own rows: a buyer's contract can be offered on the same tick.
+    const programmeRows = new Set(
+      proposals()
+        .filter((proposal) => proposal.kind === 'commitment')
+        .map((proposal) => `partner-proposal-${proposal.id}`)
+    );
+    const bells = () => useUIStore.getState().alerts.filter((a) => programmeRows.has(a.id));
+    expect(bells()).toHaveLength(mode === 'changed' ? 1 : 0);
+    if (mode === 'delegated') {
+      expect(open('commitment')).toBeUndefined();
+      return;
+    }
+    const repeat = open('commitment')!;
+    expect(repeat.defaultOptionId).toBe(offered.defaultOptionId);
+    if (mode === 'changed') {
+      expect(bells()[0].message).toContain('new advice');
+      expect(bells()[0].id).toBe('partner-proposal-' + repeat.id);
+      store.restoreSaved(usePartnerProposalStore.getState());
+      stepPartnerProposals(inputs);
+      expect(bells()).toHaveLength(1);
+      useOperationsCampaignStore.setState({
+        elapsedMinutes: repeat.raisedAtMinute + repeat.windowMinutes,
+      });
+      expect(answerPartnerProposal(repeat.id, 'wait')).toBe(false);
+      stepPartnerProposals(inputs);
+      expect(bells()[0].acknowledged).toBe(true);
+    }
+  }
+);

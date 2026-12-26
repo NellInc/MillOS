@@ -71,7 +71,7 @@ const portugueseLadders: Record<PolicyLadder, LadderCopy> = {
       { label: 'Classificação na entrada', effectText: 'sem alteração' },
       {
         label: 'Só produtores contratados',
-        effectText: 'produção x{n0}, qualidade +{n1}, produtores +{n2} a cada ano agrícola',
+        effectText: 'reinvestimento -{n0}%, qualidade +{n1}, produtores +{n2} a cada ano agrícola',
       },
     ],
   },
@@ -289,7 +289,7 @@ const portugueseRedLines: Record<string, string> = {
   'growers:intake:0': 'comprar qualquer lote enfraquece o acordo de preços da cooperativa',
   'village:stock:0': 'a padaria da vila depende do estoque de inverno do moinho',
   'federation:orders:0':
-    'os contratos da federação dependem do fornecimento contratado de seus membros',
+    'os contratos da federação dependem do fornecimento contratado de seus filiados',
 };
 
 export function redLineMessages(key: string, line: { party: StakeholderId; reason: string }) {

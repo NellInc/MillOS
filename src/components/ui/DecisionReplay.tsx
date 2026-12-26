@@ -14,6 +14,7 @@ import {
   Target,
   Factory,
   Gauge,
+  PenLine,
   TrendingUp,
   AlertTriangle,
   CheckCircle,
@@ -31,6 +32,8 @@ import {
   useT,
   type Locale,
 } from '../../i18n';
+import { DecisionAuthorTag, decisionAuthor } from './DecisionAuthorTag';
+import { decisionAuthorMessages } from './DecisionAuthorTag.messages';
 import { decisionReplayMessages } from './DecisionReplay.messages';
 import { formatPlantStamp } from '../../utils/timeFormatting';
 import { useProductionStore } from '../../stores/productionStore';
@@ -111,6 +114,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
   const modalRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(modalRef as React.RefObject<HTMLElement>, !!decision, onClose);
   const t = useT(decisionReplayMessages);
+  const tAuthor = useT(decisionAuthorMessages);
   const locale = useLocale();
   // The designation the rest of the game shows ('R.M. 103'); the id is the fallback.
   const machineName = useProductionStore((state) =>
@@ -122,6 +126,8 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
   if (!decision) return null;
   // The card's keyed copy, in the language active now, as on the card itself.
   const text = decisionCardText(decision, locale);
+  const plan = decisionAuthor(decision) === 'model';
+  const input = decision.advisory?.input;
 
   const formatTime = (date: Date) => {
     const parsed = new Date(date);
@@ -230,9 +236,9 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   {t('type', { value: decision.type })}
                 </span>
                 <div className="flex items-center gap-2">
-                  {getStatusIcon(decision.status)}
+                  {!plan && getStatusIcon(decision.status)}
                   <span className="text-xs text-slate-300">
-                    {t('status', { value: decision.status })}
+                    {plan ? t('advice') : t('status', { value: decision.status })}
                   </span>
                 </div>
               </div>
@@ -245,7 +251,9 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
               <div className="millos-well rounded-xl p-3">
                 <div className="flex items-center gap-2 text-slate-300 mb-1">
                   <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="text-[10px] uppercase">{t('timestamp')}</span>
+                  <span className="text-[0.6875rem] uppercase">
+                    {plan ? t('adviceReceived') : t('timestamp')}
+                  </span>
                 </div>
                 <p className="text-sm text-white font-mono tabular-nums">
                   {formatPlantStamp(decision.gameClock) ?? formatTime(decision.timestamp)}
@@ -253,26 +261,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
               </div>
               <div className="millos-well rounded-xl p-3">
                 <div className="flex items-center gap-2 text-slate-300 mb-1">
-                  <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="text-[10px] uppercase">{t('confidence')}</span>
+                  <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="text-[0.6875rem] uppercase">{tAuthor('writtenBy')}</span>
                 </div>
-                <p className="text-sm text-white font-mono tabular-nums">
-                  {formatFixed(
-                    Math.min(
-                      100,
-                      Math.max(
-                        0,
-                        Number.isFinite(decision.confidence)
-                          ? decision.confidence <= 1
-                            ? decision.confidence * 100
-                            : decision.confidence
-                          : 0
-                      )
-                    ),
-                    0
-                  )}
-                  %
-                </p>
+                <DecisionAuthorTag decision={decision} className="text-sm text-white" />
               </div>
             </div>
 
@@ -280,7 +272,9 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             <div className="bg-green-900/20 rounded-lg p-3 border border-green-500/20">
               <div className="flex items-center gap-2 text-green-400 mb-1">
                 <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="text-[10px] uppercase tracking-wider">{t('expectedImpact')}</span>
+                <span className="text-[0.6875rem] uppercase tracking-wider">
+                  {plan ? t('advice') : t('expectedImpact')}
+                </span>
               </div>
               <p className="text-sm text-green-300">{text.impact}</p>
             </div>
@@ -292,7 +286,9 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   <div>
                     <div className="flex items-center gap-2 text-slate-300 mb-1">
                       <Factory className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span className="text-[10px] uppercase">{t('affectedMachine')}</span>
+                      <span className="text-[0.6875rem] uppercase">
+                        {plan ? t('focusMachine') : t('affectedMachine')}
+                      </span>
                     </div>
                     <p className="text-sm text-cyan-400 font-mono">
                       {machineName || decision.machineId}
@@ -317,7 +313,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
               </div>
             )}
 
-            {decision.provenance && (
+            {plan && (!input || !decision.provenance) && (
+              <p className="text-xs text-slate-300">{t('readingsUnavailable')}</p>
+            )}
+            {decision.provenance && (!plan || input) && (
               <>
                 <section
                   className="millos-card rounded-xl border-cyan-300/25 p-3.5"
@@ -327,17 +326,22 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                     <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
                     <h3
                       id={`decision-evidence-${decision.id}`}
-                      className="text-[10px] uppercase tracking-wider"
+                      className="text-[0.6875rem] uppercase tracking-wider"
                     >
-                      {t('evidenceSnapshot')}
+                      {plan ? t('originalReadings') : t('evidenceSnapshot')}
                     </h3>
+                    {input && (
+                      <span className="text-xs tabular-nums">
+                        {formatPlantStamp(input.asOf) ?? formatTime(new Date(input.capturedAt))}
+                      </span>
+                    )}
                   </div>
                   <div
                     tabIndex={0}
                     className="overflow-x-auto overscroll-contain rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
                   >
                     <table
-                      className="w-full text-left text-[10px]"
+                      className="w-full text-left text-[0.6875rem]"
                       aria-labelledby={`decision-evidence-${decision.id}`}
                     >
                       <thead className="text-slate-300">
@@ -384,9 +388,12 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                     </table>
                   </div>
                 </section>
-
+              </>
+            )}
+            {decision.provenance && !plan && (
+              <>
                 <section className="rounded-lg bg-slate-800/30 p-3">
-                  <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
+                  <h3 className="mb-2 text-[0.6875rem] uppercase tracking-wider text-slate-300">
                     {t('assumptions')}
                   </h3>
                   <ul className="space-y-1 text-xs text-slate-300">
@@ -402,7 +409,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                 </section>
 
                 <section className="rounded-lg bg-slate-800/30 p-3">
-                  <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
+                  <h3 className="mb-2 text-[0.6875rem] uppercase tracking-wider text-slate-300">
                     {t('alternativesConsidered')}
                   </h3>
                   <div className="space-y-2">
@@ -411,7 +418,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                         <p className="text-xs font-medium text-slate-200">
                           {evidenceText(alternative.action, locale)}
                         </p>
-                        <p className="text-[10px] text-slate-300">
+                        <p className="text-[0.6875rem] text-slate-300">
                           {evidenceText(alternative.tradeoff, locale)}
                         </p>
                       </div>
@@ -421,7 +428,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-lg bg-slate-800/30 p-3">
-                    <div className="mb-1 text-[10px] uppercase text-slate-300">
+                    <div className="mb-1 text-[0.6875rem] uppercase text-slate-300">
                       {t('affectedSystems')}
                     </div>
                     <p className="text-xs text-slate-200">
@@ -431,7 +438,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                     </p>
                   </div>
                   <div className="rounded-lg bg-slate-800/30 p-3">
-                    <div className="mb-1 text-[10px] uppercase text-slate-300">
+                    <div className="mb-1 text-[0.6875rem] uppercase text-slate-300">
                       {t('affectedEquipment')}
                     </div>
                     <p className="text-xs text-slate-200">
@@ -445,7 +452,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
             )}
 
             <section className="rounded-lg border border-slate-700/60 bg-slate-800/30 p-3">
-              <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
+              <h3 className="mb-2 text-[0.6875rem] uppercase tracking-wider text-slate-300">
                 {t('decisionResponse')}
               </h3>
               {decision.response ? (
@@ -453,11 +460,15 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   <p className={`text-xs font-medium ${capitalizeIn(locale)} text-slate-200`}>
                     {t('disposition', { value: decision.response.disposition })}
                   </p>
-                  {text.note && <p className="text-[10px] text-slate-300">{text.note}</p>}
+                  {text.note && <p className="text-[0.6875rem] text-slate-300">{text.note}</p>}
                 </div>
               ) : (
                 <p className="text-xs text-slate-300">
-                  {decision.status === 'pending' ? t('awaitingResponse') : t('noControlResponse')}
+                  {plan
+                    ? t('adviceOnly')
+                    : decision.status === 'pending'
+                      ? t('awaitingResponse')
+                      : t('noControlResponse')}
                 </p>
               )}
             </section>
@@ -469,7 +480,7 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   : 'border-slate-700/60 bg-slate-800/30'
               }`}
             >
-              <h3 className="mb-2 text-[10px] uppercase tracking-wider text-slate-300">
+              <h3 className="mb-2 text-[0.6875rem] uppercase tracking-wider text-slate-300">
                 {t('measuredOutcome')}
               </h3>
               {decision.measuredOutcome ? (
@@ -487,10 +498,10 @@ export const DecisionReplay: React.FC<DecisionReplayProps> = ({ decision, onClos
                   <dl className="grid grid-cols-2 gap-2">
                     {Object.entries(decision.measuredOutcome.measurements).map(([label, value]) => (
                       <div key={label} className="rounded bg-slate-950/35 p-2">
-                        <dt className={`text-[10px] ${capitalizeIn(locale)} text-slate-300`}>
+                        <dt className={`text-[0.6875rem] ${capitalizeIn(locale)} text-slate-300`}>
                           {t('measurementLabel', { key: label })}
                         </dt>
-                        <dd className="font-mono tabular-nums text-[11px] text-slate-200">
+                        <dd className="font-mono tabular-nums text-[0.6875rem] text-slate-200">
                           {typeof value === 'number' && Number.isFinite(value)
                             ? formatFixed(value, Number.isInteger(value) ? 0 : 1)
                             : String(value)}

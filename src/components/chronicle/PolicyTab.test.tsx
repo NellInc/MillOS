@@ -100,7 +100,7 @@ describe('Chronicle part three tabs', { timeout: 30_000 }, () => {
     );
     render(<ChroniclePanel />);
     fireEvent.click(screen.getByRole('tab', { name: /Policy/ }));
-    expect(screen.getByRole('region', { name: 'Standing at the close' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Conditions at the close' })).toBeInTheDocument();
     expect(screen.getByText(/Tired machinery/)).toBeInTheDocument();
     expect(screen.queryByText(/To clear/)).toBeNull();
     expect(screen.queryByText(/not running/)).toBeNull();

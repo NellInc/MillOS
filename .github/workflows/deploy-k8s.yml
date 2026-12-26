@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup kubectl
         uses: azure/setup-kubectl@v4
@@ -46,8 +48,16 @@ jobs:
 
       - name: Update image tag
         working-directory: scada-proxy/k8s
+        env:
+          IMAGE_REGISTRY: ${{ env.REGISTRY }}
+          GITHUB_REPO: ${{ github.repository }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          IMAGE_NAME="${{ env.REGISTRY }}/${{ github.repository }}/scada-proxy:${{ inputs.version }}"
+          if [[ ! "$INPUT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?$ ]]; then
+            echo "Invalid version tag: $INPUT_VERSION" >&2
+            exit 1
+          fi
+          IMAGE_NAME="${IMAGE_REGISTRY}/${GITHUB_REPO,,}/scada-proxy:${INPUT_VERSION#v}"
           kustomize edit set image millos/scada-proxy="$IMAGE_NAME"
 
       - name: Apply to cluster

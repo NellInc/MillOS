@@ -61,8 +61,13 @@ describe('lake dragonflies', () => {
           new THREE.Vector3(foot.x, 3, foot.z),
           new THREE.Vector3(0, -1, 0)
         ).intersectObject(support)[0];
-        expect(hit).toBeDefined();
-        expect(Math.abs(foot.y - hit.point.y)).toBeLessThan(0.00001);
+        // On a slim reed a foot with nothing under it holds the stem's side (endWater).
+        if (Math.abs(foot.y - perch.y + 0.006) < 0.00001)
+          expect(Math.hypot(foot.x - perch.x, foot.z - perch.z)).toBeLessThan(0.012);
+        else {
+          expect(hit).toBeDefined();
+          expect(Math.abs(foot.y - hit.point.y)).toBeLessThan(0.00001);
+        }
         for (const lift of [0, 0.5, 1])
           for (let part = 0; part < 2; part++) {
             writeLakeDragonflyLegPose(leg, part, lift, contacts[index][leg], segment);

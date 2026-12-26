@@ -13,6 +13,7 @@ import { acquireCaptureLock } from './lib/capture-lock.mjs';
 import { checkWalk } from './lib/walk-acceptance.mjs';
 import { ownedGpuPid, preflightMetalTrace, startMetalTrace } from './lib/metal-system-trace.mjs';
 import {
+  authoredOverviewPose,
   contrastFailedDefaultBuffer,
   inspectWorldPresentation,
   installColdRenderAttribution,
@@ -494,9 +495,11 @@ try {
     // The viewport can change before React switches the dock's click handler.
     const layout = width === 390 ? '[data-compact-layout]' : ':not([data-compact-layout])';
     await page.locator(`[data-testid="game-interface"]${layout}`).waitFor({ state: 'attached' });
-    // AI Partner lives in the dock's More menu (Dock.tsx), as in master-refinement.spec.
-    await page.getByRole('button', { name: 'More workspaces and view controls' }).click();
-    await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
+    // The panel opened on the desktop follows the window to the phone layout as its
+    // sheet, which covers the dock (GameInterface.tsx).
+    if (width === 390)
+      await page.getByRole('dialog', { name: 'AI Partner mobile panel' }).waitFor();
+    else await page.getByRole('button', { name: 'AI Partner', exact: true }).click();
     await page.getByRole('tab', { name: 'Advisory', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Jev advisory' });
     const selected = panel.getByRole('radio', { name: /Gemini Decision 2/ });
@@ -549,11 +552,8 @@ try {
   // Working if all world groups remain present and the unobstructed overview
   // pixels contain scene detail. Draw counters alone cannot admit a blank image.
   const layoutSource = await readFile(path.join(root, 'src/constants/siteLayout.ts'), 'utf8');
-  const overview = layoutSource.match(
-    /overview:\s*\{\s*position:\s*(\[[^\]]+\])\s*,\s*target:\s*(\[[^\]]+\])/
-  );
-  assert.ok(overview, 'The authored overview pose must be readable');
-  const pose = { position: JSON.parse(overview[1]), target: JSON.parse(overview[2]) };
+  const pose = authoredOverviewPose(layoutSource);
+  assert.ok(pose, 'The authored overview pose must be readable');
   await page.setViewportSize({ width: 1440, height: 1000 });
   // The compact dialog and desktop sidebar own separate Escapes. Wait for
   // the desktop panel to return or the first walk can inherit an open sidebar.

@@ -37,8 +37,8 @@ export const windmillLearningMessages = defineMessages({
     completed: 'Lesson completed',
   },
   'pt-BR': {
-    title: 'Moinho em corte',
-    start: 'Dentro do moinho',
+    title: 'Moinho de vento em corte',
+    start: 'Dentro do moinho de vento',
     follow: 'Siga o grão',
     close: 'Fechar corte',
     powerTitle: 'Força do vento',

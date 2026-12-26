@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { LAKE_BANK_Y } from '../terrain/lakeBasin';
 import { createOrganicLakeBankGeometry } from './organicLakeGeometry';
 import {
   createLakeShoreDetails,
@@ -19,7 +20,7 @@ describe('concept lake shore details', () => {
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(bank, material);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = 0.08;
+    mesh.position.y = LAKE_BANK_Y;
     mesh.updateMatrixWorld();
     expect(details.roots).toHaveLength(60);
     for (const root of [
@@ -85,7 +86,7 @@ describe('concept lake shore details', () => {
         expect(p.getY(i)).toBeLessThan(1.8);
       }
       expect(geometry.getAttribute('color').count).toBe(p.count);
-      triangles += geometry.index!.count / 3;
+      triangles += (geometry.index?.count ?? p.count) / 3;
       geometry.dispose();
     }
     // Stones: 16 at the 14 x 9 shore-stone sphere (224 triangles; the 8 x 5
@@ -95,9 +96,9 @@ describe('concept lake shore details', () => {
     expect(details.beachSeats.length).toBeLessThanOrEqual(LAKE_SHINGLE_COUNT);
     expect(
       [details.vegetation, details.stones, details.brush, details.gravel, details.groundcover].map(
-        (g) => g.index!.count / 3
+        (g) => (g.index?.count ?? g.getAttribute('position').count) / 3
       )
-    ).toEqual([10240, 16 * 224, 4032, (64 + details.beachSeats.length) * 64, 5600]);
+    ).toEqual([10596, 16 * 224, 4032, (64 + details.beachSeats.length) * 64, 5600]);
     expect(details.moss.index!.count / 3).toBeLessThanOrEqual(768);
     expect(triangles).toBeLessThanOrEqual(48000);
     bank.dispose();
@@ -141,7 +142,7 @@ it('folds reed blades gently and keeps attached seed heads rounded within the re
   const colours = details.vegetation.getAttribute('color');
   expect(new Set(Array.from(colours.array)).size).toBeGreaterThan(30);
   // Existing merged geometry includes capped seed heads and rooted stem ends.
-  expect(details.vegetation.index!.count / 3).toBeLessThan(12000);
+  expect(details.vegetation.getAttribute('position').count / 3).toBeLessThan(12000);
   leaf.dispose();
   bank.dispose();
   details.vegetation.dispose();
@@ -157,7 +158,7 @@ it('gives mineral stones asymmetry and actual bank contact rather than a floatin
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const ground = new THREE.Mesh(bank, material);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = 0.08;
+  ground.position.y = LAKE_BANK_Y;
   ground.updateMatrixWorld();
   const stone = createLakeShoreStone(0.35, 0.28, 0);
   const original = new THREE.SphereGeometry(1, 8, 5).scale(0.35, 0.22, 0.28);

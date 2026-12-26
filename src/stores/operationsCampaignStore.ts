@@ -17,7 +17,7 @@ import {
 import { useTruckScheduleStore } from './truckScheduleStore';
 import { unifiedGameTickMessages } from '../systems/UnifiedGameTick.messages';
 import { UTILITY_ASSET_DEFINITIONS } from '../constants/utilityAssets';
-import { stepBook, readBook, type Book } from '../simulation/millTerms';
+import { metersWork, stepBook, readBook, type Book } from '../simulation/millTerms';
 import { stepMeter, validMeter, type ShiftMeter, type MeterFlow } from '../simulation/shiftMeter';
 import { energyTariffPerKwh } from '../utils/energyCalculations';
 import { getTagById } from '../scada/tagDatabase';
@@ -36,10 +36,17 @@ import {
   type OperationsChallengeRun,
 } from '../simulation/operationsPlay';
 import { formatFixed, formatGrouped, getLocale, translate, useLocaleStore } from '../i18n';
-import { buildProgramme, programmeShift } from '../simulation/programmes';
+import {
+  buildProgramme,
+  orderUntouched,
+  programmeShift,
+  type OrderGrowth,
+} from '../simulation/programmes';
 import { compareDispatchOrder, meetsMinimum } from '../simulation/shipmentPlan';
 import { grainInShipped } from '../simulation/grainPrice';
+import { beforeForfeit, loadingGrace } from '../simulation/orderExpiry';
 import { DOCK_PROJECTION } from '../simulation/partnerProposals';
+import { proposalDeciderText } from '../simulation/partnerProposalText';
 import {
   accumulateShiftOee,
   gradeShift,
@@ -54,6 +61,7 @@ import {
   type ShiftOrderOutcome,
   type ShiftOeeRecord,
 } from '../simulation/shiftReview';
+import type { WalkFinding } from '../simulation/walkFinding';
 import { operationsCampaignMessages as messages } from './operationsCampaignStore.messages';
 import { incidentDescription, incidentTitle } from './incidentText';
 import { dispatchBlockText } from './dispatchBlockText';
@@ -183,7 +191,7 @@ export interface CampaignPurchaseLedger {
   partsCost?: number;
   /**
    * Grain bought and not yet shipped, at cost: rises with each delivery, falls
-   * by the grain in each shipment. A credit to the net, so a shift pays for the
+   * by the grain in each shipment and in product a recall scrapped. A credit to the net, so a shift pays for the
    * grain in what it sold, and grain held as stock is money spent, not earned.
    */
   stockHeld?: number;
@@ -203,6 +211,8 @@ export interface CampaignCostRates {
 }
 /** Each open work order costs this per game hour while its machine is down. */
 export const MAINTENANCE_COST_PER_WORK_ORDER_HOUR = 90;
+/** What a kg of waste costs to be rid of. */
+export const WASTE_COST_PER_KG = 0.18;
 /** A docked shipping truck held by quality or isolation costs this per game hour. */
 export const DEMURRAGE_COST_PER_HOUR = 120;
 const ZERO_COST_RATES: CampaignCostRates = { maintenance: 0, demurrage: 0, late: 0 };
@@ -260,6 +270,12 @@ export interface ShiftCampaignReport {
    * MAX_REPORT_PROPOSALS; absent before plan 3.4.
    */
   proposals?: ProposalRecord[];
+  /**
+   * What shifts walked in the window found, worded at read time (shiftReview
+   * describeShiftFindings). Bounded by MAX_REPORT_FINDINGS; absent when there
+   * were none, and before the field.
+   */
+  findings?: WalkFinding[];
 }
 
 export interface CampaignLogEntry {
@@ -274,6 +290,8 @@ export interface CampaignLogEntry {
   wording?: LogWording;
   /** The catalogue key of `source` (absent before, and for a person's own identity). */
   sourceKey?: LogSourceKey;
+  /** On the note that hands over a shift walked on foot: what its two readings found. */
+  finding?: WalkFinding;
 }
 
 /** A choice made in the window, by the operator or an AI agent. */
@@ -325,6 +343,7 @@ export type LogWording =
       rushKg: number;
       totalKg: number;
     }
+  | { key: 'logProgrammeLarger'; number: number; kg: number; totalKg: number }
   | { key: 'logManifestAllocated'; manifest: string; kg: number }
   /** An order forfeited at its lateness bound; `best` is set when the line could not make it. */
   | {
@@ -547,6 +566,8 @@ export interface CampaignTickContext {
    * stock held for grain that was bought (review 2, the ledger).
    */
   openingStockValue?: number;
+  /** The grain cost of what recalls have scrapped this material session, to date. */
+  recalledGrainCost?: number;
 }
 
 /**
@@ -612,6 +633,16 @@ interface OperationsCampaignState {
   finishChallengeRecovery: (actor?: CampaignActor) => boolean;
   acceptNextProgramme: (actor?: CampaignActor, options?: AcceptProgrammeOptions) => boolean;
   /**
+   * More of the same orders (finding GW1): each named order asks for its new
+   * weight, at its own due time and rates. All of them or none: false during a
+   * challenge, or when one is closed, has begun to load, or would not grow.
+   */
+  growProgrammeOrders: (
+    growth: readonly OrderGrowth[],
+    programmeNumber: number,
+    actor?: CampaignActor
+  ) => boolean;
+  /**
    * Forfeit an open order before its lateness bound (plan item 3.7): the
    * partner's early forfeit, once the facts say the line cannot make it. The
    * same close, fee and record as the bound's. False when it is not open.
@@ -636,6 +667,8 @@ interface OperationsCampaignState {
   utilityAssets: UtilityAssetTelemetry[];
   processedManifestIds: string[];
   lastWasteKg: number;
+  /** The recalled grain's cost already taken off stock held, as lastWasteKg is for waste. */
+  lastRecalledGrainCost: number;
   currentShiftKey: string | null;
   currentShiftLabel: string;
   shiftStartedAtMinute: number;
@@ -718,10 +751,12 @@ interface OperationsCampaignState {
 }
 
 const MAX_LOG_ENTRIES = 160;
-const MAX_REPORTS = 12;
+/** Closed shift reports the campaign keeps, live and in its own saved record. */
+export const MAX_REPORTS = 12;
 const MAX_REPORT_CHOICES = 24;
 /** Partner records a report keeps: about 3 a shift are compared in the measured play. */
 const MAX_REPORT_PROPOSALS = 12;
+const MAX_REPORT_FINDINGS = 6;
 const MAX_INCIDENTS = 32;
 const MAX_PROCESSED_MANIFESTS = MAX_MATERIAL_MANIFESTS;
 
@@ -1133,14 +1168,14 @@ export function truckLoadingFor(
   otherTaker: boolean,
   minute: number
 ): boolean {
-  return (
-    minute < order.dueAtMinute + FORFEIT_LATENESS_MINUTES + DOCK_PROJECTION.cycleMinutes &&
-    docked &&
-    !otherTaker &&
-    !!load &&
-    (load.status === 'loading' || load.status === 'ready') &&
-    load.loadedKg > EPSILON_KG &&
-    load.materialType === order.recipe.finishedMaterial
+  return loadingGrace(
+    order.recipe.finishedMaterial,
+    load,
+    docked,
+    otherTaker,
+    minute,
+    order.dueAtMinute + FORFEIT_LATENESS_MINUTES,
+    DOCK_PROJECTION.cycleMinutes
   );
 }
 
@@ -1322,6 +1357,7 @@ function emptyState() {
     utilityAssets: createInitialUtilityTelemetry(),
     processedManifestIds: [] as string[],
     lastWasteKg: 0,
+    lastRecalledGrainCost: 0,
     currentShiftKey: null as string | null,
     currentShiftLabel: 'Morning',
     shiftStartedAtMinute: 0,
@@ -1505,6 +1541,12 @@ export function logWordingText(wording: LogWording | null | undefined): string |
           rushKg: formatGrouped(wording.rushKg),
           totalKg: formatGrouped(wording.totalKg),
         });
+      case 'logProgrammeLarger':
+        return translate(messages, 'logProgrammeLarger', {
+          number: formatFixed(wording.number, 0),
+          kg: formatGrouped(wording.kg),
+          totalKg: formatGrouped(wording.totalKg),
+        });
       case 'logManifestAllocated':
         return translate(messages, 'logManifestAllocated', {
           manifest: wording.manifest,
@@ -1579,6 +1621,12 @@ function rewordLogbook(logbook: CampaignLogEntry[]): CampaignLogEntry[] {
   const next = logbook.map((entry) => {
     if (!entry || (!entry.wording && !entry.sourceKey)) return entry;
     let worded = rewordLine(entry);
+    // A partner record's source is whoever answered, kept in the record itself.
+    if (entry.wording?.key === 'proposalRecord' && !entry.sourceKey) {
+      const decidedBy = entry.wording.record?.resolution?.decidedBy;
+      const source = decidedBy ? proposalDeciderText(decidedBy) : worded.source;
+      if (source !== worded.source) worded = { ...worded, source };
+    }
     if (entry.sourceKey && Object.prototype.hasOwnProperty.call(messages.en, entry.sourceKey)) {
       const source = translate(messages, entry.sourceKey);
       if (source !== worded.source) worded = { ...worded, source };
@@ -2211,6 +2259,10 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
   const proposals = inWindow
     .flatMap((entry) => (entry.wording?.key === 'proposalRecord' ? [entry.wording.record] : []))
     .slice(-MAX_REPORT_PROPOSALS);
+  // What a shift on foot found has its own field too.
+  const findings = inWindow
+    .flatMap((entry) => (entry.finding ? [entry.finding] : []))
+    .slice(-MAX_REPORT_FINDINGS);
   const narrated = inWindow
     .filter((entry) => (entry.actor ?? 'controller') === 'controller')
     .slice(-8);
@@ -2252,6 +2304,7 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
     narration: narrated.map((entry) => entry.message),
     narrationWording: narrated.map((entry) => entry.wording ?? null),
     ...(proposals.length > 0 ? { proposals } : {}),
+    ...(findings.length > 0 ? { findings } : {}),
     summary: shiftHeadline(gradeBasis, grade, locale),
   };
 }
@@ -2449,6 +2502,54 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               rushKg: lead.requiredKg,
               totalKg,
             },
+            sourceKey: 'sourceOrderScheduler',
+          }
+        );
+        return true;
+      },
+
+      growProgrammeOrders: (growth, programmeNumber, actor = 'controller') => {
+        const state = get();
+        if (state.activeChallenge || growth.length === 0) return false;
+        const toKg = new Map(growth.map((entry) => [entry.orderId, entry.toKg]));
+        const grown = state.orders.filter((order) => toKg.has(order.id));
+        if (
+          grown.length !== growth.length ||
+          !grown.every((order) => {
+            const kg = toKg.get(order.id) ?? 0;
+            return (
+              Number.isFinite(kg) &&
+              kg > order.requiredKg &&
+              orderUntouched(order, state.execution.dispatchLoad)
+            );
+          })
+        )
+          return false;
+        const orders = state.orders.map((order) => {
+          const kg = toKg.get(order.id);
+          return kg === undefined ? order : { ...order, requiredKg: kg };
+        });
+        const inHand = toKg.get(state.activeOrderId ?? '');
+        set({
+          orders,
+          ...(inHand === undefined
+            ? {}
+            : { execution: { ...state.execution, remainingKg: inHand } }),
+        });
+        const kg = grown.reduce((sum, order) => sum + order.requiredKg, 0);
+        const totalKg = growth.reduce((sum, entry) => sum + entry.toKg, 0);
+        state.addLogEntry(
+          translate(messages, 'sourceOrderScheduler'),
+          'operation',
+          translate(messages, 'logProgrammeLarger', {
+            number: formatFixed(programmeNumber, 0),
+            kg: formatGrouped(kg),
+            totalKg: formatGrouped(totalKg),
+          }),
+          null,
+          actor,
+          {
+            wording: { key: 'logProgrammeLarger', number: programmeNumber, kg, totalKg },
             sourceKey: 'sourceOrderScheduler',
           }
         );
@@ -3120,13 +3221,13 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                 other.status !== 'fulfilled' &&
                 other.status !== 'cancelled' &&
                 other.recipe.finishedMaterial === product &&
-                elapsedMinutes < other.dueAtMinute + FORFEIT_LATENESS_MINUTES
+                beforeForfeit(elapsedMinutes, other.dueAtMinute + FORFEIT_LATENESS_MINUTES)
             );
           orders = orders.map((order) => {
             if (
               order.status === 'fulfilled' ||
               order.status === 'cancelled' ||
-              elapsedMinutes < order.dueAtMinute + FORFEIT_LATENESS_MINUTES ||
+              beforeForfeit(elapsedMinutes, order.dueAtMinute + FORFEIT_LATENESS_MINUTES) ||
               // A truck about to leave with its flour delivers it first.
               truckLoadingFor(
                 order,
@@ -3257,7 +3358,9 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             return {
               ...rest,
               ...(refillDueMinute !== undefined ? { refillDueMinute } : {}),
-              levelPercent: Math.round(levelPercent * 100) / 100,
+              // Kept whole: a tick draws far less than a hundredth of a percent,
+              // so a rounded level never fell. The SCADA tag rounds it (store.ts).
+              levelPercent,
               temperatureC:
                 Math.round(
                   (definition.nominalTemperatureC +
@@ -3312,7 +3415,15 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             materialSessionChanged || safeWasteKg < prevWasteKg
               ? safeWasteKg
               : safeWasteKg - prevWasteKg;
-          const wasteCost = Math.max(0, newWasteKg) * 0.18;
+          const wasteCost = Math.max(0, newWasteKg) * WASTE_COST_PER_KG;
+          // The grain in recalled product, by the same rule as the waste above.
+          const recalledCost = Number.isFinite(context.recalledGrainCost)
+            ? Math.max(0, context.recalledGrainCost as number)
+            : state.lastRecalledGrainCost;
+          const grainScrapped =
+            materialSessionChanged || recalledCost < state.lastRecalledGrainCost
+              ? recalledCost
+              : recalledCost - state.lastRecalledGrainCost;
           // Rates first, so the cost the card shows per game hour and the cost
           // booked here can never disagree.
           const openWorkOrders = Number.isFinite(context.openWorkOrders)
@@ -3387,9 +3498,11 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // The grain in what left on a truck this tick leaves stock held: the
           // net pays for it now, as it pays for the grain in nothing unsold.
           // The credit loop above counts each manifest once.
-          if (grainShipped > 0) {
-            economics.stockHeld = (economics.stockHeld ?? 0) - grainShipped;
-            shiftMetrics.stockHeld = (shiftMetrics.stockHeld ?? 0) - grainShipped;
+          // A recall's grain leaves it too: scrapped, it is no longer stock.
+          const grainGone = grainShipped + grainScrapped;
+          if (grainGone > 0) {
+            economics.stockHeld = (economics.stockHeld ?? 0) - grainGone;
+            shiftMetrics.stockHeld = (shiftMetrics.stockHeld ?? 0) - grainGone;
           }
           // A new material session's opening stock, at cost, as bought that
           // day and held: it nets nothing now (bought and held at once), and
@@ -3409,8 +3522,9 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             }
 
           // Credit only the work that happened during this window. A closed
-          // agreement pays once, even when a truck leaves at shift change.
-          if (shiftMetrics.book?.active) {
+          // agreement pays once, even when a truck leaves at shift change. An
+          // offer nobody signed is measured beside it and moves no money.
+          if (shiftMetrics.book && metersWork(shiftMetrics.book)) {
             const { book, amount } = stepBook(shiftMetrics.book, elapsedMinutes, deltaMinutes, {
               grain: context.meterFlow?.grainKg ?? 0,
               screened: context.meterFlow?.screenedKg ?? 0,
@@ -3462,7 +3576,10 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               shiftLabel: currentShiftLabel,
               startedAtMinute: shiftStartedAtMinute,
               endedAtMinute: elapsedMinutes,
-              metrics: shiftMetrics,
+              // An unsigned offer still being measured goes on with the live book.
+              metrics: shiftMetrics.book?.watched
+                ? { ...shiftMetrics, book: { ...shiftMetrics.book, watched: undefined } }
+                : shiftMetrics,
               orders,
               logbook,
               ...risks,
@@ -3612,6 +3729,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             utilityAssets,
             processedManifestIds,
             lastWasteKg: safeWasteKg,
+            lastRecalledGrainCost: recalledCost,
             currentShiftKey,
             currentShiftLabel,
             shiftStartedAtMinute,
@@ -3741,6 +3859,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
         processedManifestIds: state.processedManifestIds,
         lastMaterialSessionId: state.lastMaterialSessionId,
         lastWasteKg: state.lastWasteKg,
+        lastRecalledGrainCost: state.lastRecalledGrainCost,
         challengeHistory: state.challengeHistory,
         elapsedMinutes: state.elapsedMinutes,
         orders: state.orders,
@@ -3770,6 +3889,10 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             : {};
         const isPlainObject = (value: unknown): value is Record<string, unknown> =>
           value !== null && typeof value === 'object' && !Array.isArray(value);
+        // The HUD and the tick read these lists without asking; an entry that is
+        // no record is passed over, as an order that cannot be read is.
+        const recordsOf = <T extends object>(list: T[] | undefined, fallback: T[]): T[] =>
+          Array.isArray(list) ? list.filter(isPlainObject) : fallback;
         const finiteNonNegative = (value: unknown, fallback: number): number =>
           typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
         const finiteNumber = (value: unknown, fallback: number): number =>
@@ -3871,7 +3994,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             restored.activeOrderId === null || typeof restored.activeOrderId === 'string'
               ? restored.activeOrderId
               : current.activeOrderId,
-          incidents: Array.isArray(restored.incidents) ? restored.incidents : current.incidents,
+          incidents: recordsOf(restored.incidents, current.incidents),
           economics: isPlainObject(restored.economics)
             ? sanitizeEconomics(restored.economics, ZERO_ECONOMICS)
             : current.economics,
@@ -3896,11 +4019,12 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                 };
               })()
             : { ...ZERO_SHIFT_METRICS, ...current.shiftMetrics },
-          reports: Array.isArray(restored.reports) ? restored.reports : current.reports,
-          logbook: Array.isArray(restored.logbook) ? restored.logbook : current.logbook,
-          constraints: Array.isArray(restored.constraints)
-            ? restored.constraints
-            : current.constraints,
+          // One without its figures would stop every plant update that reads the last.
+          reports: recordsOf(restored.reports, current.reports).filter((report) =>
+            isPlainObject(report.metrics)
+          ),
+          logbook: recordsOf(restored.logbook, current.logbook),
+          constraints: recordsOf(restored.constraints, current.constraints),
           execution: isPlainObject(restored.execution)
             ? {
                 ...current.execution,
@@ -3931,9 +4055,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                 ),
               }
             : current.execution,
-          utilityAssets: Array.isArray(restored.utilityAssets)
-            ? restored.utilityAssets
-            : current.utilityAssets,
+          utilityAssets: recordsOf(restored.utilityAssets, current.utilityAssets),
           currentShiftKey:
             restored.currentShiftKey === null || typeof restored.currentShiftKey === 'string'
               ? restored.currentShiftKey
@@ -3948,10 +4070,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           ),
           sequence: finiteNonNegative(restored.sequence, current.sequence),
           programmeCount: finiteNonNegative(restored.programmeCount, current.programmeCount),
-          challengeHistory: (Array.isArray(restored.challengeHistory)
-            ? restored.challengeHistory
-            : []
-          ).slice(-8),
+          challengeHistory: recordsOf(restored.challengeHistory, []).slice(-8),
           processedManifestIds:
             materialSessionId && Array.isArray(restored.processedManifestIds)
               ? [
@@ -3976,6 +4095,9 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
             restored.lastWasteKg >= 0
               ? restored.lastWasteKg
               : 0,
+          lastRecalledGrainCost: materialSessionId
+            ? finiteNonNegative(restored.lastRecalledGrainCost, 0)
+            : 0,
           lastMaterialSessionId: materialSessionId,
         };
       },
@@ -3986,6 +4108,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
 /** A control a person (or an agent acting for them) operated outside the campaign's own actions. */
 export type OperatorAction =
   | { kind: 'maintenance'; machine: string }
+  | { kind: 'maintenanceBooked'; machine: string }
   | { kind: 'restart'; machine: string }
   | { kind: 'drillStarted' }
   | { kind: 'drillEnded' }
@@ -3996,6 +4119,7 @@ export type OperatorAction =
 
 const OPERATOR_ACTION_CATEGORY: Record<OperatorAction['kind'], LogCategory> = {
   maintenance: 'maintenance',
+  maintenanceBooked: 'maintenance',
   restart: 'maintenance',
   drillStarted: 'safety',
   drillEnded: 'safety',
@@ -4047,6 +4171,8 @@ function operatorActionText(action: OperatorAction): string | null {
   switch (action.kind) {
     case 'maintenance':
       return translate(messages, 'logOperatorMaintenance', { machine: action.machine });
+    case 'maintenanceBooked':
+      return translate(messages, 'logOperatorMaintenanceBooked', { machine: action.machine });
     case 'restart':
       return translate(messages, 'logOperatorRestart', { machine: action.machine });
     case 'pace':

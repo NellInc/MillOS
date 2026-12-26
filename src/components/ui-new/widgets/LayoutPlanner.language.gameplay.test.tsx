@@ -76,7 +76,7 @@ it('Pause mill under a safety hold says why instead of doing nothing', () => {
     expect(screen.getByText(/Resolve the site safety hold first\./)).toBeInTheDocument();
     act(() => setLocale('pt-BR'));
     expect(
-      screen.getByText(/Resolva primeiro a retenção de segurança do local\./)
+      screen.getByText(/Resolva primeiro a retenção de segurança do moinho\./)
     ).toBeInTheDocument();
   } finally {
     act(() => useSafetyStore.getState().setForkliftEmergencyStop(false));

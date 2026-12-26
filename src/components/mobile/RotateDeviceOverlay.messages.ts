@@ -3,12 +3,16 @@ import { defineMessages } from '../../i18n';
 export const rotateDeviceOverlayMessages = defineMessages({
   en: {
     title: 'Rotate to landscape',
-    body: 'The mill floor needs a wide view. Turn your device sideways to continue.',
+    continueUpright: 'Continue upright',
+    walkTitle: 'Turn your phone to walk',
+    backToOverview: 'Back to the overview',
     branding: 'MillOS Digital Twin',
   },
   'pt-BR': {
     title: 'Gire para o modo paisagem',
-    body: 'A planta do moinho precisa de uma visão ampla. Vire o aparelho de lado para continuar.',
+    continueUpright: 'Continuar na vertical',
+    walkTitle: 'Vire o celular para caminhar',
+    backToOverview: 'Voltar à visão geral',
     branding: 'Gêmeo digital MillOS',
   },
 });

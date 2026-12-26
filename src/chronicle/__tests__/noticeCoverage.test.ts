@@ -277,7 +277,7 @@ describe('the partner’s install reason names the brief that ranked the plan', 
     );
     setLocale('pt-BR');
     const local = localizedInitiative(entry);
-    expect(local.reason).toContain('orientação Economia');
+    expect(local.reason).toContain('orientação “Economia”');
     expect(local.reason).toContain('ao longo de um ano agrícola');
     expect(local.summary).not.toBe(entry.summary);
   });

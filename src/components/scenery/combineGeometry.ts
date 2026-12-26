@@ -3,6 +3,7 @@ import { createColorDataTexture } from '../../utils/textureGenerator';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { KNIFE_Z } from '../../simulation/farmHarvest';
 import type { DrivingStation } from './DrivingSeat';
+import { artOn } from '../../runtime/artSwitches';
 
 type Point = [number, number, number];
 const iron = '#273439',
@@ -21,12 +22,22 @@ export const STEER = { radius: 0.455, x: 0.82, z: -1.41, width: 0.355 };
 export const REEL_HEIGHT = 1.145;
 export const REEL_Z = KNIFE_Z + 0.2;
 export const INTAKE = { y: 0.489, z: 1.493 };
+/**
+ * ART finFields: 0 goes when finFields is on for good. The cab's roof and all that hangs
+ * on it stand this much higher, and the seat and wheel a hand lower, so that the
+ * driver's eyes are under the visor from in front.
+ */
+const RISE = artOn('finFields') ? 0.22 : 0;
+const SIT = artOn('finFields') ? 0.06 : 0;
 export const COMBINE_STATION: DrivingStation = {
-  seat: [0, 1.875, 0.49],
+  seat: [0, 1.875 - SIT, 0.49],
   scale: 0.87,
-  wheel: [0, 2.136, 0.976],
+  // ART finFields: the first wheel and 0.86 go when finFields is on for good. That one stood
+  // past the driver's reach with its top leaned at him; this one faces him, near enough for
+  // both hands to close round the rim.
+  wheel: artOn('finFields') ? [0, 2.185 - SIT, 0.79] : [0, 2.136 - SIT, 0.976],
   radius: 0.193,
-  tilt: 0.86,
+  ...(artOn('finFields') ? { tilt: -1.05, tube: 0.019 } : { tilt: 0.86 }),
 };
 
 // The emitter mask travels with the coachwork, including the rotating head.
@@ -191,7 +202,7 @@ export function runningGear({ radius: r, x, z: station, width: w }: typeof DRIVE
 
 function cab(g: Coachwork, glass: PlotGeometry) {
   const sill = 1.57,
-    top = 2.715;
+    top = 2.715 + RISE;
   const ring = (upper: boolean): Point[] => {
     const x = upper ? 0.862 : 0.767,
       y = upper ? top : sill,
@@ -228,27 +239,41 @@ function cab(g: Coachwork, glass: PlotGeometry) {
   g.line(high, 0.057, iron);
   for (const j of [0, 1, 5, 6]) g.tube(low[j], high[j], j === 0 || j === 6 ? 0.057 : 0.036, iron);
   g.rolled([1.74, 0.098, 1.23], [0, 1.533, 0.65], red, 0.044);
-  g.rolled([1.67, 1.142, 0.102], [0, 2.125, 0.102], '#273637', 0.046);
-  g.rolled([1.805, 0.096, 1.58], [0, 2.753, 0.743], iron, 0.035);
-  g.rolled([1.905, 0.137, 1.695], [0, 2.836, 0.745], shell, 0.055);
-  g.rolled([1.42, 0.093, 0.83], [0, 2.92, 0.485], red, 0.04);
-  g.rolled([1.78, 0.141, 0.162], [0, 2.706, 1.476], graphite, 0.049);
-  g.rolled([1.72, 0.104, 0.084], [0, 2.707, 1.53], seam, 0.024);
+  g.rolled([1.67, 1.142 + RISE, 0.102], [0, 2.125 + RISE / 2, 0.102], '#273637', 0.046);
+  g.rolled([1.805, 0.096, 1.58], [0, 2.753 + RISE, 0.743], iron, 0.035);
+  g.rolled([1.905, 0.137, 1.695], [0, 2.836 + RISE, 0.745], shell, 0.055);
+  g.rolled([1.42, 0.093, 0.83], [0, 2.92 + RISE, 0.485], red, 0.04);
+  g.rolled([1.78, 0.141, 0.162], [0, 2.706 + RISE, 1.476], graphite, 0.049);
+  g.rolled([1.72, 0.104, 0.084], [0, 2.707 + RISE, 1.53], seam, 0.024);
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       const x = s * (0.43 + 0.144 * i);
-      g.tube([x, 2.71, 1.554], [x, 2.71, 1.586], 0.066, graphite, 12);
-      g.tube([x, 2.71, 1.583], [x, 2.71, 1.595], 0.058, nickel, 12, 0.053);
-      g.tube([x, 2.71, 1.592], [x, 2.71, 1.6], 0.051, '#fff3c9', 12, 0.043);
+      const y = 2.71 + RISE;
+      if (artOn('finFields')) {
+        // A dark can, its bright rim, the reflector and the bulb before it.
+        g.tube([x, y, 1.554], [x, y, 1.592], 0.066, graphite, 22);
+        g.tube([x, y, 1.588], [x, y, 1.598], 0.0615, seam, 22, 0.058);
+        g.tube([x, y, 1.592], [x, y, 1.6], 0.053, '#c9cdc4', 22, 0.05);
+        g.lit('work');
+        g.tube([x, y, 1.598], [x, y, 1.602], 0.036, '#8f968f', 22, 0.034);
+        g.lit('work');
+        g.tube([x, y, 1.6], [x, y, 1.607], 0.029, '#fff6da', 22, 0.017);
+        g.lit('work');
+        continue;
+      }
+      // ART finFields: the twelve-sided lamps go when finFields is on for good
+      g.tube([x, 2.71 + RISE, 1.554], [x, 2.71 + RISE, 1.586], 0.066, graphite, 12);
+      g.tube([x, 2.71 + RISE, 1.583], [x, 2.71 + RISE, 1.595], 0.058, nickel, 12, 0.053);
+      g.tube([x, 2.71 + RISE, 1.592], [x, 2.71 + RISE, 1.6], 0.051, '#fff3c9', 12, 0.043);
       g.lit('work');
     }
-    g.tube([0.79 * s, 1.57, 0.153], [0.867 * s, 2.735, 0.143], 0.048, shell);
-    g.tube([0.78 * s, 1.57, 0.377], [0.858 * s, 2.735, 0.382], 0.018, iron);
+    g.tube([0.79 * s, 1.57, 0.153], [0.867 * s, 2.735 + RISE, 0.143], 0.048, shell);
+    g.tube([0.78 * s, 1.57, 0.377], [0.858 * s, 2.735 + RISE, 0.382], 0.018, iron);
     g.box([0.057, 0.032, 0.145], [s * 0.808, 1.86, 0.488], nickel);
     g.line(
       [
-        [0.78 * s, 2.691, 1.214],
-        [1.146 * s, 2.66, 1.02],
+        [0.78 * s, 2.691 + RISE, 1.214],
+        [1.146 * s, 2.66 + RISE, 1.02],
         [1.16 * s, 2.459, 1.02],
       ],
       0.022,
@@ -261,25 +286,41 @@ function cab(g: Coachwork, glass: PlotGeometry) {
     g.rolled([0.154, 0.044, 0.048], [1.183 * s, 2.411, 1.052], saffron, 0.015);
     g.lit('amber');
   }
-  g.line(
-    [
-      [0, 2.665, 1.455],
-      [0.24, 2.124, 1.359],
-      [-0.035, 1.761, 1.284],
-    ],
-    0.013,
-    seam
-  );
-  g.beam([-0.135, 1.642, 1.251], [0.464, 2.409, 1.411], 0.023, iron);
-  g.tube([-0.637, 2.86, 0.543], [-0.637, 2.966, 0.543], 0.117, iron, 12, 0.095);
-  g.tube([-0.637, 2.966, 0.543], [-0.637, 3.122, 0.543], 0.096, '#f7870c', 12, 0.077);
+  if (artOn('finFields')) {
+    // One wiper, parked along the sill under the driver's view.
+    g.tube([0.3, 1.628, 1.2], [0.3, 1.632, 1.252], 0.017, iron);
+    g.line(
+      [
+        [0.3, 1.63, 1.244],
+        [0.05, 1.668, 1.256],
+        [-0.2, 1.664, 1.25],
+      ],
+      0.0065,
+      seam
+    );
+    g.beam([-0.5, 1.65, 1.216], [0.0, 1.652, 1.245], 0.011, seam);
+  } else {
+    // ART finFields: the wiper that stood across the glass goes when finFields is on for good
+    g.line(
+      [
+        [0, 2.665 + RISE, 1.455],
+        [0.24, 2.124, 1.359],
+        [-0.035, 1.761, 1.284],
+      ],
+      0.013,
+      seam
+    );
+    g.beam([-0.135, 1.642, 1.251], [0.464, 2.409, 1.411], 0.023, iron);
+  }
+  g.tube([-0.637, 2.86 + RISE, 0.543], [-0.637, 2.966 + RISE, 0.543], 0.117, iron, 12, 0.095);
+  g.tube([-0.637, 2.966 + RISE, 0.543], [-0.637, 3.122 + RISE, 0.543], 0.096, '#f7870c', 12, 0.077);
   g.lit('amber');
-  g.round([-0.637, 3.12, 0.543], [0.084, 0.036, 0.084], '#ffd668');
+  g.round([-0.637, 3.12 + RISE, 0.543], [0.084, 0.036, 0.084], '#ffd668');
   g.lit('amber');
   // Seat, padded headrest, console, steering column and wheel behind actual glazing.
-  g.rolled([0.55, 0.22, 0.55], [0, 1.775, 0.55], iron, 0.065);
-  g.rolled([0.565, 0.659, 0.155], [0, 2.105, 0.32], '#345153', 0.075);
-  g.rolled([0.385, 0.194, 0.17], [0, 2.494, 0.326], graphite, 0.075);
+  g.rolled([0.55, 0.22, 0.55], [0, 1.775 - SIT, 0.55], iron, 0.065);
+  g.rolled([0.565, 0.659, 0.155], [0, 2.105 - SIT, 0.32], '#345153', 0.075);
+  g.rolled([0.385, 0.194, 0.17], [0, 2.494 - SIT, 0.326], graphite, 0.075);
   g.rolled([1.26, 0.157, 0.235], [0, 1.714, 1.054], graphite, 0.055);
   const { wheel, radius, tilt } = COMBINE_STATION;
   g.tube([0, 1.717, 1.071], wheel, 0.042, iron);

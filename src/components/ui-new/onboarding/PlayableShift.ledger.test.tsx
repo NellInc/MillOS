@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShiftDebrief } from './PlayableShift';
+import { OperationsPlayCard, ShiftDebrief } from './PlayableShift';
 import { describeProposalRecord, proposalRecordOf } from '../../../simulation/shiftReview';
 import type { PartnerProposal } from '../../../simulation/partnerProposals';
 import { useUIStore } from '../../../stores/uiStore';
@@ -153,9 +153,10 @@ describe('the debrief states OEE, the purchases and the proposals', () => {
         /^OEE 100\.0%: availability 100\.0% × performance 100\.0% × conforming 100\.0%\. Margin £/
       )
     ).toBeInTheDocument();
+    // The joiner (U+2060) keeps the sign on the amount's line.
     expect(
       screen.getByText(
-        /^Grain bought £440\.00; parts bought £25\.00; grain held as stock [+−]£[\d,]+\.\d\d\.$/
+        /^Grain bought £440\.00; parts bought £25\.00; grain held as stock [+−]\u2060£[\d,]+\.\d\d\.$/
       )
     ).toBeInTheDocument();
     act(() => setLocale('pt-BR'));
@@ -164,6 +165,17 @@ describe('the debrief states OEE, the purchases and the proposals', () => {
         /^OEE 100,0%: disponibilidade 100,0% × desempenho 100,0% × conformidade 100,0%\. Margem de £/
       )
     ).toBeInTheDocument();
+  });
+
+  it('keeps the sign with the amount in the shift that is still running', () => {
+    morning();
+    useOperationsCampaignStore.setState((state) => ({
+      shiftMetrics: { ...state.shiftMetrics, grainCost: 440, partsCost: 0, stockHeld: 2200 },
+    }));
+    render(<OperationsPlayCard />);
+    expect(screen.getByRole('group', { name: 'Bought this shift' })).toHaveTextContent(
+      'grain held as stock +\u2060£2,200.00.'
+    );
   });
 
   it("lists the partner's proposals once, with who decided and the comparison", () => {

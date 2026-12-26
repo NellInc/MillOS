@@ -1,8 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
+import { useSavedShiftStore } from '../../../stores/savedShiftStore';
 import { paceMessages } from '../../../simulation/pace.messages';
+import { PHYSICAL_SESSION_KEY } from '../../../stores/storage';
+import { wayBackMessages } from '../../WayBackButton.messages';
 import { GameSpeedControls } from './OverviewPanel';
 import { TeachingPace } from '../onboarding/PlayableShift';
 
@@ -13,6 +16,8 @@ const en = paceMessages.en;
 describe('pace controls under a feature hold', () => {
   afterEach(() => {
     cleanup();
+    localStorage.clear();
+    useSavedShiftStore.setState({ refused: null });
     useGameSimulationStore.setState({ gameSpeed: 30, clockHolds: [] });
   });
 
@@ -51,6 +56,69 @@ describe('pace controls under a feature hold', () => {
     });
     render(<GameSpeedControls />);
     fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 60, clockHolds: [] });
+  });
+
+  // PL1: a refused save was a dead end beside Reset, which erased everything.
+  it('offers a refused save its three ways on, each named for what it does', () => {
+    const setAside = vi.fn();
+    const load = vi.fn();
+    useGameSimulationStore.setState({
+      gameSpeed: 0,
+      clockHolds: [{ holder: 'restoreFailed', resumeSpeed: 60 }],
+    });
+    useSavedShiftStore.setState({
+      refused: { setAside, previous: { clock: { day: 2, hour: 6.5 }, load } },
+    });
+    render(<GameSpeedControls />);
+    fireEvent.click(screen.getByRole('button', { name: /^Go back to .+, the Chronicle too$/ }));
+    expect(load).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: en.setSaveAside }));
+    expect(setAside).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: en.continueWithoutSave })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.playUnsaved }));
+    expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 60, clockHolds: [] });
+  });
+
+  // D-170: with no room to set the save aside, it is offered as a file.
+  it('offers the way back by a file once there was no room', () => {
+    useGameSimulationStore.setState({
+      gameSpeed: 0,
+      clockHolds: [{ holder: 'restoreFailed', resumeSpeed: 60 }],
+    });
+    localStorage.setItem(PHYSICAL_SESSION_KEY, '{}');
+    useSavedShiftStore.setState({
+      refused: { setAside: vi.fn(), previous: null, noRoom: true },
+    });
+    render(<GameSpeedControls />);
+    expect(screen.queryByRole('button', { name: en.setSaveAside })).toBeNull();
+    expect(screen.getByRole('button', { name: wayBackMessages.en.startAgain })).toBeVisible();
+  });
+
+  it('says when the plant came back and a record beside it did not', () => {
+    useGameSimulationStore.setState({
+      gameSpeed: 0,
+      clockHolds: [{ holder: 'restoreFailed', resumeSpeed: 60 }],
+    });
+    useSavedShiftStore.setState({
+      refused: { setAside: vi.fn(), previous: null, recordUnread: true },
+    });
+    render(<GameSpeedControls />);
+    expect(screen.getByText(en.recordUnread)).toBeVisible();
+    expect(screen.queryByText(en.heldBy_restoreFailed)).toBeNull();
+  });
+
+  it('offers the ways on of the failure cards where no mill can be saved at all', () => {
+    localStorage.setItem(PHYSICAL_SESSION_KEY, '{}');
+    useGameSimulationStore.setState({
+      gameSpeed: 0,
+      clockHolds: [{ holder: 'restoreFailed', resumeSpeed: 60 }],
+    });
+    useSavedShiftStore.setState({ refused: { setAside: null, previous: null } });
+    render(<GameSpeedControls />);
+    expect(screen.queryByRole('button', { name: en.setSaveAside })).toBeNull();
+    expect(screen.getByRole('button', { name: wayBackMessages.en.startAgain })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: en.playUnsaved }));
     expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 60, clockHolds: [] });
   });
 

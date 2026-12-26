@@ -32,7 +32,7 @@ describe('close-range grit', () => {
     };
     (FLOOR_MATERIAL.onBeforeCompile as (s: typeof shader) => void)(shader);
     expect(shader.fragmentShader).toContain('millosGrit(');
-    expect(FLOOR_MATERIAL.customProgramCacheKey()).toBe('millos-floor-detail-v6');
+    expect(FLOOR_MATERIAL.customProgramCacheKey()).toBe('millos-floor-detail-v7');
     // The import evaluates the whole shell module and its baked textures:
     // measured 6.2 s alone and 10.7 s under the suite's load.
   }, 60_000);

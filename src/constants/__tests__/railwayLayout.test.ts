@@ -222,7 +222,8 @@ describe('Riverside station', () => {
     }
     expect(previous).toBeCloseTo(RAILWAY_LEVELS.platformTop);
     expect(
-      railwayStationBlocks((building.minX + building.maxX) / 2, 50, RAILWAY_LEVELS.platformTop)
+      // The brick wing: the rooms south of it are open (F6, see stationHall.test.ts).
+      railwayStationBlocks((building.minX + building.maxX) / 2, 40, RAILWAY_LEVELS.platformTop)
     ).toBe(true);
     expect(railwayStationBlocks(152, 50, RAILWAY_LEVELS.platformTop)).toBe(false);
     expect(nearRailwayStation(0, 0)).toBe(false);

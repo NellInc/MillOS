@@ -17,6 +17,7 @@ import {
 import { RENDER_ORDER } from '../../constants/renderLayers';
 import { FACTORY_STRUCTURE_MATERIAL } from './OptimizedFactoryInfrastructure';
 import { PROCESS_MACHINE_INSTALL_SCALE, SITE_LAYOUT } from '../../constants/siteLayout';
+import { MILL_BANK, MILL_BANKS_ON } from '../../constants/millBank';
 import { MILL_BASE_PLATE_SCALE, PACKER_BASE_PLATE_SCALE } from '../machines/CompactMachines';
 import {
   HALL_DUST,
@@ -36,18 +37,18 @@ describe('column riser finish', () => {
    * the front-gable riser at x -20 (x 2286-2299 at row 919, the trunking's side
    * face). Galvanised at metalness 0.75, indoors it mirrored the PMREM SKY - the
    * only environment there is. And against the white silos behind the east
-   * glazing a grey trunking vanished (rubric item 10). An orange PVC-coated
-   * trunking is a dielectric that reads against both.
+   * glazing a grey trunking vanished (rubric item 10). It was orange PVC until art
+   * entry A15; painted with the column it is still a dielectric, with a lighter lid.
    */
-  it('is a dielectric orange that stands off the column paint', () => {
-    for (const material of [HALL_TRUNKING_MATERIAL, HALL_TRUNKING_LID_MATERIAL]) {
-      const m = material as THREE.MeshStandardMaterial;
+  it("is a dielectric in the column's own blue-grey, its lid a shade lighter", () => {
+    const [body, lid] = [HALL_TRUNKING_MATERIAL, HALL_TRUNKING_LID_MATERIAL].map(
+      (material) => material as THREE.MeshStandardMaterial
+    );
+    for (const m of [body, lid]) {
       expect(m.metalness).toBeLessThanOrEqual(0.05);
-      expect(m.color.r).toBeGreaterThan(2 * m.color.g);
-      expect(m.color.g).toBeGreaterThan(2 * m.color.b);
-      const column = (FACTORY_STRUCTURE_MATERIAL as THREE.MeshStandardMaterial).color;
-      expect(luminance(m.color) / luminance(column)).toBeGreaterThan(2.5);
+      expect(m.color.b).toBeGreaterThan(m.color.r);
     }
+    expect(luminance(lid.color)).toBeGreaterThan(1.2 * luminance(body.color));
   });
 });
 
@@ -161,10 +162,12 @@ describe('hall dressing render', () => {
     // (a35d5b7e milling 22:00: 3,612 px lifted more than 2x).
     const plates: Record<string, { halfX: number; halfZ: number }> = {};
     for (const mill of SITE_LAYOUT.machines.rollerMills)
-      plates[mill.id] = {
-        halfX: (MILL_BASE_PLATE_SCALE[0] * PROCESS_MACHINE_INSTALL_SCALE.rollerMill) / 2,
-        halfZ: (MILL_BASE_PLATE_SCALE[2] * PROCESS_MACHINE_INSTALL_SCALE.rollerMill) / 2,
-      };
+      plates[mill.id] = MILL_BANKS_ON
+        ? { halfX: MILL_BANK.plinth.length / 2, halfZ: MILL_BANK.plinth.depth / 2 }
+        : {
+            halfX: (MILL_BASE_PLATE_SCALE[0] * PROCESS_MACHINE_INSTALL_SCALE.rollerMill) / 2,
+            halfZ: (MILL_BASE_PLATE_SCALE[2] * PROCESS_MACHINE_INSTALL_SCALE.rollerMill) / 2,
+          };
     for (const packer of SITE_LAYOUT.machines.packers)
       plates[packer.id] = {
         halfX: (PACKER_BASE_PLATE_SCALE[0] * PROCESS_MACHINE_INSTALL_SCALE.packer) / 2,
@@ -259,7 +262,7 @@ describe('live maintenance cart craft', () => {
           visit((child.type as (props: Props) => React.ReactNode)(child.props), parent);
           return;
         }
-        if (child.type === React.Fragment) {
+        if ((child.type as unknown) === React.Fragment) {
           visit(child.props.children, parent);
           return;
         }

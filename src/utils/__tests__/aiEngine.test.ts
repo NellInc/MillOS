@@ -206,28 +206,32 @@ describe('aiEngine - Core Functions', () => {
   describe('applyDecisionEffects line rate', () => {
     const decision = (id: string): AIDecision =>
       ({ id, type: 'optimization', status: 'pending', machineId: 'RM-101' }) as AIDecision;
-    it('trims the line rate only for a load-balancing decision and never restarts a stopped line', () => {
+    it('is left to the player by every card, a saved load-balancing one included', () => {
       const store = vi.mocked(useProductionStore.getState)();
       applyDecisionEffects(decision('ai-1'), 'accepted');
-      expect(store.setProductionSpeed).toHaveBeenCalledWith(0.98);
-      vi.mocked(store.setProductionSpeed).mockClear();
       applyDecisionEffects(decision('strategic-1-abc'), 'accepted');
-      expect(store.setProductionSpeed).not.toHaveBeenCalled();
-      vi.mocked(useProductionStore.getState).mockReturnValue({
-        ...store,
-        productionSpeed: 0,
-      } as any);
-      applyDecisionEffects(decision('ai-2'), 'accepted');
       expect(store.setProductionSpeed).not.toHaveBeenCalled();
     });
   });
 
+  /** The rules layer files a card only when something is wrong on the floor (LS5). */
+  const tripRollerMill = () => {
+    const [mill] = vi.mocked(useProductionStore.getState)().machines;
+    mill.status = 'critical';
+  };
+
   describe('generateContextAwareDecision', () => {
+    it('files nothing for a healthy plant', () => {
+      expect(generateContextAwareDecision()).toBeNull();
+      expect(vi.mocked(useProductionStore.getState)().addAIDecision).not.toHaveBeenCalled();
+    });
+
     it('should generate a decision when context is valid', () => {
+      tripRollerMill();
       const decision = generateContextAwareDecision();
 
       expect(decision).toMatchObject({
-        type: 'optimization',
+        type: 'maintenance',
         status: 'pending',
         machineId: 'RM-101',
       });
@@ -294,10 +298,11 @@ describe('aiEngine - Core Functions', () => {
     // duplicate check, so the 50-card queue filled with identical pending cards
     // and every later admission (alert reactions, strategic plans) was refused.
     it('files no second card while one for the same machine and type is still pending', () => {
+      tripRollerMill();
       const store = vi.mocked(useProductionStore.getState)();
       const pending = {
-        id: 'plant-optimization-1',
-        type: 'optimization',
+        id: 'plant-maintenance-1',
+        type: 'maintenance',
         status: 'pending',
         machineId: 'RM-101',
       } as AIDecision;
@@ -314,13 +319,14 @@ describe('aiEngine - Core Functions', () => {
         aiDecisions: [{ ...pending, status: 'superseded' }],
       } as any);
       expect(generateContextAwareDecision()).toMatchObject({
-        type: 'optimization',
+        type: 'maintenance',
         machineId: 'RM-101',
       });
       expect(store.addAIDecision).toHaveBeenCalledTimes(1);
     });
 
     it('leaves queue room for alert reactions and strategic plans while cards wait unattended', () => {
+      tripRollerMill();
       const store = vi.mocked(useProductionStore.getState)();
       // Forty unresolved cards about other equipment: the 15-machine plant can
       // reach that many distinct machine-and-type pairs over a long session.
@@ -342,8 +348,8 @@ describe('aiEngine - Core Functions', () => {
       expect(store.addAIDecision).not.toHaveBeenCalled();
     });
 
-    // Re-pinned for plan item 3.0: a unit in warning files no card now (its
-    // 'prediction' card changed nothing when accepted); a running one does.
+    // Re-pinned for LS5: a unit in warning files no card (its 'prediction' card
+    // changed nothing when accepted), nor does a healthy one; a tripped one does.
     it('should add decision to store when generated', () => {
       const mockAddDecision = vi.fn(() => true);
       vi.mocked(useProductionStore.getState).mockReturnValue({
@@ -357,7 +363,7 @@ describe('aiEngine - Core Functions', () => {
             position: [0, 0, 0] as [number, number, number],
             size: [1, 1, 1] as [number, number, number],
             rotation: 0,
-            status: 'running' as const,
+            status: 'critical' as const,
             metrics: {
               rpm: 450,
               temperature: 50,
@@ -817,6 +823,8 @@ describe('aiEngine - Core Functions', () => {
       expect(addDecision).not.toHaveBeenCalled();
       expect(useAIConfigStore.getState().strategic.legacyPriorities).toEqual([]);
       expect(useAIConfigStore.getState().strategic.isThinking).toBe(false);
+      // The AI panel says why there is no plan (LS6), in the language active now.
+      expect(useAIConfigStore.getState().modelFailure?.copy?.key).toBe('modelUnreadable');
     });
 
     it('restores free heuristic control when a capped LLM-only request is blocked', async () => {
@@ -874,6 +882,8 @@ describe('aiEngine - Core Functions', () => {
       await expect(generateStrategicDecision()).resolves.toBeNull();
       expect(useAIConfigStore.getState().aiMode).toBe('heuristic');
       expect(isTacticalLayerActive()).toBe(true);
+      // Standing down to the rules does not clear the panel's reason.
+      expect(useAIConfigStore.getState().modelFailure?.copy?.key).toBe('billingUnverified');
       const { connectionError, connectionErrorCopy } = useAIConfigStore.getState();
       setLocale('pt-BR');
       try {
@@ -896,6 +906,44 @@ describe('aiEngine - Core Functions', () => {
       await expect(generateStrategicDecision()).resolves.toBeNull();
       expect(useAIConfigStore.getState().aiMode).toBe('hybrid');
       expect(useAIConfigStore.getState().connectionError).toBeNull();
+      const failure = () => useAIConfigStore.getState().modelFailure;
+      expect(keyedText(failure()?.copy ?? undefined, '')).toMatch(/rate limit reached/i);
+
+      // The next plan takes the line away.
+      vi.spyOn(cloudAIClient, 'generateContent').mockResolvedValue(
+        cloud('{"priorities":["Protect the mill"],"reasoning":"Load"}')
+      );
+      await generateStrategicDecision();
+      expect(failure()).toBeNull();
+    });
+
+    it('says nothing about a request the player’s own change cancelled', async () => {
+      configureStrategicLayer();
+      useAIConfigStore.setState({ modelFailure: null });
+      vi.spyOn(cloudAIClient, 'hasKey').mockReturnValue(true);
+      vi.spyOn(cloudAIClient, 'generateContent').mockRejectedValue(
+        new KeyedError('Cancelled.', { catalog: 'cloudAIClient', key: 'cancelledAfterChange' })
+      );
+      await expect(generateStrategicDecision()).resolves.toBeNull();
+      expect(useAIConfigStore.getState().modelFailure).toBeNull();
+    });
+
+    it('sends the orders to a cloud model and not to the on-device one', async () => {
+      configureStrategicLayer();
+      vi.spyOn(cloudAIClient, 'hasKey').mockReturnValue(true);
+      const sent = vi
+        .spyOn(cloudAIClient, 'generateContent')
+        .mockResolvedValue(cloud('{"priorities":["Protect the mill"],"reasoning":"Load"}'));
+      await generateStrategicDecision();
+      expect(sent.mock.calls[0][1]).toContain('Open orders: ');
+
+      useAIConfigStore.setState({ llmBackend: 'webgpu', webgpuModelReady: true });
+      vi.spyOn(webgpuClient, 'isConnected').mockReturnValue(true);
+      const local = vi
+        .spyOn(webgpuClient, 'generateContent')
+        .mockResolvedValue('{"priorities":["Protect the mill"],"reasoning":"Load"}');
+      await generateStrategicDecision();
+      expect(local.mock.calls[0][0]).not.toContain('Open orders');
     });
 
     it('names people only from a live shift, and only as team totals', async () => {
@@ -1160,6 +1208,7 @@ describe('aiEngine - Core Functions', () => {
     });
 
     it('files nothing while the shift clock is held and does not burst on resume', () => {
+      tripRollerMill();
       const production = vi.mocked(useProductionStore.getState)();
       const game = {
         currentShift: 'morning',
@@ -1192,6 +1241,7 @@ describe('aiEngine - Core Functions', () => {
     // plant and a paid strategic request every minute on the player's key.
     // Working if a hidden tab holds the engine as a held clock does.
     it('files nothing and spends nothing while the browser tab is hidden', () => {
+      tripRollerMill();
       const production = vi.mocked(useProductionStore.getState)();
       const game = {
         currentShift: 'morning',

@@ -477,6 +477,28 @@ describe('the handoff clock hold', () => {
     expect(useWorkplaceStore.getState().workplace.campaign?.mission).toBeDefined();
     expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 30, clockHolds: [] });
   });
+
+  // D-106: only the notice that names a refused save lets it go.
+  it('starts a season without lifting the stop for a refused save', () => {
+    useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
+    useOperationsCampaignStore.getState().initializeCampaign();
+    fulfilFirstDelivery();
+    useGameSimulationStore.getState().holdClock('restoreFailed');
+    render(
+      <WorkplaceImprovementPanel
+        profile="toe-dip"
+        setProfile={() => undefined}
+        activate={async () => undefined}
+        busy={false}
+        report={report}
+      />
+    );
+    click('Start season with current customer commitment');
+    const { gameSpeed, clockHolds } = useGameSimulationStore.getState();
+    expect(gameSpeed).toBe(0);
+    expect(clockHolds.map((hold) => hold.holder)).toEqual(['restoreFailed']);
+    useGameSimulationStore.getState().releaseClock('restoreFailed');
+  });
 });
 
 describe('predict then rehearse together', () => {
@@ -732,7 +754,7 @@ it('keeps the quality-boundary experiment unavailable when the captured comparis
   await screen.findByLabelText('Matched packing results');
   expect(screen.getByRole('button', { name: 'Rehearse withheld dispatch release' })).toBeDisabled();
   expect(
-    screen.getByText(/Resolve missing captured facts before this exercise/)
+    screen.getByText(/Fill in the facts missing from the capture before this exercise/)
   ).toBeInTheDocument();
 });
 

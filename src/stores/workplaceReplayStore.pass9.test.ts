@@ -77,6 +77,18 @@ describe('Workplace lane, ninth pass: retaining a matched replay review', () => 
     expect(useWorkplaceReplayStore.getState().runs).toHaveLength(1);
   });
 
+  // The season's own hold went with it only in name: it stayed on the clock, and every
+  // pace the player chose afterwards was refused.
+  it.each(['record', 'forget'] as const)('gives the clock back to the player after %s', (end) => {
+    useWorkplaceReplayStore.getState().capture(17);
+    reviewedRun();
+    expect(useWorkplaceReplayStore.getState()[end]().changed).toBe(true);
+    const clock = useGameSimulationStore.getState();
+    expect(clock.choosePace(30)).toBeNull();
+    expect(useGameSimulationStore.getState().gameSpeed).toBe(30);
+    useGameSimulationStore.getState().setGameSpeed(0);
+  });
+
   // The run is fixed when retained. Retaining it again, or rewinding after the
   // plant played on, must not overwrite it with later plant numbers.
   it('keeps a retained run as it was retained', () => {

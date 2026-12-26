@@ -52,7 +52,9 @@ describe('event deck presentation locale', () => {
     // 347 since plan item 7.7 gave the wet-intake dryer a modifier label.
     // 349 since the long night's partner holds the weaker front (a variant's
     // because and result, 13 November).
-    expect(english).toHaveLength(349);
+    // 344 since CS6 (23 December): seven answers lost their slower line and its
+    // label, and the hill growers' echo at the valley meeting added two.
+    expect(english).toHaveLength(344);
     expect(portuguese.map(([path]) => path)).toEqual(english.map(([path]) => path));
     for (const [index, [path, copy]] of portuguese.entries()) {
       expect(copy, path).toBeTruthy();
@@ -65,7 +67,7 @@ describe('event deck presentation locale', () => {
       'Porque a aprovação do moinho em segurança dos alimentos está suspensa'
     );
     expect(meeting.choices.find((choice) => choice.id === 'close')!.variants![0].because).toBe(
-      'Porque o contrato de Valley Haulage foi encerrado na arbitragem'
+      'Porque o contrato da Valley Haulage foi encerrado na arbitragem'
     );
     expect(JSON.stringify(EVENT_DECK)).toBe(rawSnapshot);
   });

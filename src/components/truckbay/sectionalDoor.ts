@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { createColorDataTexture } from '../../utils/textureGenerator';
+import { artOn } from '../../runtime/artSwitches';
+import { latticeHash } from '../../utils/surfaceClose';
+import { SECTIONAL_DOOR } from './sectionalDoorSize';
+
+export { SECTIONAL_DOOR };
 
 /**
  * The dock door leaf (`RollUpDoor` in TruckBay.tsx), as a sectional door.
@@ -18,18 +23,6 @@ import { createColorDataTexture } from '../../utils/textureGenerator';
  * panels are a mipmapped map down its face, which filters instead of
  * aliasing. Same envelope, so the roll-up animation is unchanged.
  */
-export const SECTIONAL_DOOR = {
-  width: 9,
-  height: 4,
-  depth: 0.15,
-  /** Seven panels of 0.57 m: a 4 m dock door's usual stack. */
-  sections: 7,
-  /** Joint line height. 2 px or more from the milling camera. */
-  jointHeight: 0.06,
-  /** Pressed bands: two per panel. */
-  ribHeight: 0.11,
-} as const;
-
 /** Map rows: 64 px a metre down the leaf, so a joint is ~4 px at full size. */
 const MAP_ROWS = 256;
 /** Map byte values (sRGB, multiplying the material colour). */
@@ -78,18 +71,83 @@ export function buildSectionalDoorGeometry(): THREE.BufferGeometry {
   return new THREE.BoxGeometry(width, height, depth);
 }
 
+/** Rain runs down one leaf: how many, and the darkest of them (A12). */
+export const DOOR_RUNS = { count: 34, columns: 1024, darkest: 0.3 } as const;
+
+/**
+ * The panel map with rain runs in it. Water lies in a hinge line and lets go at
+ * the same weak places each time, so a run starts under a joint, falls straight,
+ * and thins to nothing. Close ones share a start, and most of them are short.
+ */
+function buildRunMap(): THREE.DataTexture {
+  const { width, height, sections } = SECTIONAL_DOOR;
+  const { count, columns, darkest } = DOOR_RUNS;
+  const dirt = new Float32Array(columns * MAP_ROWS);
+  for (let i = 0; i < count; i++) {
+    const h = (n: number) => latticeHash(i, n, 12);
+    const group = Math.floor(i / 3);
+    const x = (latticeHash(group, 0, 5) + 0.05 * (h(0) - 0.5)) * columns;
+    const joint = 3 + Math.floor(latticeHash(group, 1, 5) * (sections - 3));
+    const top = (joint / sections) * MAP_ROWS - 2;
+    const fall = ((0.25 + 2 * h(1) * h(1)) / height) * MAP_ROWS;
+    const half = ((0.006 + 0.01 * h(2)) / width) * columns;
+    for (let row = Math.max(0, Math.ceil(top - fall)); row < top; row++) {
+      const left = 1 - (top - row) / fall;
+      const depth = darkest * (0.55 + 0.45 * h(3)) * left ** 1.2;
+      for (let column = Math.floor(x - 4); column <= x + 4; column++) {
+        if (column < 0 || column >= columns) continue;
+        const across = (column - x) / (half * (0.5 + 0.5 * left));
+        const at = row * columns + column;
+        dirt[at] = Math.max(dirt[at], depth * Math.exp(-across * across));
+      }
+    }
+  }
+  const data = new Uint8Array(columns * MAP_ROWS * 4);
+  for (let row = 0; row < MAP_ROWS; row++) {
+    const byte = sectionalDoorTone((row + 0.5) / MAP_ROWS) * 255;
+    for (let column = 0; column < columns; column++) {
+      const at = row * columns + column;
+      // Yard dirt: it takes a little more blue than red out of the paint.
+      data.set(
+        [byte * (1 - dirt[at]), byte * (1 - 1.06 * dirt[at]), byte * (1 - 1.18 * dirt[at]), 255],
+        at * 4
+      );
+    }
+  }
+  const texture = createColorDataTexture(data, columns, MAP_ROWS);
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /**
  * Painted steel, dielectric, panels in its map. The leaf rolls up, so its
  * surface field is in object rest space and rides with it instead of swimming.
+ *
+ * With A12 on (or the dock's rolling door, B14) its plane is as flat as pressed sheet. The 18 mm of relief that
+ * suits a wall bent the reflection of the hall's far piers, in this glossy coat,
+ * into the dark loops that read as stains.
  */
-export const SECTIONAL_DOOR_MATERIAL = applyWorldSurface(
-  new THREE.MeshStandardMaterial({
-    name: 'dock-door-sectional-leaf',
-    color: '#788a96',
-    map: buildPanelMap(),
-    roughness: 0.44,
-    metalness: 0,
-  }),
-  'painted',
-  { objectSpace: 1, weatherWet: true }
-);
+const doorSteel = (map: THREE.DataTexture) =>
+  applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'dock-door-sectional-leaf',
+      color: '#788a96',
+      map,
+      roughness: 0.44,
+      metalness: 0,
+    }),
+    'painted',
+    // ART A12, B14: the plain overrides go when either is on for good.
+    {
+      objectSpace: 1,
+      weatherWet: true,
+      ...(artOn('A12') || artOn('B14') ? { reliefMetres: 0.0012 } : null),
+    }
+  );
+export const SECTIONAL_DOOR_MATERIAL = doorSteel(buildPanelMap());
+/** The one-piece leaf: the same steel, with its runs. The shutter's panels share one shape. */
+// ART A12: goes to plain doorSteel(buildRunMap()) when A12 is on for good.
+export const SECTIONAL_LEAF_MATERIAL = artOn('A12')
+  ? doorSteel(buildRunMap())
+  : SECTIONAL_DOOR_MATERIAL;

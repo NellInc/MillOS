@@ -5,6 +5,35 @@ import React, { useRef, useMemo, useEffect, useLayoutEffect, useState } from 're
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { EndOfLineCell } from './conveyors/EndOfLineCell';
+import { SackLine } from './conveyors/SackLine';
+import { SACK_BELT_SPEED } from './conveyors/sackPath';
+import {
+  BELT_FRAME,
+  beltEnds,
+  beltMotor,
+  GEARBOX_BACK,
+  beltRunOf,
+  createRollerBedFrame,
+  plainUv,
+  postsAt,
+  SLIM_BELT,
+} from './conveyors/beltFrameCraft';
+import {
+  createRollerLineFrame,
+  createRollerLineGuard,
+  createRollerLineMotor,
+  createRollerLineStop,
+  createZincMaterial,
+  createZincRoller,
+  ROLLER_LINE,
+} from './conveyors/rollerLineCraft';
+import { BELT_RUBBER, getBeltRubber } from './conveyors/beltRubber';
+import { BeltLoop, OpenBeltFrame } from './conveyors/OpenBeltFrame';
+import { BeltNightShade } from './conveyors/BeltNightShade';
+import { artOn } from '../runtime/artSwitches';
+import { PALLET_LINE, RING, RING_PACKER_INDEX } from '../constants/palletLineLayout';
+import { PalletLine } from './conveyors/PalletLine';
+import { PLACE_METRES, SACK_SECONDS } from './conveyors/palletLineMotion';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useShallow } from 'zustand/react/shallow';
@@ -54,9 +83,14 @@ const BELT_NORMAL_SCALE = new THREE.Vector2(0.85, 0.85);
 // rim at 0.36 units/s - cargo visibly slid along a stalled belt.
 
 /** Belt surface speed in world units/sec at productionSpeed 1. */
-const BELT_LINEAR_SPEED = 5.0;
+// ART B2: the 5.0 goes when B2 is on for good
+const SACK_LINE = artOn('B2');
+const BELT_LINEAR_SPEED = SACK_LINE ? SACK_BELT_SPEED : 5.0;
 /** World units covered by one texture tile (belt `repeat.x = length / 4`). */
-const WORLD_UNITS_PER_TILE = 4;
+// ART B10: the 4 m tile, its 8 cleats, `createBeltTextureSet`, the solid frame box and
+// the slab under the rollers go when B10 is on for good.
+const OPEN_BELTS = artOn('B10');
+const WORLD_UNITS_PER_TILE = OPEN_BELTS ? BELT_RUBBER.tile : 4;
 // Belt UV advances by `beltTravelMetres / WORLD_UNITS_PER_TILE` tiles a frame.
 
 /**
@@ -107,6 +141,17 @@ export const unregisterConveyorAudio = (id: string) => {
 
 // Module-level constants for position arrays to avoid recreating on each render
 const SUPPORT_LEG_POSITIONS = [-25, -15, -5, 5, 15, 25] as const;
+/** A leg to every post of the lattice; 10 m apart they left the slim belt hanging. */
+const legsOf = (length: number): readonly number[] => {
+  const [start, end] = beltEnds(beltRunOf(length));
+  return postsAt(start, end);
+};
+const SLIM_LEGS = new Map(
+  [CONVEYOR_LAYOUT.main, CONVEYOR_LAYOUT.transfer, CONVEYOR_LAYOUT.shipping].map(
+    ({ length }) => [length, SLIM_BELT ? legsOf(length) : []] as const
+  )
+);
+const NO_LEGS: readonly number[] = [];
 const ROLLER_SUPPORT_POSITIONS = [-10, 0, 10] as const;
 
 // Pre-computed arrays for iteration (avoid Array.from on each render)
@@ -134,7 +179,7 @@ const BELT_TILE_PX = 512;
  * BELT_LINEAR_SPEED, only 0.33 cleat of travel per 60 Hz frame even at
  * productionSpeed 2 - comfortably clear of temporal aliasing.
  */
-const BELT_CLEATS_PER_TILE = 8;
+const BELT_CLEATS_PER_TILE = OPEN_BELTS ? BELT_RUBBER.cleatsPerTile : 8;
 /** Metres between cleats (0.5). */
 const BELT_CLEAT_PITCH = WORLD_UNITS_PER_TILE / BELT_CLEATS_PER_TILE;
 /**
@@ -289,7 +334,7 @@ const createBeltTextureSet = (): BeltTextureSet => {
  * lockstep or the relief slides off the albedo.
  */
 const useConveyorBeltTextures = (length: number, anisotropy: number): BeltTextureSet => {
-  const source = useMemo(() => createBeltTextureSet(), []);
+  const source = useMemo(() => (OPEN_BELTS ? getBeltRubber() : createBeltTextureSet()), []);
 
   const textures = useMemo(() => {
     const repeatX = Math.max(1, length / WORLD_UNITS_PER_TILE);
@@ -371,6 +416,12 @@ const getBeltContactMaterial = (): THREE.MeshBasicMaterial => {
 };
 
 /**
+ * endNight: over the walking lane (6 mm above `wornPrimary`), as the machines' own contacts are.
+ * The shipping belt runs along the lane, which covered its whole shade.
+ */
+const BELT_CONTACT_Y = artOn('endNight') ? FLOOR_LAYERS.wornSecondary : FLOOR_LAYERS.wornPrimary;
+
+/**
  * Ambient contact shadow under a belt run.
  *
  * Mounted by `ConveyorSystem` in WORLD space rather than inside `ConveyorBelt`:
@@ -389,7 +440,7 @@ const BeltContactShadow: React.FC<{
   rotationY?: number;
 }> = React.memo(({ x, z, length, width = 3.2, rotationY = 0 }) => (
   <mesh
-    position={[x, FLOOR_LAYERS.wornPrimary, z]}
+    position={[x, BELT_CONTACT_Y, z]}
     rotation={[-Math.PI / 2, 0, rotationY]}
     renderOrder={RENDER_ORDER.floorEffects}
     material={getBeltContactMaterial()}
@@ -439,6 +490,8 @@ interface ConveyorDrive {
   packerDischarging: boolean[];
   /** Sacks visible on the shipping run, reported by the cargo loop. */
   sacksAboard: number;
+  /** B1: PACK LINE 1's own rate, which its ring and everything after it runs at. */
+  ring: number;
 }
 
 const ConveyorLineDrive: React.FC<{
@@ -449,6 +502,7 @@ const ConveyorLineDrive: React.FC<{
 }> = ({ drive, productionSpeed, safetyHold, onRunningChange }) => {
   const frameRef = useRef(0);
   const runningRef = useRef(drive.rate > 0);
+  const ringActivity = useRef(1);
 
   useFrame((_, delta) => {
     if (frameRef.current % DRIVE_STATE_REFRESH_FRAMES === 0) {
@@ -469,6 +523,17 @@ const ConveyorLineDrive: React.FC<{
     drive.activity = easeToward(drive.activity, target, plantDelta, LINE_INTERLOCK_EASE_SECONDS);
     drive.rate = baseRate * drive.activity;
     drive.travel = beltTravelMetres(delta, drive.rate);
+    if (PALLET_LINE) {
+      ringActivity.current = easeToward(
+        ringActivity.current,
+        drive.packerDischarging[RING_PACKER_INDEX] ? 1 : 0,
+        plantDelta,
+        LINE_INTERLOCK_EASE_SECONDS
+      );
+      // It comes to rest: an easing's tail would creep for a minute.
+      if (ringActivity.current < 0.01) ringActivity.current = 0;
+      drive.ring = baseRate * ringActivity.current;
+    }
 
     const running = drive.rate > 0;
     if (running !== runningRef.current) {
@@ -536,6 +601,7 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
       activity: 1,
       packerDischarging: PACKER_IDS.map(() => true),
       sacksAboard: 0,
+      ring: 0,
     }),
     []
   );
@@ -575,10 +641,11 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
           x={run.position[0]}
           z={run.position[2]}
           length={run.length}
-          width={run.width + 0.6}
+          width={SLIM_BELT && run.id !== CONVEYOR_LAYOUT.roller.id ? 1.7 : run.width + 0.6}
           rotationY={run.rotationY}
         />
       ))}
+      {artOn('endNight') && <BeltNightShade />}
 
       <MemoizedConveyorBelt
         position={[CONVEYOR_LAYOUT.main.position[0], 0.5, CONVEYOR_LAYOUT.main.position[2]]}
@@ -587,10 +654,19 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
         running={lineRunning}
       />
       <group position={[...CONVEYOR_LAYOUT.main.position]}>
-        <SideRails position={[-2, 1.3, 0]} length={CONVEYOR_LAYOUT.main.length - 4} />
-        <ConveyorSupports positions={SUPPORT_LEG_POSITIONS} />
+        {/* ART finFloor: the high rails go when finFloor is on for good */}
+        {!SLIM_BELT && (
+          <SideRails position={[-2, 1.3, 0]} length={CONVEYOR_LAYOUT.main.length - 4} />
+        )}
+        <ConveyorSupports
+          positions={
+            SLIM_BELT
+              ? (SLIM_LEGS.get(CONVEYOR_LAYOUT.main.length) ?? NO_LEGS)
+              : SUPPORT_LEG_POSITIONS
+          }
+        />
         <TensionMechanism position={[-30, 0.5, 0]} />
-        <TensionMechanism position={[30, 0.5, 0]} />
+        <TensionMechanism position={[SLIM_BELT ? 28.7 : 30, 0.5, 0]} />
       </group>
 
       <RollerConveyor
@@ -599,7 +675,8 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
         running={lineRunning}
       />
       {/* Where the roller line ends: accumulation, palletiser, wrapper, outfeed. */}
-      <EndOfLineCell />
+      {/* ART B1: goes when B1 is on for good, with EndOfLineSacks and endOfLineCraft */}
+      {PALLET_LINE ? <PalletLine drive={drive} /> : <EndOfLineCell />}
 
       {/* The transfer runs down the right wall; its return delivers sacks along
           the mill row to the collection aisle. Cargo keeps two instanced draws. */}
@@ -612,18 +689,26 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
             running={lineRunning}
             enableAudio={false}
           />
-          <SideRails
-            position={[run.id === CONVEYOR_LAYOUT.shipping.id ? 2 : -2, 1.3, 0]}
-            length={run.length - 4}
-          />
+          {!SLIM_BELT && (
+            <SideRails
+              position={[run.id === CONVEYOR_LAYOUT.shipping.id ? 2 : -2, 1.3, 0]}
+              length={run.length - 4}
+            />
+          )}
           <ConveyorSupports
-            positions={SUPPORT_LEG_POSITIONS.filter((x) => Math.abs(x) < run.length / 2 - 1)}
+            positions={
+              SLIM_BELT
+                ? (SLIM_LEGS.get(run.length) ?? NO_LEGS)
+                : SUPPORT_LEG_POSITIONS.filter((x) => Math.abs(x) < run.length / 2 - 1)
+            }
           />
-          {run.id === CONVEYOR_LAYOUT.shipping.id && (
+          {/* ART B2: goes when B2 is on for good, with InstancedFlourBags */}
+          {!SACK_LINE && run.id === CONVEYOR_LAYOUT.shipping.id && (
             <InstancedFlourBags bags={bags} drive={drive} />
           )}
         </group>
       ))}
+      {SACK_LINE && <SackLine drive={drive} />}
     </group>
   );
 });
@@ -632,8 +717,25 @@ export const ConveyorSystem = React.memo<ConveyorSystemProps>(({ productionSpeed
 const CONVEYOR_COUPLER_GEO = new THREE.CylinderGeometry(0.065, 0.065, 0.28, 10);
 const CONVEYOR_NAMEPLATE_GEO = new THREE.PlaneGeometry(0.16, 0.09);
 const ROLLER_BED_GEO = new THREE.BoxGeometry(30, 0.2, 2.5);
+// ART B10: the solid bed goes when B10 is on for good
+const ROLLER_BED_SHAPE = OPEN_BELTS ? createRollerBedFrame() : ROLLER_BED_GEO;
+/** The roller line as a conveyor on bolted legs (`rollerLineCraft.ts`); it needs the full bed. */
+// ART endFloor: the drums, the bed, the two rails, the stop and the stub legs of the old
+// one go when endFloor is on for good
+const ZINC_LINE =
+  artOn('endFloor') && artOn('A13')
+    ? {
+        frame: createRollerLineFrame(),
+        guard: createRollerLineGuard(),
+        motor: createRollerLineMotor(),
+        stop: createRollerLineStop(),
+        zinc: createZincMaterial(),
+      }
+    : null;
 const ROLLER_SIDE_RAIL_GEO = new THREE.BoxGeometry(29.98, 0.35, 0.1);
 const ROLLER_END_CAP_GEO = new THREE.BoxGeometry(0.3, 0.4, 2.6);
+/** The slim stop at the roller line's east end (A13), between the side rails. */
+const ROLLER_STOP_GEO = new THREE.BoxGeometry(0.06, 0.36, 2.3);
 
 // Bracket count: 11 positions × 2 brackets (front + back) = 22 brackets
 const BRACKET_COUNT = 22;
@@ -694,17 +796,20 @@ const SideRails: React.FC<{ position: [number, number, number]; length: number }
 );
 
 type ConveyorSupportPart = 'legs' | 'brace' | 'feet';
+/** Under the open frame the legs stand at its sides: the return strand runs between them. */
+const SUPPORT_Z = OPEN_BELTS ? BELT_FRAME.leg.z : 0.5;
 const SUPPORT_PARTS = {
   legs: {
-    size: [0.3, 0.5, 0.15],
-    y: 0.25,
-    z: [-0.5, 0.5],
+    // Under the open frame a leg is a post: it runs up past the angle to the channel it carries.
+    size: OPEN_BELTS ? [0.12, 0.63, BELT_FRAME.leg.thick] : [0.3, 0.5, 0.15],
+    y: OPEN_BELTS ? 0.315 : 0.25,
+    z: [-SUPPORT_Z, SUPPORT_Z],
     rotationZ: 0,
     material: CONVEYOR_MATERIALS.paintedDarkGray,
     castShadow: true,
   },
   brace: {
-    size: [0.08, 0.08, 0.9],
+    size: [0.08, 0.08, SLIM_BELT ? 0.74 : OPEN_BELTS ? 2 : 0.9],
     y: 0.25,
     z: [0],
     rotationZ: 0.3,
@@ -712,9 +817,9 @@ const SUPPORT_PARTS = {
     castShadow: false,
   },
   feet: {
-    size: [0.4, 0.04, 0.25],
+    size: OPEN_BELTS ? [0.28, 0.03, 0.2] : [0.4, 0.04, 0.25],
     y: 0.02,
-    z: [-0.5, 0.5],
+    z: [-SUPPORT_Z, SUPPORT_Z],
     rotationZ: 0,
     material: CONVEYOR_MATERIALS.paintedBlack,
     castShadow: false,
@@ -753,7 +858,10 @@ const InstancedSupportPart: React.FC<{
 }> = ({ positions, part }) => {
   const spec = SUPPORT_PARTS[part];
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const geometry = useMemo(() => new THREE.BoxGeometry(...spec.size), [spec]);
+  const geometry = useMemo(() => {
+    const box = new THREE.BoxGeometry(...spec.size);
+    return OPEN_BELTS ? plainUv(box) : box;
+  }, [spec]);
   const matrices = useMemo(() => getConveyorSupportMatrices(positions, part), [positions, part]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useLayoutEffect(() => {
@@ -771,14 +879,17 @@ const InstancedSupportPart: React.FC<{
       args={[geometry, spec.material, matrices.length]}
       castShadow={spec.castShadow}
     >
-      <GeneratedBoundary fallback={null}>
-        <GeneratedGeometrySurface
-          asset="factorySteelUnit"
-          original={geometry}
-          meshRef={meshRef}
-          fitEnvelope
-        />
-      </GeneratedBoundary>
+      {/* ART B10: the tiled steel unit goes from the legs when B10 is on for good. */}
+      {!OPEN_BELTS && (
+        <GeneratedBoundary fallback={null}>
+          <GeneratedGeometrySurface
+            asset="factorySteelUnit"
+            original={geometry}
+            meshRef={meshRef}
+            fitEnvelope
+          />
+        </GeneratedBoundary>
+      )}
     </instancedMesh>
   );
 };
@@ -891,15 +1002,26 @@ const TENSION_FRAME_GEOMETRY = (() => {
     // Slide-guide rib rails for the take-up tension carriage.
     parts.push(new THREE.BoxGeometry(0.56, 0.045, 0.06).translate(0, 0.17, side * 1.21));
     parts.push(new THREE.BoxGeometry(0.56, 0.045, 0.06).translate(0, -0.17, side * 1.21));
+    // A block closed round the end of the take-up screw.
+    if (SLIM_BELT) parts.push(new THREE.BoxGeometry(0.2, 0.17, 0.36).translate(0.37, 0, side));
   }
   return mergeNonIndexedParts(parts);
 })();
+
+/** Made for the 2.2 m frame; a slim belt takes the same unit, narrower. */
+const TENSION_NARROW = SLIM_BELT ? 0.4 : 1;
 
 /** Threaded brass take-up screw with yoke collar, lock washer, and hex drive nut. */
 const TENSION_SCREW_GEOMETRY = (() => {
   const parts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     const z = side * 1.0;
+    if (SLIM_BELT) {
+      // Only its cap shows, round again under the unit's own narrowing.
+      const cap = new THREE.CylinderGeometry(0.046, 0.054, 0.03, 12).rotateZ(-Math.PI / 2);
+      parts.push(cap.scale(1, 1, 1 / TENSION_NARROW).translate(0.484, 0, z));
+      continue;
+    }
     // Take-up threaded rod.
     parts.push(
       new THREE.CylinderGeometry(0.042, 0.042, 0.34, 10).rotateZ(Math.PI / 2).translate(0.35, 0, z)
@@ -946,6 +1068,30 @@ const CONVEYOR_MOTOR_GEOMETRY = (() => {
     fin.translate(0, 0.05 + Math.cos(a) * 0.23, Math.sin(a) * 0.23);
     parts.push(fin);
   }
+  if (SLIM_BELT) {
+    // The gearbox on its drive end, bolted to the side of the frame where the drum is.
+    const x = -GEARBOX_BACK;
+    const frame = BELT_FRAME.outer - beltMotor(beltRunOf(CONVEYOR_LAYOUT.main.length)).z;
+    const block = (size: [number, number, number], at: [number, number, number]) =>
+      parts.push(new THREE.BoxGeometry(...size).translate(...at));
+    const round = (r: number, long: number, at: [number, number, number], sides = 14) =>
+      parts.push(
+        new THREE.CylinderGeometry(r, r, long, sides).rotateX(Math.PI / 2).translate(...at)
+      );
+    parts.push(
+      new THREE.CylinderGeometry(0.18, 0.18, 0.05, 16).rotateZ(Math.PI / 2).translate(-0.4, 0.05, 0)
+    );
+    block([0.27, 0.31, 0.29], [x, 0.045, 0.015]);
+    block([0.31, 0.026, 0.33], [x, 0.203, 0.015]);
+    block([0.31, 0.026, 0.33], [x, -0.113, 0.015]);
+    for (const dx of [-0.09, -0.03, 0.03, 0.09]) block([0.016, 0.25, 0.024], [x + dx, 0.045, 0.17]);
+    // Its shaft goes in through a bearing on a plate, with four bolts.
+    round(0.12, 0.1, [x, 0.08, -0.16]);
+    block([0.34, 0.3, 0.03], [x, 0.07, frame + 0.012]);
+    for (const dx of [-0.135, 0.135])
+      for (const dy of [-0.045, 0.185]) round(0.019, 0.022, [x + dx, dy, frame + 0.036], 6);
+    block([0.14, 0.27, 0.16], [x, -0.262, 0.03]);
+  }
   return mergeNonIndexedParts(parts);
 })();
 
@@ -956,19 +1102,24 @@ const CONVEYOR_MOTOR_TRIM_GEOMETRY = (() => {
     new THREE.TorusGeometry(0.155, 0.014, 6, 16).rotateY(Math.PI / 2).translate(0.422, 0.05, 0),
     new THREE.BoxGeometry(0.016, 0.29, 0.022).translate(0.425, 0.05, 0),
     new THREE.BoxGeometry(0.016, 0.022, 0.29).translate(0.425, 0.05, 0),
-    // Drive-side shaft coupling collar & guard flange facing the conveyor frame (-Z).
-    new THREE.CylinderGeometry(0.115, 0.115, 0.07, 14)
-      .rotateX(Math.PI / 2)
-      .translate(0, 0.08, -0.24),
   ];
+  // Drive-side shaft coupling collar & guard flange facing the conveyor frame (-Z).
+  if (!SLIM_BELT)
+    parts.push(
+      new THREE.CylinderGeometry(0.115, 0.115, 0.07, 14)
+        .rotateX(Math.PI / 2)
+        .translate(0, 0.08, -0.24)
+    );
   return mergeNonIndexedParts(parts);
 })();
+
+const TENSION_SCALE: [number, number, number] = [1, 1, TENSION_NARROW];
 
 // Belt tension adjustment mechanism - using shared materials
 const TensionMechanism: React.FC<{ position: [number, number, number] }> = React.memo(
   ({ position }) => {
     return (
-      <group position={position}>
+      <group position={position} scale={TENSION_SCALE}>
         {/* Channel-flanged tension frame and pillow blocks - main structure keeps shadow */}
         <mesh
           castShadow
@@ -1159,23 +1310,34 @@ export const ConveyorBelt: React.FC<{
   // ungating. The 13 drive rollers per belt are fully enclosed by that frame -
   // showing them costs draw calls for geometry the camera can never see.
   const showMotor = quality !== 'low';
+  const motor = OPEN_BELTS ? beltMotor(beltRunOf(length)) : { x: -length / 2 + 1, z: 1.3 };
 
   return (
     <group position={position}>
       {/* Belt surface with scrolling texture - PBR on high/ultra, procedural fallback on low/medium */}
-      <mesh ref={beltRef} receiveShadow position={[0, 0.3, 0]}>
-        <boxGeometry args={[length, 0.1, 2]} />
+      <mesh ref={beltRef} receiveShadow position={[0, OPEN_BELTS ? 0 : 0.3, 0]}>
+        {OPEN_BELTS ? <BeltLoop length={length} /> : <boxGeometry args={[length, 0.1, 2]} />}
         <primitive object={beltMaterial} attach="material" />
       </mesh>
 
       {/* Belt frame */}
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[length, 0.5, 2.2]} />
-        <primitive object={CONVEYOR_MATERIALS.paintedMediumGray} attach="material" dispose={null} />
-      </mesh>
+      {OPEN_BELTS ? (
+        <OpenBeltFrame length={length} />
+      ) : (
+        <mesh position={[0, 0, 0]}>
+          <boxGeometry args={[length, 0.5, 2.2]} />
+          <primitive
+            object={CONVEYOR_MATERIALS.paintedMediumGray}
+            attach="material"
+            dispose={null}
+          />
+        </mesh>
+      )}
 
       {/* Drive rollers at intervals - NO SHADOWS for small rotating parts */}
+      {/* ART B10: they go when B10 is on for good; the open frame has idlers of its own. */}
       {showDetails &&
+        !OPEN_BELTS &&
         driveRollerIndices.map((_, i) => {
           const x = -length / 2 + 2 + i * 4;
           return (
@@ -1216,7 +1378,7 @@ export const ConveyorBelt: React.FC<{
 
       {/* Finned TEFC drive motor assembly on bolted steel baseplate */}
       {showMotor && (
-        <group position={[-length / 2 + 1, -0.1, 1.3]}>
+        <group position={[motor.x, -0.1, motor.z]}>
           <group position={[0, -0.23, 0]}>
             <GeneratedBoxSurface
               asset="factorySteelUnit"
@@ -1234,14 +1396,16 @@ export const ConveyorBelt: React.FC<{
             geometry={CONVEYOR_MOTOR_TRIM_GEOMETRY}
             material={CONVEYOR_MATERIALS.paintedBlack}
           />
-          {/* Motor shaft - NO SHADOW for small part */}
-          <mesh
-            position={[0, 0.08, -0.34]}
-            rotation={[Math.PI / 2, 0, 0]}
-            geometry={CONVEYOR_COUPLER_GEO}
-            material={CONVEYOR_MATERIALS.shaft}
-            dispose={null}
-          />
+          {/* Motor shaft - NO SHADOW for small part. A slim belt's is inside its gearbox. */}
+          {!SLIM_BELT && (
+            <mesh
+              position={[0, 0.08, -0.34]}
+              rotation={[Math.PI / 2, 0, 0]}
+              geometry={CONVEYOR_COUPLER_GEO}
+              material={CONVEYOR_MATERIALS.shaft}
+              dispose={null}
+            />
+          )}
           {/* Warning nameplate mounted on the side of the terminal junction box */}
           <mesh
             position={[-0.04, 0.29, 0.104]}
@@ -1311,7 +1475,10 @@ function createIdlerRollerGeometry(): THREE.LatheGeometry {
 }
 
 // Shared geometries for instanced rollers (created once at module level)
-const ROLLER_GEOMETRY = createIdlerRollerGeometry();
+const ROLLER_GEOMETRY = ZINC_LINE ? createZincRoller() : createIdlerRollerGeometry();
+const ROLLER_RADIUS = ZINC_LINE ? ROLLER_LINE.radius : 0.15;
+/** Middle of a roller over the line's group. */
+const ROLLER_Y = ZINC_LINE ? ROLLER_LINE.y : 0.25;
 /**
  * Axle stub, left as a plain 8-sided slug on purpose.
  *
@@ -1330,11 +1497,18 @@ const AXLE_GEOMETRY = new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8);
  * 0.1-0.15 m"). A bed pitches its rollers at 1.25-1.5 barrel diameters: 0.4 m
  * over the same 24 m run, 61 instances in the same single draw.
  */
-const IDLER_ROLLER_PITCH = 0.4;
-export const IDLER_ROLLER_COUNT = Math.round(24 / IDLER_ROLLER_PITCH) + 1;
+const IDLER_ROLLER_PITCH = ZINC_LINE ? ROLLER_LINE.pitch : 0.4;
+/**
+ * A13: the rollers fill the bed, from the sack table at its west end to the
+ * stop at its east. They used to leave three metres of bare tray at each end.
+ * ART A13: the short run goes when A13 is on for good.
+ */
+const FULL_BED = artOn('A13');
+const ROLLER_RUN = FULL_BED ? { from: -14.8, length: 29.2 } : { from: -12, length: 24 };
+export const IDLER_ROLLER_COUNT = Math.round(ROLLER_RUN.length / IDLER_ROLLER_PITCH) + 1;
 const ROLLER_COUNT = IDLER_ROLLER_COUNT;
-/** Local x of idler `i`, from -12 to 12. */
-export const idlerRollerX = (i: number): number => -12 + i * IDLER_ROLLER_PITCH;
+/** Local x of idler `i`, from -12 to 12 (A13: from -14.8 to 14.4). */
+export const idlerRollerX = (i: number): number => ROLLER_RUN.from + i * IDLER_ROLLER_PITCH;
 
 // Module-level temp objects to avoid GC pressure in useFrame
 const _tempEuler = new THREE.Euler();
@@ -1359,7 +1533,8 @@ export const RollerConveyor: React.FC<{
     }))
   );
   const isTabVisible = useGameSimulationStore((state) => state.isTabVisible);
-  const movementThrottle = quality === 'ultra' ? 1 : 3;
+  // B1's sacks ride these rollers, so they turn on every frame.
+  const movementThrottle = PALLET_LINE || quality === 'ultra' ? 1 : 3;
 
   // Position vector for audio registry (reused, never recreated)
   const positionVec = useMemo(() => new THREE.Vector3(posX, posY, posZ), [posX, posY, posZ]);
@@ -1380,7 +1555,7 @@ export const RollerConveyor: React.FC<{
     const baseRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
 
     for (let i = 0; i < ROLLER_COUNT; i++) {
-      tempPosition.set(idlerRollerX(i), 0.25, 0);
+      tempPosition.set(idlerRollerX(i), ROLLER_Y, 0);
       tempMatrix.compose(tempPosition, baseRotation, tempScale);
       rollersRef.current.setMatrixAt(i, tempMatrix);
     }
@@ -1395,12 +1570,12 @@ export const RollerConveyor: React.FC<{
 
     for (let i = 0; i < ROLLER_COUNT; i++) {
       // Front axle
-      tempPosition.set(idlerRollerX(i), 0.25, -1.05);
+      tempPosition.set(idlerRollerX(i), ROLLER_Y, -1.05);
       tempMatrix.compose(tempPosition, baseRotation, tempScale);
       axlesRef.current.setMatrixAt(i * 2, tempMatrix);
 
       // Back axle
-      tempPosition.set(idlerRollerX(i), 0.25, 1.05);
+      tempPosition.set(idlerRollerX(i), ROLLER_Y, 1.05);
       tempMatrix.compose(tempPosition, baseRotation, tempScale);
       axlesRef.current.setMatrixAt(i * 2 + 1, tempMatrix);
     }
@@ -1424,7 +1599,7 @@ export const RollerConveyor: React.FC<{
     // PERFORMANCE: Skip animations when tab hidden or the line is still.
     // Runs on Low too: 61 instance matrices every third frame is trivial, and a
     // stationary roller line beside moving belts read as broken.
-    const rate = drive.rate;
+    const rate = PALLET_LINE ? drive.ring : drive.rate;
     if (!isTabVisible || rate <= 0) return;
     if (!rollersRef.current) return;
     if (!shouldRunThisFrame(movementThrottle)) return;
@@ -1434,10 +1609,15 @@ export const RollerConveyor: React.FC<{
 
     // Update rotations for each roller
     for (let i = 0; i < ROLLER_COUNT; i++) {
-      const speedVariation = 1 + Math.sin(i * 0.5) * 0.1;
+      // B1: the bed is driven from the turning packer to the arm, and rests beyond it.
+      if (PALLET_LINE && posX + idlerRollerX(i) > RING.x + 0.6) break;
+      const speedVariation = PALLET_LINE ? 1 : 1 + Math.sin(i * 0.5) * 0.1;
       rotationsRef.current[i] = advanceRollerAngle(
         rotationsRef.current[i],
-        cappedDelta * rollerSpinRate(rate) * IDLER_ROLLER_SPIN * speedVariation
+        // Tops towards the arm, at the sacks' own speed.
+        PALLET_LINE
+          ? (-cappedDelta * rate * PLACE_METRES) / SACK_SECONDS / ROLLER_RADIUS
+          : cappedDelta * rollerSpinRate(rate) * IDLER_ROLLER_SPIN * speedVariation
       );
 
       // Update instance matrix with new rotation (reuse module-level Euler).
@@ -1450,7 +1630,7 @@ export const RollerConveyor: React.FC<{
       // directly - (0,1,0) through set(PI/2, 0, PI/2) lands at (-1, 0, 0),
       // through set(PI/2, theta, 0) it stays (0, 0, 1) for every theta.
       // A smooth tube half hid this; the designed roller ends do not.
-      tempPosition.set(idlerRollerX(i), 0.25, 0);
+      tempPosition.set(idlerRollerX(i), ROLLER_Y, 0);
       _tempEuler.set(Math.PI / 2, rotationsRef.current[i], 0);
       tempQuaternion.setFromEuler(_tempEuler);
       tempMatrix.compose(tempPosition, tempQuaternion, tempScale);
@@ -1466,12 +1646,47 @@ export const RollerConveyor: React.FC<{
   // tier instead and leave the store flag meaning "generate texture atlases".
   const showDetails = enableProceduralTextures || quality !== 'low';
 
+  if (ZINC_LINE)
+    return (
+      <group position={position}>
+        <mesh
+          geometry={ZINC_LINE.frame}
+          material={CONVEYOR_MATERIALS.paintedSlate}
+          castShadow
+          receiveShadow
+          dispose={null}
+        />
+        <mesh
+          geometry={ZINC_LINE.guard}
+          material={CONVEYOR_MATERIALS.paintedMediumGray}
+          dispose={null}
+        />
+        <mesh
+          geometry={ZINC_LINE.motor}
+          material={CONVEYOR_MATERIALS.industrialBlue}
+          dispose={null}
+        />
+        <mesh
+          geometry={ZINC_LINE.stop}
+          material={CONVEYOR_MATERIALS.warningYellow}
+          dispose={null}
+        />
+        <instancedMesh
+          ref={rollersRef}
+          args={[ROLLER_GEOMETRY, undefined, ROLLER_COUNT]}
+          material={ZINC_LINE.zinc}
+          receiveShadow
+          dispose={null}
+        />
+      </group>
+    );
+
   return (
     <group position={position}>
       {/* Frame with detail */}
       <mesh
         position={[0, -0.05, 0]}
-        geometry={ROLLER_BED_GEO}
+        geometry={ROLLER_BED_SHAPE}
         material={CONVEYOR_MATERIALS.steelDark}
         dispose={null}
       />
@@ -1509,19 +1724,32 @@ export const RollerConveyor: React.FC<{
         </instancedMesh>
       )}
 
-      {/* End stops */}
-      <mesh
-        position={[-14.5, 0.3, 0]}
-        geometry={ROLLER_END_CAP_GEO}
-        material={CONVEYOR_MATERIALS.warningRed}
-        dispose={null}
-      />
-      <mesh
-        position={[14.5, 0.3, 0]}
-        geometry={ROLLER_END_CAP_GEO}
-        material={CONVEYOR_MATERIALS.warningRed}
-        dispose={null}
-      />
+      {/* End stops. A13: one slim steel stop at the closed east end; the west
+          end runs straight onto the sack table. */}
+      {FULL_BED ? (
+        <mesh
+          position={[14.95, 0.32, 0]}
+          geometry={ROLLER_STOP_GEO}
+          material={CONVEYOR_MATERIALS.steelDark}
+          dispose={null}
+        />
+      ) : (
+        // ART A13: goes when A13 is on for good
+        <>
+          <mesh
+            position={[-14.5, 0.3, 0]}
+            geometry={ROLLER_END_CAP_GEO}
+            material={CONVEYOR_MATERIALS.warningRed}
+            dispose={null}
+          />
+          <mesh
+            position={[14.5, 0.3, 0]}
+            geometry={ROLLER_END_CAP_GEO}
+            material={CONVEYOR_MATERIALS.warningRed}
+            dispose={null}
+          />
+        </>
+      )}
 
       {/* Support legs - using shared materials, no shadows for small parts */}
       {ROLLER_SUPPORT_POSITIONS.map((x, i) => (
@@ -1724,6 +1952,7 @@ const InstancedFlourBags: React.FC<{
   return (
     <group dispose={null}>
       <instancedMesh
+        name="belt-sacks"
         ref={bodiesRef}
         args={[getFlourSackGeometry(), getFlourSackMaterial(), bags.length]}
         castShadow

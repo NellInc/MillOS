@@ -23,11 +23,19 @@ import type { NearCityBuildingSpec } from './NearHorizonCity';
 import {
   ATM_HAZE_WARM,
   ATM_HILL_DRESS,
+  END_HILLS,
   HILL_AIR_COLOUR,
   HILL_BACKDROP_AIR_GLSL,
+  hillKeepOut,
 } from './hillCountry';
+import { groveShade, plantGrove, type GroveForm } from './hillGrove';
+import { growBole, putStock, type StockFace } from './hillStock';
 import type { HillDressLayout, HillDressPatch } from './hillCountry';
+import type { HedgeRun } from './hillHedges';
+import { artOn } from '../../runtime/artSwitches';
+import { seasonHillCrown } from '../../shaders/seasonShade';
 import { visualTerm } from '../../runtime/visualTerms';
+import { LOW_SUN_KEY_GAIN_APPLIED } from './keyLight';
 import { createFoliageMaterial, SPECIES_CROWN_HABITS } from '../scenery/InstancedFoliage';
 import { createFarCloud } from '../scenery/leafCloud';
 
@@ -57,25 +65,45 @@ export const HILL_TOWN = {
   gardens: { front: 5, back: 9 },
 } as const;
 
+/**
+ * finHills: a town of brick, stone and render under slate, each house its own height,
+ * and a low sun that warms it without painting it. The old numbers beside each use go
+ * when finHills is on for good.
+ */
+const END_TOWN = artOn('endTown');
+const FIN_TOWN = artOn('finHills') || END_TOWN;
+
 // The village's palette (sRGB): cream and white render, pale ochre, pink, buff
 // stone, red brick, sandstone; red pantile and blue slate; painted fascias.
-const WALLS = [
-  '#ecdfc0',
-  '#f3eee2',
-  '#e8cf94',
-  '#e3a99a',
-  '#f1e9d8',
-  '#e9d0a4',
-  '#a65a42',
-  '#d9c39a',
-];
-const TILE = ['#a5513a', '#b25f3f', '#934530'];
+const WALLS = FIN_TOWN
+  ? [
+      // Red brick, gritstone, buff brick, cream, limestone, dark brick, grey roughcast, white.
+      '#a8694f',
+      '#a69c88',
+      '#cdb07c',
+      '#ece0c4',
+      '#c6bca2',
+      '#8f5f4b',
+      '#cfd0cb',
+      '#f1ede2',
+    ]
+  : ['#ecdfc0', '#f3eee2', '#e8cf94', '#e3a99a', '#f1e9d8', '#e9d0a4', '#a65a42', '#d9c39a'];
+const TILE = FIN_TOWN ? ['#8a4b38', '#6b4a3b', '#77513f'] : ['#a5513a', '#b25f3f', '#934530'];
 const SLATE = ['#4d5869', '#5a6579', '#454e5b'];
 const STONE = '#b4a68a';
 const BRICK = '#8e4a35';
 const HEDGE = '#3f5a2e';
 const TRUNK = '#3b3026';
 const GATE = '#9aa09c';
+
+/** Eaves by street row, front to back (m). */
+const EAVES = FIN_TOWN
+  ? [
+      [4.9, 8.9],
+      [5.2, 9.4],
+      [5.6, 10.4],
+    ]
+  : HILL_TOWN.eaves;
 
 /** Facade kinds (aTown.w integer part); `DRESS` added for the near hill's own. */
 export const TOWN_KIND = {
@@ -96,10 +124,10 @@ const rand = (index: number, channel: number): number => {
 };
 const colour = (hex: string) => new THREE.Color(hex);
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** Collects faces with their facade coordinates (metres) into one geometry. */
-class TownBuilder {
+export class TownBuilder {
   readonly position: number[] = [];
   readonly normal: number[] = [];
   readonly color: number[] = [];
@@ -142,19 +170,19 @@ class TownBuilder {
 }
 
 /** A frame on the ground: centre, the unit axes along (r) and across (f, the front normal). */
-interface Frame {
+export interface Frame {
   x: number;
   z: number;
   r: [number, number];
   f: [number, number];
 }
-const frameOf = (x: number, z: number, yaw: number): Frame => ({
+export const frameOf = (x: number, z: number, yaw: number): Frame => ({
   x,
   z,
   r: [Math.cos(yaw), -Math.sin(yaw)],
   f: [Math.sin(yaw), Math.cos(yaw)],
 });
-const at = (fr: Frame, u: number, v: number, y: number): V3 => [
+export const at = (fr: Frame, u: number, v: number, y: number): V3 => [
   fr.x + fr.r[0] * u + fr.f[0] * v,
   y,
   fr.z + fr.r[1] * u + fr.f[1] * v,
@@ -164,7 +192,7 @@ const at = (fr: Frame, u: number, v: number, y: number): V3 => [
  * An upright box's four sides and top. `wallKind` per side (front, right,
  * back, left), u running left to right seen from outside, v metres above `vBase`.
  */
-function box(
+export function box(
   out: TownBuilder,
   fr: Frame,
   width: number,
@@ -230,7 +258,7 @@ function box(
  * A pitched roof over a W x D footprint at eaves height `eaves` (world y):
  * a gable (both ends walled up in `wallTint`) or a hip, ridge along r or f.
  */
-function roof(
+export function roof(
   out: TownBuilder,
   fr: Frame,
   width: number,
@@ -421,6 +449,10 @@ function house(
   const ridgeAlongR = options.ridgeAlongR ?? rand(seed * 977, 1) < 0.78;
   const span = ridgeAlongR ? depth : width;
   const slate = rand(seed * 977, 2) < 0.42;
+  const wall = options.wall ?? WALLS[Math.floor(rand(seed * 977, 5) * WALLS.length)];
+  // finHills: brick goes under the darkest slate. Under tile, roof and wall were one
+  // brown lump at dusk.
+  const brick = FIN_TOWN && (wall === WALLS[0] || wall === WALLS[5]);
   const pitch =
     HILL_TOWN.pitch[0] + (HILL_TOWN.pitch[1] - HILL_TOWN.pitch[0]) * rand(seed * 977, 3);
   return {
@@ -436,8 +468,10 @@ function house(
     style: options.style ?? (rand(seed * 977, 4) < 0.3 ? 'hip' : 'gable'),
     ridgeAlongR,
     rise: options.style === 'spire' ? HILL_TOWN.church.spire : Math.min(4.6, (span / 2) * pitch),
-    wall: options.wall ?? WALLS[Math.floor(rand(seed * 977, 5) * WALLS.length)],
-    roof: options.roof ?? (slate ? SLATE : TILE)[Math.floor(rand(seed * 977, 6) * 3)],
+    wall,
+    roof:
+      options.roof ??
+      (brick ? SLATE[2] : (slate ? SLATE : TILE)[Math.floor(rand(seed * 977, 6) * 3)]),
     front: options.front ?? TOWN_KIND.wall,
     sides: options.sides ?? TOWN_KIND.wall,
     chimneys:
@@ -572,7 +606,7 @@ function buildHouse(out: TownBuilder, h: TownHouse) {
 }
 
 /** A run of wall or hedge between two points, stepped down a slope in pieces of about 3 m. */
-function boundary(
+export function boundary(
   out: TownBuilder,
   a: [number, number],
   b: [number, number],
@@ -613,6 +647,74 @@ function boundary(
   }
 }
 
+/**
+ * endTown: a hedge in the town's own mesh, one unbroken body along its line: wide at the
+ * foot, narrow and uneven on top, following the ground. `boundary` makes it of boxes, and
+ * below the terraces those stood like a row of green stairs.
+ */
+export function hedgerow(
+  out: TownBuilder,
+  line: ReadonlyArray<readonly [number, number]>,
+  height: number,
+  tint: THREE.Color,
+  groundAt: GroundAt,
+  seed: number
+) {
+  const stations: Array<{ x: number; z: number; w: number; foot: number; top: number }> = [];
+  line.forEach(([x, z], i) => {
+    const [x0, z0] = line[Math.max(0, i - 1)];
+    const steps = i ? Math.max(1, Math.round(Math.hypot(x - x0, z - z0) / 2.6)) : 1;
+    for (let k = 1; k <= steps; k++) {
+      const n = stations.length;
+      const px = x0 + ((x - x0) * k) / steps,
+        pz = z0 + ((z - z0) * k) / steps;
+      const foot = groundAt(px, pz);
+      stations.push({
+        x: px,
+        z: pz,
+        w: 0.55 + 0.35 * rand(seed + n, 21),
+        foot,
+        top: foot + height * (0.72 + 0.5 * rand(seed + n, 22)),
+      });
+    }
+  });
+  // Each station's five points: foot, shoulder, crown, shoulder, foot.
+  const rings = stations.map((s, i) => {
+    const a = stations[Math.max(0, i - 1)],
+      b = stations[Math.min(stations.length - 1, i + 1)];
+    const run = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const nx = -(b.z - a.z) / run,
+      nz = (b.x - a.x) / run;
+    const end = i === 0 || i === stations.length - 1 ? 0.12 : 1;
+    const shoulder = s.foot + (s.top - s.foot) * 0.68 * end;
+    const at = (side: number, y: number): V3 => [s.x + nx * side, y, s.z + nz * side];
+    return [
+      at(-s.w, s.foot - 0.4),
+      at(-s.w * 0.85, shoulder),
+      at((rand(seed + i, 23) - 0.5) * 0.4, s.foot + (s.top - s.foot) * end),
+      at(s.w * 0.85, shoulder),
+      at(s.w, s.foot - 0.4),
+    ];
+  });
+  const up = [0, 0.68 * height, height, 0.68 * height, 0];
+  for (let i = 1; i < rings.length; i++)
+    for (let k = 1; k < 5; k++) {
+      out.face(
+        [rings[i - 1][k - 1], rings[i - 1][k], rings[i][k], rings[i][k - 1]],
+        [
+          [0, up[k - 1]],
+          [0, up[k]],
+          [2.6, up[k]],
+          [2.6, up[k - 1]],
+        ],
+        tint,
+        TOWN_KIND.hedge,
+        seed,
+        height
+      );
+    }
+}
+
 export interface TownTree {
   readonly x: number;
   readonly y: number;
@@ -620,6 +722,11 @@ export interface TownTree {
   readonly scale: number;
   readonly tone: number;
   readonly dress: boolean;
+  /** endHills: which tree it is (`hillGrove.ts`). */
+  readonly form?: GroveForm;
+  /** endTown: its breadth and height over the crown's own. */
+  readonly wide?: number;
+  readonly tall?: number;
 }
 
 /** One trunk under each crown: the crowns' own habit starts 1.6 scale units up. */
@@ -652,6 +759,14 @@ export interface HillTownLayout {
   readonly trees: TownTree[];
   readonly patches: HillDressPatch[];
   readonly geometry: THREE.BufferGeometry;
+  /** endTown: garden and paddock hedges, for the grove to grow (endHills). */
+  readonly hedges?: HedgeRun[];
+}
+
+/** endTown: what a town set out in streets adds to. */
+export interface TownParts extends Pick<HillTownLayout, 'houses' | 'trees' | 'patches'> {
+  readonly out: TownBuilder;
+  readonly hedges: HedgeRun[];
 }
 
 /**
@@ -664,16 +779,28 @@ export function buildHillTown(
   lotTrees: ReadonlyArray<{ x: number; z: number; radius: number }>,
   dress: HillDressLayout,
   groundAt: GroundAt,
-  churchLot: number
+  churchLot: number,
+  /** endTown: a town laid out in streets, built in the place of the lots (`hillTerraces.ts`). */
+  streets?: (town: TownParts) => void
 ): HillTownLayout {
+  // ART endTown: the lots and what stands on them go when endTown is on for good.
+  if (streets) lots = lotTrees = [];
   const out = new TownBuilder();
   const houses: TownHouse[] = [];
   const trees: TownTree[] = [];
   const patches: HillDressPatch[] = [];
   const stone = colour(STONE),
     hedge = colour(HEDGE);
-  const seatTree = (x: number, z: number, scale: number, tone: number, dressTree: boolean) => {
-    const r = 1.6 * scale;
+  const seatTree = (
+    x: number,
+    z: number,
+    scale: number,
+    tone: number,
+    dressTree: boolean,
+    // endHills: the town's own trees are orchard and garden trees.
+    form: GroveForm | undefined = END_HILLS ? (tone < 0.7 ? 'maple' : 'lime') : undefined
+  ) => {
+    const r = form ? 0.5 * scale : 1.6 * scale;
     const y = Math.min(
       groundAt(x, z),
       groundAt(x + r, z),
@@ -681,8 +808,13 @@ export function buildHillTown(
       groundAt(x, z + r),
       groundAt(x, z - r)
     );
-    trees.push({ x, y, z, scale, tone, dress: dressTree });
-    patches.push({ x, z, radius: 1.8 * scale, kind: 'shade' });
+    trees.push({ x, y, z, scale, tone, dress: dressTree, form });
+    patches.push({
+      x,
+      z,
+      radius: form ? groveShade(form) * scale : 1.8 * scale,
+      kind: 'shade',
+    });
   };
   // The nave takes the church's neighbour along its row.
   const naveLot = churchLot + 3 < lots.length ? churchLot + 3 : churchLot - 3;
@@ -749,10 +881,12 @@ export function buildHillTown(
     // A lot is a short terrace: houses about 5.4 m wide, each its own height,
     // colour and roof, a few set back from the street line.
     const count = Math.max(1, Math.round(lot.width / HILL_TOWN.house));
-    const shares = Array.from({ length: count }, (_, i) => 0.8 + rand(index * 13 + i, 10) * 0.4);
+    const shares = Array.from({ length: count }, (_, i) =>
+      FIN_TOWN ? 0.65 + rand(index * 13 + i, 10) * 0.8 : 0.8 + rand(index * 13 + i, 10) * 0.4
+    );
     const total = shares.reduce((a, b) => a + b, 0);
     let u = -lot.width / 2;
-    const [lowEaves, highEaves] = HILL_TOWN.eaves[lot.districtBand];
+    const [lowEaves, highEaves] = EAVES[lot.districtBand];
     const landmark = rand(index, 11) > 0.86;
     shares.forEach((share, i) => {
       const width = (lot.width * share) / total;
@@ -771,7 +905,7 @@ export function buildHillTown(
         house(frameOf(x, z, lot.yaw), lot.yaw, width - 0.02, depth, eaves, groundAt, seed, {
           front: arcade ? TOWN_KIND.arcade : shop ? TOWN_KIND.shop : TOWN_KIND.wall,
           // A Dutch gable to the street now and then.
-          ridgeAlongR: rand(seed, 17) < 0.82,
+          ridgeAlongR: rand(seed, 17) < (FIN_TOWN ? 0.6 : 0.82),
         })
       );
       u += width;
@@ -861,6 +995,8 @@ export function buildHillTown(
   lotTrees.forEach((tree, i) =>
     seatTree(tree.x, tree.z, Math.max(0.8, tree.radius / 2.3), rand(i, 30), false)
   );
+  const hedges: HedgeRun[] = [];
+  streets?.({ out, houses, trees, patches, hedges });
   // The near hill: farmsteads, field gates and trees (atmHillDress).
   dress.farmsteads.forEach((farm, f) => {
     const fr = frameOf(farm.x, farm.z, farm.yaw);
@@ -885,15 +1021,16 @@ export function buildHillTown(
     place(-6, 5, 9, 6.5, 5.4, {
       style: 'gable',
       ridgeAlongR: true,
-      wall: WALLS[f % 2],
-      roof: TILE[f % 3],
+      wall: FIN_TOWN ? WALLS[[3, 1, 4][f % 3]] : WALLS[f % 2],
+      roof: FIN_TOWN ? SLATE[f % 3] : TILE[f % 3],
       chimneys: 2,
     });
     place(6, -3, 15, 8, 5, {
       style: 'gable',
       ridgeAlongR: true,
-      wall: f === 1 ? '#4a3f37' : BRICK,
-      roof: f === 1 ? TILE[0] : SLATE[1],
+      // finHills: field stone, or boards tarred black. Red barns are another country's.
+      wall: FIN_TOWN ? (f === 1 ? '#2b2723' : '#a89a80') : f === 1 ? '#4a3f37' : BRICK,
+      roof: f === 1 ? TILE[FIN_TOWN ? 1 : 0] : SLATE[1],
       front: TOWN_KIND.arcade,
       sides: TOWN_KIND.plain,
       chimneys: 0,
@@ -925,15 +1062,31 @@ export function buildHillTown(
     for (const rail of [0.35, 0.7, 1.05])
       box(out, fr, 3.6, 0.07, g + rail - 0.04, g + rail + 0.04, tint, [k, k, k, k], 0.5, 99, g, k);
   }
-  for (const tree of dress.trees) seatTree(tree.x, tree.z, tree.scale, tree.tone, true);
-  for (const tree of trees) trunk(out, tree);
-  return { houses, trees, patches, geometry: out.geometry() };
+  for (const tree of dress.trees) seatTree(tree.x, tree.z, tree.scale, tree.tone, true, tree.form);
+  if (END_HILLS) {
+    const k = TOWN_KIND.plain + DRESS;
+    const face: StockFace = (points, tint) =>
+      out.face(
+        points,
+        points.map(() => [0, 0]),
+        colour(tint),
+        k,
+        0.5,
+        99
+      );
+    for (const tree of trees) growBole(face, tree);
+    putStock(face, groundAt, (x, z) => hillKeepOut(x, z) > 0.5);
+  } else
+    // ART endHills: `trunk` goes when endHills is on for good.
+    for (const tree of trees) trunk(out, tree);
+  return { houses, trees, patches, geometry: out.geometry(), hedges };
 }
 
 /** Lamp level x 1.45 (as the old window material's emissive), set each frame. */
 export const TOWN_LAMP = { value: 0 };
 // v2: desaturated and lifted toward the air with distance (look9 overview 17.25).
 export const HILL_TOWN_CACHE_KEY = 'millos-hill-town-v2';
+const FIN_KEY = END_TOWN ? '_streets5' : FIN_TOWN ? '_slate1' : '';
 /** Row air by the lot's radius, as the old town's (NEAR_CITY_ROW_AIR). */
 // 0.22 greyed the back row's render to the hill's own tone (v12-noon packing).
 const ROW_AIR = { from: 352, to: 386, air: 0.15 } as const;
@@ -956,7 +1109,7 @@ if ((aTown.w >= ${DRESS.toFixed(1)} ? uAtmHillDress : uAtmCityTown) < 0.5) gl_Po
 `;
 const TOWN_FRAGMENT_PARS = /* glsl */ `
 uniform float uTownLamp;
-uniform float uAtmHillAir;
+${FIN_TOWN ? 'uniform float uTownKeyGain;\n' : ''}uniform float uAtmHillAir;
 uniform float uAtmHazeWarm;
 varying vec4 vTown;
 varying vec2 vTownBay;
@@ -976,6 +1129,52 @@ float townNoise(vec2 p) {
 // 1 inside |x| < h, antialiased over a pixel of w.
 float townIn(float x, float h, float w) { return smoothstep(h + w, h - w, abs(x)); }
 `;
+/**
+ * endTown: a house front as a mason leaves it. Every sash has a stone lintel and a sill,
+ * every door its case and a light over it, so a brick wall shows a row of pale strokes
+ * where it showed dark spots. `townStone` is written into the wall after the frames.
+ */
+const END_UPPER = END_TOWN
+  ? /* glsl */ `
+      townStone = (townIn(lx, ww + 0.17, tw.x) * townIn(ly - 2.43, 0.13, tw.y)
+        + townIn(lx, ww + 0.13, tw.x) * townIn(ly - 0.76, 0.085, tw.y)) * upper;
+      glassMask *= 1.0 - 0.8 * townIn(ly - 1.575, 0.045, tw.y);`
+  : '';
+const END_GROUND = END_TOWN
+  ? /* glsl */ `
+        float below = 1.0 - step(0.0, up);
+        townStone += below * (door
+          ? townIn(lx, 0.68, tw.x) * smoothstep(2.62 + tw.y, 2.62 - tw.y, tf.y) - d - townIn(lx, 0.44, tw.x) * townIn(tf.y - 2.31, 0.13, tw.y)
+          : townIn(lx, ww + 0.17, tw.x) * townIn(tf.y - 2.45, 0.13, tw.y) + townIn(lx, ww + 0.13, tw.x) * townIn(tf.y - 0.79, 0.085, tw.y));
+        if (door) glassMask += below * townIn(lx, 0.44, tw.x) * townIn(tf.y - 2.31, 0.13, tw.y);`
+  : '';
+/**
+ * endTown: slates seen as slates. Each is a little lighter or darker than the next, the
+ * ridge has its line of pale tiles, a gabled roof its stone verges (a roof carries its
+ * length, less than nothing, in the facade's bay) and the rain washes soot down from the
+ * stacks at its ends.
+ */
+const END_ROOF = END_TOWN
+  ? /* glsl */ `
+    {
+      vec2 slate = vec2(tf.x / 0.62, tf.y / 0.4);
+      slate.x += 0.5 * mod(floor(slate.y), 2.0);
+      float slateSeen = 1.0 - smoothstep(0.3, 0.8, max(tw.x / 0.62, tw.y / 0.4));
+      tAlbedo *= 1.0 + 0.34 * (townHash(floor(slate) + floor(townSeed * 41.0)) - 0.5) * slateSeen;
+      // Broader courses, laid at another time or from another cart, last further off.
+      float lay = tf.y / 1.15;
+      tAlbedo *= 1.0 + 0.2 * (townHash(vec2(floor(lay), floor(townSeed * 77.0))) - 0.5) * (1.0 - smoothstep(0.3, 0.8, tw.y / 1.15));
+      float roofLong = -vTownBay.x;
+      float verge = 0.0;
+      if (roofLong > 0.0) {
+        float roofEnd = min(tf.x, roofLong - tf.x);
+        tAlbedo *= 1.0 - 0.2 * (1.0 - smoothstep(0.3, 1.7, roofEnd)) * smoothstep(0.25, 1.0, tf.y / tH);
+        verge = (1.0 - smoothstep(0.17 - tw.x, 0.17 + tw.x, roofEnd)) * min(1.0, 0.3 / tw.x);
+      }
+      float ridgeTile = smoothstep(tH - 0.24 - tw.y, tH - 0.24 + tw.y, tf.y) * min(1.0, 0.36 / tw.y);
+      tAlbedo = mix(tAlbedo, tAlbedo * 1.35 + vec3(0.05, 0.044, 0.036), max(verge * 0.8, ridgeTile));
+    }`
+  : '';
 const TOWN_COLOR = /* glsl */ `
 {
   float townCode = floor(vTown.w + 0.001);
@@ -999,7 +1198,7 @@ const TOWN_COLOR = /* glsl */ `
     float floorId = floor(up / storey);
     float ly = up - floorId * storey;
     float ww = min(0.52, bay * 0.21);
-    float glassMask = 0.0, frameMask = 0.0, darkMask = 0.0, fasciaMask = 0.0, glowLevel = 0.0;
+    float glassMask = 0.0, frameMask = 0.0, darkMask = 0.0, fasciaMask = 0.0, glowLevel = 0.0;${END_TOWN ? '\n    float townStone = 0.0;' : ''}
     float lit = step(0.48, townHash(vec2(bayId * 1.7 + townSeed * 91.0, floorId * 3.1 + 7.0)));
     if (townKind > 6.5) {
       // Church: the tower's one belfry opening a face, the nave's tall lancets.
@@ -1020,7 +1219,7 @@ const TOWN_COLOR = /* glsl */ `
       float outer = townIn(lx, ww, tw.x) * townIn(ly - 1.575, 0.725, tw.y) * upper;
       float inner = townIn(lx, ww - 0.09, tw.x) * townIn(ly - 1.575, 0.635, tw.y) * upper;
       glassMask = inner;
-      frameMask = outer - inner;
+      frameMask = outer - inner;${END_UPPER}
       glowLevel = lit;
       if (townKind < 0.5) {
         // Ground floor: a window a bay and a door in one.
@@ -1028,7 +1227,7 @@ const TOWN_COLOR = /* glsl */ `
         float gOuter = townIn(lx, ww, tw.x) * townIn(tf.y - 1.6, 0.72, tw.y) * (1.0 - step(0.0, up));
         float gInner = townIn(lx, ww - 0.09, tw.x) * townIn(tf.y - 1.6, 0.63, tw.y) * (1.0 - step(0.0, up));
         float d = townIn(lx, 0.48, tw.x) * smoothstep(2.15 + tw.y, 2.15 - tw.y, tf.y);
-        if (door) { fasciaMask = d; } else { glassMask += gInner; frameMask += gOuter - gInner; }
+        if (door) { fasciaMask = d; } else { glassMask += gInner; frameMask += gOuter - gInner; }${END_GROUND}
       } else if (townKind < 1.5) {
         // Shopfront: glazing between piers over a stall riser, a painted fascia.
         float shop = townIn(lx, bay * 0.5 - 0.22, tw.x) * smoothstep(0.5 - tw.y, 0.5 + tw.y, tf.y)
@@ -1045,8 +1244,16 @@ const TOWN_COLOR = /* glsl */ `
     }
     // The facade's rhythm reads to about 0.3 m a pixel, then settles to its
     // mean so it never aliases: glass about a sixth of the wall.
-    float settle = smoothstep(0.28, 0.6, tfp);
-    float frameSeen = 1.0 - smoothstep(0.03, 0.09, tfp);
+    float settle = smoothstep(${FIN_TOWN ? '0.6, 1.1' : '0.28, 0.6'}, tfp);
+${
+  FIN_TOWN
+    ? `    // Past that the panes of a storey run together to one dark band, which still says
+    // how many storeys a house has; it settles in its turn by 2 m a pixel.
+    float townBand = mix(0.3 * townIn((up >= 0.0 ? ly : tf.y) - 1.575, 0.725, tw.y) * step(tf.y, tH - 0.4),
+      0.16, smoothstep(1.1, 2.0, tw.y))${END_TOWN ? ' * step(vTownBay.x, 50.0)' : ''};
+`
+    : ''
+}    float frameSeen = 1.0 - smoothstep(0.03, 0.09, tfp);
     vec3 frameTone = vec3(0.6, 0.58, 0.52);
     vec3 glass = vec3(0.03, 0.04, 0.05) + vec3(0.035, 0.045, 0.06) * townHash(vec2(bayId + townSeed * 37.0, floorId));
     glass = mix(glass, frameTone, 0.22 * (1.0 - frameSeen));
@@ -1058,11 +1265,16 @@ const TOWN_COLOR = /* glsl */ `
     float bandLine = gf + floor((tf.y - gf) / storey + 0.5) * storey;
     tAlbedo *= 1.0 - 0.13 * townIn(tf.y - bandLine, 0.1, tw.y) * step(gf - 0.3, tf.y) * step(tf.y, tH - 0.6)
       * (1.0 - smoothstep(0.07, 0.15, tw.y));
-    tAlbedo *= 1.0 - 0.5 * smoothstep(tH - 0.85, tH - 0.02, tf.y) * step(tf.y, tH);
+    tAlbedo *= 1.0 - 0.5 * smoothstep(tH - ${END_TOWN ? '0.6' : '0.85'}, tH - 0.02, tf.y) * step(tf.y, tH);
     tAlbedo *= 0.93 + 0.14 * tGrain;
     vec3 wallTone = tAlbedo;
     tAlbedo = mix(tAlbedo, frameTone, frameMask * frameSeen * (1.0 - settle));
-    tAlbedo = mix(tAlbedo, glass, mix(glassMask, 0.16, settle));
+${
+  END_TOWN
+    ? `    tAlbedo = mix(tAlbedo, vec3(0.40, 0.365, 0.29) * (0.85 + 0.3 * tGrain), clamp(townStone, 0.0, 1.0) * (1.0 - smoothstep(0.22, 0.5, tfp)));
+`
+    : ''
+}    tAlbedo = mix(tAlbedo, glass, mix(glassMask, ${FIN_TOWN ? 'townBand' : '0.16'}, settle));
     tAlbedo = mix(tAlbedo, fascia, fasciaMask * (1.0 - settle * 0.6));
     tAlbedo = mix(tAlbedo, wallTone * 0.08, darkMask * (1.0 - settle * 0.5));
     float glowMask = mix(glassMask, 0.16, settle) * glowLevel;
@@ -1073,9 +1285,9 @@ const TOWN_COLOR = /* glsl */ `
     // and the weathering of old tile and slate.
     float course = townIn(fract(tf.y / 0.3) - 0.5, 0.36, tw.y / 0.3 + 0.02);
     tAlbedo *= 1.0 - 0.22 * (1.0 - course) * (1.0 - smoothstep(0.05, 0.11, tw.y));
-    tAlbedo *= 1.0 - 0.18 * smoothstep(tH - 0.32 - tw.y, tH - 0.32 + tw.y, tf.y);
+    tAlbedo *= 1.0 - ${END_TOWN ? '0.0' : '0.18'} * smoothstep(tH - 0.32 - tw.y, tH - 0.32 + tw.y, tf.y);
     tAlbedo *= 1.0 - 0.3 * smoothstep(0.18 + tw.y, 0.18 - tw.y, tf.y);
-    tAlbedo *= 0.84 + 0.32 * tGrain;
+    tAlbedo *= 0.84 + 0.32 * tGrain;${END_ROOF}
     tAlbedo = mix(tAlbedo, vec3(0.16, 0.17, 0.09), 0.2 * smoothstep(0.6, 0.8, townNoise(vTownPos.xz * 1.3 + 9.0)));
   } else if (townKind < 4.5) {
     // STONE: coursed, a paler coping.
@@ -1095,6 +1307,50 @@ const TOWN_COLOR = /* glsl */ `
 }
 `;
 
+/** endTown: how far the sun, not the sky, lights this wall: 0 in its own shade, 1 square on. */
+const TOWN_SUN_SHARE = /* glsl */ `
+  float townDirect = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722));
+  townSunny = smoothstep(0.25, 0.65,
+    townDirect / max(townDirect + dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), 1e-4));`;
+
+/**
+ * finHills: the key is raised 2.4 times toward sunset for level ground, which a low sun
+ * hardly lights. A wall that faces it took all of it and burned to one salmon card with
+ * its roof. Three quarters of the raise come back out here, as in the hall and on the
+ * silos, and half of its amber: on brick and cream together that is what read as pink.
+ */
+const TOWN_LOW_SUN = /* glsl */ `${END_TOWN ? 'float townSunny;' : ''}
+{
+  float townKey = mix(1.0, 1.0 / max(uTownKeyGain, 1.0), ${END_TOWN ? '0.62' : '0.75'});
+  reflectedLight.directDiffuse *= townKey;
+  vec3 townSun = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.13, 1.01, 0.72);
+  reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, townSun,
+    0.65 * smoothstep(1.15, 2.0, uTownKeyGain));
+  reflectedLight.directSpecular *= townKey;${END_TOWN ? TOWN_SUN_SHARE : ''}
+}`;
+/**
+ * And the evening's lilac haze over warm walls made candy pink. The town's share of the
+ * air goes to its own grey, a little cool, as the sun goes down; no lighter, no darker.
+ */
+const TOWN_COOL_AIR = /* glsl */ `
+        float townPink = max(0.0, min(gl_FragColor.r, gl_FragColor.b) - gl_FragColor.g) * ${END_TOWN ? 'max(townDusk, townFar)' : 'townDusk'};
+        gl_FragColor.rgb += ${END_TOWN ? 'mix(vec3(-0.75, 0.5, -0.6), vec3(-0.5, 0.2, -0.42), townDusk)' : 'vec3(-0.75, 0.5, -0.6)'} * townPink;
+        // What is left redder than amber is brick gone to rose: half of it turns to brown.
+        float townRose = max(0.0, gl_FragColor.r - 2.0 * gl_FragColor.g + gl_FragColor.b) * ${END_TOWN ? 'max(0.65, townFar)' : 'townDusk'};
+        gl_FragColor.rgb += vec3(-0.26, 0.14, 0.0) * townRose;${
+          END_TOWN
+            ? `
+        // A wall the evening sun lies on stays amber through the air; its shaded end does not.
+        // Not its roof or a hedge, and not under rain, whose light has no side.
+        #ifdef FOG_EXP2
+        townSunny *= 1.0 - smoothstep(0.0033, 0.0038, abs(fogDensity));
+        #endif
+        float townFace = mod(floor(vTown.w + 0.001), ${DRESS.toFixed(1)});
+        gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(1.15, 0.985, 0.82), vec3(1.09, 0.98, 0.9), townFar),
+          townSunny * townDusk * (townFace == ${TOWN_KIND.roof.toFixed(1)} || townFace == ${TOWN_KIND.hedge.toFixed(1)} ? 0.2 : 1.0));`
+            : ''
+        }`;
+
 /** The town's one material: vertex albedo, facade drawn from `aTown`, the hill's air. */
 export function createHillTownMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -1105,6 +1361,7 @@ export function createHillTownMaterial(): THREE.MeshStandardMaterial {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTownLamp = TOWN_LAMP;
+    if (FIN_TOWN) shader.uniforms.uTownKeyGain = LOW_SUN_KEY_GAIN_APPLIED;
     shader.uniforms.uAtmCityTown = ATM_CITY_TOWN;
     shader.uniforms.uAtmHillDress = ATM_HILL_DRESS;
     shader.uniforms.uAtmHillAir = visualTerm('atmHillAir');
@@ -1129,16 +1386,23 @@ export function createHillTownMaterial(): THREE.MeshStandardMaterial {
         // air, and at 17.25 it read as pink-red pasted fragments (look9
         // overview). Desaturated and lifted toward the air with distance;
         // the luminance keeps walls, roofs and shaded sides apart.
+        ${FIN_TOWN ? 'float townDusk = smoothstep(1.15, 2.0, uTownKeyGain);' : ''}
         float townFar = smoothstep(260.0, 600.0, length(vFogViewPosition)) * uAtmHillAir;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.6 * townFar);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, ${HILL_AIR_COLOUR}, 0.25 * townFar);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), ${END_TOWN ? 'mix(0.12, 0.12 + 0.3 * (1.0 - townSunny), townDusk)' : FIN_TOWN ? 'mix(0.3, 0.7, townDusk)' : '0.6'} * townFar);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, ${HILL_AIR_COLOUR}, ${END_TOWN ? '0.06' : '0.25'} * townFar);
         // Each street back stands in a little more air (NEAR_CITY_ROW_AIR).
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor,
-          smoothstep(${ROW_AIR.from.toFixed(1)}, ${ROW_AIR.to.toFixed(1)}, length(vTownPos.xz)) * ${ROW_AIR.air.toFixed(2)} * uAtmHillAir);
+          smoothstep(${ROW_AIR.from.toFixed(1)}, ${ROW_AIR.to.toFixed(1)}, length(vTownPos.xz)) * ${(END_TOWN ? 0.04 : ROW_AIR.air).toFixed(2)} * uAtmHillAir);
+        ${FIN_TOWN ? TOWN_COOL_AIR : ''}
         #endif`
       );
+    if (FIN_TOWN)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>\n${TOWN_LOW_SUN}`
+      );
   };
-  material.customProgramCacheKey = () => HILL_TOWN_CACHE_KEY;
+  material.customProgramCacheKey = () => HILL_TOWN_CACHE_KEY + FIN_KEY;
   return material;
 }
 
@@ -1159,9 +1423,12 @@ export function createHillFoliageMaterial(): THREE.MeshStandardMaterial {
         '#include <common>\nuniform float uAtmHillAir;\nuniform float uAtmHazeWarm;'
       )
       .replace('#include <fog_fragment>', `#include <fog_fragment>\n${HILL_BACKDROP_AIR_GLSL}`);
+    shader.fragmentShader = seasonHillCrown(shader.fragmentShader);
   };
-  material.customProgramCacheKey = () => `${innerKey()}${HILL_FOLIAGE_CACHE_SUFFIX}`;
-  return material;
+  // finHills: the backdrop's air is another number, so another program.
+  material.customProgramCacheKey = () =>
+    `${innerKey()}${HILL_FOLIAGE_CACHE_SUFFIX}${FIN_TOWN ? '_air30' : ''}${END_TOWN ? '_shower2' : ''}`;
+  return END_HILLS ? plantGrove(material) : material;
 }
 
 export * from './hillStreet';

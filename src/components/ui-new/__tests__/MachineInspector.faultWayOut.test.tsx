@@ -66,7 +66,7 @@ describe.each([
     fireEvent.click(screen.getByText(/^(Inspect|Inspecionar)/));
 
     const maintain = screen.getByRole('button', { name: /Perform Maintenance|Fazer manutenção/ });
-    const restart = screen.getByRole('button', { name: /^(Restart Unit|Reiniciar unidade)$/ });
+    const restart = screen.getByRole('button', { name: /^(Restart Unit|Reiniciar máquina)$/ });
     expect(maintain).toBeDisabled();
     expect(restart).toBeDisabled();
     expect(maintain).toHaveAccessibleDescription(reason);

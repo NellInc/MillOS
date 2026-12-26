@@ -13,6 +13,7 @@ import { getRiverbankHedgePosition } from './riverbankHedgeGrounding';
 import { HedgeFoliage, HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';
 import { BROADLEAF_MATERIAL, BROADLEAF_DEPTH } from '../scenery/InstancedFoliage';
 import { WIND_UNIFORMS } from '../scenery/WindDriver';
+import { GUST } from '../../shaders/gustField';
 import { WORLD_SURFACE_CACHE_KEY, WORLD_SURFACE_STRENGTH } from '../../utils/worldSurface';
 import { FOLIAGE_SHADING_VERSION } from '../scenery/foliageShading';
 
@@ -526,7 +527,8 @@ it('preserves composed world-rest foliage, wind-synced depth, shared uniforms, a
   );
   const colorUniforms = color.uniforms as Record<string, unknown>,
     depthUniforms = depth.uniforms as Record<string, unknown>;
-  for (const [name, uniform] of Object.entries(WIND_UNIFORMS)) {
+  // The gusts (E6) bring their own force in place of the older one.
+  for (const [name, uniform] of Object.entries({ ...WIND_UNIFORMS, ...GUST })) {
     expect(colorUniforms[name]).toBe(uniform);
     expect(depthUniforms[name]).toBe(uniform);
   }

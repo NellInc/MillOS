@@ -148,7 +148,7 @@ describe('Pass 2 gameplay, feedback, and mastery upgrades', () => {
     );
   });
 
-  it('shows the AI Partner hindsight ledger and override scorecard in AI view, hidden in compact cards mode', () => {
+  it('shows the AI Partner hindsight ledger in AI view, hidden in compact cards mode', () => {
     const p1 = buildComparedProposal('p-1', 'operator', 'run-on', 'run-on');
     const p2 = buildComparedProposal('p-2', 'partner', 'service', 'run-on');
     usePartnerProposalStore.getState().setProposals([p1, p2], 2);
@@ -159,8 +159,8 @@ describe('Pass 2 gameplay, feedback, and mastery upgrades', () => {
     rerender(<PartnerProposalCards show="all" />);
     const ledger = screen.getByTestId('partner-hindsight-ledger');
     expect(ledger).toHaveTextContent('Hindsight record');
-    expect(ledger).toHaveTextContent('1 / 2 matched best');
-    expect(ledger).toHaveTextContent('1 override beat partner');
+    // Two cards are not a score: the record over every shift is PartnerRecord's.
+    expect(ledger).not.toHaveTextContent(/matched best \d|1 \/ 2|override/);
     expect(within(ledger).getByText('Matched best')).toBeVisible();
     expect(within(ledger).getByText(/Better: Run on/)).toBeVisible();
   });

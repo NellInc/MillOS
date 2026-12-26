@@ -51,7 +51,8 @@ export function LoafPrompt({ compact }: { compact: boolean }) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed top-1/3 left-1/2 z-20 -translate-x-1/2 rounded-xl border border-amber-200/35 bg-slate-950/90 px-3 text-sm font-medium text-amber-100 shadow-md"
+      data-loaf-prompt=""
+      className="pointer-events-none fixed bottom-[max(6.5rem,22%)] left-1/2 z-20 -translate-x-1/2 rounded-xl border border-amber-200/35 bg-slate-950/90 px-3 text-sm font-medium text-amber-100 shadow-md"
     >
       {take ? (
         <button

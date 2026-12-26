@@ -32,6 +32,16 @@
 
 import * as THREE from 'three';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
+import {
+  bindSeason,
+  SEASON_LEAF_COVER,
+  SEASON_LEAF_LIGHT,
+  SEASON_GROWTH_VERTEX,
+  SEASON_GROWTH_VERTEX_PARS,
+  seasonGrowthColour,
+  seasonGrowthPars,
+  type SeasonGrowth,
+} from '../../shaders/seasonShade';
 
 /** The shared strength; `setVisualTerm('folCrown', 0)` removes the term. */
 export const FOL_CROWN = visualTerm('folCrown');
@@ -85,7 +95,7 @@ export const FOL_LAMP_SCATTER = visualTerm('folLampScatter');
 export const FOL_NIGHT_FILL = visualTerm('folNightFill');
 
 /** Bump by hand whenever the GLSL below changes (program cache key). */
-export const FOLIAGE_SHADING_VERSION = 'fol8';
+export const FOLIAGE_SHADING_VERSION = 'fol9';
 
 const VERTEX_PARS = /* glsl */ `
 varying float vFolDepth;
@@ -163,8 +173,16 @@ void RE_Direct_Foliage( const in IncidentLight lightIn, const in vec3 geometryPo
 #define MILLOS_SUN_BACKLIT
 `;
 
+/**
+ * Edge smoothing (4 samples) also shades a pixel whose middle lies outside the
+ * card and reads the card's colour there by running its slope on past the edge.
+ * On a petal or a leaf seen edge-on that slope is steep, so the colour came out
+ * far below 0 and left a black point beside the plant, or far above 1 and left
+ * a white one. fol9 holds the colour, and the crown depth further down, to what
+ * a card can be.
+ */
 const FRAGMENT_COLOR = /* glsl */ `
-  diffuseColor.rgb *= vFolTint;
+  diffuseColor.rgb = clamp( diffuseColor.rgb, 0.0, 1.0 ) * vFolTint;
 `;
 
 /**
@@ -200,13 +218,14 @@ const FRAGMENT_LIGHT_END = /* glsl */ `
     #if NUM_DIR_LIGHTS > 0
       folNight = ( 1.0 - smoothstep( 0.05, 0.6, dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ) * uFolNightFill;
     #endif
-    float folSky = 1.0 - 0.45 * vFolDepth * ( 1.0 - 0.7 * folNight );
+    float folIn = clamp( vFolDepth, 0.0, 1.0 );
+    float folSky = 1.0 - 0.45 * folIn * ( 1.0 - 0.7 * folNight );
     vec3 folLeafHue = diffuseColor.rgb / max( max( diffuseColor.r, diffuseColor.g ), 1e-4 );
     vec3 folSheen = mix( vec3( 1.0 ), folLeafHue * 0.35, uFolCrown );
     reflectedLight.indirectDiffuse *= folSky;
     reflectedLight.indirectSpecular *= folSky * folSheen;
     reflectedLight.directSpecular *= mix( vec3( 1.0 ), folLeafHue * 0.6, uFolCrown );
-    reflectedLight.directDiffuse *= 1.0 - 0.2 * vFolDepth;
+    reflectedLight.directDiffuse *= 1.0 - 0.2 * folIn;
   }
 `;
 
@@ -218,9 +237,16 @@ type CompileHook = (
 /**
  * Compose the crown shading onto a standard material that may already carry
  * an injection (the wind). The caller owns the cache key; include
- * `FOLIAGE_SHADING_VERSION` in it.
+ * `FOLIAGE_SHADING_VERSION` in it. `growth` is what the year does to it (E17):
+ * materials that differ in it need cache keys that differ.
  */
-export function applyFoliageShading<T extends THREE.MeshStandardMaterial>(material: T): T {
+export function applyFoliageShading<T extends THREE.MeshStandardMaterial>(
+  material: T,
+  growth: SeasonGrowth = 'leaf'
+): T {
+  // A tree minds its own leaves; the surface only has to know it (E17).
+  const grown = seasonGrowthPars(growth);
+  const seasonPars = growth === 'tree' ? '' : grown;
   const host: CompileHook | null = Object.hasOwn(material, 'onBeforeCompile')
     ? (material.onBeforeCompile as CompileHook)
     : null;
@@ -229,20 +255,33 @@ export function applyFoliageShading<T extends THREE.MeshStandardMaterial>(materi
     shader.uniforms.uFolCrown = FOL_CROWN;
     shader.uniforms.uFolLampScatter = FOL_LAMP_SCATTER;
     shader.uniforms.uFolNightFill = FOL_NIGHT_FILL;
+    if (seasonPars) bindSeason(shader.uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_PARS}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
+      .replace(
+        '#include <common>',
+        `#include <common>\n${VERTEX_PARS}${seasonPars && SEASON_GROWTH_VERTEX_PARS}`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n${seasonPars ? VERTEX_BODY.replace(/\}\s*$/, `${SEASON_GROWTH_VERTEX}  }\n`) : VERTEX_BODY}`
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}`)
       .replace(
         '#include <lights_physical_pars_fragment>',
-        `#include <lights_physical_pars_fragment>\n${FRAGMENT_LIGHT_PARS}`
+        `#include <lights_physical_pars_fragment>\n${FRAGMENT_LIGHT_PARS}${grown}`
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_COLOR}`)
-      .replace('#include <alphatest_fragment>', FRAGMENT_ALPHA_TEST)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>\n${FRAGMENT_COLOR}${seasonGrowthColour(growth)}`
+      )
+      .replace(
+        '#include <alphatest_fragment>',
+        FRAGMENT_ALPHA_TEST + (growth === 'leaf' ? SEASON_LEAF_COVER : '')
+      )
       .replace(
         '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>\n${FRAGMENT_LIGHT_END}`
+        `#include <lights_fragment_end>\n${FRAGMENT_LIGHT_END}${growth === 'leaf' ? SEASON_LEAF_LIGHT : ''}`
       );
   };
   material.needsUpdate = true;

@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { withOpenQuestion } from '../src/test/openQuestion';
 import { expectNoWcagViolations } from './support/wcag';
 
 interface RuntimeDiagnostics {
@@ -165,6 +166,10 @@ async function waitForCoreExperience(page: Page) {
     });
   });
   await page.goto('/');
+  await waitForCoreScene(page);
+}
+
+async function waitForCoreScene(page: Page) {
   await page.getByRole('button', { name: 'Mill Overview' }).waitFor({ timeout: 240_000 });
   await page.waitForFunction(
     () => document.documentElement.dataset.sceneReady === 'true',
@@ -258,6 +263,24 @@ test.describe('MillOS master refinement runtime', () => {
       overviewSidebar.getByRole('alert', { name: 'Mill Overview unavailable' })
     ).toHaveCount(0);
     await expectNoWcagViolations(page, testInfo, 'mill-overview');
+
+    // A jump scrolls the column only. When a box around the row of buttons could
+    // scroll as well, the row went out of view with the first press.
+    const jumpRow = overviewSidebar.getByRole('navigation', { name: 'Overview sections' });
+    await jumpRow.getByRole('button', { name: 'Shift debrief' }).click();
+    await expect(overviewSidebar.locator('[data-overview-section="debrief"]')).toBeFocused();
+    expect(
+      await jumpRow.evaluate((row) => {
+        for (let box = row.parentElement; box; box = box.parentElement) {
+          box.scrollTop = 200;
+          if (box.scrollTop > 0) return box.className;
+          if (box.hasAttribute('data-context-sidebar')) return null;
+        }
+        return 'outside the sidebar';
+      })
+    ).toBeNull();
+    await expect(jumpRow).toBeInViewport({ ratio: 1 });
+
     await overviewSidebar.getByRole('button', { name: 'Close sidebar panel' }).click();
     await expect(overviewSidebar).toBeHidden();
     await expect(overviewDockButton).toBeFocused();
@@ -266,9 +289,9 @@ test.describe('MillOS master refinement runtime', () => {
     // (12 November 2026, plan item 2.10): Overview is the one entry.
     await expect(page.getByRole('button', { name: 'Production', exact: true })).toHaveCount(0);
 
-    const aiDockButton = page.getByRole('button', { name: 'More workspaces and view controls' });
+    // The partner has its own dock button; SCADA opens from More (or its key, O).
+    const aiDockButton = page.getByRole('button', { name: 'AI Partner', exact: true });
     await aiDockButton.click();
-    await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
     const aiSidebar = page.getByRole('complementary', { name: 'AI Partner sidebar panel' });
     await expect(aiSidebar).toBeVisible();
     await expect(aiSidebar.getByTestId('ai-command-center')).toBeVisible();
@@ -280,8 +303,9 @@ test.describe('MillOS master refinement runtime', () => {
     await expect(aiSidebar).toBeHidden();
     await expect(aiDockButton).toBeFocused();
 
-    const scadaDockButton = page.getByRole('button', { name: 'Simulated SCADA', exact: true });
-    await scadaDockButton.click();
+    const moreDockMenu = page.getByRole('button', { name: 'More workspaces and view controls' });
+    await moreDockMenu.click();
+    await page.getByRole('menuitem', { name: 'Simulated SCADA O', exact: true }).click();
     const scadaSidebar = page.getByRole('complementary', {
       name: 'Simulated SCADA sidebar panel',
     });
@@ -357,7 +381,7 @@ test.describe('MillOS master refinement runtime', () => {
     await expect(workspaceOpener).toBeFocused();
     await scadaSidebar.getByRole('button', { name: 'Close sidebar panel' }).click();
     await expect(scadaSidebar).toBeHidden();
-    await expect(scadaDockButton).toBeFocused();
+    await expect(moreDockMenu).toBeFocused();
 
     const gameInterface = page.getByTestId('game-interface');
     const safetyDockButton = page.getByRole('button', {
@@ -523,6 +547,7 @@ test.describe('MillOS master refinement runtime', () => {
       )
     );
     expect(minimumDockTarget).toBeGreaterThanOrEqual(43.5);
+    await expectNoWcagViolations(page, testInfo, 'mill-phone');
 
     const moreDockButton = page.getByRole('button', {
       name: 'More workspaces and view controls',
@@ -565,5 +590,37 @@ test.describe('MillOS master refinement runtime', () => {
     expect(diagnostics.consoleErrors, diagnostics.consoleErrors.join('\n')).toEqual([]);
     expect(diagnostics.pageErrors, diagnostics.pageErrors.join('\n')).toEqual([]);
     expect(diagnostics.requestFailures, diagnostics.requestFailures.join('\n')).toEqual([]);
+  });
+
+  // A question comes up only in a plant that has been played, so this one is
+  // put into the mill's own save and the page loaded again (withOpenQuestion).
+  test('passes the scan with a partner question waiting, and with its card open', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(900_000);
+    await waitForCoreExperience(page);
+    const save = 'millos-physical-session';
+    const readSave = () => page.evaluate((key) => localStorage.getItem(key), save);
+    await expect.poll(readSave, { timeout: 60_000 }).not.toBeNull();
+    const asked = withOpenQuestion((await readSave())!);
+    // The running page sees a record it did not write and stops saving over it.
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [save, asked]);
+    await page.reload();
+    await waitForCoreScene(page);
+
+    // The guide shows the same question, so the bar's own line stands aside
+    // until the guide is closed.
+    const question = page.getByTestId('hud-question');
+    await expect(page.getByRole('button', { name: /Partner plans to choose/ })).toBeVisible();
+    await expect(question).toHaveCount(0);
+    await expectNoWcagViolations(page, testInfo, 'question-in-guide');
+    await page.getByRole('button', { name: 'Close guided delivery' }).click();
+    await expect(question).toBeVisible();
+    await expectNoWcagViolations(page, testInfo, 'question-waiting');
+    await question.click();
+    const card = page.getByTestId('partner-proposal-proposal-00001');
+    await expect(card).toBeVisible();
+    await expect(card).toBeFocused();
+    await expectNoWcagViolations(page, testInfo, 'question-card');
   });
 });

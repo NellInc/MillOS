@@ -43,7 +43,9 @@ export const PT_MATERIAL: Record<string, string> = {
 };
 // The 'semolina' stream is milled from corn: maize meal, fubá (D17; sources in
 // src/stores/customerNames.messages.ts). The id stays 'semolina'.
-const EN_MATERIAL: Record<string, string> = { semolina: 'cornmeal' };
+// The 'middlings' stock is a feed by-product, so English calls it shorts: middlings
+// are the endosperm pieces the smooth rolls grind. The id stays 'middlings'.
+const EN_MATERIAL: Record<string, string> = { semolina: 'cornmeal', middlings: 'shorts' };
 
 export const overviewPanelMessages = defineMessages({
   en: {
@@ -56,7 +58,7 @@ export const overviewPanelMessages = defineMessages({
     shipped: 'Shipped',
     millingYield: 'Milling extraction',
     packedOutput: 'Packed flour',
-    millfeedOutput: 'Millfeed (bran & middlings)',
+    millfeedOutput: 'Millfeed (bran and shorts)',
     extractionRate: '{pct}% extraction',
     extractionGuide: 'Read extraction guide',
     awaitingFirstTransfer: 'Awaiting first dock transfer',
@@ -76,9 +78,9 @@ export const overviewPanelMessages = defineMessages({
     disposition: (p: { value: string }) => p.value,
     hideTrace: 'Hide trace',
     traceBatch: 'Trace batch',
-    testBatch: 'Test batch',
+    testBatch: 'Test batch · {minutes} min on the bench',
     placeHold: 'Place hold',
-    retestAndRelease: 'Retest and release',
+    retestAndRelease: 'Retest and release · {minutes} min on the bench',
     recallBatch: 'Recall batch',
     recallConfirm:
       'A recall cannot be undone. {kg} kg of {material} in this batch is written off as waste and never ships. Other released batches keep shipping.',
@@ -93,13 +95,13 @@ export const overviewPanelMessages = defineMessages({
     fieldReceipt: 'Last harvest: {kg} kg received in {id}',
     pathJoiner: ' to ',
     labResult: 'Lab result {id}',
-    labGrade: 'Grade {grade}',
+    labGrade: (p: { grade: string }) => `Grade ${p.grade}`,
     labQuality: 'Quality {quality}',
     labOrderMinimum: '{recipe} minimum {minimum}',
     labNotLoadedFor: 'Not loaded for {recipe}',
     labOfferedTo: 'Offered to {recipe}',
     benchAwaiting: 'Awaiting test',
-    benchAwaitingCrew: 'Awaiting test · Quality away, back at {time}',
+    benchAwaitingCrew: 'Awaiting test · Quality away, back {time}',
     benchRunning: 'On the bench: {minutes} min left',
     testFirst: 'Test first',
     readingAsh: 'Ash {value}%',
@@ -238,9 +240,9 @@ export const overviewPanelMessages = defineMessages({
     disposition: (p: { value: string }) => PT_DISPOSITION[p.value] ?? p.value,
     hideTrace: 'Ocultar rastreio',
     traceBatch: 'Rastrear lote',
-    testBatch: 'Testar lote',
+    testBatch: 'Testar lote · {minutes} min na bancada',
     placeHold: 'Reter lote',
-    retestAndRelease: 'Retestar e liberar',
+    retestAndRelease: 'Retestar e liberar · {minutes} min na bancada',
     recallBatch: 'Recolher lote',
     recallConfirm:
       'O recolhimento não pode ser desfeito. {kg} kg de {material} deste lote são baixados como perda e nunca serão expedidos. Os outros lotes liberados continuam sendo expedidos.',
@@ -255,14 +257,14 @@ export const overviewPanelMessages = defineMessages({
     fieldReceipt: 'Última colheita: {kg} kg recebidos no lote {id}',
     pathJoiner: ' para ',
     labResult: 'Resultado de laboratório {id}',
-    labGrade: 'Classe {grade}',
+    labGrade: (p: { grade: string }) => (p.grade === 'FAIL' ? 'Reprovado' : `Classe ${p.grade}`),
     labQuality: 'Qualidade {quality}',
     labOrderMinimum: '{recipe}: mínimo {minimum}',
     labNotLoadedFor: 'Não carregado para {recipe}',
     labOfferedTo: 'Oferecido para {recipe}',
     benchAwaiting: 'Aguardando teste',
-    benchAwaitingCrew: 'Aguardando teste · Qualidade ausente, volta em {time}',
-    benchRunning: 'Na bancada: faltam {minutes} min',
+    benchAwaitingCrew: 'Aguardando teste · a equipe de Qualidade volta no {time}',
+    benchRunning: 'Na bancada: mais {minutes} min',
     testFirst: 'Testar primeiro',
     readingAsh: 'Cinzas {value}%',
     readingSize: 'Granulometria {value} µm',
@@ -298,18 +300,18 @@ export const overviewPanelMessages = defineMessages({
     readingFallingNumber: 'Número de queda {value} s',
     flourSpecGuide: 'Ler guia de especificações da farinha',
 
-    noteRetest: 'Reteste conforme concluído após investigação corretiva',
-    noteRoutineTest: 'Teste de rotina para liberação do lote concluído',
-    noteRetestReleased: 'O reteste conforme liberou o escopo investigado',
+    noteRetest: 'Reteste aprovado após investigação corretiva',
+    noteRoutineTest: 'Teste de rotina concluído para liberação do lote',
+    noteRetestReleased: 'O reteste aprovado liberou o escopo investigado',
     noteRecallInvestigation: 'Investigação para recolhimento direcionado do lote',
     noteRecalled: 'Lote afetado recolhido e isolado da expedição',
-    noteHold: 'Retenção de qualidade direcionada aplicada manualmente',
+    noteHold: 'Retenção de qualidade aplicada manualmente ao lote',
 
     productionSummary: 'Resumo da produção',
     throughput: 'Vazão',
     bagsPerHr: 'sacos/h',
     efficiency: 'Eficiência',
-    uptime: 'Disponibilidade',
+    uptime: 'Tempo ativo',
     quality: 'Qualidade',
     shiftOeeHeading: 'OEE do turno',
     oeeAvailability: 'Disponibilidade',
@@ -324,11 +326,11 @@ export const overviewPanelMessages = defineMessages({
     warning: 'Em alerta',
     critical: 'Críticas',
     idle: 'Ociosas',
-    focusStatusUnit: 'Inspecionar unidade ({status}): {machine}',
+    focusStatusUnit: '{status}: inspecionar {machine}',
 
     weather: 'Clima',
     weatherValue: (p: { value: string }) => upperFirst(PT_WEATHER[p.value] ?? p.value),
-    siteMode: 'Modo da unidade',
+    siteMode: 'Modo do moinho',
     siteModeValue: 'Com equipe · Logística autônoma',
 
     energyHeading: 'Energia e tarifa',
@@ -339,10 +341,10 @@ export const overviewPanelMessages = defineMessages({
     plantDraw: '{kw} kW',
     hourlyCost: '£{cost}/h',
     carbonRate: '{kg} kg CO2/h',
-    overdriveSurcharge: 'Sobrecarga +{pct}% de potência',
+    overdriveSurcharge: 'Linha acelerada: +{pct}% de potência',
 
     safetyScore: 'Índice de segurança',
-    openSafety: 'Abrir segurança',
+    openSafety: 'Abrir Segurança',
     nearMisses: 'Quase acidentes',
     safetyStops: 'Paradas de segurança',
     daysSafe: 'Dias sem ocorrência',

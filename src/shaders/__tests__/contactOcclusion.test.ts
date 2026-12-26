@@ -172,8 +172,9 @@ describe('contact occupancy', () => {
   });
 
   it('treats a tank on saddles as a broad overhang and a hand rail as nothing', () => {
+    // Its underside a metre up still keeps most of the light off the floor right below (endNight).
     const tank = at(4.2, 1.0);
-    expect(tank.contact).toBe(0);
+    expect(tank.contact).toBeCloseTo(0.839, 2);
     expect(tank.wide).toBeGreaterThan(0.9);
     const rail = at(1.12, 1.07);
     expect(rail.contact).toBe(0);

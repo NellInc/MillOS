@@ -12,6 +12,7 @@ import {
 } from './HeritageSignage';
 import { SceneText } from '../shared/SceneText';
 import { ExteriorDownlight, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
+import { pubOn } from '../../constants/pubFinish';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 
 const LETTERING_FONT = HERITAGE_LETTERING_FONT;
@@ -295,6 +296,9 @@ export const PUB_DOOR_LAMPS = [-1, 1].map((side) => ({
   distance: 4.6,
 }));
 
+/** ART finPub: a lantern of glass throws no cone, so its light fades all the way out. */
+const PUB_LAMP_SPREAD = pubOn('door') ? { angle: 1.5, penumbra: 1 } : undefined;
+
 export function PubSignLighting() {
   const disabled = useGraphicsStore((s) => s.graphics.perfDebug.disableLightingPolish);
   const doorwayLight = useGraphicsStore(
@@ -314,6 +318,7 @@ export function PubSignLighting() {
             intensity={lamp.intensity}
             distance={lamp.distance}
             color="#ffe0a0"
+            {...PUB_LAMP_SPREAD}
           />
         ))}
       {PUB_SIGN_LAMPS.map((lamp) => (

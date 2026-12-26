@@ -23,6 +23,6 @@ Key modules:
 - `AchievementsPanel.tsx`: goal list, opened from the Overview panel's Quick
   Actions.
 
-Announcements are state-driven and cooldown protected. Muting prevents their
-creation, critical safety notices pre-empt routine notices, and reduced-motion
-preferences remove ticker movement and pulse effects.
+Announcements are state-driven and cooldown protected. Muting silences the
+voice but not the captions, critical safety notices pre-empt routine notices,
+and reduced-motion preferences remove movement and pulse effects.

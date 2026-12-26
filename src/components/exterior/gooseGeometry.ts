@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAKE_BASIN } from '../terrain/lakeBasin';
+import { CANAL_LOCK_ON } from '../../constants/canalLockLayout';
 
 /**
  * White domestic goose, authored as smooth continuous forms for the merged
@@ -43,11 +44,20 @@ export const LAKE_GEESE: readonly GoosePlacement[] = [
   { x: 129.3, y: LAKE_BASIN.waterLevel, z: 124.0, yaw: -1.25 },
 ];
 
-/** The two geese on the canal below the lock gate (canal water at y 0.12). */
-export const CANAL_GEESE: readonly GoosePlacement[] = [
-  { x: -143.2, y: 0.12, z: 57.5, yaw: 0.85 },
-  { x: -145.6, y: 0.12, z: 59.1, yaw: 0.45 },
-];
+/**
+ * The two geese on the canal below the lock gate (canal water at y 0.12); with the
+ * lock at work (E8), off the boat's way, north of the wharf by the west bank.
+ * ART E8: the second pair goes when E8 is on for good.
+ */
+export const CANAL_GEESE: readonly GoosePlacement[] = CANAL_LOCK_ON
+  ? [
+      { x: -148.7, y: 0.12, z: -19.4, yaw: 0.35 },
+      { x: -147.5, y: 0.12, z: -21.2, yaw: 0.8 },
+    ]
+  : [
+      { x: -143.2, y: 0.12, z: 57.5, yaw: 0.85 },
+      { x: -145.6, y: 0.12, z: 59.1, yaw: 0.45 },
+    ];
 
 /**
  * The two geese on the West Pond (pond water at y 0.15), in the

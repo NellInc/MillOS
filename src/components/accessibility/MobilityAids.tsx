@@ -16,8 +16,11 @@ import {
   LONG_CANE,
   WHEELCHAIR,
   WHEELCHAIR_PUSH,
+  TOWN_HALL_ENTRANCE,
   TOWN_HALL_FRAME,
   townHallRampHeight,
+  townHallPorticoHeight,
+  townHallThresholdHeight,
   longCanePoints,
 } from '../../constants/accessibilityLayout';
 import type { MobilityAid } from '../../simulation/agreedAdjustments';
@@ -110,6 +113,13 @@ export function advanceMobility(
 // Wheelchair
 // ---------------------------------------------------------------------------
 
+/** What a chair rolls on there: the ramp, the landing, the small ramp at the door, the floor behind its sill. */
+function hallWayHeight(x: number, z: number): number | null {
+  const { faceZ, halfOpening, thresholdTop } = TOWN_HALL_ENTRANCE.door;
+  if (z <= faceZ && z > faceZ - 4 && Math.abs(x) <= halfOpening) return thresholdTop;
+  return townHallThresholdHeight(x, z) ?? townHallRampHeight(x, z) ?? townHallPorticoHeight(x, z);
+}
+
 /**
  * Pitch the chair and its rider together, after easing the heading. The front
  * and rear tyres meet a change of grade at different times. The support line
@@ -120,9 +130,11 @@ export function placeChairOnTownHallRamp(root: THREE.Group): void {
   const x = TOWN_HALL_FRAME.x - root.position.x;
   const z = TOWN_HALL_FRAME.z - root.position.z;
   const c = Math.cos(root.rotation.y);
-  const rear = townHallRampHeight(x, z - c * WHEELCHAIR.axleZ);
-  const front = townHallRampHeight(x, z - c * WHEELCHAIR.casterAxleZ);
+  const rear = hallWayHeight(x, z - c * WHEELCHAIR.axleZ);
+  const front = hallWayHeight(x, z - c * WHEELCHAIR.casterAxleZ);
   if (rear === null || front === null || rear === front) {
+    // The way over the sill is one line from the door to the landing; the small ramp ends sooner.
+    if (rear !== null && rear === front) root.position.y = rear;
     if (root.rotation.x !== 0) root.rotation.x = 0;
     return;
   }

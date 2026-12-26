@@ -5,7 +5,9 @@ import {
   WorkplaceAutomaticDemo,
 } from './WorkplaceParticipation';
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { WorkplaceCover } from './WorkplaceCover';
 import { WorkplaceStep, lookAtRefusingRole } from './WorkplaceStep';
+import { agentCockpitMessages } from './AgentCockpit.messages';
 import { workplaceStepMessages } from './WorkplaceStep.messages';
 import { WorkplaceImprovementPanel } from './WorkplaceImprovementPanel';
 import { workplaceMission } from '../../../simulation/workplaceImprovement';
@@ -536,8 +538,10 @@ export const WorkplaceLab: React.FC = () => {
         result.receipt
           ? translate(messages, 'executionStatus', { status: result.receipt.status })
           : translate(messages, 'noExecutionReceipt'),
-        ...result.preview.authority.reasons,
-        ...problems.map((problem) => problem.message),
+        // The runtime writes these in English; the cockpit's table has the Portuguese.
+        ...[...result.preview.authority.reasons, ...problems.map((problem) => problem.message)].map(
+          (text) => translate(agentCockpitMessages, 'agentText', { text })
+        ),
       ].join(' ');
       if (mountedRef.current) {
         setFeedback(said);
@@ -595,6 +599,7 @@ export const WorkplaceLab: React.FC = () => {
       <header>
         <h3 className="text-base font-semibold text-white">{t('labTitle')}</h3>
       </header>
+      <WorkplaceCover state={state} />
       {stepMode && (
         <>
           <WorkplaceStep activate={activate} busy={busy} />
@@ -2170,23 +2175,27 @@ export const WorkplaceLab: React.FC = () => {
                       </strong>
                       {arm.packedLowKg === null ||
                       arm.packedHighKg === null ||
-                      arm.shippedHighKg === null
+                      arm.shippedHighKg === null ||
+                      !arm.boundOrderId
                         ? t('forecastPlantAbstain', {
                             expected: formatKg(arm.expectedKg),
                             trucks: formatFixed(arm.departures, 0),
                             truckCount: arm.departures,
                           })
                         : t('forecastPlantLine', {
+                            customer: arm.boundCustomer
+                              ? customerDisplayName(arm.boundCustomer)
+                              : arm.boundOrderId,
                             low: formatKg(arm.packedLowKg),
                             high: formatKg(arm.packedHighKg),
                             ship: formatKg(arm.shippedHighKg),
                             expected: formatKg(arm.expectedKg),
                             trucks: formatFixed(arm.departures, 0),
                             truckCount: arm.departures,
-                          })}{' '}
-                      {t(arm.changesDispatch ? 'forecastSequence' : 'forecastNoChange')}
+                          })}
                       {arm.seasonKg !== null &&
-                        ` ${t('forecastSeason', { kg: formatKg(arm.seasonKg) })}`}
+                        ` ${t('forecastSeason', { kg: formatKg(arm.seasonKg) })}`}{' '}
+                      {t(arm.changesDispatch ? 'forecastSequence' : 'forecastNoChange')}
                       {arm.benchWaitMinutes > 0 &&
                         ` ${t('forecastBenchWait', { minutes: formatFixed(arm.benchWaitMinutes, 0) })}`}
                       {arm.serviceWaitMinutes > 0 &&

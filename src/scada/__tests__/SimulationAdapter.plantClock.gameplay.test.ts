@@ -98,20 +98,23 @@ describe('SimulationAdapter on the plant clock', () => {
     expect(await reading(adapter, 'T.TT001.PV')).toBe(temperature);
   });
 
-  it('holds an injected drift fault while the clock is held', async () => {
-    adapter.updateMachineStates([
-      { id: 'mill-2', status: 'running', metrics: { load: 50, rpm: 1200 } },
-    ]);
-    await adapter.connect();
-    adapter.injectFault({ tagId: 'T.TT001.PV', faultType: 'drift', severity: 1 });
-    vi.advanceTimersByTime(3000);
-    useGameSimulationStore.setState({ gameSpeed: 0 });
-    vi.advanceTimersByTime(1000);
-    const held = await reading(adapter, 'T.TT001.PV');
+  it.each(['drift', 'noise'] as const)(
+    'holds an injected %s fault while the clock is held',
+    async (faultType) => {
+      adapter.updateMachineStates([
+        { id: 'mill-2', status: 'running', metrics: { load: 50, rpm: 1200 } },
+      ]);
+      await adapter.connect();
+      adapter.injectFault({ tagId: 'T.TT001.PV', faultType, severity: 1 });
+      vi.advanceTimersByTime(3000);
+      useGameSimulationStore.setState({ gameSpeed: 0 });
+      vi.advanceTimersByTime(1000);
+      const held = await reading(adapter, 'T.TT001.PV');
 
-    vi.advanceTimersByTime(10_000);
-    expect(await reading(adapter, 'T.TT001.PV')).toBe(held);
-  });
+      vi.advanceTimersByTime(10_000);
+      expect(await reading(adapter, 'T.TT001.PV')).toBe(held);
+    }
+  );
 
   it('runs a timed fault for its span of plant time, not wall time', async () => {
     await adapter.connect();

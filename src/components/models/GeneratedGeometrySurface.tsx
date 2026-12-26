@@ -5,6 +5,7 @@ import type { ThreeElements } from '@react-three/fiber';
 import { GeneratedBoundary } from './GeneratedModel';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS, type GeneratedAssetId } from '../../utils/modelLoader';
+import { civicUnderlyingHooks } from '../../shaders/civicLampShadows';
 import {
   applyWorldSurface,
   hasWorldSurface,
@@ -359,9 +360,14 @@ export function createGeneratedSurfaceMaterial(
   for (const [key, entry] of Object.entries(original.userData)) {
     if (entry !== null && typeof entry === 'object' && 'value' in entry) live.userData[key] = entry;
   }
-  if (Object.hasOwn(original, 'onBeforeCompile')) live.onBeforeCompile = original.onBeforeCompile;
-  if (Object.hasOwn(original, 'customProgramCacheKey'))
-    live.customProgramCacheKey = original.customProgramCacheKey;
+  // The lamp-shadow sweep wraps every material itself. Copied with the original's wrapper,
+  // this one would be wrapped twice: the same shader under a second key, compiled again.
+  const { before, key } = civicUnderlyingHooks(original) ?? {
+    before: original.onBeforeCompile,
+    key: original.customProgramCacheKey,
+  };
+  if (Object.hasOwn(original, 'onBeforeCompile')) live.onBeforeCompile = before;
+  if (Object.hasOwn(original, 'customProgramCacheKey')) live.customProgramCacheKey = key;
   if (hasWorldSurface(original)) {
     // Material.copy serializes userData, losing the shared uniform identity.
     // This composed material must also stay out of the plain-world-surface merge.
@@ -380,8 +386,8 @@ export function createGeneratedSurfaceMaterial(
       live.dispose();
       throw new Error('Authored normal layer requires tangent-space UV channel zero');
     }
-    const host = original.onBeforeCompile;
-    const hostKey = original.customProgramCacheKey();
+    const host = live.onBeforeCompile;
+    const hostKey = live.customProgramCacheKey();
     const authored = original.normalMap;
     if (authored.matrixAutoUpdate) authored.updateMatrix();
     live.onBeforeCompile = (shader, renderer) => {

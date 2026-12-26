@@ -40,6 +40,39 @@ describe('persisted store merge corruption guards', () => {
     expect(merged.creditedBatchKg).toEqual({});
   });
 
+  // One empty entry refused a whole good save: the restore reads the older
+  // shift reviews from this record.
+  it('operationsCampaignStore merge passes over list entries that are no record', () => {
+    const merge = useOperationsCampaignStore.persist.getOptions().merge!;
+    const current = useOperationsCampaignStore.getInitialState();
+    const lists = [
+      'incidents',
+      'reports',
+      'logbook',
+      'constraints',
+      'utilityAssets',
+      'challengeHistory',
+    ] as const;
+    const kept = { id: 'kept', metrics: {} };
+    const merged = merge(
+      Object.fromEntries(lists.map((list) => [list, [null, kept, 'text', 7]])),
+      current
+    );
+    for (const list of lists)
+      expect(
+        merged[list].map((entry) => entry.id),
+        list
+      ).toEqual(['kept']);
+  });
+
+  // The plant reads the last review's figures on every update.
+  it('operationsCampaignStore merge passes over a shift review without its figures', () => {
+    const merge = useOperationsCampaignStore.persist.getOptions().merge!;
+    const current = useOperationsCampaignStore.getInitialState();
+    const reports = [{ id: 'whole', metrics: {} }, { id: 'bare' }, { id: 'odd', metrics: 'text' }];
+    expect(merge({ reports }, current).reports.map((report) => report.id)).toEqual(['whole']);
+  });
+
   it('operationsCampaignStore merge handles non-object persisted payloads safely', () => {
     const merge = useOperationsCampaignStore.persist.getOptions().merge!;
     const current = useOperationsCampaignStore.getInitialState();

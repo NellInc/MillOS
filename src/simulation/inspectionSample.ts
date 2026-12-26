@@ -44,4 +44,11 @@ export function packingStroke(phase: number | null, index: number) {
 // Start and end shut. The 0.75 m plate must clear the entire 0.44 m throat.
 export const modelGateCycle = (progress: number) => (1 - Math.cos(progress * Math.PI * 2)) / 2;
 export const gateTravel = (cycle: number) => cycle * 0.67;
-export const gateClears = (cycle: number) => gateTravel(cycle) > 0.375 + 0.22;
+const clearance = 0.375 + 0.22;
+export const gateClears = (cycle: number) => gateTravel(cycle) > clearance;
+
+// One illustrative charge at a constant rate while the plate is clear.
+// Derive both ends from the stroke so scrubbing backwards works too.
+const opensAt = Math.acos(1 - (2 * clearance) / gateTravel(1)) / (2 * Math.PI);
+export const sampleSackFill = (progress: number) =>
+  Math.max(0, Math.min(1, (progress - opensAt) / (1 - 2 * opensAt)));

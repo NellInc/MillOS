@@ -7,6 +7,7 @@ import {
   DOCK_PLATFORM_OBSTACLES,
 } from '../factoryObstacles';
 import { WATER_LAYERS } from '../renderLayers';
+import { sackLineSolids } from '../sackLineLayout';
 import {
   FACTORY_BOUNDS,
   SITE_LAYOUT,
@@ -293,8 +294,10 @@ describe('canonical site layout', () => {
 
   it('keeps navigation belt obstacles on the rendered conveyor hazards', () => {
     const obstacles = createConveyorObstacles();
-    expect(obstacles).toHaveLength(4);
-    for (const obstacle of obstacles) {
+    // Four belts, then what the sack line stands on the floor (B2).
+    expect(obstacles).toHaveLength(17);
+    expect(obstacles.slice(4)).toEqual(sackLineSolids());
+    for (const obstacle of obstacles.slice(0, 4)) {
       const hazard = Object.values(SITE_LAYOUT.routeHazards).find(({ id }) => id === obstacle.id);
       expect(hazard).toBeDefined();
       expect(obstacle).toMatchObject(hazard!.bounds);
@@ -347,9 +350,10 @@ describe('canonical site layout', () => {
     expect(getVisibleSiteCells(0, 5, -50)).toEqual(
       expect.arrayContaining(['interior', 'receiving'])
     );
-    // The new overview is beyond the west yard; its gaze still loads the mill.
+    // Beyond the west yard no cell is in reach; the gaze still loads the mill.
     expect(getVisibleSiteCells(-75, 32, 110)).toEqual(['westYard']);
-    expect(getVisibleSiteCells(...SITE_LAYOUT.cameras.overview.position)).toEqual([]);
+    // The overview stands at the edge of the shipping yard (F1view).
+    expect(getVisibleSiteCells(...SITE_LAYOUT.cameras.overview.position)).toEqual(['shipping']);
 
     const overview = SITE_LAYOUT.cameras.overview;
     const direction = overview.target.map((value, index) => value - overview.position[index]) as [
@@ -383,15 +387,17 @@ describe('canonical site layout', () => {
     });
   });
 
-  it('keeps the overview above the shell at a facade-preserving oblique angle', () => {
+  // About as high as the roof (F1view): from above it the elevator's head and the castle's
+  // spires stand behind the bell; from here the clock tower hides both.
+  it('keeps the overview level with the roof at a facade-preserving oblique angle', () => {
     const { position, target } = SITE_LAYOUT.cameras.overview;
     const horizontalDistance = Math.hypot(position[0] - target[0], position[2] - target[2]);
     const elevationAngle = Math.atan2(position[1] - target[1], horizontalDistance);
 
-    expect(position[1]).toBeGreaterThan(SITE_LAYOUT.factory.bounds.maxY + 3);
-    expect(elevationAngle).toBeGreaterThan(Math.PI / 24);
+    expect(Math.abs(position[1] - SITE_LAYOUT.factory.bounds.maxY)).toBeLessThan(1.5);
+    expect(elevationAngle).toBeGreaterThan(Math.PI / 30);
     expect(elevationAngle).toBeLessThan(Math.PI / 8);
-    expect(SITE_LAYOUT.cameras.overview.fov).toBe(45);
+    expect(SITE_LAYOUT.cameras.overview.fov).toBe(51);
   });
 
   it('keeps the yard camera and target outside the opaque factory shell', () => {

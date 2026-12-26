@@ -8,10 +8,20 @@ import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { SITE_LAYOUT, WORLD_RADIUS } from '../../constants/siteLayout';
 import { MobileFirstPersonController } from './MobileFirstPersonController';
 import { HALL_WALK_SPEED, SITE_RUN_SPEED, SITE_WALK_SPEED } from '../../utils/walkingPace';
+import { DEEPEST_DIP } from '../../utils/walkRig';
 /** Half a 1/30 s step at a pace: proof the D-pad walks (D16 paces, utils/walkingPace.ts). */
 const halfStep = (pace: number) => (0.5 * pace) / 30;
 /** Frames at 60 Hz that cover what `frames` covered at the old 12 m/s walk. */
 const OUTDOOR_FRAMES = (frames: number) => Math.ceil((frames * 12) / SITE_WALK_SPEED);
+/** Half a second with the pad held: a walk takes a quarter of one to get going (H2). */
+const setOff = () => {
+  for (let i = 0; i < 15; i++) harness.frame({}, 1 / 30);
+};
+/** A second with it let go: the last step runs out and the eye is at its height again. */
+const comeToRest = () => {
+  useMobileControlStore.getState().setDpadDirection(null);
+  for (let i = 0; i < 60; i++) harness.frame({}, 1 / 60);
+};
 
 const harness = vi.hoisted(() => ({
   camera: null as unknown as THREE.PerspectiveCamera,
@@ -44,13 +54,15 @@ it('spawns and walks at eye height above the current terrain triangles', () => {
   render(<MobileFirstPersonController />);
   expect(floor()).toBeGreaterThan(2);
   expect(harness.camera.position.y).toBeCloseTo(floor() + 1.7, 6);
-  const before = harness.camera.position.clone();
   useMobileControlStore.getState().setDpadDirection({ x: 0, y: -1 });
+  setOff();
+  const before = harness.camera.position.clone();
   harness.frame({}, 1 / 30);
   expect(harness.camera.position.distanceTo(before)).toBeGreaterThan(halfStep(SITE_WALK_SPEED));
-  expect(harness.camera.position.y).toBeCloseTo(floor() + 1.7, 6);
-  useMobileControlStore.getState().setDpadDirection(null);
-  harness.frame({}, 1 / 30);
+  // Under way the eye dips with each step, never more than this and never above its height.
+  expect(floor() + 1.7 - harness.camera.position.y).toBeGreaterThan(-1e-6);
+  expect(floor() + 1.7 - harness.camera.position.y).toBeLessThan(DEEPEST_DIP + 1e-6);
+  comeToRest();
   expect(harness.camera.position.y).toBeCloseTo(floor() + 1.7, 6);
 });
 
@@ -61,7 +73,8 @@ it('stops at the actual fifth exterior silo rather than the retired indoor row',
   render(<MobileFirstPersonController />);
   useMobileControlStore.getState().setDpadDirection({ x: 0, y: -1 });
   harness.frame({}, 1 / 30);
-  expect(harness.camera.position.x).toBe(x);
+  // Within a couple of millimetres: the walk is stopped by the room there is (H2).
+  expect(Math.abs(harness.camera.position.x - x)).toBeLessThan(0.002);
 });
 
 it('relocates a spawn that lands inside a conveyor footprint so the player can walk', () => {
@@ -77,8 +90,9 @@ it('relocates a spawn that lands inside a conveyor footprint so the player can w
     { x: -1, y: 0 },
     { x: 1, y: 0 },
   ].some((dir) => {
-    const before = harness.camera.position.clone();
     useMobileControlStore.getState().setDpadDirection(dir);
+    setOff();
+    const before = harness.camera.position.clone();
     harness.frame({}, 1 / 30);
     return (
       Math.hypot(harness.camera.position.x - before.x, harness.camera.position.z - before.z) >
@@ -131,12 +145,14 @@ it('walks the castle stairs and returns using the touch-look and D-pad controls'
   for (let i = 0; i < 100; i++) harness.frame({}, 1 / 60);
   useMobileControlStore.getState().setDpadDirection({ x: 0, y: -1 });
   for (let i = 0; i < OUTDOOR_FRAMES(150); i++) harness.frame({}, 1 / 60);
+  comeToRest();
   expect(castleLocalPosition(harness.camera.position.x, harness.camera.position.z)[1]).toBeLessThan(
     8
   );
   expect(harness.camera.position.y).toBeCloseTo(castleWorldPosition(7.2, 3.2, 0)[1] + 1.7, 4);
   useMobileControlStore.getState().setDpadDirection({ x: 0, y: 1 });
   for (let i = 0; i < OUTDOOR_FRAMES(170); i++) harness.frame({}, 1 / 60);
+  comeToRest();
   expect(
     castleLocalPosition(harness.camera.position.x, harness.camera.position.z)[1]
   ).toBeGreaterThan(25);

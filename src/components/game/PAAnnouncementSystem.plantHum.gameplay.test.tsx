@@ -1,6 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PAAnnouncementSystem } from './PAAnnouncementSystem';
+import { useAnnouncementsStore } from '../../stores/announcementsStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { audioManager } from '../../utils/audioManager';
@@ -60,8 +61,11 @@ const target = (gain: Gain | undefined) =>
 let hum: Gain | undefined;
 let grain: Gain | undefined;
 let ventilation: Gain | undefined;
+const initialVoice = useAnnouncementsStore.getState().voiceEnabled;
 
 beforeAll(async () => {
+  // This suite runs the machinery mix. Keep speech model downloads out of jsdom.
+  useAnnouncementsStore.setState({ voiceEnabled: false });
   window.matchMedia ??= vi.fn().mockImplementation((query: string) => ({
     matches: false,
     media: query,
@@ -86,6 +90,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   audioManager.stopAmbientSounds();
+  useAnnouncementsStore.setState({ voiceEnabled: initialVoice });
   vi.unstubAllGlobals();
 });
 

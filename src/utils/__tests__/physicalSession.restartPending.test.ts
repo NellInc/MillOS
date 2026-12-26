@@ -37,6 +37,8 @@ import {
   defaultSavedLogisticsLayout,
 } from '../../stores/logisticsLayoutStore';
 import { MachineType } from '../../types';
+import { drillPrediction, pastDrills, predictDrillRoute } from '../../systems/drillHistory';
+import { awaitedOf, setAwaited, useAchievementsStore } from '../../stores/achievementsStore';
 
 // The far side of D13 and 6.4 in a saved session: a stop saved mid-way, a line
 // saved waiting for its restart, and a drill's record all come back with a
@@ -148,6 +150,45 @@ describe('a saved stop, restart and drill record', () => {
     restoreSaved();
     expect(millStatus()).toBe('running');
     expect(selectRestartPending(useGameSimulationStore.getState())).toBe(false);
+  });
+
+  // GP5 and GP4: the list of past drills, the player's prediction and what an
+  // achievement waits for all live in records the save already carries.
+  it('brings back two drills with a stop between them, a prediction and a waiting service', () => {
+    const game = useGameSimulationStore.getState();
+    const drill = (west: 'alternative' | 'clear') => {
+      game.startEmergencyDrill();
+      predictDrillRoute('west');
+      game.markZoneVerified('west', {
+        zoneId: 'west',
+        result: west,
+        ...(west === 'clear' ? {} : { alternative: 'east', blockedBy: ['FLT02'] }),
+      });
+      game.endEmergencyDrill();
+    };
+    drill('alternative');
+    game.triggerEmergency('E-STOP');
+    game.resolveEmergency();
+    drill('clear');
+    setAwaited('maintenance-master', [['rm-101']]);
+    useAchievementsStore.getState().unlockAchievement('first-hand-delivery');
+    const before = pastDrills(useGameSimulationStore.getState().safetyEvents);
+    expect(before.map((past) => past.alternative)).toEqual([0, 1]);
+
+    localStorage.setItem(PHYSICAL_SESSION_KEY, encodePhysicalSession(capturePhysicalSession()));
+    resetPlant();
+    useGameSimulationStore.setState({ safetyEvents: [] });
+    useAchievementsStore.getState().resetAchievements();
+    dispose = installPhysicalSession();
+    startup.ready = true;
+    startup.listeners.forEach((f) => f());
+
+    const { safetyEvents } = useGameSimulationStore.getState();
+    expect(pastDrills(safetyEvents)).toEqual(before);
+    expect(drillPrediction(safetyEvents.find((event) => event.kind === 'fire_drill'))).toBe('west');
+    const { getAchievement } = useAchievementsStore.getState();
+    expect(awaitedOf(getAchievement('maintenance-master'))).toEqual([['rm-101']]);
+    expect(getAchievement('first-hand-delivery')?.unlocked).toBe(true);
   });
 
   it('keeps a drill record through encode and decode', () => {

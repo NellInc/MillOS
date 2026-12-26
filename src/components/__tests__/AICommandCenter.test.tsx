@@ -27,6 +27,8 @@ const staticAIConfigState = {
   getFormattedCost: () => '$0.00',
   costTracking: { requestCount: 0, sessionCost: 0 },
   isTacticalThinking: false,
+  strategic: { legacyPriorities: [], isThinking: false },
+  modelFailure: null,
   systemStatus: {
     decisions: 0,
     successRate: 95,
@@ -64,6 +66,7 @@ vi.mock('lucide-react', () => ({
   __esModule: true,
   Bot: () => null,
   Brain: () => null,
+  ListChecks: () => null,
   Shield: () => null,
   User: () => null,
   Users: () => null,
@@ -113,6 +116,7 @@ vi.mock('../../stores/gameSimulationStore', () => ({
 // The partner's proposal cards read the campaign store, which this file's
 // mocked stores cannot load; PartnerProposalCards.test.tsx renders them.
 vi.mock('../PartnerProposalCards', () => ({ PartnerProposalCards: () => null }));
+vi.mock('../ui/OnDeviceOperatorRecord', () => ({ OnDeviceOperatorRecord: () => null }));
 vi.mock('../AISettingsModal', () => ({
   AISettingsModal: () => null,
 }));

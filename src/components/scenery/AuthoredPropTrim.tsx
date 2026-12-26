@@ -13,6 +13,9 @@ import {
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { MARKET_FOOD_TILES, getMarketFruitTextures } from '../../textures/scenerySurfaceMaps';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { artOn } from '../../runtime/artSwitches';
+import { RAINED_KEY } from '../../shaders/rainCoat';
+import { END_SQUARE } from '../village/square/endSquare';
 
 /**
  * Small construction details measured against the delivered civic GLBs, rather
@@ -895,6 +898,13 @@ export const AUTHORED_PROP_TRIM_MATERIALS = {
     depthWrite: true,
   }),
 };
+// ART finSky: a fence's straps merge with the furniture round them, and the first in a merge
+// says whether all of it is rained on. All of this trim stands out of doors.
+if (artOn('finSky')) {
+  for (const trim of [TRIM_MATERIAL, AUTHORED_PROP_TRIM_MATERIALS.fountain]) {
+    trim.userData[RAINED_KEY] = true;
+  }
+}
 
 export const AuthoredPropTrim = React.memo<{
   kind: keyof typeof AUTHORED_PROP_TRIM;
@@ -1149,8 +1159,10 @@ function marketGoods(trade: number) {
       curve(pts, 0.008, '#e0be80');
     }
   };
+  // ART endSquare: the six large apples, the old loaves, the gourds and the standing pears go when
+  // it is on; what lies in those trays is drawn with the market's goods (`marketStock.ts`).
   if (trade === 0) {
-    for (const x of [-0.3, 0, 0.3])
+    for (const x of END_SQUARE ? [] : [-0.3, 0, 0.3])
       for (const dz of [-0.135, 0.135]) {
         const colour =
           x < 0
@@ -1219,8 +1231,10 @@ function marketGoods(trade: number) {
         }
       }
   } else if (trade === 2) {
-    for (const x of [-0.3, 0, 0.3]) for (const z of [-0.978, -0.681]) loaf(x, z);
-    for (const x of [-0.32, -0.11, 0.11, 0.32]) for (const z of [-0.14, 0.14]) loaf(x, z, true);
+    if (!END_SQUARE) {
+      for (const x of [-0.3, 0, 0.3]) for (const z of [-0.978, -0.681]) loaf(x, z);
+      for (const x of [-0.32, -0.11, 0.11, 0.32]) for (const z of [-0.14, 0.14]) loaf(x, z, true);
+    }
     put(
       profile([
         [0, 0],
@@ -1241,14 +1255,16 @@ function marketGoods(trade: number) {
       .rotateX(Math.PI / 2)
       .translate(0.17, MARKET_TRAY_FLOOR + 0.36, 0.83);
     parts.push(colored(tie, '#826a42'));
-    for (const z of [0.68, 0.97]) loaf(-0.22, z, true);
+    if (!END_SQUARE) for (const z of [0.68, 0.97]) loaf(-0.22, z, true);
   } else {
     fruit(-0.23, -0.84, 0.197, '#c58237', 9, true);
     fruit(0.24, -0.87, 0.175, '#a86431', 8, true);
-    for (const [x, z] of [
-      [-0.25, -0.13],
-      [0.17, 0.12],
-    ]) {
+    for (const [x, z] of END_SQUARE
+      ? []
+      : [
+          [-0.25, -0.13],
+          [0.17, 0.12],
+        ]) {
       put(
         profile([
           [0, 0],
@@ -1274,7 +1290,7 @@ function marketGoods(trade: number) {
         '#5a6234'
       );
     }
-    for (const x of [-0.3, 0, 0.3])
+    for (const x of END_SQUARE ? [] : [-0.3, 0, 0.3])
       for (const z of [0.7, 0.98]) {
         put(
           profile([

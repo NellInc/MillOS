@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WAY_LAMPS } from '../../constants/meadowWay';
 import { ridePitch } from '../../stores/route42Ride';
 import { updateCoachGlass, vehicleOptics } from './vehicleOptics';
+import { resetLiveSky, stepLiveSky } from '../../simulation/liveSky';
 
 function compile(style: 'panes' | 'coachPanes') {
   const glass = vehicleOptics(new THREE.MeshStandardMaterial(), style);
@@ -36,6 +37,28 @@ it('only wets the coach panes and follows real roadside lamps on the live unifor
   updateCoachGlass(0, 0, 1, 'clear', 30);
   expect(heads.every((v) => v.w === 0)).toBe(true);
   expect(rain.x).toBe(0);
+});
+
+it('lets the drops on the glass come and go with the rain itself', () => {
+  const rain = compile('coachPanes').uniforms.uCoachRain.value as THREE.Vector4;
+  try {
+    // The first afternoon's shower: the most its drops change in one tick of the hour.
+    let last = 0;
+    let most = 0;
+    let full = 0;
+    for (let hour = 14.9; hour < 16.2; hour += 15 / 3600) {
+      updateCoachGlass(0, 0, 0, stepLiveSky(0, hour, false).word, 1);
+      most = Math.max(most, Math.abs(rain.x - last));
+      full = Math.max(full, rain.x);
+      last = rain.x;
+    }
+    expect(full).toBeGreaterThan(0.5);
+    expect(most).toBeLessThan(0.08);
+    expect(last).toBe(0);
+  } finally {
+    resetLiveSky();
+    updateCoachGlass(0, 0, 0, 'clear', 0);
+  }
 });
 
 it('settles on each landing with less than a third of a degree of spring travel', () => {

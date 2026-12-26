@@ -63,7 +63,16 @@ export function sampleHoofStep(
   phase: number,
   out: HoofStep
 ): HoofStep {
-  const spec = QUADRUPED_WALK[species];
+  return sampleFootfall(QUADRUPED_WALK[species], leg, phase, out);
+}
+
+/** The same four footfalls for any length of step and lift of foot. */
+export function sampleFootfall(
+  spec: { readonly cycle: number; readonly lift: number },
+  leg: number,
+  phase: number,
+  out: HoofStep
+): HoofStep {
   const offset = leg < 2 ? leg * 0.5 : 0.25 + (leg - 2) * 0.5;
   const p = ((((Number.isFinite(phase) ? phase : 0) / (Math.PI * 2) + offset) % 1) + 1) % 1;
   const stance = 0.68;

@@ -28,7 +28,7 @@ import { visualTerm } from '../../runtime/visualTerms';
  * that band instead of swapping, through materials made by
  * `crossfadeLodMaterial`.
  */
-export const DISTANCE_LOD = { enabled: true, walkRows: 0 };
+export const DISTANCE_LOD = { enabled: true, walkRows: 0, temporalRows: 0 };
 const paintDetail = visualTerm('journeyLettering');
 const _centre = new THREE.Vector3();
 
@@ -43,7 +43,7 @@ export function cullDistantPaint(mesh: THREE.Mesh, fontSize: number) {
   let drawn = true;
   const project: THREE.Mesh['intersectsFrustum'] = (frustum) => {
     if (!original.call(mesh, frustum)) return false;
-    const rows = DISTANCE_LOD.walkRows;
+    const rows = DISTANCE_LOD.walkRows || DISTANCE_LOD.temporalRows;
     if (
       !rows ||
       !DISTANCE_LOD.enabled ||
@@ -59,6 +59,10 @@ export function cullDistantPaint(mesh: THREE.Mesh, fontSize: number) {
     const [, , lower, upper] = frustum.planes;
     const span =
       lower.distanceToPoint(_centre) + upper.distanceToPoint(_centre) - 2 * sphere.radius * scale;
+    // A fixed camera must draw the same markings whether approached from the
+    // yard or the village (D-139). Only skip paint below one output pixel per
+    // em. Use the full output height even when temporal upscaling is active.
+    if (!DISTANCE_LOD.walkRows) return !(span > 0 && rows * fontSize * scale < span);
     drawn = !(span > 0 && rows * fontSize * scale < span * (drawn ? 1.2 : 1.4));
     return drawn;
   };
@@ -73,8 +77,12 @@ export function cullDistantPaint(mesh: THREE.Mesh, fontSize: number) {
 /** Mount once in the scene; mirrors the perf-debug flag into module state. */
 export function DistanceLodIsolation() {
   const disabled = useGraphicsStore((state) => state.graphics.perfDebug.disableDistanceLod);
+  const temporal = useGraphicsStore(
+    ({ graphics }) => graphics.enableTemporalAA && !graphics.enablePhotoMode
+  );
   useFrame(({ gl }) => {
     DISTANCE_LOD.walkRows = firstPersonPose.active ? gl.domElement.height : 0;
+    DISTANCE_LOD.temporalRows = temporal ? gl.domElement.height : 0;
   });
   useEffect(() => {
     DISTANCE_LOD.enabled = !disabled;
@@ -86,6 +94,7 @@ export function DistanceLodIsolation() {
     () => () => {
       DISTANCE_LOD.enabled = true;
       DISTANCE_LOD.walkRows = 0;
+      DISTANCE_LOD.temporalRows = 0;
       LOD_CROSSFADE_ENABLED.value = 1;
     },
     []
@@ -317,6 +326,7 @@ export function useInstanceDistanceLod(options: {
   near: readonly React.RefObject<THREE.InstancedMesh | null>[];
   far: readonly React.RefObject<THREE.InstancedMesh | null>[];
   matrices: readonly THREE.Matrix4[];
+  mask?: { hidden: ReadonlySet<THREE.Matrix4>; revision: number };
   distance: number;
   hysteresis: number;
 }) {
@@ -326,6 +336,7 @@ export function useInstanceDistanceLod(options: {
     levels: Uint8Array;
     nearOut: Uint32Array;
     farOut: Uint32Array;
+    revision: number;
     located: boolean;
     dirty: boolean;
   } | null>(null);
@@ -337,6 +348,7 @@ export function useInstanceDistanceLod(options: {
       levels: new Uint8Array(count),
       nearOut: new Uint32Array(count),
       farOut: new Uint32Array(count),
+      revision: -1,
       located: false,
       dirty: true,
     };
@@ -371,7 +383,9 @@ export function useInstanceDistanceLod(options: {
       s.nearOut,
       s.farOut
     );
-    if (!result.changed && !s.dirty) return;
+    const revision = options.mask?.revision ?? 0;
+    if (!result.changed && !s.dirty && s.revision === revision) return;
+    s.revision = revision;
     s.dirty = false;
     const write = (
       refs: readonly React.RefObject<THREE.InstancedMesh | null>[],
@@ -381,8 +395,12 @@ export function useInstanceDistanceLod(options: {
       for (const ref of refs) {
         const mesh = ref.current;
         if (!mesh) continue;
-        for (let k = 0; k < count; k++) mesh.setMatrixAt(k, matrices[indices[k]]);
-        mesh.count = count;
+        let kept = 0;
+        for (let k = 0; k < count; k++) {
+          const matrix = matrices[indices[k]];
+          if (!options.mask?.hidden.has(matrix)) mesh.setMatrixAt(kept++, matrix);
+        }
+        mesh.count = kept;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.computeBoundingSphere();
       }

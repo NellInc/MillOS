@@ -102,12 +102,12 @@ describe('The long night from the first errand', () => {
     expect(
       within(dialog).getByRole('button', { name: /^Hold the intake and grain stores/ })
     ).toHaveTextContent(
-      `raises ${sag.title.toLowerCase()}, production x${sag.effect.productionMultiplier}`
+      `raises the incident “${sag.title.toLowerCase()}”, production x${sag.effect.productionMultiplier}`
     );
     expect(
       within(dialog).getByRole('button', { name: /^Hold the roller floor/ })
     ).toHaveTextContent(
-      `raises ${rain.title.toLowerCase()}, production x${rain.effect.productionMultiplier}`
+      `raises the incident “${rain.title.toLowerCase()}”, production x${rain.effect.productionMultiplier}`
     );
   });
 

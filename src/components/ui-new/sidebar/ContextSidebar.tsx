@@ -13,10 +13,13 @@ import {
   Info,
   ArrowRight,
   ScrollText,
+  MessageSquare,
 } from 'lucide-react';
 import { DockMode } from '../dock/Dock';
 import { MachineData } from '../../../types';
 import { AboutModal } from '../../AboutModal';
+import { NoteDialog } from '../../feedback/NoteDialog';
+import { noteDialogMessages } from '../../feedback/NoteDialog.messages';
 import { RecoverableFeatureBoundary } from '../../ErrorBoundary';
 import { recoverableLazy } from '../../../utils/recoverableLazy';
 import { CURRENT_RELEASE_VERSION, SELECTABLE_RELEASES } from '../../../config/releaseVersions';
@@ -74,6 +77,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   }, [isVisible]);
   React.useEffect(() => closePanelLessons, []);
   const t = useT(contextSidebarMessages);
+  const tNote = useT(noteDialogMessages);
   const locale = useLocale();
   const reducedMotion = useReducedMotion();
   React.useEffect(() => {
@@ -142,6 +146,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
   }, [mode, isVisible]);
 
   const [showAbout, setShowAbout] = React.useState(false);
+  const [showNote, setShowNote] = React.useState(false);
   // Version switching requires explicit confirmation (WCAG 3.2.2): changing the
   // <select> only stages the choice; the Go button performs the navigation.
   const [pendingVersion, setPendingVersion] = React.useState<string | null>(null);
@@ -234,8 +239,9 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
             aria-label={t('panelLabel', { title: headerTitle })}
             role="complementary"
           >
-            {/* Header */}
+            {/* Header. src/index.css sets a machine's name smaller in the compact layout. */}
             <div
+              data-sidebar-header=""
               className={`flex items-start justify-between gap-3 ${
                 isMachineInspector
                   ? 'px-6 pt-8 pb-2'
@@ -278,8 +284,9 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
               </button>
             </div>
 
-            {/* Content Area */}
-            <div className="flex-1 overflow-hidden relative">
+            {/* Content Area. Clipped, not hidden: a hidden box still scrolls when a
+                panel brings something into view, and would lose its top row. */}
+            <div className="min-h-0 flex-1 overflow-clip relative">
               <RecoverableFeatureBoundary
                 featureName={headerTitle}
                 onDismiss={onClose}
@@ -311,7 +318,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                       Mill<span className="text-cyan-300">OS</span>
                     </span>
                     <select
-                      className="min-h-6 text-[12px] ml-1 bg-transparent border-none cursor-pointer text-slate-300 hover:text-cyan-300 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
+                      className="min-h-6 text-[0.75rem] ml-1 bg-transparent border-none cursor-pointer text-slate-300 hover:text-cyan-300 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
                       value={pendingVersion ?? CURRENT_RELEASE_VERSION}
                       onChange={(e) => {
                         const value = e.target.value;
@@ -335,7 +342,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                             window.location.href = `/${pendingVersion}/`;
                           }
                         }}
-                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[12px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
+                        className="ml-1 inline-flex min-h-6 items-center gap-0.5 text-[0.75rem] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
                         aria-label={t('goToVersion', { version: pendingVersion.slice(1) })}
                       >
                         {t('go')}
@@ -344,7 +351,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 text-[12px]">
+                <div className="flex flex-wrap items-center gap-x-2 text-[0.75rem]">
                   <span className="text-cyan-400 italic">Nell Watson</span>
                   <button
                     type="button"
@@ -356,7 +363,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     {t('about')}
                   </button>
                   <a
-                    href="https://github.com/NellWatson/MillOS"
+                    href="https://github.com/NellInc/MillOS"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex min-h-6 items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
@@ -372,6 +379,14 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
                     </svg>
                     {t('source')}
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowNote(true)}
+                    className="flex min-h-6 items-center gap-1 rounded text-slate-300 hover:text-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 transition-colors motion-reduce:transition-none"
+                  >
+                    <MessageSquare size={12} aria-hidden="true" />
+                    {tNote('sendNote')}
+                  </button>
                 </div>
               </div>
             </div>
@@ -381,6 +396,7 @@ export const ContextSidebar: React.FC<ContextSidebarProps> = ({
       {/* Rendered outside the animated aside so the modal's fixed positioning is not
           captured by the aside's transform containing block */}
       <AboutModal isOpen={showAbout} onClose={() => setShowAbout(false)} theme="dark" />
+      <NoteDialog isOpen={showNote} onClose={() => setShowNote(false)} />
     </>
   );
 };

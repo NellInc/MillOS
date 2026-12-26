@@ -29,8 +29,8 @@ export const preloadGenerativeTextures = (): Promise<void> => {
       // byte-identical to the ones ConveyorSystem asks for at mount.
       () => getFlourSackMaps(),
       // Sheet-metal detail relief for the spouting runs, requested by
-      // SpoutingSystem's route materials on medium and above (it clones this
-      // and re-tiles it; the cached source is shared).
+      // SpoutingSystem's route materials (they clone this and re-tile it; the
+      // cached source is shared).
       () => generateProceduralNormal(256, 0.12, 16),
     ];
 

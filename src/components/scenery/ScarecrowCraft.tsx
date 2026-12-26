@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { crossfadeLodMaterial, DistanceLod } from '../performance/DistanceLod';
+import { artOn } from '../../runtime/artSwitches';
+import { smoothNoise } from '../../utils/textureGenerator';
 
 type Point = readonly [number, number, number];
 /** True only while `FAR_GEOMETRY` is built: cloth rings, pumpkin, tori, cords
@@ -11,6 +13,8 @@ let farDetail = false;
 const sides = (near: number, floor = 3) =>
   farDetail ? Math.max(floor, Math.round(near / 3)) : near;
 type Ring = readonly [number, number, number]; // y, X radius, Z radius
+/** ART finFields: the plaid shirt and the pumpkin go when finFields is on for good. */
+const OLD_CLOTHES = artOn('finFields');
 const C = {
   shirt: '#923b36',
   plaid: '#ba8b68',
@@ -23,7 +27,23 @@ const C = {
   pumpkin: '#d87b30',
   face: '#3e2723',
   button: '#c9b48a',
+  sack: '#b39c74',
 };
+// A coat that has stood out for years: brown gone grey, over washed-out trousers.
+if (OLD_CLOTHES)
+  Object.assign(C, {
+    shirt: '#82755c',
+    plaid: '#94886c',
+    denim: '#55606a',
+    seam: '#8d8269',
+    straw: '#b9a068',
+    strawShade: '#8c7547',
+    scarf: '#8a4337',
+    button: '#3b332b',
+  });
+// ART endFarm: against the light the coat was a black post in the lane; sun-bleached canvas.
+if (OLD_CLOTHES && artOn('endFarm'))
+  Object.assign(C, { shirt: '#b3a27c', plaid: '#c0b08a', denim: '#7a8790', scarf: '#a5523c' });
 function color(g: THREE.BufferGeometry, hex: string, plaid = false) {
   const p = g.attributes.position,
     base = new THREE.Color(hex),
@@ -35,9 +55,13 @@ function color(g: THREE.BufferGeometry, hex: string, plaid = false) {
       y = p.getY(i);
     const band = (v: number, period: number) => Math.abs(v / period - Math.round(v / period));
     const weave = plaid ? Math.max(0, 1 - Math.min(band(x, 0.17), band(y, 0.19)) / 0.13) * 0.7 : 0;
-    c.copy(base)
-      .lerp(light, weave)
-      .toArray(values, i * 3);
+    c.copy(base).lerp(light, weave);
+    if (OLD_CLOTHES) {
+      // Bleached on the shoulders, damp at the hems, and patchy between.
+      const worn = 0.72 + 0.4 * smoothNoise(x * 9 + 40, y * 8 + p.getZ(i) * 6);
+      c.multiplyScalar(worn * (0.86 + 0.2 * THREE.MathUtils.smoothstep(y, 0.6, 2.1)));
+    }
+    c.toArray(values, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(values, 3));
   return g;
@@ -66,7 +90,7 @@ function stuffed(profile: readonly Ring[], nearSegments = 24) {
   for (let row = 0; row < profile.length - 1; row++) {
     const a = profile[row],
       b = profile[row + 1],
-      steps = Math.ceil((b[0] - a[0]) / 0.04);
+      steps = Math.ceil((b[0] - a[0]) / (farDetail && OLD_CLOTHES ? 0.08 : 0.04));
     for (let i = 0; i < steps; i++) {
       const t = i / steps;
       rings.push([
@@ -130,6 +154,154 @@ export function createScarecrowPumpkinGeometry() {
   g.computeVertexNormals();
   return g;
 }
+/** A flour sack stuffed with straw, tied at the neck and sagging to one side. */
+function createSackHead() {
+  const g = stuffed(
+    [
+      [2.19, 0.1, 0.1],
+      [2.24, 0.085, 0.085],
+      [2.31, 0.142, 0.138],
+      [2.44, 0.172, 0.16],
+      [2.58, 0.162, 0.152],
+      [2.68, 0.118, 0.112],
+      [2.74, 0.05, 0.05],
+    ],
+    24
+  );
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i),
+      a = Math.atan2(p.getZ(i), p.getX(i));
+    const full = THREE.MathUtils.smoothstep(y, 2.24, 2.4);
+    // Gathers run up from the string; above them it is only lumpy.
+    const swell =
+      1 +
+      0.09 * (1 - full) * Math.cos(a * 9) +
+      full * 0.17 * (smoothNoise(Math.cos(a) * 1.6 + 7, Math.sin(a) * 1.6 + y * 5) - 0.5);
+    p.setXYZ(i, p.getX(i) * swell + 0.02 * full, y, p.getZ(i) * swell);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/** Two crossed stitches for eyes and a crooked sewn mouth. */
+function sackFace(head: THREE.BufferGeometry) {
+  const on = surface(head),
+    parts: THREE.BufferGeometry[] = [];
+  const stitch = (ax: number, ay: number, bx: number, by: number) =>
+    parts.push(color(cord(on(ax, ay, 0.003), on(bx, by, 0.003), 0.0055), C.face));
+  for (const x of [-0.062, 0.072]) {
+    stitch(x - 0.022, 2.482, x + 0.022, 2.538);
+    stitch(x + 0.022, 2.482, x - 0.022, 2.538);
+  }
+  const mouth = (t: number) => [0.005 + 0.075 * t, 2.375 + 0.02 * t * t - 0.008 * t] as const;
+  for (let i = 0; i < 6; i++) {
+    const [ax, ay] = mouth(i / 3 - 1),
+      [bx, by] = mouth((i + 1) / 3 - 1);
+    stitch(ax, ay, bx, by);
+    stitch((ax + bx) / 2, ay - 0.018, (ax + bx) / 2 + 0.004, ay + 0.02);
+  }
+  return parts;
+}
+/** Cloth with nobody in it: creased across, and slack between the creases. */
+function rumple(g: THREE.BufferGeometry, along: 'x' | 'y') {
+  if (!OLD_CLOTHES) return g;
+  const p = g.attributes.position,
+    n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const t = along === 'x' ? p.getX(i) : p.getY(i),
+      a = along === 'x' ? p.getY(i) : p.getX(i);
+    const crease = Math.sin(t * 34 + 5 * smoothNoise(a * 6 + 11, p.getZ(i) * 6 + 5));
+    const d =
+      (along === 'x' ? 0.009 : 0.004) * crease +
+      0.05 * (smoothNoise(t * 8 + 3, a * 8 + p.getZ(i) * 5 + 17) - 0.5);
+    p.setXYZ(i, p.getX(i) + n.getX(i) * d, p.getY(i) + n.getY(i) * d, p.getZ(i) + n.getZ(i) * d);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/** The coat's skirt, hanging open over the trousers to a torn hem. */
+function coatSkirt() {
+  const g = stuffed(
+    [
+      [1.06, 0.3, 0.19],
+      [1.2, 0.28, 0.17],
+      [1.38, 0.268, 0.146],
+      [1.46, 0.25, 0.13],
+    ],
+    28
+  );
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getZ(i), p.getX(i));
+    const low = 1 - THREE.MathUtils.smoothstep(p.getY(i), 1.06, 1.2);
+    const fold = 1 + 0.08 * (0.3 + low) * Math.sin(a * 7 + 1);
+    const torn = 0.13 * low * smoothNoise(a * 4 + 20, 3);
+    p.setXYZ(i, p.getX(i) * fold, p.getY(i) + torn, p.getZ(i) * fold);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/** Straw that has worked out of the neck, the coat's front and under the hat. */
+function looseStraw() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 26; i += farDetail ? 3 : 1) {
+    const a = i * 2.39996,
+      neck = i < 16;
+    const r = neck ? 0.1 : 0.14,
+      y = neck ? 2.21 : 2.6;
+    const start = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+    const long = 0.07 + 0.09 * ((i * 7) % 5) * 0.25;
+    parts.push(
+      color(
+        cord(
+          start,
+          new THREE.Vector3(
+            start.x + Math.cos(a) * long,
+            y + (neck ? 0.02 - long * 0.5 : -long * 0.9),
+            start.z + Math.sin(a) * long
+          ),
+          0.0045
+        ),
+        i % 3 ? C.straw : C.strawShade
+      )
+    );
+  }
+  return parts;
+}
+/** An old hat: the brim waved and bent down on one side, the crown knocked in, the straw greyed. */
+export function batterHat(hat: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = hat.clone(),
+    p = g.attributes.position,
+    c = g.attributes.color as THREE.BufferAttribute | undefined;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const r = Math.hypot(x, z),
+      a = Math.atan2(z, x);
+    const brim = THREE.MathUtils.smoothstep(r, 0.33, 0.6);
+    const wave =
+      0.05 * Math.sin(a * 3 + 0.8) + 0.03 * Math.sin(a * 5) - 0.11 * Math.max(0, Math.cos(a - 1.2));
+    const knock = y > 0.05 ? 0.07 * Math.max(0, Math.cos(a - 0.4)) * (r / 0.3) : 0;
+    p.setXYZ(i, x, y + brim * wave - knock, z);
+    if (c) {
+      const grey = 0.56 + 0.26 * smoothNoise(x * 6 + 9, z * 6 + 4);
+      c.setXYZ(i, c.getX(i) * grey, c.getY(i) * grey * 1.04, c.getZ(i) * grey * 1.45);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/**
+ * A person's size (finFields). The clothes keep their own metres and are drawn at `FIGURE`,
+ * shorter than they are narrow; the whole figure leans a little on its pole.
+ */
+export const FIGURE = { scale: [0.8, 0.62, 0.8], lean: 0.07, hat: 1.685, brim: 0.5 } as const;
+/** Top of the hat, where the crow sits: metres in the scarecrow's own frame. */
+export const FIGURE_TOP = (() => {
+  const y = FIGURE.hat + 0.192 * FIGURE.brim;
+  return [-Math.sin(FIGURE.lean) * y, Math.cos(FIGURE.lean) * y, 0] as const;
+})();
 const RAY_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 function surface(geometry: THREE.BufferGeometry) {
   const mesh = new THREE.Mesh(geometry, RAY_MATERIAL);
@@ -207,7 +379,7 @@ export function createScarecrowFaceGeometry(head: THREE.BufferGeometry) {
  */
 export function createScarecrowCraftGeometry() {
   const parts: THREE.BufferGeometry[] = [],
-    shirt = createScarecrowShirtGeometry(),
+    shirt = rumple(createScarecrowShirtGeometry(), 'y'),
     front = surface(shirt);
   // Front/back plaid follows the rounded cloth through vertex colours, not
   // raised rigid rails. The standard batch finish adds the existing fine grain.
@@ -224,7 +396,7 @@ export function createScarecrowCraftGeometry() {
     )
       .rotateZ((-side * Math.PI) / 2)
       .translate(0, 1.8, 0);
-    parts.push(color(sleeve, C.shirt, true));
+    parts.push(color(rumple(sleeve, 'x'), C.shirt, true));
     // Rolled cloth cuff and its two turns of twine enclose the crossbar.
     parts.push(
       color(
@@ -323,10 +495,12 @@ export function createScarecrowCraftGeometry() {
     }
   }
   parts.push(
-    color(
-      new RoundedBoxGeometry(0.43, 0.16, 0.22, farDetail ? 1 : 2, 0.035).translate(0, 1.36, 0),
-      C.denim
-    )
+    OLD_CLOTHES
+      ? color(coatSkirt(), C.shirt, true)
+      : color(
+          new RoundedBoxGeometry(0.43, 0.16, 0.22, farDetail ? 1 : 2, 0.035).translate(0, 1.36, 0),
+          C.denim
+        )
   );
   // A real placket, small buttons and two seated collar leaves.
   for (let y = 1.43; y < 2.09; y += 0.035)
@@ -377,6 +551,11 @@ export function createScarecrowCraftGeometry() {
       C.scarf
     )
   );
+  if (OLD_CLOTHES) {
+    const sack = createSackHead();
+    parts.push(color(sack, C.sack), ...sackFace(sack), ...looseStraw());
+    return join(parts, 'scarecrow-hand-sewn-craft');
+  }
   const head = createScarecrowPumpkinGeometry();
   parts.push(color(head, C.pumpkin), createScarecrowFaceGeometry(head));
   return join(parts, 'scarecrow-hand-sewn-craft');

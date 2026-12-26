@@ -138,7 +138,7 @@ describe('playable shift UI', () => {
       'pt-BR',
       'Reload safety: future authority and consent revoked; earned pay retained.',
       'Acordo de trabalho: pendente',
-      'Pausado por uma recarga no minuto 76: o turno continua quando todos consentirem de novo, em Autonomia.',
+      'Pausado por uma recarga da página no minuto 76: o turno continua quando todos consentirem de novo, em Autonomia.',
     ],
     [
       'en',
@@ -197,7 +197,7 @@ describe('playable shift UI', () => {
         expect(screen.getByText(new RegExp(status))).toBeInTheDocument();
         expect(screen.getByText(line)).toBeInTheDocument();
       } finally {
-        setLocale('en');
+        act(() => setLocale('en'));
       }
     }
   );
@@ -275,9 +275,18 @@ describe('playable shift UI', () => {
           },
         })
       );
+      // Rest owed to someone is the season's to see to: the next programme is
+      // the player's to take whatever the season is owed (workplaceHolds).
+      const owed = useWorkplaceStore.getState().workplace;
+      const accept = screen.getByRole('button', { name: 'Accept next delivery programme' });
+      expect(accept).not.toHaveAttribute('aria-disabled');
+      fireEvent.click(accept);
       expect(
-        screen.getByRole('button', { name: 'Accept next delivery programme' })
-      ).toHaveAttribute('aria-disabled', 'true');
+        useOperationsCampaignStore.getState().orders.some((order) => order.status !== 'fulfilled')
+      ).toBe(true);
+      const after = useWorkplaceStore.getState().workplace;
+      expect(after.campaign?.mission).toEqual(owed.campaign?.mission);
+      expect(after.members).toEqual(owed.members);
     }
   );
   it('replays a real commitment and keeps production untouched', () => {
@@ -336,9 +345,30 @@ describe('playable shift UI', () => {
     }
   });
 
-  it('pins the view and workspace actions in a sticky footer without reordering the card', () => {
+  it('ends the first card on its pinned actions, with no pace or Skip around them', () => {
     const campaign = useOperationsCampaignStore.getState();
     useUIStore.getState().startDeliveryJourney(campaign.activeOrderId);
+    useUIStore.getState().recordMachineInspection('mill-1');
+    render(<FirstDeliveryJourney selectedMachine={null} onOpenWorkspace={vi.fn()} />);
+    const card = screen.getByRole('region', { name: 'Guided delivery' });
+    const footer = screen.getByRole('button', { name: 'Show milling line' }).closest('.sticky');
+    // Last in the card's own scroll box, over its bottom padding: at 1366x768
+    // it covers nothing, and in a shorter window it stays in view (SC3).
+    expect(card.lastElementChild).toBe(footer);
+    expect(footer).toHaveClass('bottom-[-1rem]', '-mb-4', 'pb-4', '-mx-4', 'px-4', 'bg-slate-950');
+    expect(footer).toContainElement(screen.getByRole('button', { name: 'Open SCADA' }));
+    expect(screen.queryByRole('combobox', { name: 'Shift pace' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Skip guided delivery' })).toBeNull();
+  });
+
+  it('pins the view and workspace actions in a sticky footer on a later delivery', () => {
+    const campaign = useOperationsCampaignStore.getState();
+    const later = campaign.orders[1].id;
+    useOperationsCampaignStore.setState({
+      activeOrderId: later,
+      execution: { ...campaign.execution, orderId: later },
+    });
+    useUIStore.getState().startDeliveryJourney(later);
     useUIStore.getState().recordMachineInspection('mill-1');
     render(<FirstDeliveryJourney selectedMachine={null} onOpenWorkspace={vi.fn()} />);
     const card = screen.getByRole('region', { name: 'Guided delivery' });
@@ -374,6 +404,9 @@ describe('playable shift UI', () => {
     });
     const before = useOperationsCampaignStore.getState();
     render(<FirstDeliveryJourney selectedMachine={null} onOpenWorkspace={vi.fn()} />);
+    // The guess is asked alone; the load reads once it is out of the way.
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip prediction' }));
     expect(screen.getByRole('heading', { name: 'Loading the shipping truck' })).toBeInTheDocument();
     const progress = screen.getByRole('progressbar', { name: 'Shipping truck load' });
     expect(progress).toHaveAttribute('value', '1500');
@@ -525,7 +558,7 @@ describe('playable shift UI', () => {
         )
       ).toBeInTheDocument();
     } finally {
-      setLocale('en');
+      act(() => setLocale('en'));
     }
   });
   it('shows one read-only deadline on both guidance surfaces, pauses with the clock and drops completed countdowns', () => {
@@ -687,7 +720,7 @@ it('shows the actual line or shipping camera without changing production or awar
   expect(useOperationsCampaignStore.getState()).toBe(loading);
   fireEvent.click(screen.getByRole('button', { name: 'Expand delivery guide' }));
   act(() => useUIStore.setState({ fpsMode: true }));
-  useCameraStore.getState().cancelAnimation();
+  act(() => useCameraStore.getState().cancelAnimation());
   const walking = useCameraStore.getState();
   fireEvent.click(screen.getByRole('button', { name: 'Show shipping bay' }));
   expect(useCameraStore.getState()).toBe(walking);
@@ -718,7 +751,9 @@ it('keeps real inspection tracking mounted in the compact scene guide and restor
   expect(useUIStore.getState().inspectedMachineIds).toEqual(['mill-1']);
   expect(screen.getByText(/Inspection: recorded/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Expand delivery guide' }));
-  expect(screen.getByRole('combobox', { name: 'Shift pace' })).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { name: 'How much of this order will the first truck take?' })
+  ).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Open SCADA' })).toBeInTheDocument();
   expect(useOperationsCampaignStore.getState()).toBe(campaign);
 });
@@ -797,7 +832,7 @@ it('reads one remaining challenge minute in the singular, and a part minute as o
     render(<OperationsPlayCard />);
     expect(screen.getByText(/falta 1 minuto de simulação/)).toBeInTheDocument();
   } finally {
-    setLocale('en');
+    act(() => setLocale('en'));
   }
 });
 
@@ -860,6 +895,16 @@ function queueControllerResponse() {
   useOperationsCampaignStore.getState().mitigateIncident(run.incidentId);
   return useOperationsCampaignStore.getState();
 }
+// D-106: only the notice that names a refused save lets it go.
+it('leaves the stop for a refused save alone when the shift is resumed', () => {
+  queueControllerResponse();
+  const clockHolds = [{ holder: 'restoreFailed' as const, resumeSpeed: 30 }];
+  useGameSimulationStore.setState({ gameSpeed: 0, clockHolds });
+  render(<OperationsPlayCard />);
+  fireEvent.click(screen.getByRole('button', { name: 'Resume shift for controller response' }));
+  expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 0, clockHolds });
+  useGameSimulationStore.setState({ clockHolds: [] });
+});
 it.each([0, 30, 180])(
   'resumes the whole paused shift only on explicit choice, retaining a running %s pace',
   (speed) => {
@@ -1104,17 +1149,18 @@ it.each([
   if (text.startsWith('Attention')) expect(screen.queryByText(/^Blocked:/)).not.toBeInTheDocument();
 });
 
-it('points a linked campaign hold at the working agreement controls that can finish it', () => {
+it('locks only the customer the season is measuring, and names the way out', () => {
   fulfilFirstDelivery();
   useWorkplaceStore.getState().startMission('toe-dip');
   render(<OperationsPlayCard />);
   expect(screen.getByLabelText('Active customer commitment', { exact: false })).toBeDisabled();
-  // D14: one clause says why the select is held; the button names the way on.
+  // It says whose order, and names the button that ends it, on the same card.
   expect(
     screen.getByText(
-      'Finish the linked working agreement season and owed recovery before switching customers.'
+      /^The season is measuring the order for .+ until it is delivered\. To switch sooner, choose "Leave this season" between shifts\.$/
     )
   ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Leave this season' })).toBeInTheDocument();
   expect(screen.queryByText(/Review working agreement opens Autonomy/)).not.toBeInTheDocument();
 });
 
@@ -1208,7 +1254,7 @@ it.each([
         screen.queryByRole('button', { name: /Leave this season|Sair desta temporada/ })
       ).not.toBeInTheDocument();
     } finally {
-      setLocale('en');
+      act(() => setLocale('en'));
     }
   }
 );
@@ -1226,7 +1272,7 @@ describe('the guided delivery without a pointer', () => {
   });
   afterEach(() => {
     dock.remove();
-    useProductionStore.setState({ machines: [] });
+    act(() => useProductionStore.setState({ machines: [] }));
   });
 
   // 'Inspect the line' asked for a click on a 3D machine and offered no other
@@ -1270,9 +1316,9 @@ describe('the guided delivery without a pointer', () => {
         />
       );
       expect(screen.getByRole('button', { name: 'Inspecionar um moinho de rolos' })).toBeVisible();
-      expect(screen.getByText(/ou use Inspecionar um moinho de rolos/)).toBeInTheDocument();
+      expect(screen.getByText(/^Selecione um silo, moinho de rolos/)).toBeInTheDocument();
     } finally {
-      setLocale('en');
+      act(() => setLocale('en'));
     }
   });
 
@@ -1293,6 +1339,10 @@ describe('the guided delivery without a pointer', () => {
   it.each(['Skip guided delivery', 'Close guided delivery'])(
     'returns focus to the dock when %s removes the card',
     (control) => {
+      // The first card closes by its X or Escape; a later one keeps Skip too.
+      useUIStore
+        .getState()
+        .startDeliveryJourney(useOperationsCampaignStore.getState().orders[1].id);
       render(<FirstDeliveryJourney selectedMachine={null} onOpenWorkspace={vi.fn()} />);
       const pressed = screen.getByRole('button', { name: control });
       pressed.focus();
@@ -1323,7 +1373,7 @@ it.each([
     'en',
     'Review working agreement',
     'Active customer commitment',
-    'Finish the handoff review and owed recovery before switching customers.',
+    'Finish the handoff shift before switching customers.',
   ],
   ['debrief', 'en', 'Review working agreement', 'Accept next delivery programme', null],
   [
@@ -1331,7 +1381,7 @@ it.each([
     'pt-BR',
     'Revisar o acordo de trabalho',
     'Compromisso ativo com o cliente',
-    'Conclua a revisão da passagem de turno e a recuperação devida antes de trocar de cliente.',
+    'Conclua o turno do experimento antes de trocar de cliente.',
   ],
   [
     'debrief',
@@ -1381,12 +1431,14 @@ it.each([
       }
     } finally {
       window.removeEventListener('millos:open-operations-workspace', handler);
-      setLocale('en');
+      act(() => setLocale('en'));
     }
   }
 );
 
-it('keeps owed handoff recovery blocking the next programme after review navigation', () => {
+// A handoff trial measures one shift. Once that shift is in, the rest still owed
+// is the crew's to take and holds nothing of the player's (workplaceHolds).
+it('takes the next programme while handoff recovery is still owed, and leaves the debt', () => {
   // Completed-customer fixture isolates the handoff gate from order completion.
   useOperationsCampaignStore.setState((state) => ({
     orders: state.orders.map((order) => ({
@@ -1412,7 +1464,7 @@ it('keeps owed handoff recovery blocking the next programme after review navigat
   render(<ShiftDebrief />);
   const next = screen.getByRole('button', { name: 'Accept next delivery programme' });
   expect(next).not.toHaveAttribute('aria-disabled');
-  // Debt fixture exercises the UI's existing guard, not an earned-work claim.
+  // Debt fixture, not an earned-work claim.
   act(() =>
     useWorkplaceStore.setState((state) => ({
       workplace: {
@@ -1424,9 +1476,14 @@ it('keeps owed handoff recovery blocking the next programme after review navigat
     }))
   );
   const owed = useWorkplaceStore.getState().workplace;
-  expect(next).toHaveAttribute('aria-disabled', 'true');
+  expect(next).not.toHaveAttribute('aria-disabled');
   fireEvent.click(screen.getByRole('button', { name: 'Review working agreement' }));
-  expect(next).toHaveAttribute('aria-disabled', 'true');
   expect(useWorkplaceStore.getState().workplace).toBe(owed);
-  expect(owed.members[0].recoveryOwedMinutes).toBe(4);
+  fireEvent.click(next);
+  expect(
+    useOperationsCampaignStore.getState().orders.some((order) => order.status !== 'fulfilled')
+  ).toBe(true);
+  const after = useWorkplaceStore.getState().workplace;
+  expect(after.members[0].recoveryOwedMinutes).toBe(4);
+  expect(after.improvement).toEqual(owed.improvement);
 });

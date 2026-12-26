@@ -25,7 +25,13 @@ const runtime = vi.hoisted(() => ({
 vi.mock('../../../hooks/useMobileDetection', () => ({
   useMobileDetection: () => ({ isCompactLayout: runtime.compact, isTouchDevice: runtime.touch }),
 }));
-vi.mock('../../CameraController', () => ({ useCameraStore: { getState: () => runtime } }));
+// The store is read as a hook as well as through getState (the guide's view button).
+vi.mock('../../CameraController', () => ({
+  CAMERA_PRESETS: [],
+  useCameraStore: Object.assign((pick: (camera: typeof runtime) => unknown) => pick(runtime), {
+    getState: () => runtime,
+  }),
+}));
 vi.mock('../dock/Dock', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../dock/Dock')>();
   return {
@@ -380,7 +386,9 @@ describe('first-use journey wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start operating' }));
     expect(useGameSimulationStore.getState().gameSpeed).toBe(30);
-    expect(screen.getByLabelText('Shift pace')).toHaveValue('30');
+    // The first card asks its lesson and nothing else; the HUD's clock has the pace.
+    expect(screen.getByRole('button', { name: 'Skip inspection' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Shift pace')).not.toBeInTheDocument();
   });
 
   it.each([0, 30, 60])('preserves an already chosen %i pace after the tour', (pace) => {

@@ -68,10 +68,29 @@ import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { CREATURE_ASSET_PATHS, type CreatureId } from '../../utils/modelLoader';
+import { artOn } from '../../runtime/artSwitches';
 import ErrorBoundary from '../ErrorBoundary';
+import { muddyPigMaterial } from '../farm/pigMud';
 import { createSheepRestMotion } from './sheepRestMotion';
 import { createCowRestMotion } from './cowRestMotion';
 import { createChickenWalk } from './chickenWalk';
+import {
+  createLivelyQuadruped,
+  createQuadrupedPose,
+  QUADRUPED_FRAMES,
+  type QuadrupedId,
+  type QuadrupedPose,
+} from './livelyQuadruped';
+import {
+  BIRD_REACH,
+  createBirdPose,
+  createLivelyBird,
+  type BirdId,
+  type BirdPose,
+} from './livelyBird';
+import { blinkAt } from './strains/blink';
+import { dressCreature } from './strains/dressCreature';
+import type { StrainId } from './strains/coats';
 import {
   createHorseRestPose,
   sampleHorseRest,
@@ -93,7 +112,19 @@ export interface CreatureRigHandle {
   setStride(phase: number, amount: number): void;
   /** Optional for older handles/fallbacks; the owner retains clock/hold control. */
   setResting?(seconds: number, seed: number): void;
+  /**
+   * The whole pose in one write, for a `lively` creature only: head turned on
+   * its neck, mouth in the grass, gait, and lying down. Birds take `run` and
+   * leave out the lying; parts an animal has not got are passed over.
+   */
+  setPose?(pose: Partial<CreaturePose>): void;
 }
+
+export type CreaturePose = QuadrupedPose &
+  BirdPose & {
+    /** 0 eyes open, 1 shut: for an animal with a `strain`. */
+    blink?: number;
+  };
 
 /**
  * The horse's coat response, finished at runtime on a cached clone.
@@ -114,17 +145,26 @@ export interface CreatureRigHandle {
  */
 export const HORSE_COAT_ROUGHNESS = 0.86;
 const HORSE_COAT_TINT = new THREE.Color().setRGB(0.68, 0.68, 0.92);
-const horseCoats = new WeakMap<THREE.Material, THREE.Material>();
+const hairCoats = new WeakMap<THREE.Material, THREE.Material>();
 
-export function horseCoatMaterial(source: THREE.Material): THREE.Material {
+export const horseCoatMaterial = (source: THREE.Material) => hairCoat(source, HORSE_COAT_TINT);
+
+/**
+ * ART G1: the lively cow's coat. Paper white and satin, she shone blue out of a
+ * dark field at night. Cow white is cream, and hair is matte.
+ */
+const COW_COAT_TINT = new THREE.Color().setRGB(0.76, 0.7, 0.57);
+export const cowCoatMaterial = (source: THREE.Material) => hairCoat(source, COW_COAT_TINT);
+
+function hairCoat(source: THREE.Material, tint: THREE.Color): THREE.Material {
   if (!(source instanceof THREE.MeshStandardMaterial)) return source;
-  let coat = horseCoats.get(source);
+  let coat = hairCoats.get(source);
   if (!coat) {
     const finished = source.clone();
     finished.roughnessMap = null;
     finished.roughness = HORSE_COAT_ROUGHNESS;
-    finished.color.multiply(HORSE_COAT_TINT);
-    horseCoats.set(source, finished);
+    finished.color.multiply(tint);
+    hairCoats.set(source, finished);
     coat = finished;
   }
   return coat;
@@ -848,10 +888,14 @@ function rotateBoneInRootSpace(
 
 export interface RiggedCreatureModelProps {
   creature: CreatureId;
+  /** Fit the small skeleton that can lie down, look round and reach the grass. */
+  lively?: boolean;
+  /** Its own coat, build and eyes (`strains/coats.ts`); for a `lively` creature. */
+  strain?: StrainId;
 }
 
 export const RiggedCreatureModel = React.forwardRef<CreatureRigHandle, RiggedCreatureModelProps>(
-  ({ creature }, ref) => {
+  ({ creature, lively = false, strain }, ref) => {
     const { scene } = useDracoGLTF(CREATURE_ASSET_PATHS[creature]);
 
     const prepared = useMemo(() => {
@@ -863,6 +907,8 @@ export const RiggedCreatureModel = React.forwardRef<CreatureRigHandle, RiggedCre
       const bones = new Map<string, THREE.Object3D>();
       const rest = new Map<string, THREE.Quaternion>();
       const skinned: THREE.SkinnedMesh[] = [];
+      const mud: THREE.Material[] = [];
+      let dressing: ReturnType<typeof dressCreature> | null = null;
 
       _bindBox.makeEmpty();
       model.traverse((object) => {
@@ -873,6 +919,15 @@ export const RiggedCreatureModel = React.forwardRef<CreatureRigHandle, RiggedCre
         mesh.receiveShadow = true;
         if (creature === 'horse' && !Array.isArray(mesh.material))
           mesh.material = horseCoatMaterial(mesh.material);
+        // ART G1: `lively` goes when G1 is on for good.
+        if (lively && creature === 'cow' && !Array.isArray(mesh.material))
+          mesh.material = cowCoatMaterial(mesh.material);
+        // ART G7: a coat, a build and eyes of its own.
+        if (strain && !dressing && !Array.isArray(mesh.material))
+          dressing = dressCreature(model, mesh, creature, strain);
+        // ART G8: mud over whatever coat the pig wears, on a copy of its own.
+        const muddy = creature === 'pig' && artOn('G8') ? muddyPigMaterial(mesh) : null;
+        if (muddy) mud.push((mesh.material = muddy));
         mesh.geometry.computeBoundingBox();
         if (mesh.geometry.boundingBox) _bindBox.union(mesh.geometry.boundingBox);
         skinned.push(mesh);
@@ -896,8 +951,18 @@ export const RiggedCreatureModel = React.forwardRef<CreatureRigHandle, RiggedCre
         mesh.frustumCulled = true;
       }
 
+      const four =
+        lively && creature in QUADRUPED_FRAMES
+          ? createLivelyQuadruped(model, QUADRUPED_FRAMES[creature as QuadrupedId])
+          : null;
+      const bird =
+        lively && creature in BIRD_REACH ? createLivelyBird(model, creature as BirdId) : null;
       const walking =
-        creature === 'chicken' ? createChickenWalk(model) : createQuadrupedWalk(model, creature);
+        four || bird
+          ? null
+          : creature === 'chicken'
+            ? createChickenWalk(model)
+            : createQuadrupedWalk(model, creature);
       const resting =
         creature === 'horse'
           ? createHorseRestMotion(model)
@@ -906,21 +971,31 @@ export const RiggedCreatureModel = React.forwardRef<CreatureRigHandle, RiggedCre
             : creature === 'cow'
               ? createCowRestMotion(model)
               : null;
+      const dressed =
+        four || bird ? (dressing as ReturnType<typeof dressCreature> | null)?.finish() : null;
       return {
         model,
         bones,
         rest,
+        dressed,
         resting,
         walking,
+        four,
+        bird,
+        mud,
         skeletons: [...new Set(skinned.map((mesh) => mesh.skeleton))],
       };
-    }, [scene, creature]);
+    }, [scene, creature, lively, strain]);
 
     // Only private palettes and horse/sheep/cow/pig geometry are owned here.
     useEffect(
       () => () => {
+        prepared.dressed?.dispose();
         prepared.resting?.dispose();
         prepared.walking?.dispose();
+        prepared.four?.dispose();
+        prepared.bird?.dispose();
+        prepared.mud.forEach((material) => material.dispose());
         prepared.skeletons.forEach((skeleton) => skeleton.dispose());
       },
       [prepared]
@@ -929,6 +1004,28 @@ export const RiggedCreatureModel = React.forwardRef<CreatureRigHandle, RiggedCre
     useImperativeHandle(ref, () => {
       const { model, bones, rest } = prepared;
       const spec = CREATURE_SPECS[creature];
+      const { four, bird, dressed } = prepared;
+      if (four || bird) {
+        const pose: CreaturePose = { ...createQuadrupedPose(), ...createBirdPose() };
+        const write = (part: Partial<CreaturePose>) => {
+          Object.assign(pose, part);
+          four?.apply(pose);
+          bird?.apply(pose);
+          if (pose.blink !== undefined) dressed?.blink(pose.blink);
+        };
+        return {
+          setPose: write,
+          setResting: (seconds: number, seed: number) => {
+            prepared.resting?.apply(seconds, seed);
+            dressed?.rest(seconds, seed);
+            // A driver that never says anything of the eyes still has them blink.
+            if (pose.blink === undefined) dressed?.blink(blinkAt(seconds, seed));
+          },
+          setGraze: (graze: number) => write({ graze }),
+          setHeadShake: (look: number) => write({ look }),
+          setStride: (phase: number, stride: number) => write({ phase, stride }),
+        };
+      }
       // Both channels are stored and the whole pose is rebuilt from the rest
       // quaternions on every write. `rotateBoneInRootSpace` premultiplies, so
       // a setter that only added its own delta would wind the neck up
@@ -1013,10 +1110,10 @@ export interface CreatureBodyProps extends RiggedCreatureModelProps {
  * whole surrounding subtree down.
  */
 export const CreatureBody = React.forwardRef<CreatureRigHandle, CreatureBodyProps>(
-  ({ creature, fallback }, ref) => (
+  ({ creature, lively, strain, fallback }, ref) => (
     <ErrorBoundary fallback={fallback}>
       <React.Suspense fallback={fallback}>
-        <RiggedCreatureModel ref={ref} creature={creature} />
+        <RiggedCreatureModel ref={ref} creature={creature} lively={lively} strain={strain} />
       </React.Suspense>
     </ErrorBoundary>
   )

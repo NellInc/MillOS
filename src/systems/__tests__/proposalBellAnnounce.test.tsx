@@ -101,7 +101,7 @@ describe('an asked proposal reaches a screen reader', () => {
       completeProgramme();
       tick();
     });
-    const window = `You have ${PROGRAMME_WINDOW_MINUTES} min to answer.`;
+    const window = `You have ${PROGRAMME_WINDOW_MINUTES} game minutes to answer.`;
     expect(politeRegion()?.textContent).toMatch(/Programme \d+ is offered/);
     expect(politeRegion()?.textContent).toContain(window);
     const bell = useUIStore.getState().alerts.find((a) => a.id.startsWith('partner-proposal-'));
@@ -165,7 +165,7 @@ describe('an asked proposal reaches a screen reader', () => {
     for (const id of ['proposal-intake', 'proposal-incident', 'proposal-temper']) {
       const bell = useUIStore.getState().alerts.find((a) => a.id === `partner-proposal-${id}`);
       expect(bell?.announce, id).toBe('polite');
-      expect(bell?.message, id).toContain('You have 24 min to answer.');
+      expect(bell?.message, id).toContain('You have 24 game minutes to answer.');
     }
   });
 });

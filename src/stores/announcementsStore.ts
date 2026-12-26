@@ -7,6 +7,7 @@
  */
 
 import { create } from 'zustand';
+import { deferPlantPublication } from '../systems/plantStep';
 import { persist, subscribeWithSelector } from 'zustand/middleware';
 import { safeJSONStorage } from './storage';
 import { readPlantClock, sanitizePlantClock, type PlantClock } from '../utils/timeFormatting';
@@ -275,6 +276,7 @@ export const useAnnouncementsStore = create<AnnouncementsStore>()(
         context: { ...DEFAULT_CONTEXT },
 
         addAnnouncement: (announcement) => {
+          if (deferPlantPublication(() => get().addAnnouncement(announcement))) return;
           const state = get();
           const channel = inferChannel(announcement);
           const tone = announcement.tone ?? (channel === 'flavor' ? 'characterful' : 'literal');

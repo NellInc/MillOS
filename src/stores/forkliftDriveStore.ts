@@ -16,9 +16,19 @@ export type ForkliftWorkOffer = 'pickup' | 'dropoff';
 /** Why the driver's pick or drop was refused (forkliftWork.ts manualWorkRefusal). */
 export type ForkliftWorkRefusal = 'forksRaised' | 'forksLow' | 'tooFast';
 
+/** Why a driven forklift is not moving when asked (simulation/vehicles/driverHold.ts). */
+export type DriverHold = 'pedestrian' | 'obstacle' | 'vehicle';
+/** Why a forklift within reach will not take the player. */
+export type BoardingRefusal = 'working' | 'changing' | 'noStepDown' | 'operatorStays';
+
 interface ForkliftDriveState {
   drivenId: string | null;
   inReachId: string | null;
+  /** The forklift within reach that cannot be boarded now, and why; never beside one that can. */
+  refusedId: string | null;
+  refusal: BoardingRefusal | null;
+  /** Why the driven forklift is held, published by ForkliftSystem when it changes. */
+  driverHold: DriverHold | null;
   /**
    * The pick or drop the driven forklift is lined up for now, published by
    * ForkliftSystem when it changes; null away from its stations.
@@ -28,7 +38,12 @@ interface ForkliftDriveState {
   workRefusal: ForkliftWorkRefusal | null;
   board: (id: string) => void;
   exit: () => void;
-  setInReach: (id: string | null) => void;
+  setInReach: (
+    id: string | null,
+    refusedId?: string | null,
+    refusal?: BoardingRefusal | null
+  ) => void;
+  setDriverHold: (hold: DriverHold | null) => void;
   setWorkOffer: (offer: ForkliftWorkOffer | null) => void;
   setWorkRefusal: (refusal: ForkliftWorkRefusal | null) => void;
   /**
@@ -43,19 +58,27 @@ interface ForkliftDriveState {
 export const useForkliftDriveStore = create<ForkliftDriveState>((set, get) => ({
   drivenId: null,
   inReachId: null,
+  refusedId: null,
+  refusal: null,
+  driverHold: null,
   workOffer: null,
   workRefusal: null,
   board: (id) => {
     if (forkliftBoardable.get(id) !== true) return;
-    set({ drivenId: id, inReachId: null });
+    set({ drivenId: id, inReachId: null, refusedId: null, refusal: null, driverHold: null });
   },
   exit: () => {
     if (get().drivenId === null) return;
-    set({ drivenId: null, workOffer: null, workRefusal: null });
+    set({ drivenId: null, driverHold: null, workOffer: null, workRefusal: null });
     resetManualForkliftInput();
   },
-  setInReach: (id) => {
-    if (get().inReachId !== id) set({ inReachId: id });
+  setInReach: (id, refusedId = null, refusal = null) => {
+    const now = get();
+    if (now.inReachId !== id || now.refusedId !== refusedId || now.refusal !== refusal)
+      set({ inReachId: id, refusedId, refusal });
+  },
+  setDriverHold: (hold) => {
+    if (get().driverHold !== hold) set({ driverHold: hold });
   },
   setWorkOffer: (offer) => {
     if (get().workOffer !== offer) set({ workOffer: offer, workRefusal: null });
@@ -108,3 +131,6 @@ export const FORKLIFT_FLEET_TAGS: Readonly<Record<string, string>> = {
  * there is nowhere safe for them to step down or a safety stop holds them.
  */
 export const forkliftBoardable = new Map<string, boolean>();
+
+/** Why each forklift cannot be boarded, written beside `forkliftBoardable`; null when it can. */
+export const forkliftBoardingRefusal = new Map<string, BoardingRefusal | null>();

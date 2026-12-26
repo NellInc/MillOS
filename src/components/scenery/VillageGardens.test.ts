@@ -39,6 +39,8 @@ import {
 } from './VillageSignage';
 import { readFileSync } from 'node:fs';
 import { COTTAGE_GARDENS, landscapeGrassSpec } from '../exterior/LandscapeDressing';
+import { gardenOf } from '../garden/gardenPlot';
+import { MARK_STRIDE, PLANT } from '../garden/plantMarks';
 vi.mock('../../utils/critterAudio', () => ({ playCritterSound: vi.fn() }));
 const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 const mesh = (geometry: THREE.BufferGeometry) => new THREE.Mesh(geometry, material);
@@ -54,6 +56,16 @@ const hit = (
     0,
     far
   ).intersectObject(mesh(geometry));
+
+/** The plants of a bed, kept beside its geometry since E3 (`userData.garden`): place and half size. */
+const plants = (geometry: THREE.BufferGeometry, kind: number) => {
+  const marks = gardenOf(geometry) ?? new Float32Array();
+  return Array.from({ length: marks.length / MARK_STRIDE }, (_, i) =>
+    Array.from(marks.subarray(i * MARK_STRIDE, (i + 1) * MARK_STRIDE))
+  )
+    .filter((mark) => mark[0] === kind)
+    .map((mark) => ({ at: mark.slice(2, 5), half: mark.slice(5, 8), colour: mark.slice(8, 11) }));
+};
 
 it('reclaims strictly enclosed opaque faces with exact retained attributes and conservative solids', () => {
   const plot = new PlotGeometry();
@@ -200,7 +212,8 @@ describe('authored British/Dutch village plots', () => {
         );
       expect(maximumNormalError).toBeLessThan(0.00005);
     }
-    expect(vertices / 3).toBeLessThan(40000);
+    // The five laid roofs and weathered walls take 13,400 of these (endStreet).
+    expect(vertices / 3).toBeLessThan(50000);
     expect(VILLAGE_PLOT_MATERIAL.vertexColors).toBe(true);
     expect(VILLAGE_PLOT_MATERIAL.emissive.getHex()).toBe(0);
     expect(VILLAGE_PLOT_MATERIAL.map).toBeNull();
@@ -228,8 +241,14 @@ describe('authored British/Dutch village plots', () => {
         expect(ground[0].point.y).toBeCloseTo(0.025, 5);
         const foliage = hit(garden, [x, 0.8, -1.25], [0, 0, 1], 2);
         expect(foliage).toHaveLength(0);
-        const clump = hit(garden, [x, 0.3, -2], [0, 0, 1], 3.6);
-        expect(clump.length).toBeGreaterThan(0);
+        const clumps = plants(garden, PLANT.leaf).filter(
+          ({ at, half }) => Math.abs(at[0] - x) < half[0] && at[2] > -2 && at[2] < 1.6
+        );
+        expect(clumps.length).toBeGreaterThan(0);
+        for (const { at, half } of clumps) {
+          expect(at[1] - half[1]).toBeLessThan(0.08);
+          expect(at[1] + half[1]).toBeLessThan(0.8);
+        }
       }
       const seatPad = hit(garden, [-3.7, 0.2, -1.8], [0, -1, 0], 0.3);
       expect(seatPad[0].point.y).toBeCloseTo(0.025, 5);
@@ -596,68 +615,68 @@ it('softens foliage normals and leaf-age tones while retaining exact civic-baked
 it('pins current shutters, recessed pots and unchanged glazing to the exact civic rebake', () => {
   const expected = [
     [
-      'cfce6fd22b6eb0248051372e02a1f36610a96bb82d10a0d7e309f217685bc115',
-      '38f6da3556680fd820739e004e9674fae9cdb0ae700272c20621704aa9fc911d',
+      '2b1acb9b0d9c75ce5d154a3daa3c75ab1c70cb575313feb3e3aed7dd06b554a0',
+      '796c22952c29731221dfe28dceafd04cbc538a167eba202a3e39fcc90db603ee',
     ],
     [
       '58878f3dbe581bc21eefe9f8176f21b6352b7abcb3d35fde50c083fc48c318f6',
       'd46b61cfe0e50a2d4039e9c7f9b2bd75def0a0955e52a758f8a95d137545d9cf',
     ],
     [
-      '42dda835e1fb6db156bb81a79f2974b27e42796b03cc85f480d5325758914266',
-      '2687f9f045afcbbcafb2c512c7c2d5694c2083e6cac34677dcf6d1bf016bba53',
+      'd29ed9d672ab9c2d2c733bf07ac25f0cf3db39aa904a6e7f238eb10e7682148c',
+      '430e9ec28b2065e756b908d47f9d00d3855f33f950cf5ad3b5c1d43b9d40b919',
     ],
     [
-      '897093d75cdb3d3c97fc505e89826e0d77d8f1722a3db90c35702bb5b4c672ea',
-      '5d39fb5a8ce415ae9608349aeea78d39c2717141e1ad87c26e586e1106af02af',
+      '7b5b04665517008dcbea7306638bfd1dae758b0d1f9aa30b5c9da64ba9301521',
+      '5e23617ad81c5bae5ae156e988675d1dd7a87aaf82d07a3aada238bfba278a48',
     ],
     [
       '32c990fd18097bb1d80eb7c4306ae2e14aaf7f387c8178fe686298adcf132870',
       '6455719f5952f307a0a0d7a1692d99413267045e76e00bfe6aa5dd8375379d67',
     ],
     [
-      'a63ecfa88e4cf44238456736edaba66338b4553b9936780f61f98f704d092148',
-      '43c5a68ddf448ae4a4c4c781d68c6472f0b2d1d6a7270b4ca212764a5d5166d6',
+      'a008c61a66fbef138ccc2bd8bda3b8b0241c1d3266233b13b726e046a281981a',
+      '8b999bebf69ca0a9aec416fa05a1a09c301c45d8b2119135fe85152f2294d0b1',
     ],
     [
-      '58a078423f0bdd1a765ace6c7f9906875c1a658b6f2842dd18e147b22372e212',
-      '70bff328c3c1f20b8238823a1089f5cd0f77e85d52c74aff685228d85b08e8e7',
+      'b716cc2d1a4edd82e1b22ab80ad0e296ec9230bbf578e972d962626bd895feae',
+      'b7a06f903a786e8fef73d76749e15b5200536d07db21db41baaa1cb4c0d5ecff',
     ],
     [
       '0e3b36611bb21694e2937379c8e732e2e66e39e141ab598c3c38a966b7f95464',
       'd46b61cfe0e50a2d4039e9c7f9b2bd75def0a0955e52a758f8a95d137545d9cf',
     ],
     [
-      'c7f96e8bd0261bf67d06cd3a25585e0b44d6da28a54d3d9c5383f6019f453343',
-      '5b1675ba6fa5d829f3317a9a2b74434118fd9744bf2b04167eb2030cc1bd0f2a',
+      '22581c02412c6b22fe1c949ca316098bfd9f7f4351324c4a18152263c85fb023',
+      'b1d58f10c4c4de22b0ec7262a936fb75bd17ac38fbf1b6c364a948932a678cf5',
     ],
     [
-      '4589064b24e052faa99bd27e6a80486b8480f2add488caf122862cc5cca42c50',
-      '2771c68c22077d2a330f8d91272cea33ca3f2341d860c7810ae27d70404391ed',
+      '60eac01af816ac69473ef5947c9909ecec971527f18181482cc83129999148a4',
+      'cac224af81b84e3d3c95d6eafb7699dea2f93f224da4e2c732b91c703456a31a',
     ],
     [
       '3a3cda642438e77b89ba59ef0987d54b2a38addcd790cedeaea68540459954c7',
       '6455719f5952f307a0a0d7a1692d99413267045e76e00bfe6aa5dd8375379d67',
     ],
     [
-      'e0f42fa5c157bdba273fbbb5478ae9440931bc02b66000b061384b26277026d4',
-      '3fcd9f04d3411bf8a9c91bdb889de78189d9ac65ad579b63712e38325f31c545',
+      '24a1009f7d32e2b2aeb10c32bde31ac6d2640183144238ab14aabc669c7b1c93',
+      '9596c783c68899ebdf07fdc44b8b2bab195f1f5a849954bb72e0e70e50a2fd9e',
     ],
     [
-      '5c042acb730bd16d1889d3cd0cd5d542640fdabe1edc2cba16b956db0c466a51',
-      '55611897fa0e013db6c254a6489f44b5937c6acb8fcb1c9d650866ce796830e6',
+      'a8e4d17f900b27e3dba0bccd6000abd2e4e59e18ad8077705fc4003de9eba142',
+      'ff4176c2195ebbbc1ff95c619828eb40e790c23f8bc455fc25f66760e5220186',
     ],
     [
       '5ade559333214fe102d81f90fe82dfef11824c3545aea0765960062ff1911664',
       'fd07c976a3b0b02d8768c6fba203cf1c2f4d1eb3e350eac0a5043b7e3116ebb6',
     ],
     [
-      'b9fa42f2a8140de5880fcb9b75def343402d72202a75857bd0da3ae738268612',
-      '0f7b9b8f929d9c330ea450dac00d18fbc58fea041daf90337995978a0d0ff700',
+      'e56e869b6aad81f22803f034db7355cbc614d0c8cadb751c30c5df94a0468230',
+      '430e9ec28b2065e756b908d47f9d00d3855f33f950cf5ad3b5c1d43b9d40b919',
     ],
     [
-      'e4e6adc351b460e2bb37f89e0b52cace9dbff25e3afcc1cf7fe019d74e409904',
-      '8439007ff747331542835af32a4d7b0966ce65cf177c8534730699b8c1d31fa3',
+      'c9fb52b47aa4ae3a4cb7c2294cdd26204143029d16eac90586d4a3d2f6f0e8f2',
+      'f8321958a0c841970169fef0b7cd87e80163892d1e955c0393ae4ec8c1ade6b5',
     ],
   ];
   const actual = [
@@ -749,20 +768,16 @@ it('recesses all 21 flowerpots behind annular lips, with inner walls, closed bas
     expect(bounds.max.x).toBeCloseTo(x + radius * 1.12 * Math.sin(Math.PI * 0.4), 5);
     expect(bounds.min.z).toBeCloseTo(z - radius * 1.12, 5);
     expect(bounds.max.z).toBeCloseTo(z + radius * 1.12, 5);
-    for (let flower = 0; flower < 5; flower++) {
-      const angle = (flower * Math.PI * 2) / 5;
-      const root = new THREE.Vector3(
-        x + Math.cos(angle) * radius * 0.55,
-        soilY,
-        z + Math.sin(angle) * radius * 0.55
+    // Upright, mounded or in pairs (finShops), but never fewer than five, and all inside the rim.
+    const mounds = plants(geometry, PLANT.leaf).filter(
+      ({ at }) => Math.hypot(at[0] - x, at[2] - z) < radius * 0.87
+    );
+    expect(mounds.length, `leaves in the pot at ${x},${z}`).toBeGreaterThanOrEqual(5);
+    for (const { at, half } of mounds) {
+      expect(at[1] - half[1], 'the leaves reach down to the actual soil surface').toBeLessThan(
+        soilY
       );
-      let closest = Infinity;
-      for (let i = 0; i < position.count; i++)
-        closest = Math.min(
-          closest,
-          root.distanceTo(new THREE.Vector3().fromBufferAttribute(position, i))
-        );
-      expect(closest, 'stem starts on the actual soil surface').toBeLessThan(0.00001);
+      expect(at[1]).toBeGreaterThan(soilY);
     }
   }
 });
@@ -890,7 +905,8 @@ it('varies allotment crops deterministically without spending more village geome
     ...VILLAGE_HOMES.flatMap((h) => [h.body, h.glass, h.garden]),
     VILLAGE_ALLOTMENT_GEOMETRY,
   ].reduce((n, g) => n + g.attributes.position.count / 3, 0);
-  expect(triangles).toBeLessThanOrEqual(39994);
+  // As it stands since the roofs were laid (endStreet).
+  expect(triangles).toBeLessThanOrEqual(49021);
   const uv = VILLAGE_ALLOTMENT_GEOMETRY.attributes.uv,
     [left, bottom, right, top] = ALLOTMENT_TILES.crown;
   let crownVertices = 0;
@@ -899,21 +915,23 @@ it('varies allotment crops deterministically without spending more village geome
       y = uv.getY(i) * 256 - 0.5;
     if (x >= left && x <= right && y >= bottom && y <= top) crownVertices++;
   }
+  // One bed is cabbages with two of them cut, the other is leeks (finShops).
   expect(crownVertices, `Full planted centres, actual whole-village triangles: ${triangles}`).toBe(
-    32 * 48 * 3
+    14 * 48 * 3
   );
 });
 
-it('plants every centre and edge cell in both four-by-four cabbage beds', () => {
-  for (const bedZ of [-0.35, 3.65])
-    for (let row = 0; row < 4; row++)
-      for (let column = 0; column < 4; column++) {
-        const x = -3.875 + column * 0.675,
-          z = bedZ - 1.02 + row * 0.68;
-        const crown = hit(VILLAGE_ALLOTMENT_GEOMETRY, [x, 1, z], [0, -1, 0], 1)[0];
-        expect(crown?.point.y).toBeGreaterThan(0.3);
-        expect(crown?.point.y).toBeLessThan(0.63);
-      }
+it('plants every cell of the four-by-four cabbage bed but the two that have been cut', () => {
+  const crowns: number[] = [];
+  for (let row = 0; row < 4; row++)
+    for (let column = 0; column < 4; column++) {
+      const x = -3.875 + column * 0.675,
+        z = 3.65 - 1.02 + row * 0.68;
+      crowns.push(hit(VILLAGE_ALLOTMENT_GEOMETRY, [x, 1, z], [0, -1, 0], 1)[0]?.point.y ?? 0);
+    }
+  const planted = crowns.filter((y) => y > 0.3);
+  expect(planted).toHaveLength(14);
+  expect(Math.max(...planted)).toBeLessThan(0.63);
 });
 
 it('attaches every runner-bean node and both end caps to its actual climbing stem', () => {

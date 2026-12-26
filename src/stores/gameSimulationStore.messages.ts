@@ -37,9 +37,9 @@ export const gameSimulationStoreMessages = defineMessages({
     egressBack: 'Rota de saída de serviço dos fundos',
     egressWest: 'Rota de saída de serviço oeste',
     egressEast: 'Rota de saída de serviço leste',
-    facilityStopCause: 'Comando de parada de emergência da instalação',
+    facilityStopCause: 'Comando de parada de emergência do moinho',
     interlockCause: 'Intertravamento de {machineId}',
-    facilityStopResponse: 'Produção e equipamentos móveis colocados em parada à prova de falhas.',
+    facilityStopResponse: 'Produção e equipamentos móveis colocados em parada de segurança.',
     facilityStopRecovery: 'Aguardando liberação explícita do intertravamento.',
     facilityStopCleared: 'Intertravamento liberado após a verificação do estado.',
     drillCause: 'Verificação automatizada das rotas de saída de emergência',
@@ -49,12 +49,12 @@ export const gameSimulationStoreMessages = defineMessages({
     drillCleared: 'Verificação automatizada das rotas de saída encerrada.',
     crisisCause: (p: { type: string }) =>
       PT_CRISIS_CAUSE[p.type] ?? `condição: ${p.type.replaceAll('_', ' ')}`,
-    crisisInterlockedResponse: 'Parada de processo à prova de falhas aplicada.',
+    crisisInterlockedResponse: 'Parada de segurança do processo aplicada.',
     crisisMonitoredResponse: 'Condição isolada para monitoramento autônomo.',
     crisisRecovery: 'Aguardando estado de recuperação verificado.',
     crisisCleared: 'Estado de recuperação verificado e intertravamentos liberados.',
     lineRestartTitle: 'Linha pronta para reiniciar',
     lineRestartMessage:
-      'A parada foi liberada. As máquinas ficam paradas até a linha ser reiniciada.',
+      'A parada foi encerrada. As máquinas continuam ociosas até a linha ser reiniciada.',
   },
 });

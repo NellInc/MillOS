@@ -370,7 +370,7 @@ describe('actual replay learning review', () => {
         expect(review.caveats).toContain(
           locale === 'en'
             ? 'This closing field omits earlier shift charter settings. Review retained shift receipts before treating charter choices as fixed across a multi-shift run.'
-            : 'Este campo de encerramento omite as configurações de estatuto dos turnos anteriores. Revisem os comprovantes de turno mantidos antes de tratar as escolhas de estatuto como fixas ao longo de uma execução com vários turnos.'
+            : 'Este campo final omite as configurações de estatuto dos turnos anteriores. Revise os comprovantes de turno mantidos antes de tratar as escolhas de estatuto como fixas ao longo de uma execução com vários turnos.'
         );
         expect(replayLearningReview([a, { ...b, shiftCount: 1 }])!.caveats).toEqual([]);
         expect([a, b]).toEqual(before);

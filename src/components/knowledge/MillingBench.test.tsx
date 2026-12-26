@@ -30,3 +30,35 @@ it('compares screen and roll faults with their controls', () => {
   fireEvent.click(screen.getByRole('checkbox'));
   expect(screen.getByText(/At the screen: 0.0 kg waiting/)).toBeTruthy();
 });
+
+it('requires the full soft wheat run, including a clear screen, and can restart', () => {
+  render(<MillingBench />);
+  fireEvent.click(screen.getByText('One tonne on the test line'));
+  fireEvent.change(screen.getByLabelText('Trial wheat'), { target: { value: 'spring' } });
+  fireEvent.click(screen.getByText('Clear the screen'));
+  expect(screen.queryByRole('combobox')).toBeNull();
+  const [water, time, feed] = screen.getAllByRole('slider');
+  const set = (slider: HTMLElement, value: number) =>
+    fireEvent.change(slider, { target: { value } });
+  const won = () => screen.queryByText(/Screen clear!/);
+  set(feed, 100);
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByText(/Wet flour/)).toBeTruthy();
+  set(feed, 0);
+  set(water, 14.5);
+  expect(won()).toBeNull();
+  set(time, 9);
+  set(feed, 100);
+  expect(won()).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  set(time, 8);
+  expect(won()).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(won()?.textContent).toContain('704.0 kg');
+  fireEvent.click(screen.getByText('Restart'));
+  expect(won()).toBeNull();
+  fireEvent.click(screen.getByText('Free play'));
+  expect(screen.getAllByRole('combobox')).toHaveLength(2);
+  expect(screen.getByLabelText('Trial wheat')).toHaveValue('spring');
+  expect(screen.getByLabelText('Simulated condition')).toHaveValue('clear');
+});

@@ -1,7 +1,8 @@
 /** Tripo H-series pilot queue. Default is read-only preflight.
  * --plan=... --submit=<id> submits ONE reviewed reference; --poll=<id> resumes it.
  * No paid POST retries. An ambiguous submission retains its full reservation and
- * blocks new submissions until manually reconciled against the provider account.
+ * blocks new submissions until a person reconciles it against the provider account
+ * (--reconcile=<id> --task=<task ID|none>, which spends nothing).
  * Working if insufficient funds/drift/ambiguity produce zero POSTs in the tests.
  */
 import {
@@ -146,19 +147,49 @@ export function makeApi(key, fetcher = fetch) {
     return body.data;
   };
 }
-export async function runQueue({ plan, dir, root, mode = 'preflight', id, api }) {
+export async function runQueue({ plan, dir, root, mode = 'preflight', id, api, taskId }) {
   const ledgerFile = path.join(dir, 'billing-ledger.json');
   const ledger = existsSync(ledgerFile)
     ? JSON.parse(readFileSync(ledgerFile, 'utf8'))
     : { capCredits: CAP, jobs: {} };
   if (ledger.capCredits !== CAP) throw new Error('Ledger cap mismatch');
-  // Polling must remain possible after source/reference changes: it cannot spend.
-  if (mode !== 'poll') validatePlan(plan, root, dir);
+  // Polling and reconciling must remain possible after source/reference changes: neither can spend.
+  if (mode !== 'poll' && mode !== 'reconcile') validatePlan(plan, root, dir);
   const job = plan.jobs.find((j) => j.id === id);
+  if (mode === 'reconcile') {
+    // A person's answer for a submission left 'submitting' (the process died
+    // between the durable intent and the paid POST's reply), after checking the
+    // provider account: --task=<id> attaches the task found there (a read-only
+    // GET confirms it) so --poll settles it; --task=none records that no task
+    // was created. Neither resubmits, and the reservation stays counted.
+    // Working if a stranded submission has a command out and the cap never loosens.
+    const record = ledger.jobs[id];
+    if (record?.status !== 'submitting' || record.taskId)
+      throw new Error('Only a submission left submitting, with no task ID, can be reconciled');
+    if (typeof taskId !== 'string' || !taskId)
+      throw new Error('Reconcile needs --task=<provider task ID> or --task=none');
+    if (taskId === 'none') {
+      record.status = 'not_submitted';
+    } else {
+      if (Object.values(ledger.jobs).some((other) => other.taskId === taskId))
+        throw new Error('That task ID is already attached to another job');
+      const result = await api(`/tasks/${encodeURIComponent(taskId)}`);
+      if (result.task_id !== taskId) throw new Error('Provider task identity mismatch');
+      record.taskId = taskId;
+      // As after a POST that returned its task ID: only --poll settles it, so the
+      // credit check runs even when the task has already finished.
+      record.status = 'queued';
+    }
+    record.reconciledAt = new Date().toISOString();
+    save(ledgerFile, ledger);
+    return { id, taskId: record.taskId ?? null, status: record.status };
+  }
   if (mode === 'poll') {
     const record = ledger.jobs[id];
     if (!record?.taskId)
-      throw new Error('No recorded task ID; reconcile ambiguous submission manually');
+      throw new Error(
+        'No recorded task ID; check the Tripo account, then --reconcile=<id> --task=<task ID|none>'
+      );
     const result = await api(`/tasks/${encodeURIComponent(record.taskId)}`);
     if (result.task_id !== record.taskId) throw new Error('Provider task identity mismatch');
     record.status = result.status;
@@ -201,8 +232,10 @@ export async function runQueue({ plan, dir, root, mode = 'preflight', id, api })
   if (!Number.isFinite(reserved)) throw new Error('Invalid reservation ledger');
   const blockedBy = [];
   if (ledger.reconciliationRequired || records.some((r) => r.status === 'submitting'))
-    blockedBy.push('ambiguous billing/submission requires reconciliation');
-  if (records.some((r) => !['success', 'failed', 'cancelled'].includes(r.status)))
+    blockedBy.push(
+      'ambiguous billing/submission requires reconciliation (a submitting job: --reconcile=<id> --task=<task ID|none>)'
+    );
+  if (records.some((r) => !['success', 'failed', 'cancelled', 'not_submitted'].includes(r.status)))
     blockedBy.push('poll outstanding task before another submission');
   if (balance.frozen !== 0)
     blockedBy.push('account has frozen credits; wait for existing account activity');
@@ -341,10 +374,13 @@ export async function runQueue({ plan, dir, root, mode = 'preflight', id, api })
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.some((arg) => !/^--(plan|submit|poll)=/.test(arg)))
-    throw new Error('Use --plan=path [--submit=id | --poll=id]');
+  if (args.some((arg) => !/^--(plan|submit|poll|reconcile|task)=/.test(arg)))
+    throw new Error(
+      'Use --plan=path [--submit=id | --poll=id | --reconcile=id --task=<provider task ID|none>]'
+    );
   const arg = (name) => args.find((v) => v.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (arg('submit') && arg('poll')) throw new Error('Choose submit or poll');
+  if ([arg('submit'), arg('poll'), arg('reconcile')].filter(Boolean).length > 1)
+    throw new Error('Choose one of submit, poll or reconcile');
   const planPath = path.resolve(arg('plan') ?? 'test-results/tripo-world-20260907/pilot-plan.json');
   const dir = path.dirname(planPath);
   if (dir !== path.resolve('test-results/tripo-world-20260907'))
@@ -358,7 +394,13 @@ async function main() {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
-    const mode = arg('submit') ? 'submit' : arg('poll') ? 'poll' : 'preflight';
+    const mode = arg('submit')
+      ? 'submit'
+      : arg('poll')
+        ? 'poll'
+        : arg('reconcile')
+          ? 'reconcile'
+          : 'preflight';
     console.log(
       JSON.stringify(
         await runQueue({
@@ -366,7 +408,8 @@ async function main() {
           dir,
           root: process.cwd(),
           mode,
-          id: arg('submit') ?? arg('poll'),
+          id: arg('submit') ?? arg('poll') ?? arg('reconcile'),
+          taskId: arg('task'),
           api: makeApi(key),
         }),
         null,

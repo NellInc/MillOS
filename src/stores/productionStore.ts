@@ -461,17 +461,32 @@ function enrichDecisionProvenance(
   state: Pick<ProductionStore, 'metrics' | 'machines' | 'productionSpeed' | 'totalBagsProduced'>
 ): AIDecision {
   if (decision.provenance) return decision;
+  const input = decision.advisory?.input;
+  // Older plans have no request snapshot. Admission telemetry cannot reconstruct one.
+  if (!input && decision.id.startsWith('strategic-')) return decision;
+  const metrics = input?.metrics ?? state.metrics;
 
   const rawCapturedAt =
     decision.timestamp instanceof Date
       ? decision.timestamp.getTime()
       : new Date(decision.timestamp).getTime();
-  const capturedAt = Number.isFinite(rawCapturedAt) ? rawCapturedAt : Date.now();
-  const machine = decision.machineId
+  const capturedAt =
+    input?.capturedAt ?? (Number.isFinite(rawCapturedAt) ? rawCapturedAt : Date.now());
+  const current = decision.machineId
     ? state.machines.find((candidate) => candidate.id === decision.machineId)
     : undefined;
-  const source =
-    decision.triggeredBy === 'schedule'
+  const focus = input?.telemetry.find(({ id }) => id === decision.machineId);
+  const machine = input
+    ? focus && {
+        id: focus.id,
+        name: current?.name ?? focus.id,
+        status: focus.status,
+        metrics: focus,
+      }
+    : current;
+  const source = input
+    ? 'simulation'
+    : decision.triggeredBy === 'schedule'
       ? 'schedule'
       : decision.triggeredBy === 'prediction'
         ? 'prediction'
@@ -481,7 +496,7 @@ function enrichDecisionProvenance(
   const observations: NonNullable<AIDecision['provenance']>['observations'] = [
     {
       label: translate(productionStoreMessages, 'observationThroughput'),
-      value: state.metrics.throughput,
+      value: metrics.throughput,
       unit: 'bags/h',
       source: 'simulation',
       quality: 'good',
@@ -489,7 +504,7 @@ function enrichDecisionProvenance(
     },
     {
       label: translate(productionStoreMessages, 'observationEfficiency'),
-      value: state.metrics.efficiency,
+      value: metrics.efficiency,
       unit: '%',
       source: 'simulation',
       quality: 'good',
@@ -497,7 +512,7 @@ function enrichDecisionProvenance(
     },
     {
       label: translate(productionStoreMessages, 'observationQuality'),
-      value: state.metrics.quality,
+      value: metrics.quality,
       unit: '%',
       source: 'simulation',
       quality: 'good',
@@ -539,6 +554,21 @@ function enrichDecisionProvenance(
     );
   }
 
+  if (input) {
+    return {
+      ...decision,
+      provenance: {
+        capturedAt,
+        observations,
+        inputSnapshot: { ...metrics, machineId: focus?.id ?? null },
+        assumptions: [],
+        alternatives: [],
+        affectedSystems: [],
+        affectedEquipment: [],
+        expectedEffect: '',
+      },
+    };
+  }
   return {
     ...decision,
     provenance: {

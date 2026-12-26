@@ -58,13 +58,13 @@ export const workplaceNegotiationMessages = defineMessages({
   },
   'pt-BR': {
     adviserHoldExecution:
-      'Recomendo suspender a execução até que cada pessoa que levantou uma objeção revise a reparação. Não posso encerrar a objeção dela.',
+      'Recomendo suspender a execução até que cada pessoa que levantou uma objeção revise a solução. Não posso encerrar a objeção dela.',
     adviserIllegal:
       'Não posso recomendar esta oferta: ela viola o descanso protegido. Nem uma votação unânime pode dispensar esse limite.',
     adviserNeedsCorrection:
       'Minha oferta anterior reaproveitou um consentimento. Ela precisa de uma correção explícita antes de um novo acordo.',
     adviserCover:
-      'Recomendo oferecer a cobertura apenas a um voluntário qualificado que consinta neste momento. Um sim à política não autoriza nenhum trabalho extra.',
+      'Recomendo oferecer a cobertura apenas a um voluntário qualificado que consinta neste momento. Um sim ao plano não autoriza nenhum trabalho extra.',
     adviserCurrentOffer:
       'Recomendo a oferta atual ({title}) para revisão. Ela mantém o trabalho extra em zero e preserva o descanso protegido.',
     stageOffer: 'Oferta',
@@ -74,11 +74,11 @@ export const workplaceNegotiationMessages = defineMessages({
     challengeNotRaised: 'Nenhuma contestação registrada.',
     challengeStatus: 'Situação da contestação: {status}.',
     stageRevisedTerms: 'Termos revisados',
-    correctionDone: 'O conselheiro corrigiu o consentimento reaproveitado.',
-    correctionPending: 'Correção do conselheiro ainda pendente.',
+    correctionDone: 'O assessor corrigiu o consentimento reaproveitado.',
+    correctionPending: 'Correção do assessor ainda pendente.',
     stageFreshDecisions: 'Novas decisões',
     freshDecisionsDetail:
-      'Entendimento {understanding}; política {policy}; cobertura opcional {cover}.',
+      'Entendimento: {understanding}; plano: {policy}; cobertura opcional: {cover}.',
     stagePhysicalWork: 'Trabalho físico',
     physicalWorkDetail: 'Expedição {delivered} / {target} kg; {status}.',
     stageRepayment: 'Ressarcimento',
@@ -87,19 +87,19 @@ export const workplaceNegotiationMessages = defineMessages({
     sectionLabel: 'Negociação de quinta-feira',
     heading: 'Suas escolhas neste turno',
     labelUnderstanding: 'Entendimento',
-    labelPolicyVote: 'Votação da política',
+    labelPolicyVote: 'Voto sobre o plano',
     labelOptionalCover: 'Cobertura opcional',
     termsOffered:
       'O Ensaque já assumiu {extra} min de trabalho extra. Esta oferta permite no máximo {cover} min, com {rate} créditos/min e {recovery} min de recuperação.',
     sequenceSummary: 'Oferta, escolhas e comprovantes',
     sequenceLabel: 'Sequência da negociação',
-    adviserProposal: 'Proposta do conselheiro',
+    adviserProposal: 'Proposta do assessor',
     shiftFinance:
-      'Neste turno: remuneração paga {wages} créditos; gastos da passagem de turno {handoff} créditos; compensação paga {compensation} créditos. Caixa de fechamento {cash} créditos. Compromisso total restante {remaining} kg.',
+      'Neste turno: remuneração paga {wages} créditos; gastos da passagem de turno {handoff} créditos; pagamento da cobertura {compensation} créditos. Caixa final {cash} créditos. Compromisso total restante {remaining} kg.',
     proposalLabel: 'Proposta de prática reversível',
     proposalHeading: 'Uma pequena prática para experimentar',
     boundariesSummary: 'Limites, ressarcimento e reversão',
-    stopOn: 'Parar se: {conditions}.',
+    stopOn: 'Parar em caso de: {conditions}.',
     download: 'Baixar a proposta de prática (apenas planejamento)',
     wordOpen: 'aberta',
     wordResolved: 'resolvida',
@@ -111,6 +111,6 @@ export const workplaceNegotiationMessages = defineMessages({
     wordNotNeeded: 'não necessária',
     wordBlocked: 'bloqueada',
     wordMet: 'cumprida',
-    wordShortfall: 'abaixo do compromisso',
+    wordShortfall: 'abaixo da meta',
   },
 });

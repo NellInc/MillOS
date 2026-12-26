@@ -44,7 +44,8 @@ everywhere) and takes individual mechanics from Old Kingdom.
   fastest pace, 4x. Afterwards the mill continues as an endless sandbox
   (PE: `general_gameover_end` "Inspect the city").
 * **A short chronicle** (D3, item 4.2) is chosen on the charter: 27 shifts,
-  about 7.2 real hours at 1x. `src/chronicle/schedule.ts` places everything
+  about 7.2 real hours at 1x. The charter preselects it until a chronicle has
+  been finished, then the length last finished. `src/chronicle/schedule.ts` places everything
   scheduled on its clock by `onSchedule`, the full shift times 27/63 rounded
   down, so each still happens, in order, at the same share of the way through.
   The trial windows are four shifts (the Great Programme five), and each
@@ -91,7 +92,7 @@ be a trust score of the workforce.
 
 | Currency | Earned from (each is a ledger source) | Spent on |
 |---|---|---|
-| **Co-op fund** (kept in the plant's currency) | Reinvestment share (0.70%) of each closed shift's net, the net the shift review prints (`shiftMargin`: grain and parts bought are costs, grain still held is credited back); loyalty premium from warm customers (0.18% of their revenue); every cost an installed plan avoided, in full (item 4.3); event outcomes | Plant upkeep, forecast mitigations, event choices, improvement installs, contractor retainers |
+| **Co-op fund** (kept in the plant's currency) | Reinvestment share (0.70%) of each closed shift's net, the net the shift review prints (`shiftMargin`: grain and parts bought are costs, grain still held is credited back); loyalty premium from warm customers (0.12% of their revenue); every cost an installed plan avoided, in full (item 4.3); event outcomes | Plant upkeep, forecast mitigations, event choices, improvement installs, contractor retainers |
 | **Know-how** | Shift grade (A 6, B 4, C 3, D 2, F 1); each batch that passes a test the player ran (a batch earns once in a chronicle; a test any other hand ran, the lab bench's own or an agent's or the partner's, earns nothing, `chronicleStore` qcTestKeys); first read of a history note; first correct quiz answer; trial and challenge medals | Improvement plans (the discovery tree) |
 
 The fund ledger and the plant economics both render as source breakdowns
@@ -116,6 +117,13 @@ Five columns, three choices each. Each choice is tagged *Beginner*,
 Training mode is offered after the first failed trial or challenge (PE
 `start_training`): fund costs -25%, every forecast 25 points less likely,
 final score -2.
+
+The charter also asks whether the mill is settled or unsettled (D-162). Settled
+is the default and changes nothing. In an unsettled mill each shift's road has a
+pace (35 in 100 quick, 35 slow, and never more than three slow ones in a row)
+and a worn unit may fail before its limit, so the partner's cards show a range
+and name the fact that is missing. Both are drawn from the charter's seed; the
+score is worked out the same way, and a trial never runs on it.
 
 ### 2. Eras of the mill — PE `social_*.txt`
 
@@ -148,9 +156,24 @@ cost (the dock sets the tonnes), so they earn nothing here. Wind (60, upkeep 2),
 heat recovery (45, upkeep 1) and vibration monitoring (20, upkeep 1) are priced
 on what the probe's runs credited them (about 9.9, 6.5 and 4.9 a shift): at
 those prices every install with 11 closes left paid back within them. The wear
-credit is the formula applied to the parts and work orders the plant booked;
-a ten-shift paired control booked none in either arm, so that wear lowers them
-is not yet shown.
+credit is the formula applied to the parts and work orders the plant booked. Over
+ten shifts the paired control books 315 of parts with no plan and none under the
+wear plans (24 December; one part, so it shows the direction and not the size).
+
+**Protective works (CS5, 23 December 2026).** Drainage works, the aspiration
+upgrade, the standby generator and the haulage agreement cost nothing to keep.
+Each guards against one warning, whose damage over a whole chronicle came to 11,
+3, 8 and 1 fund by the engine's own price, against 301, 435, 561 and 324 of
+upkeep. `modules.test.ts` holds each to the price of buying off every warning
+of its kind expected from mid-run. Their cards also print what else they count
+towards, read from the code that uses it (`planLinks.ts`): drainage prepares the
+intake for the long night and answers the culvert mason; the generator prepares
+the roller floor; aspiration opens the plansifter retrofit; the haulage
+agreement opens the hauliers' contracts (`millTerms.ts`). The install prices are
+unchanged. A mill holding all four keeps 23 more fund a shift, so warm customers
+pay 0.12% of their revenue into it and not 0.18% (`LOYALTY_PREMIUM_SHARE`). That
+share moves no price; lowering `REINVESTED_PER_MEASURED_SHIFT` would have
+repriced every event and forecast.
 
 ### 4. Contractors with paired traits — OK `architect_features.txt`
 
@@ -213,8 +236,8 @@ is not raised.
 
 The wet-intake event points at the card: **Hire a mobile dryer** (77, one shift
 of drying, `REFERENCE_DRYING_COST` in `temper.ts`) makes the
-card's drying free for three shifts; **Blend with stored grain** (free) halves
-it for three shifts at production x0.95; neither treats the year. The
+card's drying free for three shifts; **Blend with stored grain** (38, half the
+dryer's price) halves it for three shifts; neither treats the year. The
 falling-number event answers a sprouted year only. A save that paid a wet year
 off before keeps it treated, and its notices still read (`legacyWording.ts`).
 The dryer plan still relieves a wet year outright; meters keep their point.
@@ -305,7 +328,7 @@ five; late commitments and quality failures lower it. An order the plant
 forfeits (closed unfulfilled 240 game minutes past due, or by the partner at its
 due time when the crop year puts it out of reach) costs what a close with it
 late does, once, and earns nothing, so it is never kinder than delivering late.
-Warm customers pay a loyalty premium into the fund (0.18% of their recorded
+Warm customers pay a loyalty premium into the fund (0.12% of their recorded
 revenue). Relationships do not weight which events appear (an event's draw
 weight is its deck weight times the charter's fortune), but one event, "Two
 buyers, one slot", appears only while some customer is warm.
@@ -365,17 +388,23 @@ delegates bounded authority to the AI partner in four steps:
 | 0 Advise | recommend only |
 | 1 Routine | answer routine events with their recommended choice |
 | 2 Forecasts | also fund forecast mitigations within 15% of the fund per shift, fund duct-fire suppression, and restore mitigated Chronicle incidents |
+| 3 Plans | also start the cheapest affordable improvement install |
 
 A crop treatment the partner answers at level 1 or above may exceed the 15%
 share, as duct-fire suppression may: on a charter-sized fund the share never
 reached the wet-year dryer, and the untreated year failed strong white.
-| 3 Plans | also start the cheapest affordable improvement install |
 
 Every initiative is logged with its reason and can be reversed while it is
 still reversible (a mitigation before its forecast is due; an install before it
 completes, refunded in full). The trade-off is learning, not punishment:
 know-how from decisions the AI partner made is halved. The policy is
 deterministic and local; no language model is consulted.
+
+At a shift's end the partner may raise its own level (`chronicle/levelOffer.ts`):
+to settle routine events once the player has taken its advice on five running, or
+to ask first once the player has reversed two of its initiatives running. It
+appears where the partner's matters about cards do, one at a time. Left alone it
+goes at the next close; only the player's answer is written to the save.
 
 ### 14. History notes and quiz — PE `history_*.txt`, OK `history_en_US`, `ui_quiz`
 
@@ -627,12 +656,18 @@ loads and drops them.
 **Character.** Marks carry a leaning (growers, customers, the ledger,
 standards, the valley). At the end the dominant leaning names the mill: the
 Growers' Mill, the Bakers' Mill, the Ledger Mill, the Mill of Record, the
-Valley's Mill, or the Steady Mill when none leads by two. It names the
-institution, never a person.
+Valley's Mill, or the Steady Mill on a tie. It names the institution, never a
+person. The lead was two until 23 December 2026 (CS4), when no set of answers
+could earn the Growers' Mill; giving the hill farms priority at the weighbridge
+and paying for a grower's rapid test now lean to the growers.
+`steward.test.ts` counts every way of answering the real deck: each title takes
+more than one way in a hundred and the Steady Mill under half.
 
 **Epilogue.** When the chronicle completes, slides describe what became of the
-valley's organisations, chosen from the record, the organisations' tiers, the
-certifier's standing and the long night. Awakening's slides are driven the
+valley's organisations and what the mill achieved, chosen from the record, the
+organisations' tiers, the certifier's standing, the long night, the era
+reached, the best trial result and the last plan built. They show once in a
+dialog when the last shift closes, and stay on the Score tab. Awakening's slides are driven the
 same way (`DAA:` Epilogue: "Alec ... conscripted" becomes Ser Alec the
 Valiant). Each section shows its first matching slide, so order is a claim
 about which outcome matters most; a test plays 300 seeded chronicles and fails
@@ -696,7 +731,7 @@ conditions.
 | Ladder | One end | Middle | Other end |
 |---|---|---|---|
 | Maintenance | Run to failure: upkeep x0.85, wear x1.06, grid strain and dust load +5 | Scheduled | Condition-based (needs vibration monitoring): upkeep x1.1, wear x0.92, dust -5, grid -3 |
-| Intake | Any lot: production x1.03, quality -1 | Graded at the gate | Contracted growers only: production x0.97, quality +1, growers +6 each crop year |
+| Intake | Any lot: production x1.03, quality -1 | Graded at the gate | Contracted growers only: reinvestment -2%, quality +1, growers +6 each crop year |
 | Stock | Lean: upkeep x0.9, road works +8 | Working buffer | Strategic reserve: upkeep x1.12, road works -8, storm -4 |
 | Order book | Spot: reinvestment +3%, customers -4 each crop year | Mixed | Contract: reinvestment -2%, customers +4 each crop year |
 
@@ -905,11 +940,17 @@ src/chronicle/
   stakeholders.ts  the four organisations and what each does at its tier
   certifier.ts     County Food Standards standing, suspension, reinstatement
   longNight.ts     the two fronts and their preparation
-  epilogue.ts      epilogue sections and slides, chosen from the record
+  epilogue.ts      epilogue sections and slides, chosen from the record and the
+                   results; its message keys are saved, so never renumber them
+  valley.ts        the valley number, its link and the valley of the week
+  keptChronicles.ts  the record of each finished Chronicle, the last twelve
+                   (saved by src/stores/keptChroniclesStore.ts)
+  workSites.ts     where each finished plan stands, or that it has no place yet
   governance.ts    part three: policy ladders, crew, conditions, red lines, briefs, ratchet, reserve
   customers.ts     relationship tiers and updates
   trials.ts        trial table, telegraph, evaluation, trial and challenge medals
   delegation.ts    delegation levels and the AI partner policy
+  levelOffer.ts    when the partner may raise its own level, and the answer to it
   ledger.ts        fund and economics source breakdowns
   history.ts       history notes (Datalinks entries) and their triggers
   quiz.ts          question pool and scoring
@@ -917,7 +958,8 @@ src/chronicle/
   effects.ts       combines every active modifier into one ChronicleEffect
   engine.ts        pure shift-close reducer
 src/stores/chronicleStore.ts      persisted store wrapping the engine
-src/components/chronicle/         workspace, event dialog, charter screen
+src/stores/chronicleResults.ts    tells finished works, medals and eras once
+src/components/chronicle/         workspace, event dialog, charter screen, ending dialog
 ```
 
 Integration points in existing code (each a small, guarded edit):
@@ -996,7 +1038,8 @@ new net, so the fund a measured shift brings stays put. Measured times: the
 full sweep (48 runs, four shards) took 2,585 s (43 minutes) on the gate VM at a
 load of 7 to 10 from other work; the short form alone (24 runs) 622 s. On a busy
 VM set `MILLOS_CHRONICLE_PROBE_SEEDS=5` to stay under 30 minutes (cut seeds,
-never styles). `MILLOS_CHRONICLE_PROBE_LENGTHS=short` runs the short form only,
+never styles). Six shards of eight runs took 86 to 99 minutes each on a shared
+eight-core machine (24 December); every run is saved as it ends. `MILLOS_CHRONICLE_PROBE_LENGTHS=short` runs the short form only,
 and `MILLOS_CHRONICLE_PROBE_CONTROL=<file>` the paired control for item 4.3.
 
 Constants, before and after:
@@ -1005,7 +1048,7 @@ Constants, before and after:
 |---|---|---|---|
 | Fund unit | 0.18 a unit of plant currency | the plant's currency (`CURRENCY_TO_FUND` 1) | an avoided cost reaches the fund at exactly what it saved |
 | `REINVESTMENT_SHARE` | 0.25 | 0.0070, derived: `REINVESTED_PER_MEASURED_SHIFT` (30) over the measured net, 4,259 (authored points scale with it) | the fund gates; 4,259 is the plant harness's no-input net (close-out 1 of item 7c). It was 39.41 over 3,864 (1.02%), then 38.8 (0.91%), then 33.5 (0.79%), then 30 on the final plant (below) |
-| `LOYALTY_PREMIUM_SHARE` | 0.04 | 0.0018 | 15,000 of revenue a shift pays about 27 |
+| `LOYALTY_PREMIUM_SHARE` | 0.04 | 0.0012 | a measured shift's 18,038 of revenue pays about 22; it was 0.0018 (27 of 15,000) until the protective works cost nothing to keep (CS5) |
 | `REFERENCE_SHIFT_NET`, `_ENERGY_COST` | 2,200, 220 | 4,259, 176 (`MEASURED_PLANT`, arm p of 14 November) | measured |
 | Trial tonnage | 6,000 to 20,000 | 123,000 to 172,000 (short 72,000 to 96,000); 117,000 to 164,000 (short 70,000 to 93,500) until 14 November | 20,500 kg a shift (19,500 before), gold at 1.2 (short 1.17, `SHORT_GOLD_PACE`) |
 | Grid Winter cap | 0.08 | 0.008, four decimals | 0.0069 to 0.0083 a kg over the window |
@@ -1168,6 +1211,55 @@ runs each shift), standing (0 of 4; the certifier reads the same tests) and
 gold (an asked "take" is not every take). No score weight is out of line with
 the others, so none was changed.
 
+### Answers whose cost is felt (CS6, 23 December 2026)
+
+About 52 t of stock stands between the mills and the packers, so a Chronicle
+production multiplier slows the line and ships the same (D-082). Nine answers
+and one policy step were priced only by a slower line. They now cost:
+
+| Answer | Before | Now | Worth to the fund, before and now |
+|---|---|---|---|
+| College test milling, run it | x0.97 for 2 shifts | 40 fund | 148, 110 |
+| Wet intake, blend | x0.95 for 3 | 38 fund | 111, 78 |
+| School specks, tighten the covers | x0.97 for 3 | 20 fund | -3, -20 |
+| Pest signs, seal in-house | x0.97 for 2 | 25 fund | -2, -25 |
+| Inspector, deep-clean | 100 fund, x0.96 for 2 | 110 fund | -102, -110 |
+| Weighbridge, hill farms first | x0.97 for 2 | 20 fund | 98, 80 |
+| Demand response, shed load | x0.94 for 2 | x0.94 for 2, 2 know-how | 77, 27 |
+| Sacks, change supplier | x0.98 for 2 | 20 fund | -1, -20 |
+| Cleaning log, re-clean | 60 fund, x0.97 for 2 | 70 fund | -62, -70 |
+| Policy: contracted growers only | x0.97 | reinvestment -2% (about 2.4 fund a shift) | |
+
+None took a grade penalty. A point off the grade costs nothing in a sound year
+(99.2 - 1 against strong white's 95) and, in a year already short of it, takes
+flour under a minimum the player cannot lift until it lapses: a wet year with
+meters only leaves 95.2, one point from 94.2. `choiceFundValue` now prices a
+point at `MEASURED_PLANT.gradePointNet` (506 net a shift, from the ten-shift wet
+year above: 25,283 over ten shifts of five points), about 3.6 fund at the share.
+That is a step averaged, so it is a guide for the deck's test and not a promise
+to the player.
+
+Gates on the tree of 24 December (beginner charter, seeds 101 to 108, 48 runs with
+the cards asked, on a rented eight-core machine; "cards left" was not played
+again):
+
+| Gate | Cards asked |
+|---|---|
+| Idle ranks in the lowest two | met: short 3 to 7, full 0 to 3 |
+| Gold for the skilled in most seeds, the idle in none | met: skilled short 8 of 8 on all five trials; full 7, 8, 8, 8, 7 of 8 (Wet Harvest, Inspection, Bakers' Rush, Grid Winter, Great Programme); idle none |
+| The fund never locks | met: longest stretch short of everything buyable 3 closes short, 5 full |
+| A buyer's fund ends at most 1,380 (3 x 460) | met: largest 757 short, 1,314 full |
+| Wind, heat recovery, vibration pay back in time | met: full wind 5, heat 12, vibration 16 qualifying installs, all paid back (wind 5 to 9 shifts, heat 5 to 10, vibration 1 to 5); short vibration 16 (1 to 5), wind and heat out of scope |
+| Answering every decision adds 25 points | met for the first time: 28 short (32 against 4), 27 full (28 against 1) |
+
+Median scores, idle, attentive, skilled: 4, 32, 36 short and 1, 28, 40 full, so
+skilled minus idle is 32 and 39. Against November the idle player scores three
+points less at both lengths, the attentive one more short and two more full. What
+part each change of 23 and 24 December has in that was not measured apart.
+The fund stays the tightest gate: 1,314 of 1,380 on the full form, with the four
+works free to keep and the loyalty share already down to 0.12%. The next thing that
+adds to a buyer's fund needs `REINVESTED_PER_MEASURED_SHIFT` lowered, and a sweep.
+
 ## Known simplifications
 
 * The growers' tier changes the price of blending a sprouted crop directly
@@ -1221,8 +1313,9 @@ the others, so none was changed.
   delegation policy and scoring.
 * No beaten advice (`__tests__/eventValue.test.ts`): every answer of every event
   is valued with the engine's own rates (`choiceFundValue`: know-how at the
-  forced-maintenance rate, timed modifiers through a reference shift, forecast
-  chance at the price of relief). The test fails when an answer the player can
+  forced-maintenance rate, timed modifiers through a reference shift, a grade
+  point at the 506 net a shift it was measured to cost, forecast chance at the
+  price of relief). It also fails when a slower line is an answer's only cost. The test fails when an answer the player can
   take is at least as good on everything the engine does not price and beats
   the recommended answer by more than 30 fund, and when an answer only repeats
   another (the long night's own hold is kept beside the partner's, so the record

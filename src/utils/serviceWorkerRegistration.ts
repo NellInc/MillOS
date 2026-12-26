@@ -53,8 +53,9 @@ export function serviceWorkerScopeKey(scopePath = basePath()): string {
   return withTrailingSlash.replace(/^\/|\/$/g, '').replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
+/** Not `millos-`: the archived releases on this site clear every cache that starts so. */
 export function serviceWorkerCachePrefix(scopePath = basePath()): string {
-  return `millos-${serviceWorkerScopeKey(scopePath)}-`;
+  return `mill-${serviceWorkerScopeKey(scopePath)}-`;
 }
 
 export function isServiceWorkerSupported(): boolean {
@@ -264,6 +265,8 @@ export interface ServiceWorkerUpdatePolicy {
   isSessionActive: () => boolean;
   reload: () => void;
   warn: (message: string) => void;
+  /** A new build is ready and only a reload the player chooses will bring it. */
+  onNewVersion?: () => void;
 }
 
 /**
@@ -271,19 +274,41 @@ export interface ServiceWorkerUpdatePolicy {
  *
  * A new worker used to park in `waiting` until every tab closed, so a deploy
  * never reached open tabs; activating it and reloading fixed that, but did so
- * mid-session too. The rule now has three parts:
+ * mid-session too. The rule now has four parts:
  * (a) an update found while the scene is open stays waiting, with a warning;
  * (b) a controller change never reloads a tab whose scene is open;
  * (c) at the next startup, before the scene opens, a waiting worker is
  *     activated and the page reloads once, so a build is never stranded.
- * Working if an open scene is never reloaded by a deploy, and the reload after
- * a deploy happens on the loader of the next startup instead.
+ * (d) offline, a waiting worker stays waiting: the build this device can
+ *     still play would only load twice. That build is safe either way: the
+ *     worker keeps its files until the new one has opened (reportBuildOpened),
+ *     also when the browser changes over by itself once the last tab is closed.
+ * Working if an open scene is never reloaded by a deploy, the reload after a
+ * deploy happens on the loader of the next startup instead, and an offline
+ * startup keeps the build it has.
  */
 let releaseUpdatePolicyListener: (() => void) | null = null;
 
 // Startup fetches a few hundred resources; the default 250-entry buffer would
-// drop the ones a first visit most needs handed to the worker.
+// drop the ones the worker most needs to be told of.
 const RESOURCE_TIMING_BUFFER_SIZE = 1000;
+
+/**
+ * The files of this site the page has loaded so far, but for sounds, films and
+ * what the server refused. `cut` says the browser had no room for all of them.
+ */
+function loadedFiles(): { urls: string[]; cut: boolean } {
+  if (typeof performance?.getEntriesByType !== 'function') return { urls: [], cut: false };
+  const prefix = `${window.location.origin}/`;
+  const urls = new Set<string>();
+  const entries = performance.getEntriesByType('resource');
+  for (const entry of entries) {
+    const { initiatorType, name, responseStatus } = entry as PerformanceResourceTiming;
+    if (initiatorType === 'audio' || initiatorType === 'video' || responseStatus >= 400) continue;
+    if (typeof name === 'string' && name.startsWith(prefix)) urls.add(name);
+  }
+  return { urls: [...urls], cut: entries.length >= RESOURCE_TIMING_BUFFER_SIZE };
+}
 
 /**
  * Hand the newly controlling worker every same-origin resource this page
@@ -295,17 +320,56 @@ const RESOURCE_TIMING_BUFFER_SIZE = 1000;
 export function cacheResourcesLoadedBeforeControl(): void {
   try {
     const controller = navigator.serviceWorker?.controller;
-    if (!controller || typeof performance?.getEntriesByType !== 'function') return;
-    const prefix = `${window.location.origin}/`;
-    const urls = new Set<string>();
-    for (const entry of performance.getEntriesByType('resource')) {
-      const { initiatorType, name } = entry as PerformanceResourceTiming;
-      if (initiatorType === 'audio' || initiatorType === 'video') continue;
-      if (typeof name === 'string' && name.startsWith(prefix)) urls.add(name);
-    }
-    if (urls.size > 0) controller.postMessage({ type: 'CACHE_URLS', urls: [...urls] });
+    const urls = controller ? loadedFiles().urls : [];
+    if (urls.length > 0) controller?.postMessage({ type: 'CACHE_URLS', urls });
   } catch {
     // A missed hand-off only costs offline boot on this visit.
+  }
+}
+
+/**
+ * The workers published up to December 2026 do not know the message below, and
+ * this build is played under one of them first when its scene opens before its
+ * own has installed. So the page leaves their caches the note that sw.js would.
+ * Working if a start with no network then opens this build, and not one that was
+ * installed here and never played.
+ */
+async function noteForPublishedWorker(entry: string): Promise<void> {
+  const shells = `millos-${serviceWorkerScopeKey()}-shell-`;
+  if (!(await caches.keys()).some((name) => name.startsWith(shells))) return;
+  const name = `${shells}${(await getServiceWorkerBuildInfo())?.cacheVersion}`;
+  if (!(await caches.has(name))) return;
+  const shell = await caches.open(name);
+  const scope = new URL(basePath(), window.location.origin);
+  for (const { url } of await shell.keys()) {
+    if (![scope.pathname, `${scope.pathname}index.html`].includes(new URL(url).pathname)) continue;
+    const page = await shell.match(url);
+    if (!page || !(await page.clone().text()).includes(new URL(entry).pathname)) continue;
+    await shell.put(new URL('last-opened-page', scope).href, page);
+    return;
+  }
+}
+
+/**
+ * Tell the worker this build's scene has opened, and with which files. It stores
+ * those it lacks, keeps this page for a start with no network, and, being of the
+ * same build, lets the last build's files go. The entry script names the page
+ * among those the worker holds. Missed, it is said again at the next start.
+ */
+export async function reportBuildOpened(): Promise<void> {
+  try {
+    const controller = navigator.serviceWorker?.controller;
+    const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+    if (!controller) return;
+    controller.postMessage({
+      type: 'BUILD_OPENED',
+      cacheVersion: APP_CACHE_VERSION,
+      entry,
+      ...loadedFiles(),
+    });
+    if (entry) await noteForPublishedWorker(entry);
+  } catch {
+    // The next start says it again.
   }
 }
 
@@ -321,12 +385,10 @@ export async function registerServiceWorkerWithUpdatePolicy(
   } catch {
     hadController = false;
   }
-  if (!hadController) {
-    try {
-      performance.setResourceTimingBufferSize?.(RESOURCE_TIMING_BUFFER_SIZE);
-    } catch {
-      // Older engines keep their default buffer.
-    }
+  try {
+    performance.setResourceTimingBufferSize?.(RESOURCE_TIMING_BUFFER_SIZE);
+  } catch {
+    // Older engines keep their default buffer.
   }
 
   let reloading = false;
@@ -334,6 +396,7 @@ export async function registerServiceWorkerWithUpdatePolicy(
     if (reloading) return;
     if (policy.isSessionActive()) {
       policy.warn(SERVICE_WORKER_UPDATE_ACTIVE_MESSAGE);
+      policy.onNewVersion?.();
       return;
     }
     reloading = true;
@@ -344,8 +407,13 @@ export async function registerServiceWorkerWithUpdatePolicy(
     // First install claims the page without a build change; only a
     // replacement controller means the shell on screen is stale. A first
     // claim instead hands over what this page loaded before it.
-    if (hadController) reloadOnce();
-    else cacheResourcesLoadedBeforeControl();
+    if (hadController) {
+      reloadOnce();
+      return;
+    }
+    cacheResourcesLoadedBeforeControl();
+    // A scene that opened first had no worker to tell.
+    if (policy.isSessionActive()) void reportBuildOpened();
   };
   container.addEventListener('controllerchange', onControllerChange);
   releaseUpdatePolicyListener = () => {
@@ -356,15 +424,18 @@ export async function registerServiceWorkerWithUpdatePolicy(
   let activating = false;
   const activateWaiting = (reloadWhenActivated: boolean): void => {
     if (activating || reloading) return;
-    if (policy.isSessionActive()) {
+    if (policy.isSessionActive() || navigator.onLine === false) {
       policy.warn(SERVICE_WORKER_UPDATE_WAITING_MESSAGE);
+      policy.onNewVersion?.();
       return;
     }
     activating = true;
     void activateWaitingServiceWorker().then((activated) => {
       activating = false;
-      if (!activated) policy.warn(SERVICE_WORKER_UPDATE_WAITING_MESSAGE);
-      else if (reloadWhenActivated) reloadOnce();
+      if (!activated) {
+        policy.warn(SERVICE_WORKER_UPDATE_WAITING_MESSAGE);
+        policy.onNewVersion?.();
+      } else if (reloadWhenActivated) reloadOnce();
     });
   };
 
@@ -383,12 +454,13 @@ export async function registerServiceWorkerWithUpdatePolicy(
 }
 
 async function postMessageWithReply<T>(
-  type: 'CLEAR_CACHE' | 'GET_CACHE_SIZE' | 'GET_BUILD_INFO'
+  type: 'CLEAR_CACHE' | 'GET_CACHE_SIZE' | 'GET_BUILD_INFO',
+  worker?: ServiceWorker | null
 ): Promise<T | null> {
   if (!isServiceWorkerSupported()) return null;
   let controller: ServiceWorker | null;
   try {
-    controller = navigator.serviceWorker.controller;
+    controller = worker ?? navigator.serviceWorker.controller;
   } catch {
     return null;
   }
@@ -429,10 +501,13 @@ async function clearDirectScopedCaches(): Promise<boolean> {
   if (typeof window === 'undefined' || !('caches' in window)) return false;
   try {
     const cacheStorage = window.caches;
-    const prefix = serviceWorkerCachePrefix();
+    // The second is what the builds published up to December 2026 called theirs.
+    const prefixes = [serviceWorkerCachePrefix(), `millos-${serviceWorkerScopeKey()}-`];
     const names = await cacheStorage.keys();
     const results = await Promise.allSettled(
-      names.filter((name) => name.startsWith(prefix)).map((name) => cacheStorage.delete(name))
+      names
+        .filter((name) => prefixes.some((prefix) => name.startsWith(prefix)))
+        .map((name) => cacheStorage.delete(name))
     );
     return results.every((result) => result.status === 'fulfilled' && result.value);
   } catch {
@@ -452,6 +527,25 @@ export async function getServiceWorkerCacheStats(): Promise<ServiceWorkerCacheSt
 
 export async function getServiceWorkerBuildInfo(): Promise<ServiceWorkerBuildInfo | null> {
   return postMessageWithReply<ServiceWorkerBuildInfo>('GET_BUILD_INFO');
+}
+
+/**
+ * Whether the newest worker here is of the build this page is. The network sends a
+ * new release's page before its worker has installed, so the "new" build a page
+ * finds can be its own. A build made without a commit has no name to tell it by.
+ */
+export async function isNewestWorkerOurs(): Promise<boolean> {
+  if (!isServiceWorkerSupported() || APP_CACHE_VERSION.endsWith('-local')) return false;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(basePath());
+    const info = await postMessageWithReply<ServiceWorkerBuildInfo>(
+      'GET_BUILD_INFO',
+      registration?.waiting
+    );
+    return info?.cacheVersion === APP_CACHE_VERSION;
+  } catch {
+    return false;
+  }
 }
 
 export async function getBuildCacheDiagnostics(): Promise<BuildCacheDiagnostics> {

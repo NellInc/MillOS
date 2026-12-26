@@ -533,6 +533,8 @@ describe('SCADAPanel', () => {
   });
 
   it('compares only synchronous good feed samples and saves the two scans with the bearing check', () => {
+    // A reading goes stale after five seconds, however slow the machine under test.
+    vi.useFakeTimers({ toFake: ['Date'] });
     const tag = testState.tags[0];
     const original = testState.values.get(tag.id)!;
     const campaign = useOperationsCampaignStore.getState();
@@ -588,6 +590,7 @@ describe('SCADAPanel', () => {
       expect(testState.writeSetpoint).not.toHaveBeenCalled();
       view.unmount();
     } finally {
+      vi.useRealTimers();
       release();
       testState.tags.pop();
       testState.values.delete(feed.id);
@@ -600,6 +603,8 @@ describe('SCADAPanel', () => {
   it.each(['desk', 'mill'] as const)(
     'verifies a fresh reading at the chosen %s before the shift log',
     (site) => {
+      // A reading goes stale after five seconds, however slow the machine under test.
+      vi.useFakeTimers({ toFake: ['Date'] });
       const tag = testState.tags[0];
       const original = testState.values.get(tag.id)!;
       const campaign = useOperationsCampaignStore.getState();
@@ -666,6 +671,7 @@ describe('SCADAPanel', () => {
         expect(testState.writeSetpoint).not.toHaveBeenCalled();
         view.unmount();
       } finally {
+        vi.useRealTimers();
         release();
         useRoomConsole.setState(room, true);
         testState.values.set(tag.id, original);
@@ -673,6 +679,81 @@ describe('SCADAPanel', () => {
       }
     }
   );
+
+  // Only RM101 had a pair, its advice and a way back; the other mills had none.
+  it('reads RM103’s feed beside its motor current and sends the follow-up back to RM103', () => {
+    // A reading goes stale after five seconds, however slow the machine under test.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const base = testState.tags[0];
+    const campaign = useOperationsCampaignStore.getState();
+    const room = useRoomConsole.getState();
+    const mill = { ...base, machineId: 'rm-103', group: 'FLOW' as const };
+    const feed = { ...mill, id: 'RM103.FT001.PV', engUnit: 't/h' };
+    const motor = { ...mill, id: 'RM103.IT001.PV', engUnit: 'A' };
+    const sample = {
+      tagId: feed.id,
+      session: useMaterialFlowStore.getState().sessionId,
+      timestamp: Date.now() - 3000,
+    };
+    const read = (tagId: string, timestamp: number, value: number) =>
+      testState.values.set(tagId, { tagId, timestamp, value, quality: 'GOOD' });
+    const release = watchWalkShift();
+    const select = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    testState.tags.push(feed, motor);
+    try {
+      useWalkShift.setState({ stage: 'sampleMill', mill: 'rm-103' });
+      useRoomConsole.setState({
+        open: true,
+        instrumentOrigin: 'room',
+        tagIds: undefined,
+        floorSample: { ...sample, value: 4, unit: 't/h' },
+        shiftEvidence: { ...sample, kind: 'sample' },
+      });
+      read(feed.id, sample.timestamp + 1000, 4);
+      read(motor.id, sample.timestamp + 1000, 10);
+      const desk = render(<SCADAPanel isOpen walkConsole onClose={vi.fn()} />);
+      select('Compare readings');
+      expect(screen.getByText(/Motor.* · RM103.IT001.PV · 10.00 A/)).toBeInTheDocument();
+      select('Go back to the mill');
+      expect(useWalkShift.getState().stage).toBe('followMill');
+      expect(screen.getByText('Take the lift down to the RM103 screen.')).toBeInTheDocument();
+      setLocale('pt-BR');
+      desk.rerender(<SCADAPanel isOpen walkConsole onClose={vi.fn()} />);
+      expect(screen.getByText('Desça de elevador até a tela do RM103.')).toBeInTheDocument();
+      setLocale('en');
+      desk.unmount();
+
+      useRoomConsole.setState({ instrumentOrigin: 'mill', tagIds: [feed.id, motor.id] });
+      const timestamp = Date.now();
+      read(feed.id, timestamp, 3);
+      read(motor.id, timestamp, 12);
+      const floor = render(
+        <SCADAPanel
+          isOpen
+          walkConsole
+          onClose={vi.fn()}
+          instrumentTags={useRoomConsole.getState().tagIds}
+        />
+      );
+      select('Record second reading');
+      expect(useWalkShift.getState().check?.after?.companion).toEqual({
+        tagId: motor.id,
+        value: 12,
+        unit: 'A',
+      });
+      expect(screen.getByText(/Less grain, more current/)).toBeInTheDocument();
+      floor.unmount();
+    } finally {
+      vi.useRealTimers();
+      setLocale('en');
+      release();
+      testState.tags.splice(-2);
+      testState.values.delete(feed.id);
+      testState.values.delete(motor.id);
+      useRoomConsole.setState(room, true);
+      useOperationsCampaignStore.setState(campaign, true);
+    }
+  });
 
   it('caps trend selection at six tags', () => {
     render(<SCADAPanel isOpen onClose={vi.fn()} />);
@@ -761,10 +842,10 @@ describe('SCADAPanel', () => {
       expect(screen.getByText('Grão de trigo')).toBeInTheDocument();
       expect(screen.getByText('para farinha')).toBeInTheDocument();
       expect(screen.getByText('Saiu')).toBeInTheDocument();
-      expect(screen.getByText('Aguardando peças, serviço autônomo')).toBeInTheDocument();
+      expect(screen.getByText('Aguardando peças, manutenção autônoma')).toBeInTheDocument();
       expect(screen.getByText(/^Liberado, 1\.234,5 kg$/)).toBeInTheDocument();
       expect(screen.getByText('Retenção, batch-0042')).toBeInTheDocument();
-      expect(screen.getByText('Queda de tensão na unidade')).toBeInTheDocument();
+      expect(screen.getByText('Queda de tensão no moinho')).toBeInTheDocument();
       expect(text).not.toMatch(
         /quality hold|wheat grain|\bflour\b|departed|released|awaiting parts|Site power sag/i
       );

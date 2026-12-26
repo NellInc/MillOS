@@ -2,12 +2,13 @@ import { RAILWAY_LEVELS, RAILWAY_STATION } from './railwayLayout';
 import { SITE_LAYOUT } from './siteLayout';
 import { CASTLE_COURT_HEIGHT, CASTLE_ROCK_SINK, CASTLE_STAIR_X } from './castleAccess';
 import { BUS_PORTAL, BUS_SHELTER_SITE, BUS_STOP } from './publicRealmLayout';
+import { CASTLE_COURT_BUILT, RAMP_LANDING } from './castleCourt';
+import { artOn } from '../runtime/artSwitches';
 
 type Point = [number, number, number];
 const castle = SITE_LAYOUT.landmarks.castle;
-function gateway(z: number): Point {
-  const x = CASTLE_STAIR_X - 0.97,
-    yaw = castle.rotation[1];
+function gateway(z: number, x: number = CASTLE_STAIR_X - 0.97): Point {
+  const yaw = castle.rotation[1];
   return [
     castle.position[0] + castle.scale * (x * Math.cos(yaw) + z * Math.sin(yaw)),
     castle.position[1] + castle.scale * (CASTLE_COURT_HEIGHT - CASTLE_ROCK_SINK),
@@ -41,8 +42,12 @@ function path(points: Point[], halfWidth: number, guarded = true) {
 // The ridge path steepens abruptly on its last bend. Take the rise over
 // the whole approach on a timber viaduct, with a resting bay between spans.
 // The last level section meets the left half of the gate, clear of the lamps.
+// ART F5: it runs beside the steps, not over them, to a stone landing at their head; the old
+// line goes when F5 is on for good. The bend is where the grade stays what it was.
+const beside = CASTLE_COURT_BUILT;
+const { lane, minX: landingX, minZ: landingZ, maxZ: deckEnd } = RAMP_LANDING;
 const foot: Point = [-1, -0.02, -204.5],
-  bend = gateway(29);
+  bend = beside ? gateway(28.4, lane) : gateway(29);
 const hill: Point[] = [foot];
 const spans = 22,
   bay = 1.75,
@@ -52,7 +57,7 @@ for (let i = 1; i <= spans; i++) {
   for (const t of [i / spans - bay / run, i / spans])
     hill.push([foot[0] + (bend[0] - foot[0]) * t, h, foot[2] + (bend[2] - foot[2]) * t]);
 }
-hill.push(gateway(16.5));
+hill.push(beside ? gateway(deckEnd, lane) : gateway(16.5));
 export const HILL_WALK = path(hill, 0.94);
 // Overlap the two level decks at their shallow bend. Both wheels need
 // support at the outside corner, including when approaching from above.
@@ -63,10 +68,33 @@ last.centre[0] -= 0.18 * last.u;
 last.centre[2] -= 0.18 * last.v;
 last.size[2] += 0.36;
 last.length += 0.36;
+// Over the landing, through the cheek of the steps and to the middle of the way in: no deck of
+// their own, only stone that the castle draws, so they carry no rails.
+if (beside) {
+  const across = (landingZ + deckEnd) / 2;
+  HILL_WALK.push(
+    ...path(
+      [gateway(across, landingX), gateway(across, lane), gateway(across, 5.55)],
+      ((deckEnd - landingZ) / 2) * castle.scale,
+      false
+    ),
+    ...path([gateway(16.45), gateway(15.95)], 0.6, false)
+  );
+}
+/** Where a chair turns on the way down from the gate, in plan: x, z. */
+export const HILL_TURNS: readonly (readonly [number, number])[] = beside
+  ? [gateway(16.45), gateway((landingZ + deckEnd) / 2, lane), bend].map(
+      ([x, , z]) => [x, z] as const
+    )
+  : [[last.x, last.z]];
+/** Where the ramp to the river deck comes down. It lands behind the lorries' lane, on the
+ * bank's own paving, with room to stop before the crossing (`RIVER_CROSSING`). */
+// ART endYard: the old foot, in the middle of that lane, goes when endYard is on for good.
+const RIVER_FOOT = artOn('endYard') ? -103.4 : -94;
 export const RIVER_WALK = path(
   [
-    [-6, -0.02, -94],
-    [-6, 0.46, -104],
+    [-6, -0.02, RIVER_FOOT],
+    [-6, 0.46, RIVER_FOOT - 10],
     [-6, 0.46, -186],
     [-6, -0.02, -196],
   ],

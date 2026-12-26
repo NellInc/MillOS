@@ -73,7 +73,7 @@ describe('Long-night preparation in Brazilian Portuguese', () => {
     act(() => useChronicleStore.setState({ chronicle: spreadCover(true) }));
     render(<ChronicleEventHost />);
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('(1,5 preparados, 2 necessários)');
+    expect(dialog).toHaveTextContent('(preparação 1,5; mínimo 2)');
     expect(dialog).not.toHaveTextContent('1.5');
   });
 

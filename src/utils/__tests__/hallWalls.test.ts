@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildFactoryLowerWallSegments } from '../../components/infrastructure/OptimizedFactoryInfrastructure';
 import { PERSONNEL_DOOR, PERSONNEL_DOORS } from '../../constants/accessibilityLayout';
+import { FRONT_DOOR } from '../../constants/frontEntrance';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { STEP_FREE_EGRESS } from '../../systems/accessibleEgress';
 import {
@@ -26,14 +27,21 @@ describe('hall walls in the walking model', () => {
 
   it('cover every plinth segment the shell draws, at its depth', () => {
     const walls = hallWallSolids();
+    // The front door is wider than the opening these segments leave: its porch closes the rest.
+    const past = (edge: number, z: number) => {
+      const from = edge - FRONT_DOOR.x;
+      return z > 0 && Math.abs(from) < FRONT_DOOR.clearHalf
+        ? FRONT_DOOR.x + Math.sign(from) * FRONT_DOOR.clearHalf
+        : edge;
+    };
     for (const segment of buildFactoryLowerWallSegments()) {
       const [x, , z] = segment.position;
       const [sx, , sz] = segment.scale;
       expect(Math.min(sx, sz)).toBeCloseTo(HALL_WALL_DEPTH, 6);
       const covering = walls.find(
         (w) =>
-          w.minX <= x - sx / 2 + 1e-6 &&
-          w.maxX >= x + sx / 2 - 1e-6 &&
+          w.minX <= past(x - sx / 2, z) + 1e-6 &&
+          w.maxX >= past(x + sx / 2, z) - 1e-6 &&
           w.minZ <= z - sz / 2 + 1e-6 &&
           w.maxZ >= z + sz / 2 - 1e-6
       );
@@ -73,9 +81,15 @@ describe('hall walls in the walking model', () => {
       expect(hallWallBlocks(door.x + PERSONNEL_DOOR.clearWidth / 2, door.wallZ, R)).toBe(true);
       expect(hallWallBlocks(door.x - PERSONNEL_DOOR.openingHalfWidth, door.wallZ, R)).toBe(true);
       // The leaf stands open outward on the east jamb: solid, beside the route.
+      // The front door has its porch there instead, and two leaves folded back.
+      const front = door.wallZ > 0;
       expect(walkingObstacleAt(door.x + 0.95, door.wallZ + door.outward * 0.85, R)?.id).toBe(
-        `hall-door-${door.id}-leaf`
+        front ? 'entrance-pier-east' : `hall-door-${door.id}-leaf`
       );
+      // On foot the front door is 1.9 m clear; for a forklift it stays as narrow as the others.
+      const aside = (front ? FRONT_DOOR.clearHalf : PERSONNEL_DOOR.clearWidth / 2) - R - 0.01;
+      for (const dx of [-aside, aside])
+        expect(walkingObstacleAt(door.x + dx, door.wallZ, R)).toBeNull();
       expect(hallWallBlocks(door.x, door.wallZ + door.outward * 0.85, R)).toBe(false);
     }
   });

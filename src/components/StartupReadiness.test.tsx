@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
@@ -9,7 +9,9 @@ const probe = vi.hoisted(() => ({
   markReady: vi.fn(),
   markPrepared: vi.fn(),
   setDeferred: vi.fn(),
+  setShaders: vi.fn(),
   contextLost: false,
+  benchmark: false,
 }));
 vi.mock('@react-three/fiber', () => ({
   useThree: () => ({ gl, scene, camera }),
@@ -24,7 +26,16 @@ vi.mock('../utils/startupReadiness', async (importOriginal) => ({
   markStartupReady: probe.markReady,
   markStartupPrepared: probe.markPrepared,
   setStartupDeferredShaders: probe.setDeferred,
+  setStartupShaderProgress: probe.setShaders,
 }));
+vi.mock('../runtime/runtimeMode', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../runtime/runtimeMode')>();
+  return {
+    ...actual,
+    getRuntimeMode: () => ({ ...actual.getRuntimeMode(), benchmark: probe.benchmark }),
+  };
+});
+import { leftOutIsComing } from './startupHidden';
 import { StartupReadiness } from './StartupReadiness';
 import { drawStartupFrame, registerStartupDrawOwner } from '../utils/startupReadiness';
 
@@ -52,6 +63,8 @@ const gl = {
   ),
   properties: { get: vi.fn((_material: THREE.Material) => ({ programs: new Map() })) },
 };
+/** The world is compiled as what is shown of it; the two lorries by themselves. */
+const isLorry = (object: THREE.Object3D): boolean => object.name === 'truck-full-detail';
 function frames(count = 60): void {
   for (let i = 0; i < count; i++) {
     now += 16;
@@ -68,7 +81,9 @@ beforeEach(() => {
   });
   probe.markPrepared.mockClear();
   probe.setDeferred.mockClear();
+  probe.setShaders.mockClear();
   probe.contextLost = false;
+  probe.benchmark = false;
   probe.startup = { pendingAssets: 0, pendingTasks: 0, revision: 0, ready: false, errors: 0 };
   renderTarget = null;
   gl.setRenderTarget.mockClear();
@@ -140,7 +155,7 @@ describe('retained truck first-use preparation', () => {
       getAttributes: vi.fn(),
     };
     gl.compile.mockImplementation(
-      (object: THREE.Object3D) => new Set([object === scene ? worldMaterial : material])
+      (object: THREE.Object3D) => new Set([isLorry(object) ? material : worldMaterial])
     );
     gl.properties.get.mockImplementation((candidate: THREE.Material) => ({
       programs: new Map(
@@ -152,6 +167,38 @@ describe('retained truck first-use preparation', () => {
     return { programs, material };
   }
   const draw = () => drawStartupFrame(null, () => gl.render(scene, camera));
+
+  it('submits a busy world before polling and defers metadata until the last link', () => {
+    vi.useFakeTimers();
+    const flush = vi.fn();
+    vi.spyOn(gl, 'getContext').mockReturnValue({ isContextLost: () => false, flush });
+    const material = new THREE.MeshStandardMaterial();
+    const variants = Array.from({ length: 32 }, (_, i) => ({
+      program: {},
+      isReady: vi.fn(() => i !== 0),
+      getUniforms: vi.fn(),
+      getAttributes: vi.fn(),
+    }));
+    gl.compile.mockReturnValue(new Set([material]));
+    gl.properties.get.mockReturnValue({ programs: new Map(variants.entries()) });
+    render(<StartupReadiness />);
+    expect(draw()).toBe(false);
+    expect(flush).toHaveBeenCalledOnce();
+    expect(variants[0].isReady).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10);
+    expect(variants[31].isReady).toHaveBeenCalledOnce();
+    expect(variants[31].getUniforms).not.toHaveBeenCalled();
+    expect(probe.startup.pendingTasks).toBe(1);
+    // The cover counts links as they finish (D-029), before any metadata is read.
+    expect(probe.setShaders).toHaveBeenLastCalledWith(31, 32);
+    variants[0].isReady.mockReturnValue(true);
+    vi.advanceTimersByTime(20);
+    for (const program of variants) {
+      expect(program.getUniforms).toHaveBeenCalledOnce();
+      expect(program.getAttributes).toHaveBeenCalledOnce();
+    }
+    expect(draw()).toBe(true);
+  });
 
   it('yields on expensive pending link queries without starving later ready programs', () => {
     const { programs } = truckPrograms();
@@ -220,7 +267,7 @@ describe('retained truck first-use preparation', () => {
     expect(probe.markReady).not.toHaveBeenCalled();
   });
 
-  it('waits for every exact variant under the real scene callback before stable frames', () => {
+  it('waits for every exact variant under the real scene callback before stable frames', async () => {
     const { programs } = truckPrograms();
     const previous = scene.onBeforeRender;
     render(<StartupReadiness />);
@@ -229,7 +276,8 @@ describe('retained truck first-use preparation', () => {
     draw();
     expect(previous).not.toHaveBeenCalled();
     expect(gl.compile.mock.calls).toHaveLength(3);
-    expect(gl.compile.mock.calls[0]).toEqual([scene, camera]);
+    // The world, as what is shown of it, then each lorry: all for the drawn scene's lights.
+    expect(gl.compile.mock.calls[0]).toEqual([expect.any(THREE.Object3D), camera, scene]);
     for (const args of gl.compile.mock.calls.slice(1))
       expect(args).toEqual([expect.any(THREE.Group), camera, scene]);
     expect(probe.startup.pendingTasks).toBe(1);
@@ -244,7 +292,7 @@ describe('retained truck first-use preparation', () => {
     expect(probe.startup.pendingTasks).toBe(0);
     frames(44);
     expect(probe.markReady).not.toHaveBeenCalled();
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
     draw();
     expect(gl.compile).toHaveBeenCalledTimes(3);
@@ -266,7 +314,7 @@ describe('retained truck first-use preparation', () => {
 
   it.each(['version', 'key', 'environment'])(
     're-prepares %s drift under the real callback with one continuous work barrier',
-    (change) => {
+    async (change) => {
       const { material, programs } = truckPrograms();
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       render(<StartupReadiness />);
@@ -289,13 +337,13 @@ describe('retained truck first-use preparation', () => {
       expect(probe.startup.pendingTasks).toBe(0);
       frames(44);
       expect(probe.markReady).not.toHaveBeenCalled();
-      frames();
+      await act(async () => frames());
       expect(probe.markReady).toHaveBeenCalled();
       expect(error).not.toHaveBeenCalled();
     }
   );
 
-  it('invalidates a ready preparation when its finish changes during the stable-frame window', () => {
+  it('invalidates a ready preparation when its finish changes during the stable-frame window', async () => {
     const { material, programs } = truckPrograms();
     programs[1].isReady.mockReturnValue(true);
     render(<StartupReadiness />);
@@ -311,9 +359,71 @@ describe('retained truck first-use preparation', () => {
     vi.advanceTimersByTime(10);
     frames(44);
     expect(probe.markReady).not.toHaveBeenCalled();
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
   });
+
+  // 3,600 materials twice a frame were 5 ms of the 33 a slow Mac has while its frames are timed.
+  it.each(['unchanged', 'changed', 'changed-and-opened'])(
+    'asks a large world by shares and all of it before it is let through (%s)',
+    (route) => {
+      const { material, programs } = truckPrograms();
+      programs[1].isReady.mockReturnValue(true);
+      let asked = 0;
+      let last = 0;
+      const large = Array.from({ length: 3000 }, (_, i) => {
+        const each = new THREE.MeshStandardMaterial();
+        each.customProgramCacheKey = () => {
+          asked++;
+          last = i;
+          return 'its own';
+        };
+        return each;
+      });
+      gl.compile.mockImplementation(
+        (object: THREE.Object3D) => new Set(isLorry(object) ? [material] : large)
+      );
+      render(<StartupReadiness />);
+      draw();
+      vi.advanceTimersByTime(10);
+      expect(probe.startup.pendingTasks).toBe(0);
+      if (route === 'changed-and-opened') {
+        for (let i = 0; i < 60; i++) {
+          now += 60;
+          draw();
+          probe.callback?.({ gl });
+        }
+        const [prepared, guard] = probe.markPrepared.mock.lastCall!;
+        expect(prepared).toBe(true);
+        expect(guard()).toBe(true);
+        large[last].needsUpdate = true;
+        expect(guard()).toBe(false);
+        return;
+      }
+      frames(20);
+      asked = 0;
+      frames(10);
+      expect(asked).toBeLessThanOrEqual(10 * 2 * 512);
+      frames(15);
+      expect(probe.markReady).not.toHaveBeenCalled();
+      // The one the next two looks don't come to: they go on from here.
+      if (route === 'changed') large[last].needsUpdate = true;
+      frames(1);
+      if (route === 'unchanged') {
+        expect(probe.markReady).toHaveBeenCalledOnce();
+        return;
+      }
+      expect(probe.markReady).not.toHaveBeenCalled();
+      expect(probe.markPrepared.mock.lastCall?.[0]).toBe(false);
+      expect(probe.startup.pendingTasks).toBe(1);
+      draw();
+      vi.advanceTimersByTime(10);
+      frames(45);
+      expect(probe.markReady).not.toHaveBeenCalled();
+      frames(1);
+      expect(probe.markReady).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(['context-loss', 'disposed', 'metadata'])(
     'surfaces %s and never certifies a failed preparation',
@@ -344,7 +454,7 @@ describe('retained truck first-use preparation', () => {
     }
   );
 
-  it('reprepares a retired variant after replacement without certifying its stale frames', () => {
+  it('reprepares a retired variant after replacement without certifying its stale frames', async () => {
     const { programs } = truckPrograms();
     programs[1].isReady.mockReturnValue(true);
     render(<StartupReadiness />);
@@ -362,7 +472,7 @@ describe('retained truck first-use preparation', () => {
     expect(programs[0].getUniforms).toHaveBeenCalled();
     frames(44);
     expect(probe.markReady).not.toHaveBeenCalled();
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalledOnce();
   });
 
@@ -387,7 +497,7 @@ describe('retained truck first-use preparation', () => {
   // never Reload. Strict readiness still waits for the trucks.
   it.each(['pending', 'late-ready', 'late-metadata'])(
     'offers the loaded scene, not a startup error, when the truck prewarm outlives its window (%s)',
-    (route) => {
+    async (route) => {
       const { programs } = truckPrograms();
       if (route === 'late-metadata') {
         programs[1].isReady.mockReturnValue(true);
@@ -420,7 +530,7 @@ describe('retained truck first-use preparation', () => {
         expect(probe.setDeferred).toHaveBeenLastCalledWith(false);
       }
       frames(44);
-      frames();
+      await act(async () => frames());
       expect(probe.markReady).toHaveBeenCalled();
       expect(probe.startup.errors).toBe(0);
       draw();
@@ -428,7 +538,7 @@ describe('retained truck first-use preparation', () => {
     }
   );
 
-  it('restarts the truck window when a changed finish re-prepares, and stays bounded', () => {
+  it('restarts the truck window when a changed finish re-prepares, and stays bounded', async () => {
     const { material, programs } = truckPrograms();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -457,12 +567,12 @@ describe('retained truck first-use preparation', () => {
     programs[1].isReady.mockReturnValue(true);
     vi.advanceTimersByTime(250);
     frames(44);
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
   });
 
-  it('does not spend the truck window while the tab is hidden', () => {
+  it('does not spend the truck window while the tab is hidden', async () => {
     const { programs } = truckPrograms();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -486,7 +596,7 @@ describe('retained truck first-use preparation', () => {
     vi.advanceTimersByTime(10);
     expect(probe.startup.pendingTasks).toBe(0);
     frames(44);
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
     const removed = vi.spyOn(document, 'removeEventListener');
@@ -496,7 +606,7 @@ describe('retained truck first-use preparation', () => {
 
   it.each(['deadline-passed', 'stale-timer'])(
     'retires a succeeded truck deadline before later re-preparation (%s)',
-    (route) => {
+    async (route) => {
       const { material, programs } = truckPrograms();
       programs[1].isReady.mockReturnValue(true);
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -524,14 +634,14 @@ describe('retained truck first-use preparation', () => {
       vi.advanceTimersByTime(10);
       expect(probe.startup.pendingTasks).toBe(0);
       frames(44);
-      frames();
+      await act(async () => frames());
       expect(probe.markReady).toHaveBeenCalled();
       expect(probe.startup.errors).toBe(0);
       expect(error).not.toHaveBeenCalled();
     }
   );
 
-  it('accepts only the actual two DoubleSide renderer increments and retires its object hooks', () => {
+  it('accepts only the actual two DoubleSide renderer increments and retires its object hooks', async () => {
     const { material, programs } = truckPrograms();
     material.transparent = true;
     material.side = THREE.DoubleSide;
@@ -579,13 +689,13 @@ describe('retained truck first-use preparation', () => {
     vi.advanceTimersByTime(10);
     expect(gl.compile).toHaveBeenCalledTimes(6);
     expect(probe.markReady).not.toHaveBeenCalled();
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
     expect(mesh.onBeforeRender).toBe(before);
     expect(mesh.onAfterRender).toBe(after);
   });
 
-  it('revokes completed preparation when new work starts and recompiles after it finishes', () => {
+  it('revokes completed preparation when new work starts and recompiles after it finishes', async () => {
     const { programs } = truckPrograms();
     programs[1].isReady.mockReturnValue(true);
     render(<StartupReadiness />);
@@ -603,7 +713,7 @@ describe('retained truck first-use preparation', () => {
     expect(gl.compile).toHaveBeenCalledTimes(6);
     frames(44);
     expect(probe.markReady).not.toHaveBeenCalled();
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
   });
 
@@ -691,7 +801,7 @@ describe('StartupReadiness actual work barriers', () => {
   });
   it.each(['world', 'assets', 'tasks', 'batches', 'unregistered-batches'])(
     'keeps rendering behind the overlay while %s is incomplete',
-    (barrier) => {
+    async (barrier) => {
       if (barrier === 'world') delete document.documentElement.dataset.millosWorldReady;
       if (barrier === 'assets') probe.startup.pendingAssets = 1;
       if (barrier === 'tasks') probe.startup.pendingTasks = 1;
@@ -708,10 +818,142 @@ describe('StartupReadiness actual work barriers', () => {
       document.documentElement.dataset.millosStaticBatchesPending = '0';
       frames(44);
       expect(probe.markReady).not.toHaveBeenCalled();
-      frames();
+      await act(async () => frames());
       expect(probe.markReady).toHaveBeenCalled();
     }
   );
+});
+
+describe('what nobody can see yet', () => {
+  type Program = { program: object; isReady: () => boolean };
+  /** three's own way with programs: one for each material it is handed, kept with it. */
+  function world() {
+    vi.useFakeTimers();
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const programs = new Map<THREE.Material, Map<string, Program>>();
+    const list: Program[] = [];
+    (gl.info as { programs: unknown[] }).programs = list;
+    gl.compile.mockImplementation((object: THREE.Object3D) => {
+      const submitted = new Set<THREE.Material>();
+      object.traverse((each) => {
+        const { material } = each as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+        if (!material) return;
+        submitted.add(material);
+        // Two-sided glass is compiled a side at a time, which makes it a new version twice over.
+        if (material.transparent) material.version += 2;
+        if (programs.has(material)) return;
+        const program = {
+          program: {},
+          isReady: () => true,
+          getUniforms: () => {},
+          getAttributes: () => {},
+        };
+        programs.set(material, new Map([['its own', program]]));
+        list.push(program);
+      });
+      return submitted;
+    });
+    gl.properties.get.mockImplementation((material: THREE.Material) => ({
+      programs: (programs.get(material) ?? new Map()) as Map<never, never>,
+    }));
+    const add = (name: string, parent: THREE.Object3D = scene, material?: THREE.Material) => {
+      const mesh = new THREE.Mesh(
+        new THREE.BufferGeometry(),
+        material ?? new THREE.MeshStandardMaterial()
+      );
+      mesh.name = name;
+      parent.add(mesh);
+      return mesh;
+    };
+    const has = (mesh: THREE.Mesh) => programs.has(mesh.material as THREE.Material);
+    return { add, has };
+  }
+  const until = (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i++) {
+      frames(1);
+      vi.advanceTimersByTime(100);
+    }
+    expect(done()).toBe(true);
+  };
+  afterEach(() => {
+    (gl.info as { programs: unknown[] }).programs = [];
+  });
+
+  it('does not hold the cover, and is prepared a few at a time once it is off', () => {
+    const { add, has } = world();
+    const shown = add('shown');
+    const hidden = Array.from({ length: 10 }, (_, i) => add(`hidden ${i}`));
+    for (const mesh of hidden) mesh.visible = false;
+    const closed = new THREE.Group();
+    closed.visible = false;
+    scene.add(closed);
+    const inside = add('inside', closed);
+    render(<StartupReadiness />);
+    frames(46);
+    expect(probe.markReady).toHaveBeenCalledOnce();
+    expect(has(shown)).toBe(true);
+    expect([...hidden, inside].filter(has)).toEqual([]);
+
+    const before = gl.compile.mock.calls.length;
+    frames(1);
+    expect(leftOutIsComing()).toBe(true);
+    until(() => !leftOutIsComing());
+    expect([...hidden, inside].filter(has)).toHaveLength(11);
+    const slices = gl.compile.mock.calls.slice(before);
+    expect(slices.length).toBeGreaterThanOrEqual(3);
+    // For a scene that stands in, so that the drawn one's materials are not all looked up again.
+    for (const [, , target] of slices) expect(target).not.toBe(scene);
+    expect(scene.userData.startupPreparation.leftOutCompletedAt).toBeGreaterThan(0);
+  });
+
+  it('is prepared with everything else on a benchmark page, whose frames are measured', () => {
+    const { add, has } = world();
+    probe.benchmark = true;
+    const hidden = add('hidden');
+    hidden.visible = false;
+    render(<StartupReadiness />);
+    frames(1);
+    expect(gl.compile.mock.calls[0]).toEqual([scene, camera]);
+    expect(has(hidden)).toBe(true);
+    frames(60);
+    expect(probe.markReady).toHaveBeenCalledOnce();
+    expect(leftOutIsComing()).toBe(false);
+  });
+
+  it('follows in a slow world that is opened by hand, and takes nothing back of what is ready', () => {
+    const { add, has } = world();
+    const glass = new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide });
+    add('window', scene, glass);
+    add('far window', scene, glass).visible = false;
+    const hidden = add('hidden');
+    hidden.visible = false;
+    render(<StartupReadiness />);
+    frames(1);
+    vi.advanceTimersByTime(10);
+    frames(1);
+    expect(probe.startup.pendingTasks).toBe(0);
+    const { revision } = probe.startup;
+    (probe.startup as { opened?: boolean }).opened = true;
+    frames(1);
+    until(() => !leftOutIsComing());
+    expect(has(hidden)).toBe(true);
+    frames(3);
+    expect(probe.startup.revision).toBe(revision);
+    expect(probe.startup.pendingTasks).toBe(0);
+  });
+
+  it('is left alone once the world goes', () => {
+    const { add, has } = world();
+    const hidden = add('hidden');
+    hidden.visible = false;
+    const { unmount } = render(<StartupReadiness />);
+    frames(47);
+    expect(leftOutIsComing()).toBe(true);
+    unmount();
+    expect(leftOutIsComing()).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(has(hidden)).toBe(false);
+  });
 });
 
 // Opening is one-way module state on the real snapshot, so this block must stay last.
@@ -742,7 +984,7 @@ describe('explicitly opened slow session', () => {
     const worldProgram = program(true),
       truckProgram = program(false);
     gl.compile.mockImplementation(
-      (object: THREE.Object3D) => new Set([object === scene ? glass : truckMaterial])
+      (object: THREE.Object3D) => new Set([isLorry(object) ? truckMaterial : glass])
     );
     gl.properties.get.mockImplementation((candidate: THREE.Material) => ({
       programs: new Map([['p', candidate === glass ? worldProgram : truckProgram]]),
@@ -779,7 +1021,7 @@ describe('explicitly opened slow session', () => {
     expect(probe.startup.pendingTasks).toBe(0);
     frames(44);
     expect(probe.markReady).not.toHaveBeenCalled();
-    frames();
+    await act(async () => frames());
     expect(probe.markReady).toHaveBeenCalled();
     expect(gl.compile).toHaveBeenCalledTimes(2);
     delete document.documentElement.dataset.millosStartupDegraded;

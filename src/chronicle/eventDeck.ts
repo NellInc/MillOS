@@ -223,7 +223,7 @@ const BASE_DECK: ChronicleEventDefinition[] = [
   {
     id: 'evt-college-test-milling',
     title: 'Test milling for the college',
-    text: 'The agricultural college is trialling new wheat varieties and asks the mill to run its sample lots through the laboratory mill and the main line. The work slows the line for a shift or two. The results come back with the college’s analysis attached.',
+    text: 'The agricultural college is trialling new wheat varieties and asks the mill to run its sample lots through the laboratory mill and the main line. The line has to be cleaned down between lots. The results come back with the college’s analysis attached.',
     polarity: 'positive',
     weight: 1,
     routine: true,
@@ -232,9 +232,9 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       {
         id: 'run',
         label: 'Run the test milling',
+        cost: { fund: 40 },
         effect: {
           knowHow: 6,
-          modifier: { label: 'Variety trials', production: 0.97, shifts: 2 },
           result: 'The samples run through the line and the college shares its full analysis.',
         },
         aiRecommended: true,
@@ -282,17 +282,19 @@ const BASE_DECK: ChronicleEventDefinition[] = [
         effect: {
           modifier: { label: 'Mobile dryer', dryingEnergy: 0, shifts: 3 },
           result:
-            'A mobile dryer is hired for three shifts: drying the wheat before it is tempered books no energy while it stands.',
+            'A mobile dryer is hired for three shifts: while it stands in the yard, drying the wheat before it is tempered books no energy.',
         },
         aiRecommended: true,
       },
       {
         id: 'blend',
         label: 'Blend with stored grain',
+        // Half the dryer's relief for half its price (CS6).
+        cost: { fund: Math.round(REFERENCE_DRYING_COST / 2) },
         effect: {
-          modifier: { label: 'Blending runs', production: 0.95, dryingEnergy: 0.5, shifts: 3 },
+          modifier: { label: 'Blending runs', dryingEnergy: 0.5, shifts: 3 },
           result:
-            'The wet lots are blended down with drier stored grain; the extra handling slows the line.',
+            'Drier grain is bought in and blended through the wet lots; for three shifts, drying the wheat before it is tempered books half the energy.',
         },
       },
       {
@@ -408,6 +410,7 @@ const BASE_DECK: ChronicleEventDefinition[] = [
         cost: { fund: 90 },
         effect: {
           knowHow: 2,
+          marks: ['lot-rapid-tested'],
           standing: 5,
           relationship: { customer: 'growers', delta: 3 },
           result:
@@ -540,10 +543,10 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       {
         id: 'tighten',
         label: 'Tighten the sifter covers',
+        cost: { fund: 20 },
         effect: {
           relationship: { customer: 'school', delta: 3 },
-          modifier: { label: 'Finer sifting', production: 0.97, shifts: 3 },
-          result: 'The sifter covers are changed to a closer mesh, at some cost to throughput.',
+          result: 'The sifter covers are changed to a closer mesh, bought in for the job.',
         },
       },
       {
@@ -569,7 +572,7 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       {
         id: 'firm',
         label: 'Call in the pest firm',
-        // Within 30 of sealing in-house, two shifts at 97% (4.4).
+        // Level with sealing in-house: twice the price, and one know-how is worth 25.
         cost: { fund: 50 },
         effect: {
           knowHow: 1,
@@ -580,9 +583,9 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       {
         id: 'in-house',
         label: 'Seal the store in-house',
+        cost: { fund: 25 },
         effect: {
-          modifier: { label: 'Store proofing', production: 0.97, shifts: 2 },
-          result: 'The crew seals the store between runs and the line slows while it is done.',
+          result: 'The crew seals the store between runs, with mesh and boarding bought in.',
         },
       },
       {
@@ -627,12 +630,11 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       {
         id: 'deep-clean',
         label: 'Deep-clean before the walk',
-        cost: { fund: 100 },
+        cost: { fund: 110 },
         effect: {
           closeInspection: true,
           relationship: { customer: 'all', delta: 6 },
           standing: 20,
-          modifier: { label: 'Deep clean', production: 0.96, shifts: 2 },
           result: 'The packing hall is deep-cleaned before the walk and the report is a clean one.',
         },
       },
@@ -707,20 +709,22 @@ const BASE_DECK: ChronicleEventDefinition[] = [
           fund: 60,
           modifier: { label: 'Valley priority', forecastChance: 0.05, shifts: 3 },
           result:
-            'The valley farms go first and the haulage discount is paid; the hill lorries queue on the lane.',
+            'The valley farms go first and the haulage discount is honoured; the hill lorries queue on the lane.',
         },
       },
       {
         id: 'hill',
         label: 'Give the hill farms priority',
+        cost: { fund: 20 },
         effect: {
           knowHow: 4,
-          modifier: { label: 'Hill priority', production: 0.97, shifts: 2 },
+          marks: ['hill-farms-first'],
           result:
-            'The hill farms go first and share their trial data; the bigger valley loads wait.',
+            'The hill farms go first and share their trial data; the mill pays the valley lorries for their wait.',
         },
         // The advice (4.4): four know-how is worth 100 at the forced-maintenance
-        // rate, against the valley's 60 fund; first come, first served gains neither.
+        // rate, less the 20, against the valley's 60 fund; first come, first served
+        // gains neither.
         aiRecommended: true,
       },
       {
@@ -738,7 +742,7 @@ const BASE_DECK: ChronicleEventDefinition[] = [
   {
     id: 'evt-members-meeting',
     title: 'The members’ meeting',
-    text: 'The cooperative’s members meet to settle a motion: raise the share of each shift’s contribution held for reinvestment, or hold it down and keep prices low for the mill’s customers. Both sides have a fair case. The chair can also table the motion.',
+    text: 'The cooperative’s members meet to settle a motion: raise the share of each shift’s contribution held for reinvestment, or hold it down and keep prices low for the mill’s customers. Both sides have a fair case. The chair can also postpone the motion.',
     polarity: 'neutral',
     weight: 1,
     routine: false,
@@ -768,9 +772,9 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       },
       {
         id: 'table',
-        label: 'Table the motion',
+        label: 'Postpone the motion',
         effect: {
-          result: 'The motion is tabled until the next meeting.',
+          result: 'The motion is postponed until the next meeting.',
         },
         aiRecommended: true,
       },
@@ -790,6 +794,9 @@ const BASE_DECK: ChronicleEventDefinition[] = [
       {
         id: 'shed',
         label: 'Shed load at the peak',
+        // The slower line is a real cost only to a contract metered on it, so
+        // working out which motors can stop is paid in know-how (CS6).
+        cost: { knowHow: 2 },
         effect: {
           fund: 80,
           modifier: { label: 'Load shedding', production: 0.94, energy: 0.96, shifts: 2 },

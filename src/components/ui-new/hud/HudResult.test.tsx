@@ -246,6 +246,22 @@ describe('the HUD result', () => {
     expect(audioManager.playCycleBell).not.toHaveBeenCalled();
   });
 
+  it('is read at once under an open sheet, and its words are up for their time after it', () => {
+    const { rerender } = render(<HudResult compact covered />);
+    act(() => deliverOrder001());
+    expect(status()).toHaveTextContent("Riverside Bakers' Cooperative: 6,000 kg, on time");
+    expect(audioManager.playCycleBell).toHaveBeenCalledTimes(1);
+    expect(chip()).toBeNull();
+    act(() => vi.advanceTimersByTime(60_000));
+    rerender(<HudResult compact />);
+    expect(chip()).toHaveTextContent("Riverside Bakers' Cooperative: 6,000 kg, on time");
+    act(() => vi.advanceTimersByTime(5900));
+    expect(chip()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(200));
+    expect(chip()).toBeNull();
+    expect(audioManager.playCycleBell).toHaveBeenCalledTimes(1);
+  });
+
   it('is inert in a benchmark run', () => {
     const url = window.location.href;
     window.history.replaceState(null, '', '/?benchmark=1');
@@ -305,6 +321,38 @@ describe('unread notices, surfaced once', () => {
     act(() => vi.advanceTimersByTime(6000));
     expect(chip()).toHaveTextContent('Quality hold');
     act(() => vi.advanceTimersByTime(5000));
+    expect(chip()).toBeNull();
+  });
+
+  // It lay over the sheet's title and its close button, and what it told of could
+  // be answered in that sheet meanwhile.
+  it('waits under an open sheet, and is not raised again once it was answered there', () => {
+    const { rerender } = render(<HudResult compact />);
+    act(() => {
+      useUIStore.getState().addAlert(alert('wear', 'warning', 'Wear warning'));
+      useUIStore.getState().addAlert(alert('hold', 'warning', 'Quality hold'));
+    });
+    expect(chip()).toHaveTextContent('Wear warning');
+    rerender(<HudResult compact covered />);
+    expect(chip()).toBeNull();
+    act(() => vi.advanceTimersByTime(60_000));
+    act(() => useUIStore.getState().acknowledgeAlert('wear'));
+    rerender(<HudResult compact />);
+    expect(chip()).toHaveTextContent('Quality hold');
+    act(() => vi.advanceTimersByTime(5000));
+    expect(chip()).toBeNull();
+  });
+
+  it('returns after the sheet when nobody answered it, for its whole time', () => {
+    const { rerender } = render(<HudResult compact />);
+    act(() => useUIStore.getState().addAlert(alert('wear', 'warning', 'Wear warning')));
+    act(() => vi.advanceTimersByTime(4000));
+    rerender(<HudResult compact covered />);
+    act(() => vi.advanceTimersByTime(4000));
+    rerender(<HudResult compact />);
+    act(() => vi.advanceTimersByTime(4900));
+    expect(chip()).toHaveTextContent('Wear warning');
+    act(() => vi.advanceTimersByTime(200));
     expect(chip()).toBeNull();
   });
 

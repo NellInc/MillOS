@@ -66,7 +66,6 @@ export const keyboardShortcutsModalMessages = defineMessages({
 
     categoryFirstPerson: 'First Person',
     jump: 'Jump',
-    interact: 'Drive or leave a forklift',
     forks: 'Raise / lower forks (driving)',
 
     pressBefore: 'Press',
@@ -110,15 +109,15 @@ export const keyboardShortcutsModalMessages = defineMessages({
     toggleSafetyZones: 'Mostrar/ocultar as zonas de segurança',
     toggleHeatMap: 'Mostrar/ocultar o mapa de calor',
     toggleCascade: 'Mostrar/ocultar a visualização em cascata',
-    toggleStrategic: 'Mostrar/ocultar a sobreposição estratégica',
+    toggleStrategic: 'Mostrar/ocultar a camada estratégica',
     toggleTarget: 'Mostrar/ocultar a meta de produção',
     toggleEnergy: 'Mostrar/ocultar o painel de energia',
     toggleMultiObjective: 'Mostrar/ocultar o painel multiobjetivo',
-    toggleCost: 'Mostrar/ocultar a sobreposição de estimativa de custos',
+    toggleCost: 'Mostrar/ocultar o monitor de custos da API',
     toggleFullscreen: 'Ativar/desativar a tela cheia',
     toggleMiniMap: 'Mostrar/ocultar o minimapa GPS',
     toggleAutoRotate:
-      'Volta lenta de exibição, desligada por padrão (vistas externas com caminho livre)',
+      'Giro lento da câmera, desligado por padrão (vistas externas com caminho livre)',
     blueprint: 'Modo planta (paredes transparentes)',
     speed: 'Ajustar a velocidade de produção',
     closePanels: 'Fechar painéis',
@@ -138,7 +137,6 @@ export const keyboardShortcutsModalMessages = defineMessages({
 
     categoryFirstPerson: 'Primeira pessoa',
     jump: 'Pular',
-    interact: 'Dirigir ou descer da empilhadeira',
     forks: 'Erguer / baixar garfos (dirigindo)',
 
     pressBefore: 'Pressione',

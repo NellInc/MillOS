@@ -1,20 +1,13 @@
 import { memo, useEffect, useState } from 'react';
 import { createConveyorObstacles, DOCK_PLATFORM_OBSTACLES } from '../../constants/factoryObstacles';
-import { LIFT_WELL, LIFT_X, LIFT_Z } from '../../constants/galleryLayout';
-import {
-  FARMHOUSE_NORTH_WALK,
-  MEADOW_CROSSING,
-  MEADOW_WALK,
-  type RealmPoint,
-} from '../../constants/publicRealmLayout';
+import { LIFT_WELL, LIFT_X } from '../../constants/galleryLayout';
 import {
   RAILWAY_STATION,
   RAILWAY_STATIONS_S,
   sampleAlignment,
 } from '../../constants/railwayLayout';
 import { railwayRoadCentreline, RAILWAY_ROAD } from '../../constants/railwayRoadLayout';
-import { GAS_STATION_SITE, SITE_LAYOUT, landmarkLocalToWorld } from '../../constants/siteLayout';
-import { BOOKING_WALK, HILL_WALK, RIVER_WALK } from '../../constants/stepFreePaths';
+import { GAS_STATION_SITE, SITE_LAYOUT } from '../../constants/siteLayout';
 import { formatFixed, useT } from '../../i18n';
 import { sampleCommunityBus } from '../../simulation/communityLife';
 import { HARVEST_LANES } from '../../simulation/farmHarvest';
@@ -23,9 +16,8 @@ import { galleryLift } from '../../stores/galleryLift';
 import { route42 } from '../../stores/route42Ride';
 import { firstPersonPose } from '../../utils/firstPersonPose';
 import { WALKING_OBSTACLES } from '../../utils/walkingObstacles';
-import { ACCESSIBLE_WC, FACILITY_DOOR_APPROACHES } from '../facilities/facilityLayout';
 import { MILLOS_RIVER_CONFIG as river, getRiverCenterZ } from '../terrain/splatMapGenerator';
-import type { Direction } from './walkDirections';
+import { GALLERY_ROUTE, WALK_ROUTES, type Direction } from './walkDirections';
 import { miniMapMessages } from './MiniMap.messages';
 
 const {
@@ -34,126 +26,8 @@ const {
   exteriorFeatures: { lake, canal },
   landmarks,
 } = SITE_LAYOUT;
-const [startX, , startZ] = SITE_LAYOUT.cameras.overview.position;
-const crossing = MEADOW_CROSSING.x;
-const shopZ = MEADOW_WALK[0].start[1];
-const booth = BOOKING_WALK[0];
-const gate = HILL_WALK[HILL_WALK.length - 1];
-const ends = ({ X, Z }: { X: number; Z: number }): RealmPoint => [X, Z];
-const roomDoor = (id: 'accessible-wc' | 'first-aid') => {
-  const { outside, inside } = FACILITY_DOOR_APPROACHES.find((d) => d.room === id)!;
-  return [
-    [outside[0], -20],
-    [outside[0], outside[2]],
-    [inside[0], inside[2]],
-  ] as const;
-};
-const [houseX, , houseZ] = landmarkLocalToWorld(landmarks.farm, [
-  FARMHOUSE_NORTH_WALK.start[0],
-  0,
-  FARMHOUSE_NORTH_WALK.start[1],
-]);
-
-// Continuous itineraries in world metres. The tests drive these exact
-// polylines in both directions with the production foot and wheel solvers.
-export const WALK_ROUTES: Record<string, readonly RealmPoint[]> = {
-  meadow: [
-    [startX, startZ],
-    [startX, shopZ],
-    [crossing, shopZ],
-    [crossing, 175],
-    [9.65, 175],
-    [9.65, meadowPad.z],
-    [meadowPad.x, meadowPad.z],
-  ],
-  approach: [
-    [crossing, shopZ],
-    [crossing, 88],
-    [30.8, 88],
-  ],
-  mill: [
-    [millPad.x, millPad.z],
-    [27.45, 137.34],
-    [30, 137.32],
-    [30, 135],
-    [34.7, 135],
-    [34.7, 96],
-    [30.8, 88],
-    [30.8, 82],
-    [37, 76],
-    [37, 42],
-    [-17, 42],
-    [-17, 33],
-    [-24, 33],
-  ],
-  farm: [
-    [houseX, 88],
-    [houseX, houseZ],
-    [85, 112.5],
-  ],
-  // Approach the two working displays from the open verge. A line from
-  // the north walk goes through the cattle paddock and the closed fence.
-  windmill: [
-    [34.7, 134],
-    [54.2, 134],
-  ],
-  henhouse: [
-    [34.7, 125],
-    [59.5, 125],
-  ],
-  station: [[30.8, 88], [booth.x, 88], [booth.x, booth.z], ...BOOKING_WALK.map(ends)],
-  silos: [
-    [37, 76],
-    [53, 76],
-    [53, 59],
-    [57, 59],
-  ],
-  lift: [
-    [-21, 33],
-    [-21, 10],
-    [LIFT_X, 10],
-  ],
-  packing: [
-    [8, 10],
-    [8, -9],
-    [-8, -9],
-  ],
-  wc: [
-    [-37, -20],
-    ...roomDoor('accessible-wc'),
-    [ACCESSIBLE_WC.turning.x, ACCESSIBLE_WC.turning.z],
-  ],
-  firstAid: [[37, -20], ...roomDoor('first-aid')],
-  village: [
-    [-17, 42],
-    [-37, 42],
-    [-37, -20],
-    [-67, -20],
-    [-67, -50],
-    [-134.5, -50],
-    [-134.5, -88],
-    [-155.3, -88],
-    [-155.3, -59],
-    [-177, -59],
-  ],
-  castle: [
-    [37, 42],
-    [37, -76],
-    [-6, -76],
-    [-6, -94],
-    ...RIVER_WALK.map(ends),
-    [-6, HILL_WALK[0].z],
-    [HILL_WALK[0].x, HILL_WALK[0].z],
-    ...HILL_WALK.map(ends),
-    [gate.X + 10 * gate.u, gate.Z + 10 * gate.v],
-  ],
-};
-export const GALLERY_ROUTE: readonly RealmPoint[] = [
-  [LIFT_X, LIFT_Z + 2.94],
-  [18, LIFT_Z + 2.94],
-  [18, 23.55],
-  [-14, 23.55],
-];
+// The sheet draws the very runs the directions follow.
+export { GALLERY_ROUTE, WALK_ROUTES };
 
 // Only sample when a player first opens this sheet. A scheduled coach and
 // a requested trip share the swept turn, not the same return leg.

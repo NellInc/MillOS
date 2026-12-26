@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  denseWoodland,
   generatedBenchSource,
   MAIN_EXTERIOR_BENCHES,
   PARKLAND_BENCHES,
@@ -28,6 +29,7 @@ import {
 import { TERRAIN_BOUNDS, SPLAT_BOUNDS } from '../terrain/terrainTypes';
 import { getLandmarkBounds, SITE_LAYOUT } from '../../constants/siteLayout';
 import { onRealmWalk } from '../../constants/publicRealmLayout';
+import { MEADOW_ROW_SOLIDS } from '../../constants/meadowWay';
 import { createTreeMatrix, treeFormFromPosition } from '../scenery/treeForms';
 
 describe('generated park bench instancing', () => {
@@ -192,6 +194,15 @@ describe('tree sites', () => {
       .filter(({ position: [x, , z], scale = 1 }) => !treeSiteClear(x, z, 3.1 * scale))
       .map(({ position: [x, , z] }) => `${x}, ${z}`);
     expect(blocked).toEqual([]);
+  });
+
+  it('plants nothing inside the shops of Meadow Row, in the dense groves either', () => {
+    const inside = [...trees, ...denseWoodland()]
+      .filter(({ position: [x, , z] }) =>
+        MEADOW_ROW_SOLIDS.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ)
+      )
+      .map(({ position: [x, , z] }) => `${x}, ${z}`);
+    expect(inside).toEqual([]);
   });
 
   it('seats every bench beside the walks, not across them', () => {

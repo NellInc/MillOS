@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { audioManager } from '../utils/audioManager';
 import { useSafetyStore } from '../stores/safetyStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
-import { useUIStore } from '../stores/uiStore';
+import { isStandingCriticalAlert, useUIStore } from '../stores/uiStore';
+import { FORKLIFT_FLEET_TAGS } from '../stores/forkliftDriveStore';
 import type { AlertData } from '../types';
 import { translate } from '../i18n';
 import { alertSystemMessages } from './AlertSystem.messages';
@@ -34,14 +35,6 @@ const getSampleAlerts = (): Omit<AlertData, 'id' | 'timestamp' | 'acknowledged'>
   { type: 'info', title: m('conveyorCheckTitle'), message: m('conveyorCheckMessage') },
 ];
 
-// Keys, not text: resolved when the alert is raised, in the language active then.
-const NEAR_MISS_MESSAGE_KEYS = [
-  'nearMissBlockedAisle',
-  'nearMissUnexpectedLoad',
-  'nearMissProximity',
-  'nearMissSafetySystem',
-] as const;
-
 /**
  * AlertSystem - Generates alerts and pushes them to uiStore
  * Alerts are displayed via the StatusHUD notification dropdown
@@ -62,7 +55,8 @@ export const AlertSystem: React.FC = () => {
   const prevSafetyStopsRef = useRef(safetyMetrics.safetyStops);
   const addAlert = useUIStore((state) => state.addAlert);
 
-  // Watch for safety stops and create near-miss alerts
+  // A forklift that stopped for a blocked route is filed once per stop, by name
+  // and in one wording: what happened. No tone, as its own horn sounds.
   useEffect(() => {
     if (isInitialMount.current) return;
 
@@ -72,35 +66,53 @@ export const AlertSystem: React.FC = () => {
       useSafetyStore.getState().forkliftEmergencyStop ||
       useGameSimulationStore.getState().emergencyActive;
     if (safetyMetrics.safetyStops > prevSafetyStopsRef.current && !deliberateHold) {
-      const messageKey =
-        NEAR_MISS_MESSAGE_KEYS[Math.floor(Math.random() * NEAR_MISS_MESSAGE_KEYS.length)];
-      const message = m(messageKey);
-      const newAlert: AlertData = {
-        id: `safety-${Date.now()}`,
-        type: 'safety',
-        title: m('nearMissTitle'),
-        message,
-        timestamp: new Date(),
-        acknowledged: false,
-        // Keyed, so the bell (which a reload restores) follows the language.
-        copy: { catalog: ALERT_SYSTEM_CATALOG, title: 'nearMissTitle', message: messageKey },
-      };
-
-      // Play distinct safety alert sound
-      audioManager.playAlert();
+      const { safetyIncidents } = useSafetyStore.getState();
+      // Two that stop for each other in one frame arrive as one change of the
+      // count: each is filed by name, the later one on top.
+      const newest = safetyIncidents[0]?.timestamp ?? 0;
+      const together = safetyIncidents
+        .slice(0, safetyMetrics.safetyStops - prevSafetyStopsRef.current)
+        .filter(
+          ({ type, timestamp }, i) => i === 0 || (type === 'stop' && newest - timestamp < 1000)
+        );
+      const stopped = together.length > 0 ? together.reverse() : [undefined];
+      const filed = stopped.map((incident, i) => {
+        const forkliftId = incident?.forkliftId;
+        const forklift =
+          forkliftId && Object.prototype.hasOwnProperty.call(FORKLIFT_FLEET_TAGS, forkliftId)
+            ? FORKLIFT_FLEET_TAGS[forkliftId]
+            : undefined;
+        const messageKey = forklift ? 'forkliftBlocked' : 'forkliftBlockedUnnamed';
+        const params = { forklift: forklift ?? '' };
+        const newAlert: AlertData = {
+          id: `safety-${Date.now()}-${safetyMetrics.safetyStops}${i > 0 ? `-${i}` : ''}`,
+          type: 'safety',
+          title: m('forkliftBlockedTitle'),
+          message: translate(alertSystemMessages, messageKey, params),
+          timestamp: new Date(),
+          acknowledged: false,
+          // Keyed, so the bell (which a reload restores) follows the language.
+          copy: {
+            catalog: ALERT_SYSTEM_CATALOG,
+            title: 'forkliftBlockedTitle',
+            message: messageKey,
+            params,
+          },
+        };
+        // Push to uiStore for StatusHUD display
+        addAlert(newAlert);
+        return newAlert;
+      });
 
       // Announce to screen readers
       setLiveRegionMessage(
         reread(
           translate(alertSystemMessages, 'safetyLiveRegion', {
-            title: newAlert.title,
-            message: newAlert.message,
+            title: filed[0].title,
+            message: filed.map(({ message }) => message).join(' '),
           })
         )
       );
-
-      // Push to uiStore for StatusHUD display
-      addAlert(newAlert);
     }
     prevSafetyStopsRef.current = safetyMetrics.safetyStops;
   }, [safetyMetrics.safetyStops, addAlert]);
@@ -112,6 +124,10 @@ export const AlertSystem: React.FC = () => {
   // Alerts already in the bell at mount are not news, and unmarked alerts stay
   // silent. Working if a breakdown, a wear warning and a quality hold reach a
   // screen reader with game audio muted, and a closed shift with the PA off.
+  // The alert tone is for a critical fault filed this way and still standing:
+  // once for everything one tick files, so a mill's breakdown and the bearing
+  // incident it leaves sound together. A drill, a stop and a plant alarm have
+  // sounds of their own, and none files an announced critical notice.
   useEffect(() => {
     // Keyed by id and raise time: an alert filed again under its id (a quality
     // hold on the same load, a condition back after returning to normal) is
@@ -119,10 +135,20 @@ export const AlertSystem: React.FC = () => {
     // Working if a second hold on one load is read, and Acknowledge is not.
     const raised = (alert: AlertData) => `${alert.id}@${new Date(alert.timestamp).getTime()}`;
     let seen = new Set(useUIStore.getState().alerts.map(raised));
+    let toneDue = false;
+    const sound = () => {
+      if (toneDue) return;
+      toneDue = true;
+      queueMicrotask(() => {
+        toneDue = false;
+        audioManager.playAlert();
+      });
+    };
     return useUIStore.subscribe(({ alerts }) => {
       const fresh = alerts.filter((alert) => !seen.has(raised(alert)) && alert.announce);
       seen = new Set(alerts.map(raised));
       if (fresh.length === 0) return;
+      if (fresh.some(isStandingCriticalAlert)) sound();
       // The bell lists newest first; read them in the order they were filed.
       const read = (level: 'polite' | 'assertive') =>
         fresh

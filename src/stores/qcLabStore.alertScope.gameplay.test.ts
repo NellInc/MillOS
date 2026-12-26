@@ -120,6 +120,21 @@ describe('a multi-batch contamination alert settles batch by batch', () => {
     ]);
   });
 
+  // An open alert that names one made the whole save unreadable at the next load.
+  it('names no batch that has already left the mill', () => {
+    useMaterialFlowStore.setState({
+      productionBatches: [
+        batch('b-1'),
+        { ...batch('b-2'), disposition: 'shipped', availableKg: 0 },
+      ],
+    });
+    const qc = useQCLabStore.getState();
+    const id = qc.triggerContaminationAlert({ batchIds: ['b-1', 'b-2', 'long-gone'] });
+    expect(
+      useQCLabStore.getState().qcLab.contaminationAlerts.find((entry) => entry.id === id)?.batchIds
+    ).toEqual(['b-1']);
+  });
+
   it('recalls only the batch the recall names', () => {
     useQCLabStore
       .getState()

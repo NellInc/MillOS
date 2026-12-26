@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { applyWorldSurface, markSurfaceSubstrate } from './worldSurface';
+import { TARMAC_GRAIN_KEY } from './groundGrain';
 import { SHARED_TEXTURE_RECIPES as RECIPES } from './sharedTextureRecipes';
 
 // Procedural textures come from `sharedTextureRecipes.ts` (cached by key). The
@@ -579,6 +580,8 @@ const tarmacColorTexture = RECIPES.tarmacColor();
 // Rule 7 again: the truck yard tiles this 18 x 18 over 60 m (luma std 7.3 across
 // the lower frame of `shipping`), the car parks 25 x 25. See the concrete note.
 markSurfaceSubstrate(tarmacColorTexture, 'paving');
+// Stone chips by your feet (ART D13); every tiling cloned from this keeps the mark.
+tarmacColorTexture.userData[TARMAC_GRAIN_KEY] = 1;
 const tarmacRoughnessTexture = RECIPES.tarmacRoughness();
 // The yard's aggregate map (the pre-energy tarmac, unchanged), lifted to
 // concrete by YARD_CONCRETE_GAIN in the truck yard and the terrain.

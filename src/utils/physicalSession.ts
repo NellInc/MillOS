@@ -1,4 +1,5 @@
 import { readBook } from '../simulation/millTerms';
+import { deferPlantPublication } from '../systems/plantStep';
 import {
   useProductionStore,
   cleanupThrottledBags,
@@ -13,11 +14,17 @@ import {
 } from '../stores/materialFlowStore';
 import {
   compactBatchCreditKeys,
+  MAX_REPORTS,
   useOperationsCampaignStore,
   windowStartSequence,
   type CampaignLogEntry,
+  type ShiftCampaignReport,
 } from '../stores/operationsCampaignStore';
-import { persistedGameSpeed, useGameSimulationStore } from '../stores/gameSimulationStore';
+import {
+  clockToSave,
+  persistedGameSpeed,
+  useGameSimulationStore,
+} from '../stores/gameSimulationStore';
 import { migrateLegacyGameSpeed } from '../simulation/pace';
 import { promoteCoveredOrders, useBreakdownStore } from '../stores/breakdownStore';
 import { useTruckScheduleStore } from '../stores/truckScheduleStore';
@@ -25,7 +32,20 @@ import { useQCLabStore } from '../stores/qcLabStore';
 import { adoptSavedSpeedZones, useSafetyStore } from '../stores/safetyStore';
 import { useAchievementsStore } from '../stores/achievementsStore';
 import { useUIStore } from '../stores/uiStore';
-import { shiftWritesBlocked, suspendShiftWrites } from '../stores/storage';
+import {
+  giveUpRecord,
+  hasNewRecords,
+  isQuotaError,
+  recoveryBlocked,
+  PHYSICAL_SESSION_KEY,
+  PREVIOUS_SAVE_KEY,
+  setAsideKeyFor,
+  setPreviousAside,
+  shiftWritesBlocked,
+  suspendShiftWrites,
+  writeWaitingRecords,
+} from '../stores/storage';
+import { useSavedShiftStore, type RefusedShift } from '../stores/savedShiftStore';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { captureUnifiedTickState, restoreUnifiedTickState } from '../systems/UnifiedGameTick';
 import { releaseUnheldChronicleFire, resolveOrphanIncidents } from '../systems/incidentRuntime';
@@ -54,6 +74,15 @@ import {
   readSavedProposals,
   usePartnerProposalStore,
 } from '../stores/partnerProposalStore';
+import {
+  isWholeStorage,
+  keepPreviousSave,
+  previousGame,
+  readGameCopy,
+  storedGame,
+  unreadRecords,
+  writeGameCopy,
+} from './gameCopy';
 
 const INSTALLED_PROCESS_SIZE: Partial<Record<MachineType, Vec3Tuple>> = {
   [MachineType.ROLLER_MILL]: SITE_LAYOUT.machineDimensions.rollerMill,
@@ -61,8 +90,10 @@ const INSTALLED_PROCESS_SIZE: Partial<Record<MachineType, Vec3Tuple>> = {
   [MachineType.PACKER]: SITE_LAYOUT.machineDimensions.packer,
 };
 
-export const PHYSICAL_SESSION_KEY = 'millos-physical-session';
+export { PHYSICAL_SESSION_KEY };
 export const MAX_SAVE_BYTES = 3_000_000;
+/** Values a record may hold once it is read back, its compact lists written out. */
+export const MAX_SAVE_VALUES = 200_000;
 type Data<S> = { [K in keyof S as S[K] extends (...args: never[]) => unknown ? never : K]: S[K] };
 function data<S extends object, K extends keyof Data<S> = never>(
   state: S,
@@ -88,10 +119,10 @@ function data<S extends object, K extends keyof Data<S> = never>(
  */
 export const SAVED_LOGBOOK_TAIL = 40;
 /**
- * Closed shift reports a save keeps, newest first in importance. The live
- * campaign keeps 12 (about 7 K chars each with their proposal records); every
- * reader but the review card's list of earlier shifts reads the newest one
- * (the Chronicle, the open window's watermark, the partner).
+ * Closed shift reports this record keeps. The live campaign holds twelve, and
+ * its own record saves them all, so a restore takes the older ones from there
+ * (withOlderReports) and a reload loses no shift review. All twelve here too
+ * broke both size budgets (physicalSession.budget and worstCase tests).
  */
 export const SAVED_REPORTS = 6;
 const LOG_SEQUENCE = /^log-(\d+)$/;
@@ -166,7 +197,10 @@ export function capturePhysicalSession() {
         reports: operations.reports.slice(-SAVED_REPORTS),
       };
     })(),
-    game: data(useGameSimulationStore.getState()),
+    game: data({
+      ...useGameSimulationStore.getState(),
+      ...clockToSave(useGameSimulationStore.getState()),
+    }),
     maintenance: data(useBreakdownStore.getState()),
     trucks: data(useTruckScheduleStore.getState()),
     quality: data(useQCLabStore.getState()),
@@ -267,6 +301,20 @@ function expandContributions(value: unknown): SavedContribution[] {
   });
 }
 
+/**
+ * The values validateTree will count when `value` is read back: the compact lot
+ * lists are whole here, as they are there.
+ */
+function countValues(value: unknown): number {
+  if (!value || typeof value !== 'object' || value instanceof Date) return 1;
+  const list = Array.isArray(value);
+  let count = 1;
+  for (const v of value instanceof Map ? value.values() : Object.values(value))
+    // JSON leaves these out of an object, and writes null for them in a list.
+    if (list || (v !== undefined && typeof v !== 'function')) count += countValues(v);
+  return count;
+}
+
 export function encodePhysicalSession(value: PhysicalSession): string {
   const encoded = JSON.stringify(value, function (this: Record<string, unknown>, key, v: unknown) {
     const original = this[key];
@@ -280,7 +328,9 @@ export function encodePhysicalSession(value: PhysicalSession): string {
     if (isContributionList(v)) return compactContributions(v);
     return v;
   });
-  if (encoded.length * 2 > MAX_SAVE_BYTES) throw new PhysicalSaveTooLargeError();
+  // Both of the reader's limits, so nothing is written that it would refuse.
+  if (encoded.length * 2 > MAX_SAVE_BYTES || countValues(value) > MAX_SAVE_VALUES)
+    throw new PhysicalSaveTooLargeError();
   return encoded;
 }
 
@@ -337,6 +387,70 @@ export const NULLABLE_PHYSICAL_FIELDS = {
   game: ['emergencyMachineId', 'activeSafetyEventId'],
 } as const;
 
+/**
+ * Saved lists and maps of records the game reads without asking, by domain and
+ * path, with the words each entry must carry. An entry that is missing, or no
+ * record at all, fails on every page that opens the save (the HUD, the tick),
+ * so it is refused here, where the ways on are offered.
+ * physicalSession.nullable.test.ts derives the lists from the captured type.
+ */
+export const SAVED_RECORD_LISTS: Readonly<Record<string, Readonly<Record<string, string[]>>>> = {
+  production: { machines: ['id'], aiDecisions: ['id'], heatMapData: [] },
+  material: {
+    productionBatches: ['id'],
+    manifests: ['id'],
+    sourceLots: ['id'],
+    machineBuffers: ['machineId'],
+    'network.segments': ['id'],
+    wasteSourceContributions: ['lotId'],
+    byproductSourceContributions: ['lotId'],
+    shippedSourceContributions: ['lotId'],
+  },
+  operations: {
+    logbook: ['id'],
+    reports: ['id'],
+    challengeHistory: ['id'],
+    orders: ['id'],
+    incidents: ['id', 'kind', 'phase'],
+    constraints: ['id'],
+    utilityAssets: ['id'],
+  },
+  game: { clockHolds: ['holder'], safetyEvents: ['id'] },
+  maintenance: {
+    activeBreakdowns: ['id', 'machineId'],
+    breakdownHistory: ['id', 'machineId'],
+    workOrders: ['id', 'machineId'],
+    predictiveAlerts: ['id', 'machineId'],
+    maintenanceSchedule: ['id', 'machineId'],
+  },
+  quality: {
+    'qcLab.testHistory': ['id'],
+    'qcLab.contaminationAlerts': ['id'],
+    'qcLab.dispositionHistory': ['id'],
+  },
+  safety: { safetyIncidents: ['id'], speedZones: ['id'], incidentHeatMap: [] },
+  achievements: { achievements: ['id'] },
+};
+
+function checkSavedLists(value: PhysicalSession): void {
+  for (const [domain, lists] of Object.entries(SAVED_RECORD_LISTS))
+    for (const [path, words] of Object.entries(lists)) {
+      let list: unknown = value[domain as keyof PhysicalSession];
+      for (const step of path.split('.')) list = (list as Record<string, unknown> | null)?.[step];
+      const entries = list instanceof Map ? [...list.values()] : list;
+      if (
+        !Array.isArray(entries) ||
+        !entries.every(
+          (entry: unknown) =>
+            entry !== null &&
+            typeof entry === 'object' &&
+            words.every((word) => typeof (entry as Record<string, unknown>)[word] === 'string')
+        )
+      )
+        throw new Error(`Invalid saved list ${domain}.${path}`);
+    }
+}
+
 const SESSION_ALERT_CATALOG = 'physicalSession';
 type SessionMessageKey = keyof (typeof messages)['en'];
 registerAlertCatalog(SESSION_ALERT_CATALOG, messages);
@@ -361,6 +475,12 @@ const ADDED_PHYSICAL_FIELDS: Partial<
   operations: {
     costRates: () => ({ maintenance: 0, demurrage: 0, late: 0 }),
     programmeCount: () => 0,
+    lastRecalledGrainCost: () => 0,
+  },
+  // Saves from before 26 December 2026 counted a recall's grain as stock still
+  // held. Both totals start at nothing, so no earlier recall is charged now.
+  material: {
+    recalledGrainCost: () => 0,
   },
   // The session counter began with the log; the kept log is the best count.
   safety: {
@@ -389,7 +509,7 @@ const REMOVED_PHYSICAL_FIELDS: Partial<Record<string, readonly string[]>> = {
 };
 
 function validateTree(value: unknown, budget: { left: number }, depth = 0): void {
-  if (--budget.left < 0 || depth > 50) throw new Error('Invalid save size');
+  if (--budget.left < 0 || depth > 50) throw new PhysicalSaveTooLargeError();
   if (value instanceof Date) {
     if (!Number.isFinite(value.getTime())) throw new Error('Invalid saved date');
   } else if (value instanceof Map) {
@@ -415,7 +535,7 @@ function validateTree(value: unknown, budget: { left: number }, depth = 0): void
 export function decodePhysicalSession(raw: string): PhysicalSession {
   // encodePhysicalSession has gated every write since the record existed, so a
   // record over the gate was not written by this app. It takes the ordinary
-  // restore-failure path: record retained, clock paused, Reset offered.
+  // restore-failure path: record kept, clock paused, the player's choice asked.
   if (raw.length * 2 > MAX_SAVE_BYTES) throw new PhysicalSaveTooLargeError();
   const value = JSON.parse(raw, (_key, v: unknown) => {
     if (v && typeof v === 'object' && TAG in v) {
@@ -434,7 +554,7 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
     return v;
   }) as PhysicalSession;
   compactSavedHistories(value);
-  validateTree(value, { left: 200_000 });
+  validateTree(value, { left: MAX_SAVE_VALUES });
   const version = (value as { version?: unknown } | null)?.version;
   if (!value || (version !== 1 && version !== 2)) throw new Error('Unsupported physical save');
   // A version 1 record is read as this build's, its lists in the plain form.
@@ -494,12 +614,17 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
     for (const key of Object.keys(expected))
       if (!(key in saved)) throw new Error(`Incomplete physical domain ${domain}.${key}`);
   }
+  checkSavedLists(value);
   const { shiftMetrics, reports, elapsedMinutes } = value.operations;
-  if (shiftMetrics?.book !== undefined && !readBook(shiftMetrics.book, elapsedMinutes))
-    throw new Error('Invalid capacity agreement');
-  // A booking open at handover can already be settled in the live book.
+  if (shiftMetrics?.book !== undefined) {
+    const book = readBook(shiftMetrics.book, elapsedMinutes);
+    if (!book) throw new Error('Invalid capacity agreement');
+    // Without any unsigned offer's measurement this build cannot read.
+    shiftMetrics.book = book;
+  }
   for (const report of reports) {
-    const book = report?.metrics?.book;
+    // A booking open at handover can already be settled in the live book.
+    const book = report.metrics?.book;
     if (
       book !== undefined &&
       (!Number.isFinite(report.endedAtMinute) ||
@@ -512,9 +637,14 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
   const m = value.material;
   const nonnegative = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
   if (
-    [m.initialInventoryKg, m.receivedKg, m.wasteKg, m.byproductKg, m.shippedKg].some(
-      (n) => !nonnegative(n)
-    ) ||
+    [
+      m.initialInventoryKg,
+      m.receivedKg,
+      m.wasteKg,
+      m.recalledGrainCost,
+      m.byproductKg,
+      m.shippedKg,
+    ].some((n) => !nonnegative(n)) ||
     m.network.segments.some((s) => !s || !nonnegative(s.currentLoad))
   )
     throw new Error('Invalid material ledger');
@@ -676,6 +806,13 @@ export function decodePhysicalSession(raw: string): PhysicalSession {
   return value;
 }
 
+/**
+ * Notices on how the page that wrote the record was saving. They are untrue of
+ * the page that reads it, above all of a copy loaded in another browser.
+ */
+const isSaveNotice = ({ id }: { id: string }): boolean =>
+  id.startsWith('physical-') && id !== 'physical-save-set-aside';
+
 let pending: PhysicalSession | null = null;
 export const isPhysicalSessionRestoring = () => pending !== null;
 
@@ -688,12 +825,95 @@ export const isPhysicalSessionRestoring = () => pending !== null;
  * ~20 s, so that notice is read first.
  */
 export const RESTORE_STALL_LIMIT_MS = 60_000;
+/** Paced saves that fail in a row, a minute of them, before the bell warns. */
+const FAILED_SAVES_BEFORE_WARNING = 12;
 
+type KeptReports = {
+  reports: readonly ShiftCampaignReport[];
+  lastMaterialSessionId: string | null;
+};
+/**
+ * The saved reports with the ones before them, from the campaign's own record
+ * (its store read it as the page opened). Only a record of the same plant that
+ * holds the oldest saved report too adds any. Report numbers and shift ends
+ * start over in every game, so they alone could match another game's record,
+ * beside which a set-aside save comes back.
+ * Working if a reload keeps every shift review the mill had, and no other's.
+ */
+export function withOlderReports(saved: KeptReports, held: KeptReports): ShiftCampaignReport[] {
+  const oldest = saved.reports[0];
+  const at =
+    oldest && saved.lastMaterialSessionId === held.lastMaterialSessionId
+      ? held.reports.findIndex(
+          (report) => report.id === oldest.id && report.endedAtMinute === oldest.endedAtMinute
+        )
+      : -1;
+  return [...held.reports.slice(0, Math.max(0, at)), ...saved.reports].slice(-MAX_REPORTS);
+}
+
+/** Notes a store as it stands; the call back puts all of it in place again. */
+function remember<S>(store: {
+  getState: () => S;
+  setState: (state: S, replace: true) => void;
+}): () => void {
+  const before = store.getState();
+  return () => store.setState(before, true);
+}
+
+/**
+ * Put a saved mill into the stores, all of it or none. A record that fails part
+ * way leaves the mill the page opened with, so saving can only start again from
+ * one whole mill, never from half of each.
+ * Working if every store is as it was after a restore that threw.
+ */
 function restoreStores(saved: PhysicalSession) {
+  const layout = captureSavedLogisticsLayout();
+  const putBack = [
+    remember(useMaterialFlowStore),
+    remember(useOperationsCampaignStore),
+    remember(useBreakdownStore),
+    remember(useTruckScheduleStore),
+    remember(useQCLabStore),
+    remember(useSafetyStore),
+    remember(useAchievementsStore),
+    remember(usePartnerProposalStore),
+    remember(useUIStore),
+    remember(useProductionStore),
+    remember(useGameSimulationStore),
+    // Its store also owns the fleet's places, so it is restored, not replaced.
+    () => useLogisticsLayoutStore.getState().restoreSaved(layout),
+  ];
+  try {
+    writeStores(saved);
+  } catch (error) {
+    for (const undo of putBack)
+      try {
+        undo();
+      } catch (again) {
+        // One that cannot be put back must not leave the rest with half a game.
+        console.error('[physicalSession] a store was not put back:', again);
+      }
+    throw error;
+  }
+}
+
+/**
+ * The line's execution as the campaign's own reader takes it: the scene reads the
+ * truck's load without asking, so one a save spoiled would break every load of it.
+ */
+function readExecution(execution: unknown): PhysicalSession['operations']['execution'] {
+  const { merge } = useOperationsCampaignStore.persist.getOptions();
+  const fresh = useOperationsCampaignStore.getInitialState();
+  return (merge ? merge({ execution }, fresh) : fresh).execution;
+}
+
+function writeStores(saved: PhysicalSession) {
   resetThrottledBagState();
   useMaterialFlowStore.setState(saved.material);
   useOperationsCampaignStore.setState({
     ...saved.operations,
+    execution: readExecution(saved.operations.execution),
+    reports: withOlderReports(saved.operations, useOperationsCampaignStore.getState()),
     creditedBatchKg: compactBatchCreditKeys(saved.operations.creditedBatchKg),
   });
   // A session restores paused, before any tick: settle part reservations now
@@ -716,7 +936,8 @@ function restoreStores(saved: PhysicalSession) {
   useAchievementsStore.setState(saved.achievements);
   usePartnerProposalStore.getState().restoreSaved(saved.proposals);
   // Before React mounts, so AlertSystem treats them as already announced.
-  if (Array.isArray(saved.alerts)) useUIStore.setState({ alerts: saved.alerts });
+  if (Array.isArray(saved.alerts))
+    useUIStore.setState({ alerts: saved.alerts.filter((alert) => !isSaveNotice(alert)) });
   useProductionStore.setState({ ...saved.production, scadaLive: false });
   useLogisticsLayoutStore.getState().restoreSaved(saved.logistics);
   // Frame-driven owners also observe gameSpeed; hold them through warm-up,
@@ -733,8 +954,8 @@ function restoreStores(saved: PhysicalSession) {
     isTabVisible: !document.hidden,
   });
   useGameSimulationStore.getState().holdClock('restore');
-  // The Chronicle saves at once and this record up to 5 s later: hand back what
-  // it had already let go of before the reload.
+  // The builds published up to December 2026 saved the Chronicle at once and this
+  // record up to 5 s later: hand back what it had let go of before the reload.
   resolveOrphanIncidents();
   releaseUnheldChronicleFire();
 }
@@ -761,13 +982,16 @@ function finishRestore() {
   pending = null;
 }
 
-export function installPhysicalSession(
-  providedStorage?: Pick<Storage, 'getItem' | 'setItem'>
-): () => void {
+type SaveStorage = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
+/** Stands in for a storage this page may not use; nothing is saved while it does. */
+const NO_STORAGE: SaveStorage = { getItem: () => null, setItem: () => undefined };
+
+export function installPhysicalSession(providedStorage?: SaveStorage): () => void {
   let disabled = false,
     writing = false,
     queued = false,
     saveFailed = false,
+    stopSaid = false,
     lastWritten: string | null = null;
   // Keyed, so a notice the bell keeps (and a reload restores) reads in the
   // language active now; the stored text is the fallback.
@@ -786,45 +1010,26 @@ export function installPhysicalSession(
       acknowledged: false,
       copy: { catalog: SESSION_ALERT_CATALOG, title, message },
     });
-  // Working if only a record this tab could not load pauses the shift: halt()
-  // guards restore integrity, notify() reports a save problem while play goes on.
-  const halt = (message: string, error?: unknown) => {
-    if (error !== undefined) console.error('[physicalSession] restore failed:', error);
-    disabled = true;
-    useGameSimulationStore.getState().holdClock('restoreFailed');
-    // The reason is already worded, so this rare notice keeps its stored text.
-    useUIStore.getState().addAlert({
-      id: 'physical-save-unavailable',
-      type: 'warning',
-      title: translate(messages, 'saveNeedsAttention'),
-      message: translate(messages, 'resetHint', { reason: message }),
-      timestamp: new Date(),
-      acknowledged: false,
-    });
-  };
   const localControl = () =>
     !peekSCADAService() || peekSCADAService()?.getState().mode === 'simulation';
-  let storage: Pick<Storage, 'getItem' | 'setItem'>;
+  // Access refused, storage missing and a failing read are one case: there is no
+  // storage. Nothing was saved, so nothing was lost: the mill runs, unsaved, and
+  // the bell says so once. A record that was read and refused is the other case.
+  let storage: SaveStorage = NO_STORAGE;
+  let raw: string | null = null;
   try {
-    storage = providedStorage ?? window.localStorage;
-  } catch {
-    halt(translate(messages, 'storageUnavailable'));
-    return () => {
-      pending = null;
-    };
-  }
-  try {
-    const raw = storage.getItem(PHYSICAL_SESSION_KEY);
-    if (raw) {
-      if (!localControl()) throw new Error('Physical resume requires local simulation control');
-      const saved = decodePhysicalSession(raw);
-      restoreStores(saved);
-      pending = saved;
-      lastWritten = raw;
-    }
+    if (recoveryBlocked) throw new Error('Saved game recovery pending');
+    const found = (providedStorage ?? window.localStorage) as SaveStorage;
+    raw = found.getItem(PHYSICAL_SESSION_KEY);
+    storage = found;
   } catch (error) {
-    halt(translate(messages, 'restoreFailed'), error);
+    console.warn('[physicalSession] no storage:', error);
+    disabled = true;
+    useSavedShiftStore.setState({ failing: true });
+    notify('physical-storage-blocked', 'warning', 'storageBlockedTitle', 'storageBlockedMessage');
   }
+  // The record as read, refused or not: stillOwner() compares with it.
+  lastWritten = raw;
   // Losing write ownership must not disable the pending restore watchdog.
   let releaseReadOnly: (() => void) | undefined;
   const stillOwner = () => {
@@ -834,6 +1039,8 @@ export function installPhysicalSession(
     releaseReadOnly = suspendShiftWrites();
     if (current !== null)
       notify('physical-save-other-tab', 'info', 'otherTabTitle', 'otherTabMessage');
+    // The mill on this page may be the last copy there is.
+    else notify('physical-save-gone', 'warning', 'saveGoneTitle', 'saveGoneMessage');
     return false;
   };
   const onStorage = (event: StorageEvent) => {
@@ -847,33 +1054,189 @@ export function installPhysicalSession(
     }
   };
   window.addEventListener('storage', onStorage);
-  const save = () => {
-    const startup = getStartupSnapshot();
-    if (
-      disabled ||
-      writing ||
-      pending ||
-      !(startup.opened || startup.ready) ||
-      missingReplayParticipants().length ||
-      isWorkplaceReplayActive() ||
-      !localControl()
-    )
+  // The records beside the plant that opened blank.
+  const unread = unreadRecords(storage);
+  // Working if only a record this tab could not restore pauses the shift:
+  // refuse() guards restore integrity, notify() reports a save problem while
+  // play goes on.
+  const refuse = (
+    reason: 'restoreFailed' | 'continuationFailed' | 'recordUnread',
+    error: unknown,
+    whole: boolean
+  ) => {
+    // The other two call the orders, the money and the Chronicle safe.
+    const message = unread.length ? 'recordUnread' : reason;
+    console.error('[physicalSession] restore failed:', error);
+    disabled = true;
+    useSavedShiftStore.setState({ unrestored: true });
+    useGameSimulationStore.getState().holdClock('restoreFailed');
+    notify('physical-save-unavailable', 'warning', 'saveNeedsAttention', message);
+    useSavedShiftStore.setState({
+      refused: {
+        setAside: whole ? setRefusedAside : null,
+        previous: previousSave(),
+        recordUnread: message === 'recordUnread',
+      },
+    });
+  };
+  // With part of the scene still missing nothing can be saved, so saving the
+  // mill on screen would promise what it cannot do.
+  const sceneWhole = () => !missingReplayParticipants().length;
+  // Both choices move the refused save, so both ask first whether it is still
+  // the one this tab refused: another tab may have replaced it.
+  const stillRefused = (): boolean => {
+    if (disabled && stillOwner()) return true;
+    useSavedShiftStore.setState({ refused: null, unrestored: false });
+    return false;
+  };
+  /**
+   * The player's own press (D-111): the refused save goes under its own key with
+   * the rest of the game it belongs to, where Settings offers it back once a build
+   * can read it, and saving starts again from the mill on screen. The Chronicle,
+   * the orders and the money also stay as they are and play on. The refused save
+   * stays in its place until the next save writes over it, as this tab's own
+   * last-written record, so stillOwner() does not take it for another tab's.
+   * Working if the press writes a new plant record and a reload restores it.
+   */
+  const setRefusedAside = () => {
+    try {
+      if (!stillRefused()) return;
+      const game = storedGame(storage);
+      storage.setItem(setAsideKeyFor(storage, game), game);
+      setPreviousAside(storage);
+      // Left in place, a record this page could not read would stop the next one too.
+      unread.forEach(giveUpRecord);
+    } catch (error) {
+      console.error('[physicalSession] could not set the save aside:', error);
+      asideFailed();
       return;
+    }
+    disabled = false;
+    useSavedShiftStore.setState({ refused: null, unrestored: false });
+    useUIStore.getState().dismissAlert('physical-save-unavailable');
+    useUIStore.getState().dismissAlert('physical-save-aside-failed');
+    notify('physical-save-set-aside', 'info', 'setAsideTitle', 'setAsideMessage');
+    useGameSimulationStore.getState().releaseNoticeHold('restoreFailed');
+    save();
+    // A mill put back beside a refused record may still be waiting for its scene.
+    watchStall();
+  };
+  /** The refused save finds no room of its own: a file is the way left to keep it (D-170). */
+  const asideFailed = () => {
+    const { refused } = useSavedShiftStore.getState();
+    if (refused) useSavedShiftStore.setState({ refused: { ...refused, noRoom: true } });
+    notify('physical-save-aside-failed', 'warning', 'asideFailedTitle', 'asideFailedMessage');
+  };
+  /** The last good save, offered beside the refused one when this build reads it. */
+  const previousSave = (): RefusedShift['previous'] => {
+    const previous = isWholeStorage(storage) ? previousGame(storage, decodePhysicalSession) : null;
+    return (
+      previous && {
+        clock: previous.clock,
+        load: () => {
+          try {
+            if (!stillRefused()) return;
+            if (previous.take()) {
+              window.location.reload();
+              return;
+            }
+          } catch (error) {
+            console.error('[physicalSession] could not load the last good save:', error);
+          }
+          asideFailed();
+        },
+      }
+    );
+  };
+  if (raw)
+    try {
+      if (!localControl()) throw new Error('Physical resume requires local simulation control');
+      const saved = decodePhysicalSession(raw);
+      restoreStores(saved);
+      pending = saved;
+    } catch (error) {
+      refuse('restoreFailed', error, true);
+    }
+  // The plant is back, but a record beside it opened blank: ask before that blank
+  // is written over it, and at the next shift's close over the last good save.
+  if (unread.length && !disabled)
+    refuse('recordUnread', new Error(`Not read: ${unread.join(', ')}`), true);
+  /**
+   * Keep the game as it stands around `written`, the plant's record just saved,
+   * as the previous good save. It is read back first, as a reload would read it:
+   * one that cannot be read is no way back, so the one before it keeps its place.
+   */
+  const keepAsPrevious = (written: string) => {
+    if (!isWholeStorage(storage)) return;
+    try {
+      const copy = writeGameCopy(written);
+      readGameCopy(copy, decodePhysicalSession);
+      keepPreviousSave(storage, copy);
+      useUIStore.getState().dismissAlert('physical-save-unread');
+    } catch (error) {
+      console.error('[physicalSession] the save cannot be read back:', error);
+      notify('physical-save-unread', 'warning', 'saveNeedsAttention', 'saveUnread');
+    }
+  };
+  // A shift closed since the last save: the next one that is written is kept as
+  // the previous good save too.
+  let shiftClosed = false;
+  /** Save the mill on screen. True when a reload now would lose nothing. */
+  const save = (): boolean => {
+    const startup = getStartupSnapshot();
+    // Nothing is played before the page opens or while a save is being restored.
+    if (pending || !(startup.opened || startup.ready)) return true;
+    // A replay is not the mill; the save from before it stands.
+    if (disabled || writing || isWorkplaceReplayActive()) return false;
+    const saved = write();
+    if (useSavedShiftStore.getState().failing === saved)
+      useSavedShiftStore.setState({ failing: !saved });
+    return saved;
+  };
+  const write = (): boolean => {
+    if (missingReplayParticipants().length || !localControl() || shiftWritesBlocked()) return false;
     writing = true;
     try {
-      if (!stillOwner()) return;
       cleanupThrottledBags();
-      const raw = encodePhysicalSession(capturePhysicalSession());
-      storage.setItem(PHYSICAL_SESSION_KEY, raw);
-      lastWritten = raw;
+      const plant = encodePhysicalSession(capturePhysicalSession());
+      // Asked last: another tab can take the game while this one is written out.
+      if (!stillOwner()) return false;
+      // Two tabs with the same paused mill hold the same text, and each would take
+      // the game in the browser for its own. The one with something new to save
+      // makes the text differ, by a space at its end, and the other gives way.
+      const unchanged = lastWritten?.trimEnd() === plant ? lastWritten : null;
+      const written = unchanged ? unchanged + (hasNewRecords() ? ' ' : '') : plant;
+      if (written.length * 2 > MAX_SAVE_BYTES) throw new PhysicalSaveTooLargeError();
+      try {
+        writeWaitingRecords(storage, lastWritten, written);
+      } catch (error) {
+        // The kept previous save never costs the live one its room; when its
+        // room does not help, it keeps its place.
+        const previous = isQuotaError(error) ? storage.getItem(PREVIOUS_SAVE_KEY) : null;
+        if (previous === null || !storage.removeItem) throw error;
+        storage.removeItem(PREVIOUS_SAVE_KEY);
+        try {
+          writeWaitingRecords(storage, lastWritten, written);
+        } catch (again) {
+          storage.setItem(PREVIOUS_SAVE_KEY, previous);
+          throw again;
+        }
+      }
+      lastWritten = written;
       saveFailed = false;
+      if (stopSaid) useUIStore.getState().dismissAlert('physical-autosave-skipped');
+      stopSaid = false;
+      if (shiftClosed) {
+        shiftClosed = false;
+        keepAsPrevious(written);
+      }
+      return true;
     } catch (error) {
       // Working if a failed cycle keeps the last good record, retries on the next
       // interval and alerts once per failure run; only a quota error blames storage.
       // An oversized record fails every cycle until it shrinks, so it is named
       // as a stop, not a skip, and logged once per run rather than every 5 s.
-      const name = (error as { name?: unknown } | null)?.name;
-      const quota = name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED';
+      const quota = isQuotaError(error);
       const tooLarge = error instanceof PhysicalSaveTooLargeError;
       if (!saveFailed) {
         console.error('[physicalSession] autosave failed:', error);
@@ -886,14 +1249,17 @@ export function installPhysicalSession(
           tooLarge ? 'autosaveStoppedTitle' : 'autosaveSkippedTitle',
           tooLarge ? 'autosaveTooLarge' : quota ? 'autosaveSkippedQuota' : 'autosaveSkippedMessage'
         );
+        stopSaid = tooLarge;
       }
       saveFailed = true;
+      return false;
     } finally {
       writing = false;
     }
   };
+  useSavedShiftStore.setState({ saveNow: save, ownsSave: stillOwner });
   const queue = () => {
-    if (queued || disabled) return;
+    if (queued || disabled || deferPlantPublication(queue)) return;
     queued = true;
     queueMicrotask(() => {
       queued = false;
@@ -918,28 +1284,35 @@ export function installPhysicalSession(
       stallTimer = undefined;
       if (!pending || disabled) return;
       pending = null;
-      halt(translate(messages, 'continuationFailed'), new Error('Restore did not finish'));
+      refuse('continuationFailed', new Error('Restore did not finish'), sceneWhole());
     }, RESTORE_STALL_LIMIT_MS);
   };
-  const startup = subscribeStartup(() => {
+  const resume = () => {
     try {
       finishRestore();
     } catch (error) {
       pending = null;
-      halt(translate(messages, 'continuationFailed'), error);
+      refuse('continuationFailed', error, sceneWhole());
     }
     watchStall();
-  });
+  };
+  const startup = subscribeStartup(resume);
   watchStall();
   // Coalesce a quality or repair action after all its synchronous store writes.
   // Ordinary stock/clock autosaves are paced, with a latest-state flush on exit.
   const qc = useQCLabStore.subscribe(queue);
-  // A shift close is credited to the Mill Chronicle at once; write the plant in
-  // the same microtask so a reload never restores a campaign from before it.
+  // A closed shift is saved in the same microtask, the Chronicle's credit with it.
+  const markClosed = () => {
+    shiftClosed = true;
+  };
   const reports = useOperationsCampaignStore.subscribe((now, before) => {
-    if (now.reports !== before.reports) queue();
+    if (now.reports === before.reports) return;
+    // Rewording the reviews replaces the list too; only a new report is a close.
+    if (now.reports.at(-1)?.id !== before.reports.at(-1)?.id && !deferPlantPublication(markClosed))
+      markClosed();
+    queue();
   });
-  // A retained or forgotten replay review writes the workplace at once.
+  // A replay review kept or forgotten is saved at once.
   const replayRecord = onReplayRecordChanged(queue);
   const logistics = useLogisticsLayoutStore.subscribe((now, before) => {
     if (now.revision !== before.revision) queue();
@@ -969,6 +1342,7 @@ export function installPhysicalSession(
       isWorkplaceReplayActive() ||
       !missingReplayParticipants().length
     ) {
+      if (sceneWarned) useUIStore.getState().dismissAlert('physical-scene-incomplete');
       missingChecks = 0;
       sceneWarned = false;
       return;
@@ -980,13 +1354,53 @@ export function installPhysicalSession(
     else
       notify('physical-scene-incomplete', 'info', 'autosavePausedTitle', 'autosavePausedMessage');
   };
+  // One skipped save is an aside, because the next usually mends it. When none
+  // does, the player is losing the game and only an aside in the bell said so.
+  // With part of the scene gone no save is even tried, which loses the game as well.
+  // Working if a minute without a save rings one warning, whatever the cause but
+  // another tab's game or a replay, and a good save ends it.
+  let failedSaves = 0;
+  const cannotSave = () => {
+    const { opened, ready } = getStartupSnapshot();
+    return (
+      (opened || ready) &&
+      !(disabled || pending || isWorkplaceReplayActive() || shiftWritesBlocked()) &&
+      !sceneWhole()
+    );
+  };
+  const watchFailing = () => {
+    failedSaves = saveFailed || cannotSave() ? failedSaves + 1 : 0;
+    if (stopSaid || failedSaves < FAILED_SAVES_BEFORE_WARNING) return;
+    stopSaid = true;
+    notify('physical-autosave-skipped', 'warning', 'autosaveStoppedTitle', 'autosaveStillFailing');
+  };
+  // A hidden tab's plant stands still, but its readings still waver, and a save of
+  // those took the game from the tab the player had just opened it in. What was
+  // played went in as this one was hidden; only a save that failed then is retried.
+  // Working if a tab left in the background writes nothing more.
+  let hiddenUnsaved = false;
+  const savePaced = () => {
+    if (!document.hidden) save();
+    else if (hiddenUnsaved) hiddenUnsaved = !save();
+  };
   const timer = window.setInterval(() => {
+    // A scene part that came late starts no loading of its own to say so.
+    if (pending) resume();
     watchScene();
-    save();
+    savePaced();
+    watchFailing();
   }, 5000);
-  window.addEventListener('pagehide', save);
+  window.addEventListener('pagehide', savePaced);
+  // The Back button can bring this page back as it was left. When another has
+  // played on since, that one's game is the one to open. When the browser holds
+  // none, this page's mill stays: stillOwner() has said it can still be copied.
+  const returned = (event: PageTransitionEvent) => {
+    if (event.persisted && !stillOwner() && storage.getItem(PHYSICAL_SESSION_KEY) !== null)
+      window.location.reload();
+  };
+  window.addEventListener('pageshow', returned);
   const visibility = () => {
-    if (document.hidden) save();
+    hiddenUnsaved = document.hidden && !save();
   };
   document.addEventListener('visibilitychange', visibility);
   return () => {
@@ -999,9 +1413,17 @@ export function installPhysicalSession(
     replayRecord();
     logistics();
     maintenance();
-    window.removeEventListener('pagehide', save);
+    window.removeEventListener('pagehide', savePaced);
+    window.removeEventListener('pageshow', returned);
     window.removeEventListener('storage', onStorage);
     releaseReadOnly?.();
+    useSavedShiftStore.setState({
+      refused: null,
+      unrestored: false,
+      failing: false,
+      saveNow: null,
+      ownsSave: null,
+    });
     document.removeEventListener('visibilitychange', visibility);
     pending = null;
   };

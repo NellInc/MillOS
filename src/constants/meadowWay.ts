@@ -1,3 +1,5 @@
+import { artOn } from '../runtime/artSwitches';
+
 /**
  * Surveyed gaps in the valley verges. The bus steers down the middle; both
  * flared junctions, the turning disc and the two accessible landings stay open.
@@ -19,7 +21,9 @@ export const WAY_TREES = [
   [34.28, 146.7, 1.19],
   // The station pavement is the sight line to the clock. Alternate canopies
   // with gaps for the two farm paths; no planting on the bus turning disc.
-  [31.86, 101.92, 1.37],
+  // Over the way it leaves the arriving visitor the mill, its sign and its clock.
+  // ART finWater: the old place goes when finWater is on for good.
+  artOn('finWater') ? [47.2, 112.3, 1.37] : [31.86, 101.92, 1.37],
   [45.2, 100.2, 1.38],
   [44.42, 107.3, 1.86],
   [45.4, 122.34, 1.45],
@@ -58,7 +62,8 @@ export const WAY_LAMPS = [
   [29.85, 169.3, -1],
   [29.75, 146.12, -1],
   [32.4, 131.1, 1],
-  [32.62, 110.9, 1],
+  // ART A15: the old place, inside the weighbridge's office, goes when A15 is on for good.
+  artOn('A15') ? [32.62, 118.9, 1] : [32.62, 110.9, 1],
   [32.54, 98, 1],
   [42.25, 122, -1],
   [42.35, 137.5, -1],
@@ -122,6 +127,12 @@ function bounds(id: string, x: number, start: number, end: number, r: number) {
 // West edge of the gravel walk. Four party-wall plots share a building
 // line; the stall boards stop short of the full 2.4 m crossing approach.
 export const MEADOW_ROW = { back: -11.4, front: -4, start: 148, bay: 6, count: 4 } as const;
+/** Under the roofs of the row and of the house at its end. */
+export const inMeadowRow = (x: number, z: number) =>
+  x > MEADOW_ROW.back &&
+  x < MEADOW_ROW.front + 0.2 &&
+  z > MEADOW_ROW.start - 4.2 &&
+  z < MEADOW_ROW.start + MEADOW_ROW.count * MEADOW_ROW.bay;
 export const MEADOW_HOME_START = [-2, MEADOW_ROW.start - 2] as const;
 export const MEADOW_SEAT = { x: 0.3, z: 158 } as const;
 // The Daily Loaf has an open, 1.24 m level entrance between the two pilasters.

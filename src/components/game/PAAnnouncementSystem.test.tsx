@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAnnouncementsStore, type Announcement } from '../../stores/announcementsStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useSafetyStore } from '../../stores/safetyStore';
+import { notesTop } from './captionPlace';
 import { PAAnnouncementSystem, selectAnnouncementForDisplay } from './PAAnnouncementSystem';
 
 const audioState = vi.hoisted(() => ({
@@ -204,41 +205,31 @@ describe('PAAnnouncementSystem caption lifecycle', () => {
     expect(useAnnouncementsStore.getState().getActiveAnnouncements()).toHaveLength(0);
   });
 
-  it('moves the PA below the primary safety overlay', async () => {
-    useGameSimulationStore.setState({ emergencyActive: true });
+  // The notes (HudResult) hold the partner's question and the last result, and stand
+  // under a stop's title: the caption is their next row. It used to guess their height,
+  // and a result of three rows ended under it. That it also keeps clear of a panel and
+  // of a Chronicle decision is src/index.css, which `npm run validate:layout` measures.
+  it('starts where the notes do, after their height, with a stop or without', async () => {
+    const notes = document.createElement('div');
+    notes.dataset.hudNotes = '';
+    let height = 0;
+    notes.getBoundingClientRect = () => ({ height }) as DOMRect;
+    document.body.append(notes);
     enqueueAnnouncement();
     render(<PAAnnouncementSystem />);
-
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-
-    const container = document.querySelector('[data-safety-offset="true"]');
-    expect(container).toBeInTheDocument();
-    // The stop's banner sits at top-16 and is about 38 px tall (to ~102 px):
-    // top-20 (80 px) put the caption over the banner's title, seen in a
-    // headless capture of the X-key stop. top-28 (112 px) clears it.
-    expect(container).toHaveClass('top-28');
-    expect(container).not.toHaveClass('top-20');
-  });
-
-  it('keeps the desktop PA below the 48px status bar and caps its width on the container', async () => {
+    const caption = () => document.querySelector<HTMLElement>('[data-safety-offset]')!;
+    expect(caption().style.getPropertyValue('--notes-height')).toBe('');
+    expect(caption()).toHaveClass(...notesTop(false).split(' '));
+    height = 107.5;
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(caption().style.getPropertyValue('--notes-height')).toBe('calc(108px + 0.375rem)');
+    act(() => useGameSimulationStore.setState({ emergencyActive: true }));
     enqueueAnnouncement();
-    render(<PAAnnouncementSystem />);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-
-    const container = document.querySelector('[data-safety-offset="false"]');
-    expect(container).toBeInTheDocument();
-    // top-4 put the toast over the status bar's centre readouts.
-    expect(container).toHaveClass('top-16');
-    expect(container).not.toHaveClass('top-4');
-    // The cap sits on the centred container so the card is centred, and it
-    // narrows symmetrically while a side panel is open.
-    expect(container?.className).toContain('w-[min(32rem,90vw)]');
-    expect(container?.className).toContain('[[data-sidebar-visible=true]_&]:');
+    expect(caption()).toHaveClass(...notesTop(true).split(' '));
+    notes.remove();
   });
 
   it('shows a caption-only notice without reading it a second time', async () => {

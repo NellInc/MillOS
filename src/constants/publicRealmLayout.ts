@@ -1,5 +1,8 @@
 import { GAS_STATION_SITE, SITE_LAYOUT, SOUTH_ROAD_LANES, type LandmarkAnchor } from './siteLayout';
 import { RAILWAY_ROAD } from './railwayRoadLayout';
+import { VALLEY_WALK_PATHS } from './valleyWalk';
+import { artOn } from '../runtime/artSwitches';
+import { CANAL_BOAT_BUILT } from './canalBoatShape';
 /** Shared construction palette, used by gardens and district connections.
  * Working if adjoining grounds share stone/brick/iron colours without recolouring landmarks.
  */
@@ -260,6 +263,37 @@ export const VILLAGE_REALM_PATCHES: readonly RealmPatch[] = [
   { x: 15.9, z: -10, halfX: 1.4, halfZ: 3.4 },
   { x: -16, z: 30, halfX: 1.3, halfZ: 3.5 },
 ];
+/** The school grounds among the patches above, which the ground wears to bare earth. */
+export const SCHOOL_GROUNDS = VILLAGE_REALM_PATCHES[2];
+/** The school's paved yard (ART F8): inside a grass edge on three sides, round the schoolhouse. */
+export const SCHOOL_YARD = {
+  minX: 14.15,
+  maxX: 28.1,
+  minZ: 33.5,
+  maxZ: 46.5,
+  house: { minX: 18.6, maxX: 25.4, minZ: 35.1, maxZ: 44.9 },
+  margin: 0.24,
+} as const;
+/**
+ * What lies flat in that yard, as [minX, maxX, minZ, maxZ]: the bases in
+ * `createSchoolyardCraftGeometry` (VillageArea). The paving is drawn over anything
+ * lower than about 6 cm, so it is cut round these, 5 mm inside their edges.
+ */
+export const SCHOOL_YARD_LAID: readonly RealmPatch[] = [
+  [26.08, 28.36, 39.08, 40.92], // hopscotch behind the school
+  [26.465, 28.435, 41.825, 45.075], // soft mat under the swings
+  [14.72, 15.68, 36.31, 38.39], // hopscotch in front
+  [17.34, 17.9, 39.39, 40.61], // doormat
+  [16.37, 16.73, 34.675, 36.425], // bicycle stand
+  [17.53, 17.75, 38.81, 39.15], // boot scraper, left of the doors
+  [17.58, 17.74, 40.92, 41.2], // boot scraper, right of the doors
+  [28.07, 28.69, 33.81, 34.43], // bird table
+].map(([minX, maxX, minZ, maxZ]) => ({
+  x: (minX + maxX) / 2,
+  z: (minZ + maxZ) / 2,
+  halfX: (maxX - minX) / 2 - 0.005,
+  halfZ: (maxZ - minZ) / 2 - 0.005,
+}));
 
 // Level link from the shop walk to the coach. Stop the paving exactly at
 // either side of the station road. The zebra occupies a centre-guide gap.
@@ -334,6 +368,8 @@ export const WORLD_REALM_PATHS: readonly RealmPath[] = [
   // kerb: at x 102.3 the kerb builder read it as a crossing and cut a gap.
   { start: [103.2, -91.5], end: [103.2, -83.5], width: 2 },
   ...MEADOW_WALK,
+  // ART E9: the gaps in the walk round the valley.
+  ...(artOn('E9') ? VALLEY_WALK_PATHS : []),
 ];
 // Serving fascia at z=102.05 and existing table/stools at z=99/98.5.
 export const CAFE_COURT: RealmPatch = { x: -108, z: 100.4, halfX: 2.4, halfZ: 2.1 };
@@ -430,9 +466,10 @@ export const CANAL_VERGE = {
   quayGate: towpathFitting(-153.5, 7.2, 0.38, 0.38, 2.6425),
   quayMiddle: towpathFitting(-153.5, 12.8, 0.38, 0.38, 2.6425),
   quayEnd: towpathFitting(-153.5, 21.86, 0.38, 0.38, 2.6425),
-  quayTap: towpathFitting(-152.86, 16.5, 0.36, 0.36, 1.115),
+  // ART E8boat: the tap and the coil of rope leave the crane's ground clear.
+  quayTap: towpathFitting(-152.86, CANAL_BOAT_BUILT ? 13.7 : 16.5, 0.36, 0.36, 1.115),
   quayBoards: towpathFitting(-152.61, 19.385, 0.56, 2.05, 0.1625),
-  quayLine: towpathFitting(-152.85, 15.55, 0.536, 0.536, 0.146),
+  quayLine: towpathFitting(-152.85, CANAL_BOAT_BUILT ? 9.3 : 15.55, 0.536, 0.536, 0.146),
   quayNorth: towpathFitting(-153.86, 14.5, 0.66, 0.66, 0.77),
   quaySouth: towpathFitting(-154.04, 20.89, 0.66, 0.66, 0.77),
   quayBin: towpathFitting(-154, 22.55, 0.5, 0.5, 0.86),
@@ -514,8 +551,16 @@ export const FARM_REALM_PATHS: readonly RealmPath[] = [
 ];
 
 export function inRealmPath(x: number, z: number, path: RealmPath, margin = 0): boolean {
+  // Most places are nowhere near most paths, and the path's own box says so for less.
+  // The hair's breadth leaves every close call to the sum below.
   const dx = path.end[0] - path.start[0],
     dz = path.end[1] - path.start[1];
+  const far = path.width + 2 * margin + 1e-9;
+  if (
+    Math.abs(2 * x - path.start[0] - path.end[0]) > Math.abs(dx) + far ||
+    Math.abs(2 * z - path.start[1] - path.end[1]) > Math.abs(dz) + far
+  )
+    return false;
   const t = Math.max(
     0,
     Math.min(1, ((x - path.start[0]) * dx + (z - path.start[1]) * dz) / (dx * dx + dz * dz))
@@ -523,6 +568,17 @@ export function inRealmPath(x: number, z: number, path: RealmPath, margin = 0): 
   return (
     Math.hypot(x - path.start[0] - t * dx, z - path.start[1] - t * dz) <= path.width / 2 + margin
   );
+}
+/** Whether (x, z) lies within `margin` of any of these. Most places are near none, so only a path whose box is near gets a call. */
+export function onAnyPath(x: number, z: number, paths: readonly RealmPath[], margin = 0): boolean {
+  for (const path of paths) {
+    const { start, end, width } = path;
+    const far = width + 2 * margin + 1e-9;
+    if (Math.abs(2 * x - start[0] - end[0]) > Math.abs(end[0] - start[0]) + far) continue;
+    if (Math.abs(2 * z - start[1] - end[1]) > Math.abs(end[1] - start[1]) + far) continue;
+    if (inRealmPath(x, z, path, margin)) return true;
+  }
+  return false;
 }
 export function inRealmPatch(x: number, z: number, patch: RealmPatch, margin = 0): boolean {
   return (
@@ -648,10 +704,10 @@ function landmarkLocal(anchor: LandmarkAnchor, x: number, z: number): [number, n
  * Working if a trunk or sign tested here stands beside a walk, never in it.
  */
 export function onRealmWalk(x: number, z: number, margin = 0): boolean {
-  if (WORLD_REALM_PATHS.some((p) => inRealmPath(x, z, p, margin))) return true;
+  if (onAnyPath(x, z, WORLD_REALM_PATHS, margin)) return true;
   const { village, farm } = SITE_LAYOUT.landmarks;
   const [vx, vz] = landmarkLocal(village, x, z);
-  if (VILLAGE_REALM_PATHS.some((p) => inRealmPath(vx, vz, p, margin / village.scale))) return true;
+  if (onAnyPath(vx, vz, VILLAGE_REALM_PATHS, margin / village.scale)) return true;
   const [fx, fz] = landmarkLocal(farm, x, z);
-  return FARM_REALM_PATHS.some((p) => inRealmPath(fx, fz, p, margin / farm.scale));
+  return onAnyPath(fx, fz, FARM_REALM_PATHS, margin / farm.scale);
 }

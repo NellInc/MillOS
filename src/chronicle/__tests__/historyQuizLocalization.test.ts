@@ -20,7 +20,7 @@ const answerFacts: Record<string, [string, string]> = {
   'history-windmills': ['poste vertical', 'haste traseira'],
   'history-millwrights': ['bridgewater canal', 'engenheiro civil'],
   'history-oliver-evans': [
-    'esfriar e secar antes da peneiração',
+    'esfriar e secar antes do peneiramento',
     'the young mill-wright and miller’s guide',
   ],
   'history-albion-mills': ['boulton e watt', '1791'],

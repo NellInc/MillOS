@@ -89,7 +89,8 @@ export function requestScenePng(): Promise<string | null> {
   });
 }
 
-function triggerDownload(dataUrl: string, filename: string): void {
+/** Downloads a data or blob URL under a name. */
+export function triggerDownload(dataUrl: string, filename: string): void {
   const link = document.createElement('a');
   link.download = filename;
   link.href = dataUrl;

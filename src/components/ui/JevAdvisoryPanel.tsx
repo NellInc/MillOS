@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createStore, useStore, type StoreApi } from 'zustand';
 import {
   keyedText,
   registerAlertCatalog,
@@ -25,7 +26,13 @@ import { jevAdvisoryPanelMessages } from './JevAdvisoryPanel.messages';
 const JEV_PANEL_CATALOG = 'jevAdvisoryPanel';
 registerAlertCatalog(JEV_PANEL_CATALOG, jevAdvisoryPanelMessages);
 
-export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
+export function JevAdvisoryPanel({
+  latestAlert,
+  draft,
+}: {
+  latestAlert?: string;
+  draft?: StoreApi<string>;
+}) {
   const t = useT(jevAdvisoryPanelMessages);
   const locale = useLocale();
   const localReady = useAIConfigStore((state) => state.webgpuModelReady);
@@ -51,7 +58,12 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
   const ready = (consented: boolean, key: string) =>
     local || (consented && isAdvisoryKeyValid(provider, key));
   const [apiKey, setApiKey] = useState('');
-  const [text, setText] = useState('');
+  // The typed incident can outlive the form, in the draft its owner hands over; a form
+  // on its own starts empty. Keys, consent and requests always go with the form.
+  const [ownDraft] = useState(() => createStore<string>(() => ''));
+  const incident = draft ?? ownDraft;
+  const text = useStore(incident);
+  const setText = incident.setState;
   const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<JevAdvice | null>(null);

@@ -274,7 +274,7 @@ describe('part three tabs in Brazilian Portuguese', { timeout: 30_000 }, () => {
         expect(text).toContain('Para resolver:');
         expect(text).toContain(withProposal ? 'Em votação na assembleia' : 'mudou há pouco');
         expect(text).toContain('Sob o administrador da federação');
-        expect(text).toContain('da orientação Padrões em primeiro lugar');
+        expect(text).toContain('da orientação “Padrões em primeiro lugar”');
       });
 
   it('shows the English definitions verbatim in English', () => {

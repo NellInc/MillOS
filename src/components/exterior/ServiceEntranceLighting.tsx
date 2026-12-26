@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { artOn } from '../../runtime/artSwitches';
 import {
   ExteriorDownlight,
   ExteriorLampPool,
@@ -252,6 +253,11 @@ const FITTING_DATA = new Map(
     { serviceEntranceId: l.id, serviceEntranceGain: SERVICE_ENTRANCE_STRENGTH },
   ])
 );
+/**
+ * So close to the boards the shade's edge fell across the red ones as a hard slant (finFields): the
+ * same wide, soft spread as the pub's lamp. ART finFields: the first cut goes when it is on for good.
+ */
+const BARN_SPREAD = artOn('finFields') ? { angle: 1.5, penumbra: 1 } : undefined;
 const DYNAMIC_PART = { noStaticBatch: true };
 
 /** Existing clock, materials, quality gates and shadow-free spots. No frame loop.
@@ -288,6 +294,7 @@ export function ServiceEntranceLighting({ site }: { site: Site }) {
             intensity={l.intensity}
             distance={l.distance}
             color="#ffdda8"
+            {...(l.site === 'barn' && BARN_SPREAD)}
           />
         )}
       </group>

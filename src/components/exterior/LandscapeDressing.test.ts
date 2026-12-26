@@ -261,10 +261,11 @@ describe('continuous canal-to-river overflow', () => {
     const cp = coping.getAttribute('position'),
       cuv = coping.getAttribute('uv');
     let worstUvPerMetre = 0;
-    for (let i = 0; i < cp.count; i += 3)
+    const corner = (i: number) => coping.index?.getX(i) ?? i;
+    for (let i = 0; i < (coping.index?.count ?? cp.count); i += 3)
       for (let edge = 0; edge < 3; edge++) {
-        const a = i + edge,
-          b = i + ((edge + 1) % 3);
+        const a = corner(i + edge),
+          b = corner(i + ((edge + 1) % 3));
         const metres = Math.hypot(
           cp.getX(a) - cp.getX(b),
           cp.getY(a) - cp.getY(b),
@@ -273,7 +274,8 @@ describe('continuous canal-to-river overflow', () => {
         const texture = Math.hypot(cuv.getX(a) - cuv.getX(b), cuv.getY(a) - cuv.getY(b));
         if (metres > 1e-7) worstUvPerMetre = Math.max(worstUvPerMetre, texture / metres);
       }
-    expect(worstUvPerMetre).toBeLessThanOrEqual(0.501);
+    // Each stone wears one block of the wall's map, whatever its own length (finWater).
+    expect(worstUvPerMetre).toBeLessThanOrEqual(0.63);
     g.dispose();
     coping.dispose();
   });

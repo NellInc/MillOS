@@ -20,4 +20,10 @@ declare module 'troika-three-text' {
     detail: number;
     curveRadius: number;
   }
+
+  /** Fetches a font and makes `characters` ready; `utils/startupFontPreload.ts` asks early. */
+  export function preloadFont(
+    request: { font: string; characters?: string; sdfGlyphSize?: number },
+    done: () => void
+  ): void;
 }

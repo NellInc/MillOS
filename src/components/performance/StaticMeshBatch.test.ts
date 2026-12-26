@@ -38,6 +38,29 @@ const makeBox = (x: number, color: string = '#778899'): THREE.Mesh => {
 };
 
 describe('StaticMeshBatch', () => {
+  it('refreshes only this chunk and rejects motion through a frozen child or new parent', () => {
+    const root = new THREE.Group();
+    const moving = new THREE.Group();
+    const other = makeBox(7);
+    const first = makeBox(1);
+    const second = makeBox(2);
+    const third = makeBox(3);
+    root.add(moving, third, other);
+    moving.add(first, second);
+    const chunk = collectStaticBatchCandidates(root).filter(({ mesh }) => mesh !== other);
+    expect(chunk).toHaveLength(3);
+    first.matrixAutoUpdate = false;
+    moving.position.x = 10;
+    moving.add(third);
+    const branch = vi.spyOn(moving, 'updateWorldMatrix');
+    const unrelated = vi.spyOn(other, 'updateWorldMatrix');
+    expect(createStaticMeshBatches(root, chunk, 'moving', 2)).toHaveLength(0);
+    expect(branch).toHaveBeenCalledTimes(1);
+    expect(unrelated).not.toHaveBeenCalled();
+    expect(first.matrixWorld.elements[12]).toBe(11);
+    expect(third.matrixWorld.elements[12]).toBe(13);
+  });
+
   it('shares the early observation only while the same eligible meshes stay still', () => {
     const root = new THREE.Group();
     const first = makeBox(1);

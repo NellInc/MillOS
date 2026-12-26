@@ -31,17 +31,29 @@ import {
   useBreakdownStore,
   type PredictiveAlert,
 } from '../../stores/breakdownStore';
-import { beginUnitService, unitServiceMinutes } from '../../systems/unitService';
-import { useGameSimulationStore } from '../../stores/gameSimulationStore';
+import {
+  beginUnitService,
+  bookUnitServiceForQuiet,
+  serviceAwaitingCrew,
+  unitServiceMinutes,
+} from '../../systems/unitService';
+import { selectRestartPending, useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { minimumServiceWear, useProductionStore } from '../../stores/productionStore';
 import { useUIStore } from '../../stores/uiStore';
 import { recordOperatorAction } from '../../stores/operationsCampaignStore';
 import { capitalizeIn, formatFixed, translate, useLocale, useT } from '../../i18n';
+import { alertText, registerAlertCatalog } from '../../i18n/alertCopy';
 import { predictiveMaintenancePanelMessages } from './PredictiveMaintenancePanel.messages';
+import { machineInspectorMessages } from '../ui-new/sidebar/MachineInspector.messages';
+import { useCrewAway } from '../ui-new/widgets/useCrewAway';
 import { productionStoreMessages } from '../../stores/productionStore.messages';
+import { failureWindow } from '../../systems/unsettledRuntime';
 import { LearningNote } from '../knowledge/LearningNote';
 
 const messages = predictiveMaintenancePanelMessages;
+// Lets the bell re-word this panel's notice after a language switch.
+const ALERT_CATALOG = 'predictive-maintenance';
+registerAlertCatalog(ALERT_CATALOG, messages);
 
 const formatDowntime = (downtimeSeconds: number): string => {
   const s = Number.isFinite(downtimeSeconds) ? Math.max(0, Math.round(downtimeSeconds)) : 0;
@@ -158,17 +170,40 @@ const PredictionWindow: React.FC<{ alert: PredictiveAlert }> = ({ alert }) => {
     const remaining = predictionMinutesLeft(alert, { day: state.gameDay, hour: state.gameTime });
     return Number.isFinite(remaining) ? Math.max(0, Math.ceil(remaining - 1e-6)) : 0;
   });
+  const span = (minutes: number) =>
+    minutes >= 120
+      ? t('windowHours', { hours: formatFixed(minutes / 60, 1) })
+      : t('windowMinutes', { minutes: formatFixed(minutes, 0) });
+  // An unsettled mill's unit fails somewhere in a range; a settled one's window is one figure.
+  const range = alert.windowFromWear ? failureWindow(alert.machineId, minutesLeft) : null;
   return (
     <span>
       {minutesLeft <= 0
         ? t('windowPassed')
         : t('estimatedWindow', {
-            window:
-              minutesLeft >= 120
-                ? t('windowHours', { hours: formatFixed(minutesLeft / 60, 1) })
-                : t('windowMinutes', { minutes: formatFixed(minutesLeft, 0) }),
+            window: range
+              ? t('windowRange', { from: span(range[0]), to: span(range[1]) })
+              : span(minutesLeft),
           })}
     </span>
+  );
+};
+
+/** The least wear a service acts on, for each unit still below it: there it would be refused. */
+const useMinimumWearFor = (): ReadonlyMap<string, number> => {
+  // `id=minimum` for each unit performMaintenance would refuse as still new.
+  // A string keeps the selector stable while wear creeps up every tick.
+  const belowMinimum = useProductionStore((state) =>
+    state.machines
+      .filter((m) => m.status !== 'critical' && (m.metrics.wear ?? 0) < minimumServiceWear(m.type))
+      .map((m) => `${m.id}=${minimumServiceWear(m.type)}`)
+      .join('|')
+  );
+  return new Map(
+    belowMinimum
+      .split('|')
+      .filter(Boolean)
+      .map((entry) => [entry.split('=')[0], Number(entry.split('=')[1])] as const)
   );
 };
 
@@ -177,42 +212,36 @@ const PredictionsSection: React.FC<{
   onFocusMachine?: (machineId: string) => void;
 }> = ({ onFocusMachine }) => {
   const predictiveAlerts = useBreakdownStore((state) => state.predictiveAlerts);
-  const acknowledgePredictiveAlert = useBreakdownStore((state) => state.acknowledgePredictiveAlert);
+  const quietPredictiveAlert = useBreakdownStore((state) => state.quietPredictiveAlert);
   const maintenanceSchedule = useBreakdownStore((state) => state.maintenanceSchedule);
-  const scheduleMaintenanceTask = useBreakdownStore((state) => state.scheduleMaintenanceTask);
   const t = useT(messages);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rescue = useFocusRescue(() => headingRef.current);
   const focusAfter = useFocusAfterAction();
   const focusHeading = () => focusAfter(() => headingRef.current);
 
-  const unacknowledgedAlerts = predictiveAlerts.filter((a) => !a.acknowledged);
-  const scheduledMachineIds = new Set(
-    maintenanceSchedule.filter((task) => !task.completed).map((task) => task.machineId)
-  );
+  const minimumWearFor = useMinimumWearFor();
+  const openAlerts = predictiveAlerts.filter((a) => !a.acknowledged);
+  // Booked for the quiet spell, or offline for it now. A line an older save
+  // listed starts nothing by itself, so Schedule is still offered over it.
+  const isBooked = (machineId: string) =>
+    maintenanceSchedule.some(
+      (task) =>
+        task.machineId === machineId &&
+        !task.completed &&
+        (task.startWhen === 'quiet' || serviceUnderWay(task))
+    );
+  // What still wants the player: neither read nor booked.
+  const waiting = openAlerts.filter((a) => !a.quieted && !isBooked(a.machineId)).length;
+  // The prediction stays open until its service begins, so a unit that fails
+  // while the booking waits is still the one that was predicted.
   const schedulePrediction = (alert: PredictiveAlert) => {
-    // Read on click: subscribing would re-render this list on every game tick.
-    const { gameDay, gameTime } = useGameSimulationStore.getState();
-    const safeGameTime = Number.isFinite(gameTime) ? gameTime : 0;
-    // Half of the window that is left, as the panel shows it.
-    const rawMinutesLeft = predictionMinutesLeft(alert, { day: gameDay, hour: safeGameTime });
-    const minutesLeft = Number.isFinite(rawMinutesLeft) ? Math.max(0, rawMinutesLeft) : 0;
-    const leadTimeHours = Math.max(5, minutesLeft * 0.5) / 60;
-    scheduleMaintenanceTask({
-      machineId: alert.machineId,
-      machineName: alert.machineName,
-      scheduledTime: (((safeGameTime + leadTimeHours) % 24) + 24) % 24,
-      type: 'predictive',
-      priority: alert.confidence >= 85 ? 'high' : alert.confidence >= 70 ? 'medium' : 'low',
-      // A booked service costs one spare part at Complete, as Maintain does
-      // (servicePart), so it lists none of its own.
-      partsNeeded: [],
-    });
-    acknowledgePredictiveAlert(alert.id);
+    if (!bookUnitServiceForQuiet(alert.machineId)) return;
+    recordOperatorAction({ kind: 'maintenanceBooked', machine: alert.machineName });
     focusHeading();
   };
 
-  if (unacknowledgedAlerts.length === 0) {
+  if (openAlerts.length === 0) {
     return (
       <div className="millos-card rounded-xl p-3.5" {...rescue}>
         <div className="flex items-center gap-2 mb-2">
@@ -236,7 +265,10 @@ const PredictionsSection: React.FC<{
   return (
     <div className="millos-card rounded-xl p-3.5" {...rescue}>
       <div className="flex items-center gap-2 mb-3">
-        <AlertTriangle className="w-4 h-4 text-amber-400" aria-hidden="true" />
+        <AlertTriangle
+          className={`w-4 h-4 ${waiting > 0 ? 'text-amber-400' : 'text-slate-300'}`}
+          aria-hidden="true"
+        />
         <h4
           ref={headingRef}
           tabIndex={-1}
@@ -244,34 +276,26 @@ const PredictionsSection: React.FC<{
         >
           {t('predictiveAlerts')}
         </h4>
-        <span className="text-xs border border-amber-400/35 bg-amber-500/15 text-amber-200 tabular-nums px-2 py-0.5 rounded-full">
-          {unacknowledgedAlerts.length}
-        </span>
+        {waiting > 0 && (
+          <span className="text-xs border border-amber-400/35 bg-amber-500/15 text-amber-200 tabular-nums px-2 py-0.5 rounded-full">
+            {waiting}
+          </span>
+        )}
       </div>
       <div className="space-y-2 max-h-[200px] overflow-y-auto overscroll-contain">
-        {unacknowledgedAlerts.map((alert) => {
-          const alreadyScheduled = scheduledMachineIds.has(alert.machineId);
+        {openAlerts.map((alert) => {
+          const booked = isBooked(alert.machineId);
+          const settled = booked || alert.quieted === true;
+          // A booking on a unit still this new would wait for good.
+          const minimumWear = booked ? undefined : minimumWearFor.get(alert.machineId);
           return (
-            <div key={alert.id} className="millos-well rounded-xl border-amber-400/35 p-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1">
-                  <div className="text-sm font-medium text-slate-200">{alert.machineName}</div>
-                  <div className="text-xs text-slate-300">
-                    {t('failureType', { type: alert.predictedFailureType })}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-sm font-bold tabular-nums text-amber-400">
-                    {formatFixed(
-                      Number.isFinite(alert.confidence)
-                        ? Math.min(100, Math.max(0, alert.confidence))
-                        : 0,
-                      0
-                    )}
-                    %
-                  </div>
-                  <div className="text-xs text-slate-300">{t('modelConfidence')}</div>
-                </div>
+            <div
+              key={alert.id}
+              className={`millos-well rounded-xl p-2.5 ${settled ? '' : 'border-amber-400/35'}`}
+            >
+              <div className="text-sm font-medium text-slate-200">{alert.machineName}</div>
+              <div className="text-xs text-slate-300">
+                {t('failureType', { type: alert.predictedFailureType })}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-600">
                 <div className="flex items-center gap-1 text-xs text-slate-300 tabular-nums">
@@ -290,32 +314,41 @@ const PredictionsSection: React.FC<{
                       {t('inspect')}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => schedulePrediction(alert)}
-                    disabled={alreadyScheduled}
-                    aria-label={
-                      alreadyScheduled
-                        ? t('alreadyScheduledFor', { machine: alert.machineName })
-                        : t('scheduleFor', { machine: alert.machineName })
-                    }
-                    className="min-h-11 px-3 text-xs bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-600 disabled:text-white/90 text-white rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-                  >
-                    {alreadyScheduled ? t('scheduled') : t('schedule')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      acknowledgePredictiveAlert(alert.id);
-                      focusHeading();
-                    }}
-                    aria-label={t('acknowledgeFor', { machine: alert.machineName })}
-                    className="min-h-11 px-3 text-xs bg-blue-800 hover:bg-blue-700 text-white rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-                  >
-                    {t('acknowledge')}
-                  </button>
+                  {booked ? (
+                    <span role="status" className="flex min-h-11 items-center text-xs text-white">
+                      {t('serviceAtQuietSpell')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => schedulePrediction(alert)}
+                      disabled={minimumWear !== undefined}
+                      aria-label={t('scheduleFor', { machine: alert.machineName })}
+                      className="min-h-11 px-3 text-xs bg-emerald-800 hover:bg-emerald-700 disabled:bg-slate-600 disabled:text-white/90 text-white rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      {t('schedule')}
+                    </button>
+                  )}
+                  {!settled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        quietPredictiveAlert(alert.id);
+                        focusHeading();
+                      }}
+                      aria-label={t('acknowledgeFor', { machine: alert.machineName })}
+                      className="min-h-11 px-3 text-xs bg-blue-800 hover:bg-blue-700 text-white rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      {t('acknowledge')}
+                    </button>
+                  )}
                 </div>
               </div>
+              {minimumWear !== undefined && (
+                <div className="mt-1 text-[0.6875rem] leading-4 text-slate-300">
+                  {t('belowMinimumHint', { minimum: formatFixed(minimumWear, 1) })}
+                </div>
+              )}
             </div>
           );
         })}
@@ -337,6 +370,8 @@ const ActiveBreakdownsSection: React.FC<{
   const requestMachineRestart = useBreakdownStore((state) => state.requestMachineRestart);
   // The tick holds a requested restart until a facility stop clears.
   const facilityStopped = useGameSimulationStore((state) => state.emergencyActive);
+  // Clearing the stop is not enough: the tick waits for RESTART LINE as well.
+  const restartPending = useGameSimulationStore(selectRestartPending);
   const t = useT(messages);
   const locale = useLocale();
   const listRef = useRef<HTMLDivElement>(null);
@@ -403,7 +438,7 @@ const ActiveBreakdownsSection: React.FC<{
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-sm font-medium text-slate-200">{breakdown.machineName}</div>
-                  <div className="text-[11px] font-mono tabular-nums text-slate-300">
+                  <div className="text-[0.6875rem] font-mono tabular-nums text-slate-300">
                     {workOrder.id}
                   </div>
                 </div>
@@ -425,7 +460,7 @@ const ActiveBreakdownsSection: React.FC<{
                   </span>
                 </div>
               </div>
-              <div className="mt-1 text-[11px] text-slate-300">
+              <div className="mt-1 text-[0.6875rem] text-slate-300">
                 {t('parts', { parts: listParts(workOrder.requiredParts) })}
               </div>
               {unavailableParts.length > 0 && (
@@ -520,7 +555,11 @@ const ActiveBreakdownsSection: React.FC<{
                 )}
                 {workOrder.phase === 'restart_requested' && (
                   <div role="status" className="flex min-h-11 items-center text-xs text-cyan-300">
-                    {facilityStopped ? t('restartHeldByStop') : t('restartQueued')}
+                    {facilityStopped
+                      ? t('restartHeldByStop')
+                      : restartPending
+                        ? t('restartHeldByLine')
+                        : t('restartQueued')}
                   </div>
                 )}
               </div>
@@ -540,26 +579,17 @@ const ScheduleSection: React.FC<{
   const partsInventory = useBreakdownStore((state) => state.partsInventory);
   const activeBreakdowns = useBreakdownStore((state) => state.activeBreakdowns);
   const workOrders = useBreakdownStore((state) => state.workOrders);
+  // 5.4: asked for while the season's Maintenance is away, it starts when they are back.
+  const servicesAwaitingCrew = useBreakdownStore((state) => state.servicesAwaitingCrew);
+  const maintenanceBack = useCrewAway('maintenance');
+  const inspector = useT(machineInspectorMessages);
   // A booked service takes the one part Maintain would, never one held for a
   // diagnosed repair. Working if Complete and Maintain charge the same.
   const nextServicePart = servicePart(workOrders, partsInventory);
   // performMaintenance returns a critical unit to service whatever the
   // facility state, so Complete is locked for the stop, as Maintain is.
   const facilityStopped = useGameSimulationStore((state) => state.emergencyActive);
-  // `id=minimum` for each unit performMaintenance would refuse as still new.
-  // A string keeps the selector stable while wear creeps up every tick.
-  const belowMinimum = useProductionStore((state) =>
-    state.machines
-      .filter((m) => m.status !== 'critical' && (m.metrics.wear ?? 0) < minimumServiceWear(m.type))
-      .map((m) => `${m.id}=${minimumServiceWear(m.type)}`)
-      .join('|')
-  );
-  const minimumWearFor = new Map(
-    belowMinimum
-      .split('|')
-      .filter(Boolean)
-      .map((entry) => [entry.split('=')[0], Number(entry.split('=')[1])] as const)
-  );
+  const minimumWearFor = useMinimumWearFor();
   // Each booked unit's type, so Start names its own service minutes.
   const machineTypes = useProductionStore((state) =>
     state.machines.map((m) => `${m.id}=${m.type}`).join('|')
@@ -585,9 +615,33 @@ const ScheduleSection: React.FC<{
     if (maintenance.getBreakdownForMachine(machineId)) return;
     const task = maintenance.maintenanceSchedule.find((candidate) => candidate.id === taskId);
     if (!task || task.completed || serviceUnderWay(task)) return;
+    const alreadyWaiting = serviceAwaitingCrew(machineId);
     const result = beginUnitService(machineId);
-    // 5.4: waiting for the season's Maintenance is not a refusal; it starts on its return.
-    if (!result.started && result.reason === 'awaiting-crew') return;
+    // 5.4: waiting for the season's Maintenance is not a refusal; it starts on its
+    // return, and asking for it is the player's decision, logged once as Maintain logs it.
+    if (!result.started && result.reason === 'awaiting-crew') {
+      if (!alreadyWaiting) recordOperatorAction({ kind: 'maintenance', machine: machineName });
+      return;
+    }
+    // The row of a unit in service has no Start, so a busy one is restarting.
+    if (!result.started && result.reason === 'busy') {
+      const copy = {
+        catalog: ALERT_CATALOG,
+        title: 'maintenanceNotPerformed',
+        message: 'restarting',
+        params: { name: machineName },
+      };
+      useUIStore.getState().addAlert({
+        id: `maintenance-skip-${machineId}`,
+        type: 'info',
+        ...alertText({ title: '', message: '', copy }),
+        timestamp: new Date(),
+        machineId,
+        acknowledged: false,
+        copy,
+      });
+      return;
+    }
     if (!result.started) {
       // A refusal says why, so the stock it left untouched is explained.
       const machine = useProductionStore.getState().machines.find((m) => m.id === machineId);
@@ -600,11 +654,9 @@ const ScheduleSection: React.FC<{
               ? translate(messages, 'underRepairHint')
               : result.reason === 'stopped'
                 ? translate(messages, 'facilityStopHint')
-                : result.reason === 'busy'
-                  ? translate(messages, 'alreadyInService')
-                  : translate(messages, 'belowMinimumHint', {
-                      minimum: formatFixed(minimumServiceWear(machine?.type ?? 'ROLLER_MILL'), 1),
-                    });
+                : translate(messages, 'belowMinimumHint', {
+                    minimum: formatFixed(minimumServiceWear(machine?.type ?? 'ROLLER_MILL'), 1),
+                  });
       useUIStore.getState().addAlert({
         id: `maintenance-skip-${machineId}-${Date.now()}`,
         type: 'info',
@@ -690,6 +742,7 @@ const ScheduleSection: React.FC<{
               </div>
             );
           }
+          const awaitingCrew = servicesAwaitingCrew?.includes(task.machineId) === true;
           const minimumWear = minimumWearFor.get(task.machineId);
           const notNeededYet =
             minimumWear !== undefined
@@ -703,32 +756,36 @@ const ScheduleSection: React.FC<{
               <div className="min-w-0">
                 <div className="text-sm text-slate-200">{task.machineName}</div>
                 {/* No booked hour: nothing acts on it, so it is not shown. */}
-                <div className="text-xs text-slate-300">
-                  {task.startWhen === 'quiet'
-                    ? t('atQuietSpell')
-                    : t('taskType', { type: task.type })}
+                <div role={awaitingCrew ? 'status' : undefined} className="text-xs text-slate-300">
+                  {awaitingCrew
+                    ? inspector('serviceAwaitingCrew', { time: maintenanceBack ?? '' })
+                    : task.startWhen === 'quiet'
+                      ? t('atQuietSpell')
+                      : t('taskType', { type: task.type })}
                 </div>
                 {nextServicePart && (
-                  <div className="text-[11px] text-slate-300 truncate">
+                  <div className="text-[0.6875rem] text-slate-300 truncate">
                     {t('parts', { parts: t('part', { part: nextServicePart }) })}
                   </div>
                 )}
                 {/* A title is no reason on a phone: every lock on Complete is
                     named on the card, in the title's order. */}
                 {underRepair ? (
-                  <div className="text-[11px] leading-4 text-slate-300">{t('underRepairHint')}</div>
+                  <div className="text-[0.6875rem] leading-4 text-slate-300">
+                    {t('underRepairHint')}
+                  </div>
                 ) : facilityStopped ? (
-                  <div className="text-[11px] leading-4 text-slate-300">
+                  <div className="text-[0.6875rem] leading-4 text-slate-300">
                     {t('facilityStopHint')}
                   </div>
                 ) : null}
                 {notNeededYet && !underRepair && !facilityStopped && (
-                  <div className="text-[11px] leading-4 text-slate-300">{notNeededYet}</div>
+                  <div className="text-[0.6875rem] leading-4 text-slate-300">{notNeededYet}</div>
                 )}
                 {/* With no free part, any one of them would do; each is named,
                     as a work order names what it waits on. */}
                 {!partsAvailable && !underRepair && !facilityStopped && !notNeededYet && (
-                  <div role="status" className="text-[11px] leading-4 text-red-300">
+                  <div role="status" className="text-[0.6875rem] leading-4 text-red-300">
                     {t('awaitingStock', {
                       parts: MAINTENANCE_PART_PRIORITY.map((part) => t('part', { part })).join(
                         ', '
@@ -765,7 +822,11 @@ const ScheduleSection: React.FC<{
                     type="button"
                     onClick={() => completeTask(task.id, task.machineId, task.machineName)}
                     disabled={
-                      underRepair || facilityStopped || !partsAvailable || notNeededYet !== null
+                      awaitingCrew ||
+                      underRepair ||
+                      facilityStopped ||
+                      !partsAvailable ||
+                      notNeededYet !== null
                     }
                     aria-label={t('completeMaintenanceOn', { machine: task.machineName })}
                     className="min-h-11 px-3 rounded bg-cyan-700 text-xs font-semibold text-white hover:bg-cyan-600 disabled:bg-slate-600 disabled:text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"

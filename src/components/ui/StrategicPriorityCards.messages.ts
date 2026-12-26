@@ -12,7 +12,6 @@ export const strategicPriorityCardsMessages = defineMessages({
     dismissInsight: 'Dismiss insight',
     tradeoff: 'Trade-off',
     dismissTradeoff: 'Dismiss trade-off',
-    aiConfidence: 'AI Confidence',
   },
   'pt-BR': {
     localCoreAnalyzing: 'Núcleo local analisando...',
@@ -20,11 +19,10 @@ export const strategicPriorityCardsMessages = defineMessages({
     priority: 'Prioridade {number}',
     dismissPriority: 'Dispensar prioridade',
     focus: 'Foco: {machine}',
-    inspectFocusMachine: 'Focar em {machine} no piso do moinho',
+    inspectFocusMachine: 'Focar em {machine} no moinho',
     aiInsight: 'Análise da IA',
     dismissInsight: 'Dispensar análise',
     tradeoff: 'Trade-off',
     dismissTradeoff: 'Dispensar trade-off',
-    aiConfidence: 'Confiança da IA',
   },
 });

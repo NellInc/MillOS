@@ -8,6 +8,7 @@ import {
   type PartsInventory,
 } from '../../../stores/breakdownStore';
 import {
+  isPlayerHold,
   selectChosenPace,
   selectPaceUnderPause,
   useGameSimulationStore,
@@ -19,7 +20,7 @@ import {
 } from '../../../stores/operationsCampaignStore';
 import { useProductionStore } from '../../../stores/productionStore';
 import { useTruckScheduleStore } from '../../../stores/truckScheduleStore';
-import { useWorkplaceStore } from '../../../stores/workplaceStore';
+import { useWorkplaceStore, workplaceHoldsNow } from '../../../stores/workplaceStore';
 import { workplaceStoreMessages } from '../../../stores/workplaceStore.messages';
 import { workplaceReadiness } from '../../../simulation/bilateralWorkplace';
 import { applyDecisionEffects } from '../../../utils/aiEngine';
@@ -173,6 +174,13 @@ function activateOrderHandler(): AgentCommandHandler {
               return !run || run.orderId === id;
             })(),
             'Order switching is held until the recovery challenge ends.'
+          ),
+          // The player's own lock (workplaceHolds): a running season measures
+          // the order in hand, and a handoff trial or a replay rests on it.
+          check(
+            'PRE.ORDER.NOT_HELD',
+            workplaceHoldsNow().customer === null,
+            'Order switching is held while the workplace measures the order in hand.'
           ),
         ],
         [
@@ -776,12 +784,11 @@ function setSimulationSpeedHandler(): AgentCommandHandler {
     allowedDomains: ['simulation'],
     inspect: (command, capture) => {
       const sim = useGameSimulationStore.getState();
-      // P pushes a 'shortcut' hold and a chosen Paused a 'player' hold, so a
-      // real player pause always leaves one; an empty stack is a direct setState.
+      // Every pause the player made or asked for ahead of time (isPlayerHold)
+      // leaves a hold; an empty stack is a direct setState.
       const playerPaused =
         sim.gameSpeed === 0 &&
-        (sim.clockHolds.length === 0 ||
-          sim.clockHolds.some((hold) => hold.holder === 'player' || hold.holder === 'shortcut'));
+        (sim.clockHolds.length === 0 || sim.clockHolds.some((hold) => isPlayerHold(hold.holder)));
       const requestedSpeed = Number(command.parameters.speed);
       const unpausingPlayer =
         command.actorUri !== HUMAN_OPERATOR_URI && playerPaused && requestedSpeed > 0;

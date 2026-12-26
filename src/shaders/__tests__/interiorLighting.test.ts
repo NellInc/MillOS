@@ -311,9 +311,12 @@ describe('chunk installation', () => {
   it('applies roof occlusion to directional light only when there is no shadow map', () => {
     const begin = patchInteriorLightingBegin(originalBegin);
     const directional = begin.slice(begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'));
-    expect(directional).toMatch(
-      /getDirectionalLightInfo\( directionalLight, directLight \);\s*#ifndef USE_SHADOWMAP\s*directLight\.color \*= millosRoofOcclusion\( geometryPosition \);\s*#endif/
+    // Low reads the shade survey with the roof (B13); a shader without the survey reads the roof alone.
+    const alone = directional.match(
+      /getDirectionalLightInfo\( directionalLight, directLight \);\s*#ifndef USE_SHADOWMAP\s*#ifdef SHD_SUN_REACH\s*\{([^}]*)\}\s*#else\s*directLight\.color \*= millosRoofOcclusion\( geometryPosition \);\s*#endif\s*#endif/
     );
+    expect(alone?.[1]).toContain('float shdRoof = millosRoofOcclusion( geometryPosition );');
+    expect(alone?.[1]).toContain('directLight.color *= shdRoof * shdSunReach(');
   });
 
   it('extends the single-line point incident macro after punctual compaction', () => {
@@ -434,13 +437,13 @@ describe('the hall as its own environment, the gallery shade, the uplighters and
   it('compiles each behind its own define and bakes its constants', async () => {
     const {
       GLAZING,
-      GLAZING_OFF_DEFINE,
+      GLAZING_ON_DEFINE,
       HALL_ENV,
       HALL_ENV_OFF_DEFINE,
       MEZZANINE_OFF_DEFINE,
       MEZZANINE_SHADE,
       UPLIGHT_DECAY,
-      UPLIGHT_OFF_DEFINE,
+      UPLIGHT_ON_DEFINE,
       patchIndoorSkyEnd,
     } = await import('../interiorLighting');
     const pars = patchInteriorLightingPars(originalPars);
@@ -449,7 +452,8 @@ describe('the hall as its own environment, the gallery shade, the uplighters and
     expect(pars).toContain('litHallFloor += light.color * millosBankSlab(');
     expect(pars).toContain(`#ifndef ${MEZZANINE_OFF_DEFINE}`);
     expect(pars).toContain(MEZZANINE_SHADE.underside.toFixed(4));
-    expect(pars).toContain(`#ifndef ${UPLIGHT_OFF_DEFINE}`);
+    // Authored off (D-142): in the text only where a control asks for it.
+    expect(pars).toContain(`#ifdef ${UPLIGHT_ON_DEFINE}`);
     expect(pars).toContain(UPLIGHT_DECAY.toFixed(4));
     expect(end).toContain((HALL_ENV.floorAlbedo / Math.PI).toFixed(4));
     expect(end).toContain('radiance += litHallReflect;');
@@ -458,7 +462,7 @@ describe('the hall as its own environment, the gallery shade, the uplighters and
       compactUnshadowedPunctualLoops(cullZeroPunctualContributions(originalBegin))
     );
     expect(begin).toContain('litUplightOptic( pointLight, geometryPosition, directLight );');
-    expect(begin).toContain(`#ifndef ${GLAZING_OFF_DEFINE}`);
+    expect(begin).toContain(`#ifdef ${GLAZING_ON_DEFINE}`);
     expect(begin).toContain(GLAZING.low.toFixed(4));
   });
 

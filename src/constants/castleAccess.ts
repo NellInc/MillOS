@@ -1,3 +1,5 @@
+import { artOn } from '../runtime/artSwitches';
+
 /** Authored local metres, before the landmark's scale, yaw and rock sink.
  * Working if the rendered stair treads and walking floors use this same array.
  */
@@ -5,10 +7,13 @@ export const CASTLE_ROCK_SINK = 0.2;
 export const CASTLE_COURT_HEIGHT = 3.2;
 export const CASTLE_STAIR_X = 7.2;
 export const CASTLE_STAIR_WIDTH = 3.3;
-export const CASTLE_ACCESS_LANTERNS = [
-  [9.05, 3.1, 20.65],
-  [5.35, 4.6, 16.15],
-] as const;
+/** ART F5: the lower one left, out of the terrace's view; the upper on the pier by the ramp's landing. */
+const COURT_BUILT = artOn('F5');
+type Place = readonly [number, number, number];
+export const CASTLE_ACCESS_LANTERNS: readonly [Place, Place] = [
+  COURT_BUILT ? [5.35, 3.1, 20.65] : [9.05, 3.1, 20.65],
+  COURT_BUILT ? [5.24, 4.64, 17.08] : [5.35, 4.6, 16.15],
+];
 /** Retune the existing single source at the upper delivered optic.
  * Working if both stair flights and the gateway paving receive warm light
  * without adding a punctual source or shadow map.

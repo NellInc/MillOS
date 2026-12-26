@@ -81,7 +81,7 @@ describe('linked delivery lines, fourth pass', () => {
     render(<WorkplaceLab />);
     expect(
       screen.getByText(
-        /Riverside Bakers' Cooperative: 6,000\.0 \/ 6,000 kg qualified dispatch credit\. Agreed deferral: 1,200 kg\./
+        /Riverside Bakers' Cooperative: 6,000\.0 \/ 6,000 kg of qualifying dispatch credited\. Agreed deferral: 1,200 kg\./
       )
     ).toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe('event receipts name who acted, fourth pass', () => {
       'pt-BR',
       'Minuto 0,0, Ensaque: one',
       'Minuto 0,0, Sistema: two',
-      'Minuto 0,0, Conselheiro: three',
+      'Minuto 0,0, Assessor: three',
     ],
   ] as const)('recorded evidence names roles, not ids, in %s', (locale, a, b, c) => {
     useWorkplaceStore.setState({ workplace: { ...createWorkplace(), events: events() } });

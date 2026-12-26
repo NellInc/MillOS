@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { onPlantRollback } from '../systems/plantStep';
 import { subscribeWithSelector } from 'zustand/middleware';
 import {
   workplaceSimulationNow,
@@ -90,6 +91,8 @@ export interface PredictiveAlert {
    * "run on" since.
    */
   serviceRefused?: { reason: ServiceHold; count: number };
+  /** The player has read it (Acknowledge): it stays open and says less. Absent on older saves. */
+  quieted?: boolean;
 }
 
 /** Why an asked-for service could not run, for a cause that clears. */
@@ -404,21 +407,40 @@ let lastTickClock: PlantClock | undefined;
  * on"). Read when the unit fails, before the failure closes the prediction;
  * a roller mill that fails so raises `bearing_overheat` (plan item 3.5). A
  * service asked for and refused by a stop, a drill or no free part
- * (`serviceRefused`) was not ignored: the plant could not run it.
+ * (`serviceRefused`) was not ignored: the plant could not run it. Nor is one
+ * whose service is booked and waiting for its quiet spell. Reading the warning
+ * (`quieted`) is not answering it, so that one still counts.
  */
 export const wearWarningIgnored = (
   alerts: readonly Pick<
     PredictiveAlert,
     'machineId' | 'acknowledged' | 'windowFromWear' | 'serviceRefused'
   >[],
-  machineId: string
+  machineId: string,
+  schedule: readonly QuietBooking[] = []
 ): boolean =>
+  !quietServiceBooked(schedule, machineId) &&
   alerts.some(
     (alert) =>
       alert.machineId === machineId &&
       !alert.acknowledged &&
       !!alert.windowFromWear &&
       !alert.serviceRefused
+  );
+
+type QuietBooking = Pick<
+  MaintenanceScheduleItem,
+  'machineId' | 'completed' | 'startWhen' | 'serviceMinutesLeft'
+>;
+
+/** Whether a unit's service waits for the next quiet spell, when the tick starts it. */
+export const quietServiceBooked = (schedule: readonly QuietBooking[], machineId: string): boolean =>
+  schedule.some(
+    (task) =>
+      task.machineId === machineId &&
+      !task.completed &&
+      task.startWhen === 'quiet' &&
+      !serviceUnderWay(task)
   );
 
 export const predictionMinutesLeft = (
@@ -636,6 +658,8 @@ export interface BreakdownStore {
     predictedType?: BreakdownType
   ) => void;
   acknowledgePredictiveAlert: (alertId: string) => void;
+  /** The player has read a prediction: it stays open, so a failure still answers to it. */
+  quietPredictiveAlert: (alertId: string) => void;
   /**
    * Close a machine's open predictions, and its booked services, once it has
    * been serviced or repaired. Call only after a service that succeeded.
@@ -1050,6 +1074,10 @@ export const useBreakdownStore = create<BreakdownStore>()(
       const clock = readPlantClock();
       const predictiveAlerts = rebaseWoundBackPredictions(get().predictiveAlerts, clock);
       if (predictiveAlerts !== get().predictiveAlerts) set({ predictiveAlerts });
+      const previousClock = lastTickClock;
+      onPlantRollback(() => {
+        lastTickClock = previousClock;
+      });
       lastTickClock = clock;
       const current = get();
       if (
@@ -1181,6 +1209,19 @@ export const useBreakdownStore = create<BreakdownStore>()(
           alert.id === alertId ? { ...alert, acknowledged: true } : alert
         ),
       })),
+
+    quietPredictiveAlert: (alertId) =>
+      set((state) =>
+        state.predictiveAlerts.some(
+          (alert) => alert.id === alertId && !alert.acknowledged && !alert.quieted
+        )
+          ? {
+              predictiveAlerts: state.predictiveAlerts.map((alert) =>
+                alert.id === alertId ? { ...alert, quieted: true } : alert
+              ),
+            }
+          : {}
+      ),
 
     acknowledgeMachinePredictiveAlerts: (machineId) =>
       set((state) => {
@@ -1346,11 +1387,18 @@ export const useBreakdownStore = create<BreakdownStore>()(
     bookQuietService: (machineId, machineName) => {
       let booked = false;
       set((state) => {
-        if (
-          state.maintenanceSchedule.some((task) => task.machineId === machineId && !task.completed)
-        )
-          return {};
+        const open = state.maintenanceSchedule.find(
+          (task) => task.machineId === machineId && !task.completed
+        );
+        if (open && (open.startWhen === 'quiet' || serviceUnderWay(open))) return {};
         booked = true;
+        // A line an older save listed, which nothing would ever have started.
+        if (open)
+          return {
+            maintenanceSchedule: state.maintenanceSchedule.map((task) =>
+              task === open ? { ...task, startWhen: 'quiet' as const } : task
+            ),
+          };
         const nextSequence = state.idSequence + 1;
         return {
           idSequence: nextSequence,

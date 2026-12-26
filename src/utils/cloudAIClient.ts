@@ -3,6 +3,7 @@ import { spendBudget, type SpendBudget, type TokenRates } from './spendBudget';
 import { translate } from '../i18n';
 import { cloudAIClientMessages as messages } from './cloudAIClient.messages';
 import { registerAlertCatalog, type KeyedLine } from '../i18n/alertCopy';
+import { STRATEGIC_CALLS_PER_HOUR } from './strategicCadence';
 
 const CLOUD_AI_CATALOG = 'cloudAIClient';
 registerAlertCatalog(CLOUD_AI_CATALOG, messages);
@@ -47,7 +48,10 @@ export interface CloudModel extends TokenRates {
   label: string;
   provider: string;
   wire: Wire;
-  /** Haiku 5.5 and Luna 6 are the recommended models; Haiku is the default. */
+  /**
+   * Marked as recommended in the AI settings. The model a new player starts on
+   * is Gemini 4 Helium (aiConfigStore llmBackend).
+   */
   recommended: boolean;
 }
 
@@ -59,7 +63,7 @@ const HAIKU = { label: 'Haiku 5.5 High', inputPer1M: 0.1, outputPer1M: 0.5, reco
 const LUNA = { label: 'Luna 6 High', inputPer1M: 0.1, outputPer1M: 0.5, recommended: true };
 const SOL = { label: 'Sol 6.1 High', inputPer1M: 2, outputPer1M: 10, recommended: false };
 const GEMINI = {
-  label: 'Gemini 4 Helium (xhigh backup)',
+  label: 'Gemini 4 Helium',
   inputPer1M: 0.3,
   outputPer1M: 2.5,
   recommended: true,
@@ -99,6 +103,25 @@ export const CLOUD_MODELS: Record<CloudBackend, CloudModel> = {
 /** The OpenRouter twin a direct backend falls back to off the local companion host. */
 export function openRouterTwin(backend: DirectBackend): CloudBackend {
   return `openrouter-${backend}`;
+}
+
+/**
+ * The most tokens one plan may answer with. Gemini 4 Helium counts its xhigh
+ * thinking against the limit, so it needs the headroom.
+ */
+export const maxOutputTokens = (backend: CloudBackend): number =>
+  backend === 'gemini' || backend === 'openrouter-gemini' ? 16384 : 4096;
+
+/**
+ * The most an hour of plans can cost in US dollars: every call the interval
+ * allows, each answering up to its token limit at the model's own rate. What
+ * is sent is not in it: a few cents an hour, more on Sol.
+ */
+export function maxHourlyCostUsd(backend: CloudBackend): number {
+  return (
+    (maxOutputTokens(backend) * CLOUD_MODELS[backend].outputPer1M * STRATEGIC_CALLS_PER_HOUR) /
+    1_000_000
+  );
 }
 
 export interface CloudResult {
@@ -262,8 +285,7 @@ export class CloudAIClient {
       ? this.keys[backend]
       : undefined;
     if (!key) throw keyedError('connectKey');
-    // Gemini 4 Helium counts xhigh thinking tokens against maxOutputTokens; give 16384 headroom.
-    const maxTokens = backend === 'gemini' || backend === 'openrouter-gemini' ? 16384 : 4096;
+    const maxTokens = maxOutputTokens(backend);
     if (!isOpenRouterBackend(backend)) return this.request(backend, key, prompt, maxTokens);
 
     // Match CABAL's one-paid-call-at-a-time browser session. The key limit can

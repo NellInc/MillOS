@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { Buffer } from 'node:buffer';
+import { readFile } from 'node:fs/promises';
 import { afterEach, expect, test, vi } from 'vitest';
 import { encodeRGB } from '../refine-authored-png.mjs';
 import {
+  authoredOverviewPose,
   contrastFailedDefaultBuffer,
   inspectWorldPresentation,
   installColdRenderAttribution,
@@ -732,4 +734,30 @@ test('a context already targeting an offscreen buffer is observed without correc
   expect(f.gl.clear).not.toHaveBeenCalled();
   expect(f.gl.createFramebuffer).not.toHaveBeenCalled();
   expect(f.state.draw).toBe(f.framebuffer);
+});
+
+test('the overview camera is read from the source the game is built from', async () => {
+  const source = await readFile(
+    new URL('../../src/constants/siteLayout.ts', import.meta.url),
+    'utf8'
+  );
+  const { SITE_LAYOUT } = await import('../../src/constants/siteLayout.ts');
+  const { position, target } = SITE_LAYOUT.cameras.overview;
+  expect(authoredOverviewPose(source)).toEqual({ position, target });
+});
+
+test('an overview camera reads the same plain, behind an art switch, or not at all', () => {
+  const plain = 'cameras: { overview: { position: [-61, 32, 132], target: [14, 5, 0], fov: 45 } }';
+  expect(authoredOverviewPose(plain)).toEqual({ position: [-61, 32, 132], target: [14, 5, 0] });
+  const switched = `overview: {
+    // The small office at [-45, 110].
+    position: (artOn('X1') ? [-55.2, 22.4, 123.3] : [-61, 32, 132]) as Vec3Tuple, // goes
+    target: (artOn('X1') ? [12, 6.4, 0] : [14, 5, 0]) as Vec3Tuple,
+  },`;
+  expect(authoredOverviewPose(switched)).toEqual({
+    position: [-55.2, 22.4, 123.3],
+    target: [12, 6.4, 0],
+  });
+  expect(authoredOverviewPose('overview: { position: pose(), target: [1, 2, 3] }')).toBeNull();
+  expect(authoredOverviewPose('interior: { position: [1, 2, 3], target: [4, 5, 6] }')).toBeNull();
 });

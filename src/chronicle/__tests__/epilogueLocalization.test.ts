@@ -196,7 +196,7 @@ describe('the localized epilogue', () => {
     for (const text of [...governanceEnglish, 'It worked to the', 'thrift', 'brief'])
       expect(shown, text).not.toContain(text);
     expect(local.find((entry) => entry.id === 'partner')?.text).toMatch(
-      / Trabalhou conforme a orientação Economia\.$/
+      / Trabalhou conforme a orientação “Economia”\.$/
     );
   });
 

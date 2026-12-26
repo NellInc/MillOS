@@ -109,7 +109,7 @@ describe.each(['en', 'pt-BR'] as const)('packing evidence without helper text (%
 
   it('frozen advice, with bounds and abstaining', () => {
     render(<FrozenPackingAdvice advice={advice(null)} />);
-    expect(body()).toMatch(locale === 'en' ? /1\.0x pace\./ : /Ritmo 1,0x\./);
+    expect(body()).toMatch(locale === 'en' ? /1\.0x pace\./ : /Ritmo pretendido: 1,0x\./);
     noHelper();
     cleanup();
     render(<FrozenPackingAdvice advice={advice('Released stock is unknown.')} />);
@@ -155,7 +155,9 @@ describe('the trimmed packing lines keep their state', () => {
     expect(t('alreadyZero')).toBe('The original departure bounds were already zero.');
     expect(t('matchedInput', { fingerprint: 'f' })).toBe('Matched input: f.');
     expect(t('timingUnavailable')).toBe('Timing is unavailable for this comparison.');
-    expect(t('resolveMissing')).toBe('Resolve missing captured facts before this exercise.');
+    expect(t('resolveMissing')).toBe(
+      'Fill in the facts missing from the capture before this exercise.'
+    );
     expect(t('objections', { count: 2, countText: '2' })).toBe('2 unresolved objections.');
     expect(t('independentEvidence')).toBe(
       'Which independent evidence would Quality and the coordinator need before an actual departure?'

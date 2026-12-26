@@ -285,6 +285,9 @@ def main(train_file: str, run: str, smoke: bool = False):
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
     from common import LOCAL_SYSTEM
+    import runpy
+
+    publish_metadata = runpy.run_path(str(here.parent / "metadata_snapshot.py"))["publish_metadata"]
 
     rows = json.loads(Path(train_file).read_text())
     evals = {}
@@ -297,7 +300,7 @@ def main(train_file: str, run: str, smoke: bool = False):
     report = train.remote(run, LOCAL_SYSTEM, rows, evals)
     out = here / "runs" / f"{run}.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(report, indent=1))
+    publish_metadata(out, json.dumps(report, indent=1))
     summary = {
         phase: {name: f"{r['correct']}/{r['n']}" for name, r in report[phase].items()}
         for phase in ("before", "after", "mergedCheck")

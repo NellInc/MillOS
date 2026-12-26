@@ -58,6 +58,26 @@ export async function checkWalk(page, layoutSource, output) {
         }),
       count
     );
+  // A walk has weight (D-331): the body runs on for about a quarter of a second
+  // after the key is up, then stands exactly still. This place isn't rounded.
+  const standStill = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          let place = '';
+          let still = 0;
+          let looks = 0;
+          const look = () => {
+            const now = window.__MILLOS_RUNTIME__.cameraPosition().join();
+            still = now === place ? still + 1 : 0;
+            place = now;
+            if (still === 3) resolve();
+            else if (++looks === 300) reject(new Error('The walker never came to rest'));
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        })
+    );
   const press = (key) => page.keyboard.press(key);
   const checkMap = async (level) => {
     await press('g');
@@ -124,9 +144,11 @@ export async function checkWalk(page, layoutSource, output) {
   } finally {
     await page.keyboard.up('w');
   }
+  await standStill();
   const walked = await camera();
   assert.ok(start.position[2] > walked.position[2], 'W should approach the casing');
-  assert.equal(walked.near, 0.24, 'Keep the close guard in front of the lens');
+  // FOOT_SIGHT_NEAR (D-232): closer than the 0.24 m an instrument asks for.
+  assert.equal(walked.near, 0.2, 'Keep the close guard in front of the lens');
   await look.waitFor();
   await shot('walk-mill');
   await checkMap('hall');
@@ -198,10 +220,12 @@ export async function checkWalk(page, layoutSource, output) {
   assert.deepEqual(await lens(), eye, 'Escape must restore heading and crop');
   await page.mouse.move(width / 2, height / 2);
   await page.mouse.down();
-  await page.mouse.move(width / 2 + 260, height / 2, { steps: 5 });
+  // 77 degrees: past the end of the bank of three mills (D-220), 4.7 m from its middle.
+  await page.mouse.move(width / 2 + 360, height / 2, { steps: 5 });
   await page.mouse.up();
   await look.waitFor({ state: 'hidden' });
   assert.equal(await button('Shear the grain open').count(), 0);
+  const turned = await lens();
   await press('Escape');
   await page.waitForFunction(
     () => document.querySelector('canvas[data-millos-fps-entry]')?.style.cursor !== 'grab'
@@ -211,7 +235,12 @@ export async function checkWalk(page, layoutSource, output) {
   await press('v');
   await button('Use drag controls').click();
   await nextFrames(3);
-  assert.deepEqual(await camera(), entered, 'A second walk keeps the ground spawn and lens');
+  // V goes back to the last place stood (D-208), the same way round and with the walking lens.
+  assert.deepEqual(await camera(), walked, 'A second walk goes on where the first was left');
+  const back = await lens();
+  // 1 for the same heading. Saved as two angles, it comes back with other last digits.
+  const alike = Math.abs(turned.heading.reduce((sum, part, i) => sum + part * back.heading[i], 0));
+  assert.ok(alike > 1 - 1e-9, 'A second walk looks the way the first was left: ' + alike);
   // The other three machine classes use different floor levels, sight
   // lines and mechanisms. Check one installed example of each in this walk.
   const place = (position, target) =>

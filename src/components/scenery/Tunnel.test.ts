@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { SITE_LAYOUT, getLandmarkBounds } from '../../constants/siteLayout';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
-import { MOUNTAIN_RIDGE_GEOMETRIES } from '../environment/OptimizedSkySystem';
+import { mountainRidges } from '../environment/OptimizedSkySystem';
 import * as THREE from 'three';
 import { foliageJitter, type TreeInstance } from './InstancedFoliage';
 import { createTreeMatrix } from './treeForms';
@@ -384,9 +384,9 @@ describe('rounded road tunnel hill', () => {
     const geometry = createRoadTunnelHillGeometry(90);
     const tunnelHill = new THREE.Mesh(geometry, ROAD_TUNNEL_EARTH_MATERIAL);
     const foothillMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    const foothills = MOUNTAIN_RIDGE_GEOMETRIES.slice(1).map(
-      (ridge) => new THREE.Mesh(ridge, foothillMaterial)
-    );
+    const foothills = mountainRidges()
+      .slice(1)
+      .map((ridge) => new THREE.Mesh(ridge, foothillMaterial));
     const down = new THREE.Vector3(0, -1, 0);
     const end = 90 + ROAD_TUNNEL_TAIL.length;
     // The railway's two mouths reuse the same hill, so they owe the same burial.

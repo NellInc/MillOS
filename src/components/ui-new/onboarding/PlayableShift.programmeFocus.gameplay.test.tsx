@@ -20,12 +20,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-// With a linked season open, the programme's last order going out turned the
-// focused next-action button into a disabled 'Accept next production
-// programme': keyboard focus sat on a dead control (and fell to <body> in
-// Firefox). It stays focusable and inert until the review is done.
-// Working if Tab carries on from the button after the last delivery.
-it('keeps the next-action button usable under focus when the programme completes during a linked season', () => {
+// With a season running, the programme's last order going out turns the focused
+// next-action button into 'Accept next delivery programme'. The season keeps
+// no hold on it: the same button, still focused, takes the next programme.
+// Working if a keyboard player accepts it mid-season without leaving the button.
+it('takes the next programme from the focused button when one completes during a season', () => {
   fulfilFirstDelivery();
   expect(useWorkplaceStore.getState().startMission('team').changed).toBe(true);
   render(<OperationsPlayCard />);
@@ -49,12 +48,32 @@ it('keeps the next-action button usable under focus when the programme completes
   expect(accept).toBe(next);
   expect(accept).toHaveFocus();
   expect(accept).not.toBeDisabled();
+  expect(accept).not.toHaveAttribute('aria-disabled');
+  const { programmeCount } = useOperationsCampaignStore.getState();
+  const season = useWorkplaceStore.getState().workplace;
+  fireEvent.click(accept);
+  expect(useOperationsCampaignStore.getState().programmeCount).toBe(programmeCount + 1);
+  // What the season measures is untouched.
+  expect(useWorkplaceStore.getState().workplace).toBe(season);
+});
+
+// A handoff trial's shift is forecast from the plant as it stands, so the next
+// programme waits for it; the press says so rather than doing nothing.
+it('keeps the button inert, with its reason, while a handoff shift is measured', () => {
+  fulfilFirstDelivery();
+  const store = useWorkplaceStore.getState();
+  expect(store.beginImprovement('team', store.workplace.revision, undefined, 'game').changed).toBe(
+    true
+  );
+  useOperationsCampaignStore.setState((state) => ({
+    orders: state.orders.map((order) => ({ ...order, status: 'fulfilled' as const })),
+    activeOrderId: null,
+  }));
+  render(<OperationsPlayCard />);
+  const accept = screen.getByRole('button', { name: 'Accept next delivery programme' });
   expect(accept).toHaveAttribute('aria-disabled', 'true');
-  // The inert press says why: every order is in, so the customer select (and
-  // its review hint) is gone from the card.
-  expect(accept).toHaveAccessibleDescription(/linked final review/);
+  expect(accept).toHaveAccessibleDescription(/handoff shift/);
   const before = useOperationsCampaignStore.getState();
   fireEvent.click(accept);
-  // Still inert: the review comes first.
   expect(useOperationsCampaignStore.getState()).toBe(before);
 });

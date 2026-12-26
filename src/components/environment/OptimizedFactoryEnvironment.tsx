@@ -4,12 +4,17 @@ import { useGraphicsStore } from '../../stores/graphicsStore';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { sampleSceneryGroundHeight } from './foothillGround';
 import { InteriorLightRig } from './InteriorLightRig';
-import { MOUNTAIN_RIDGE_GEOMETRIES, OptimizedSkySystem } from './OptimizedSkySystem';
+import { HallAlarm } from './HallAlarm';
+import { mountainRidges, OptimizedSkySystem } from './OptimizedSkySystem';
 import { SceneEnvironmentIBL } from './SceneEnvironmentIBL';
 import { SunShadowRig } from './SunShadowRig';
 import { NearHorizonCity } from './NearHorizonCity';
 import { SiloFloodlights } from '../exterior/SiloFloodlights';
 import { Precipitation } from './Precipitation';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { RainField } from './weather/RainField';
+import { RainLanding } from './weather/RainLanding';
+import { WeatherDriver, WeatherFlash } from './weather/WeatherDriver';
 
 /**
  * Default-quality environment. The shell belongs to
@@ -37,31 +42,45 @@ import { Precipitation } from './Precipitation';
  */
 export function OptimizedFactoryEnvironment() {
   const shaded = useGraphicsStore((state) => state.graphics.quality !== 'low');
+  const livingWeather = useArtSwitch('E10');
+  const alarm = useArtSwitch('B6lights');
   useEffect(() => {
     if (shaded) {
       // One canonical height field. A quality change must not move a shadow.
       const segments = getTerrainGridSegments('high');
       return mountRidgeLight(
         (x, z) => sampleSceneryGroundHeight(x, z, segments),
-        MOUNTAIN_RIDGE_GEOMETRIES[0]
+        mountainRidges()[0]
       );
     }
   }, [shaded]);
 
   return (
     <group name="optimized-factory-environment">
+      {/* E10: decides what the weather is, before anything asks. */}
+      {livingWeather && <WeatherDriver />}
       <OptimizedSkySystem />
       <NearHorizonCity />
       <SunShadowRig />
       {/* Owns the hemisphere fill as well as `scene.environment`, so the two
           cannot drift: both are driven from the sky's live band colours. */}
       <SceneEnvironmentIBL />
+      {livingWeather && <WeatherFlash />}
       <InteriorLightRig />
+      {alarm && <HallAlarm />}
       {/* Floodlit silo battery: lamp heads plus an additive shell wash on the
           shared lamp clock. No light and no shadow caster. */}
       <SiloFloodlights />
       {/* Rain streaks: one draw, camera-local, never under the hall roof. */}
-      <Precipitation />
+      {livingWeather ? (
+        <>
+          <RainField />
+          <RainLanding />
+        </>
+      ) : (
+        // ART E10: goes when E10 is on for good
+        <Precipitation />
+      )}
     </group>
   );
 }

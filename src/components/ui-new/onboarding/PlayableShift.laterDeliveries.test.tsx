@@ -81,7 +81,7 @@ it.each(['en', 'pt-BR'] as const)('pins the next-step line with its action (%s)'
 
 it.each([
   ['en', 'Your first delivery', 'Delivery for Community Polenta Kitchen'],
-  ['pt-BR', 'Sua primeira entrega', 'Entrega para Community Polenta Kitchen'],
+  ['pt-BR', 'Sua primeira entrega', 'Entrega para a Community Polenta Kitchen'],
 ] as const)(
   'titles a replayed guide with its customer, not "first delivery" (%s)',
   (locale, firstTitle, laterTitle) => {
@@ -131,11 +131,11 @@ it('reads the live order when the guided order has been trimmed from the list', 
 it.each([
   [
     'en',
-    'Rush: Community Polenta Kitchen pays 30% more for 2,500 kg Cornmeal. Due in 2h 5m. The controller runs it first, so it leaves on the first truck. Put a commitment for another product first and it waits for a later truck, past its due time, at double the usual late penalty. It is the only order on corn grain, so running it first changes the line over to it and back.',
+    'Rush: Community Polenta Kitchen pays 30% more for 2,500 kg Cornmeal. Due in 2h 5m. The controller runs it first, so it leaves on the first truck. Put a commitment for another product first and the rush waits for a later truck, past its due time, at double the usual late penalty. It is the only order on corn grain, so running it first changes the line over to it and back.',
   ],
   [
     'pt-BR',
-    'Urgente: Community Polenta Kitchen paga 30% a mais por 2.500 kg de Fubá. Vence em 2h 5min. O controlador o executa primeiro, então ele sai no primeiro caminhão. Se um compromisso de outro produto vier antes, ele espera um caminhão seguinte e passa do prazo, com o dobro da multa usual por atraso. É o único pedido de grão de milho, então executá-lo primeiro troca a linha para ele e de volta.',
+    'Urgente: a Community Polenta Kitchen paga 30% a mais por 2.500 kg de Fubá. Vence em 2h 5min. O controlador executa este pedido primeiro, então a carga sai no primeiro caminhão. Se um compromisso de outro produto vier antes, o pedido urgente espera um caminhão posterior e passa do prazo, com o dobro da multa usual por atraso. Só este pedido usa grão de milho, então executá-lo primeiro faz a linha trocar de grão e depois voltar.',
   ],
 ] as const)("names the programme's choice on the shift card (%s)", (locale, copy) => {
   setLocale(locale);

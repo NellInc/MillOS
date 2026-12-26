@@ -59,7 +59,7 @@ export const workplaceImprovementMessages = defineMessages({
     nextHearComparison: 'Hear the adviser compare its forecast with actual dispatch.',
     nextResume:
       'A reload interrupted this deliberation before anything was funded. Resume it; no handoff shift is used up.',
-    nextVerdicts: 'Each member records adopt, amend or stop, then finalise the review.',
+    nextVerdicts: 'Each member records adopt, amend or stop; then finalise the review.',
     nextOpenShift: 'Open the next shift with carried cash and a fresh agreement.',
     nextCloseExperiment: 'Close the handoff experiment.',
     evidenceEndedAfter: 'Ended after',
@@ -118,9 +118,9 @@ export const workplaceImprovementMessages = defineMessages({
     choiceOrdinary: 'Manter o trabalho normal qualificado',
     choiceSmallerDelivery: 'Discutir uma entrega menor',
     choiceDefer: 'Adiar este teste',
-    choiceDecline: 'Recusar a tarefa extra',
+    choiceDecline: 'Recusar o trabalho extra',
     outcomeDecline:
-      'A tarefa extra foi recusada neste ensaio. A remuneração normal e o descanso continuam protegidos. Nenhuma votação real das funções nem consentimento foi registrado.',
+      'O trabalho extra foi recusado neste ensaio. A remuneração normal e o descanso continuam protegidos. Nenhuma votação real das funções nem consentimento foi registrado.',
     outcomeDefer:
       'O teste do ensaio foi adiado. Nenhuma compra é feita. O compromisso com o cliente continua pendente; uma conversa não renegocia um pedido.',
     outcomeQualityHold:
@@ -133,20 +133,20 @@ export const workplaceImprovementMessages = defineMessages({
       'Discuta uma entrega menor quando o estoque liberado e o compromisso restante forem conhecidos. O cliente ainda precisa aceitar qualquer mudança; nenhum crédito é criado.',
     outcomeOrdinary:
       'Restam 45 minutos para a coleta neste cenário. O ensaque pode continuar dentro do trabalho normal qualificado; a saída continua não verificada e o descanso é mantido.',
-    obligationRecovery: 'Cumpra o tempo de recuperação devido antes de continuar.',
+    obligationRecovery: 'Conceda o tempo de recuperação devido antes de continuar.',
     obligationObjections: 'Cada objeção deve ser resolvida por quem a levantou originalmente.',
     obligationSettle: 'Acerte primeiro a remuneração reservada e o trabalho opcional.',
     nextChooseProposal: 'Escolha uma proposta dos trabalhadores.',
-    nextChallenge: 'Conteste a previsão ou ouça a resposta do conselheiro.',
+    nextChallenge: 'Conteste a previsão ou ouça a resposta do assessor.',
     nextConfirm:
-      'Confirme o entendimento de cada função e o voto atual sobre a política em Novas decisões das funções, aqui na Passagem de turno.',
+      'Confirme o entendimento de cada função e o voto atual sobre o plano em “Novas decisões das funções”, aqui na Passagem de turno.',
     nextWatch:
       'Acompanhe o setor de ensaque. Qualquer função pode interromper o arranjo imediatamente.',
-    nextHearComparison: 'Ouça o conselheiro comparar a previsão dele com a expedição real.',
+    nextHearComparison: 'Ouça o assessor comparar a previsão dele com a expedição real.',
     nextResume:
-      'Uma recarga interrompeu esta deliberação antes de qualquer financiamento. Retome-a; nenhum turno de passagem é gasto.',
+      'Uma recarga da página interrompeu esta deliberação antes de qualquer financiamento. Retome-a; nenhum turno do experimento é gasto.',
     nextVerdicts:
-      'Cada cooperado registra adotar, ajustar ou interromper e, depois, finaliza a revisão.',
+      'Cada cooperado registra “adotar”, “ajustar” ou “interromper”; depois, conclua a revisão.',
     nextOpenShift: 'Abra o próximo turno com o caixa acumulado e um novo acordo.',
     nextCloseExperiment: 'Encerre o experimento de passagem de turno.',
     evidenceEndedAfter: 'Encerrado após',
@@ -154,24 +154,24 @@ export const workplaceImprovementMessages = defineMessages({
     evidenceHorizon: '{prefix} {minute} de 90 minutos. {status}',
     evidenceStopped: 'O arranjo foi interrompido. O trabalho restante segue o ritmo normal.',
     evidenceAvailable: 'O arranjo escolhido ficou disponível até o fim deste turno.',
-    evidenceDispatch: 'Expedição qualificada neste turno: {kg} kg. {receipts}',
+    evidenceDispatch: 'Expedição que conta para o pedido neste turno: {kg} kg. {receipts}',
     evidenceReceipts: (p: { credited: string; owed: string; evidence: string }) =>
       `Comprovantes do cliente: ${p.credited} kg creditados; ${p.owed} kg ainda devidos. Evidência de origem: ${evidenceLabels[p.evidence] ?? p.evidence}.`,
     evidenceTeachingCounter:
       'Este contador didático é separado dos comprovantes de expedição ao cliente.',
     evidenceWorkshop:
-      'A oficina não registra expedição da planta. O resultado didático dela não comprova entrega ao cliente.',
+      'A oficina em grupo não registra expedição do moinho. O resultado didático dela não comprova entrega ao cliente.',
     evidenceAbstained:
-      'O conselheiro se absteve: {reason} Este resultado não supre a previsão anterior que falta.',
+      'O assessor se absteve: {reason} Este resultado não supre a previsão anterior que falta.',
     evidenceBound:
       'Limite congelado de saída condicional: de 0 a {kg} kg para as premissas originais de 90 minutos. O potencial de ensaque e a coleta real continuam separados.',
-    evidenceNoForecast: 'Nenhuma previsão de saída baseada na planta foi mantida para este turno.',
+    evidenceNoForecast: 'Nenhuma previsão de saída baseada no moinho foi guardada para este turno.',
     questionRemedy: (p: { count: string; n: number }): string =>
       p.n === 1
         ? 'Deixem a pessoa com a objeção não resolvida dizer o que resolveria sua preocupação. Qual solução continua cabendo a ela confirmar?'
         : `Deixem cada uma das ${p.count} pessoas com objeções não resolvidas dizer o que resolveria sua preocupação. Qual solução continua cabendo a elas confirmar?`,
     questionRecovery:
-      'Ainda são devidos {minutes} minutos de recuperação. Como a próxima passagem de turno vai entregar esse tempo antes de pedir mais trabalho?',
+      'Ainda são devidos {minutes} minutos de recuperação. Como a próxima passagem de turno vai conceder esse tempo antes de pedir mais trabalho?',
     questionEvidence:
       'Qual comprovante do cliente ou fato da sessão de material precisa ser verificado antes de considerar qualquer nova entrega como verificada?',
     questionTrial:

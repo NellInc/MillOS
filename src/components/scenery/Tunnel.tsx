@@ -18,14 +18,16 @@ import { foliageJitter, InstancedTreeField, type TreeInstance } from './Instance
  * of them needs a picking proxy the way `raycastSiloShell` does.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TUNNEL_MATERIALS, PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
 import { generateGravelPathNormal } from '../../textures/gravelPath';
-import { generateTarmacNormal } from '../../textures/tarmacNormal';
+import { TARMAC_NORMAL_PER_TILE, generateTarmacNormal } from '../../textures/tarmacNormal';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { artOn } from '../../runtime/artSwitches';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
 import {
   createColorDataTexture,
   createLinearDataTexture,
@@ -39,6 +41,11 @@ import {
   EXTERIOR_LAMP_LEVEL,
   ExteriorLampPool,
 } from '../exterior/ExteriorLighting';
+import { ROAD_WING } from '../exterior/earthFoot';
+import { useTunnelHill } from '../exterior/useEarthFoot';
+import { createBoreDashes, GLOOM_END, roadTunnelGloom, WALKWAY_HEIGHT } from './roadTunnelGloom';
+import { ROAD_RIDGE_ON } from '../../constants/roadRidge';
+import { joinRoadRidge, roadRidgeTrees, setRoadCrags } from '../exterior/roadRidge';
 import { SceneText } from '../shared/SceneText';
 
 interface TunnelProps {
@@ -828,9 +835,42 @@ export const ROAD_TUNNEL_EARTH_MATERIAL = applyWorldSurface(
     edge: 0,
   }
 );
+/**
+ * The same earth once its foot runs out into the lawn (E1). It must take the light
+ * the lawn beside it takes: turf, not leaves lit from behind, no gloss at a low
+ * angle, and no gravel under the grass. Same pictures, same program.
+ * ART E1: replaces ROAD_TUNNEL_EARTH_MATERIAL when E1 is on for good.
+ */
+export const FOOTED_EARTH_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    map: roadTunnelGrass,
+    normalMap: roadTunnelNormal,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    roughnessMap: roadTunnelRoughness,
+    roughness: 0.94,
+    metalness: 0,
+    envMapIntensity: 0.1,
+  }),
+  'vegetation',
+  {
+    macroPeriod: 12,
+    macro: 0.24,
+    mesoPeriod: 0.65,
+    meso: 0.16,
+    reliefMetres: 0.014,
+    grime: 0,
+    dust: 0,
+    edge: 0,
+    foliageTranslucency: 0.12,
+    // Puts it in the matt mineral class, whose grazing gloss is a third.
+    roughBreakup: 0.08,
+  }
+);
 // Raycast the actual loft, including the narrowing tail. This runs once for
 // the common geometry, independent of the number or yaw of the portals.
-const cuttingGround = (() => {
+export const cuttingGround = (() => {
   // Reject triangles outside the vertical ray in XZ before unpacking them.
   // No mesh sorting, UVs, shading or intersections array per sample.
   const p = ROAD_TUNNEL_HILL.getAttribute('position');
@@ -1245,6 +1285,26 @@ export const TunnelCopse = () => (
   </>
 );
 
+/** endFarm: the same trees and stone, set out over the whole hillside. */
+const RidgeCopse: React.FC<{ ridge: number }> = ({ ridge }) => {
+  const trees = useMemo(() => roadRidgeTrees(ridge), [ridge]);
+  const crags = useMemo(() => setRoadCrags(CUTTING_STONE, cuttingGround, ridge), [ridge]);
+  useEffect(() => () => crags.dispose(), [crags]);
+  return (
+    <>
+      <InstancedTreeField trees={trees} />
+      <mesh
+        name="cutting-gritstone"
+        geometry={crags}
+        material={cuttingMaterial}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+    </>
+  );
+};
+
 // The shared tarmac samplers repeat 25x25 over a normalized plane, which
 // stretched this 10 x 110 m road 11:1. Match TruckBay's ROAD_TARMAC_MAP texel
 // scale (4 x 28 over 10 x 120 m) so the portal joins without a scale jump.
@@ -1257,6 +1317,7 @@ for (const texture of [roadTunnelTarmac, roadTunnelTarmacRoughness, roadTunnelTa
   texture.repeat.set(10 / 2.5, ROAD_TUNNEL_ROAD_LENGTH / (120 / 28));
   texture.anisotropy = Math.max(texture.anisotropy, 8);
 }
+roadTunnelTarmacNormal.repeat.multiplyScalar(TARMAC_NORMAL_PER_TILE);
 export const ROAD_TUNNEL_ROAD_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#ffffff',
@@ -1284,6 +1345,7 @@ const METAL_CULVERT_RUST_MATERIAL = new THREE.MeshStandardMaterial({
 });
 // Road paint is lit (see FactoryExterior's ROAD PAINT block): an unlit line
 // would glow down the dark bore at night. Matches ROAD_PAINT_YELLOW.
+// ART D16: the yellow goes when D16 is on for good.
 const ROAD_TUNNEL_LINE_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#d9bb3f',
   roughness: 0.78,
@@ -1295,6 +1357,10 @@ const ROAD_TUNNEL_LINE_MATERIAL = new THREE.MeshStandardMaterial({
   polygonOffsetFactor: POLYGON_OFFSET.moderate.factor,
   polygonOffsetUnits: POLYGON_OFFSET.moderate.units,
 });
+// The valley road's own white, carried through the bore. Matches ROAD_PAINT_WHITE.
+const ROAD_TUNNEL_WHITE_LINE_MATERIAL = ROAD_TUNNEL_LINE_MATERIAL.clone();
+ROAD_TUNNEL_WHITE_LINE_MATERIAL.color.set('#d8d4c8');
+ROAD_TUNNEL_WHITE_LINE_MATERIAL.emissive.set('#141310');
 // Soot-darkened lining. Lit, because it is matter; only the far void is unlit.
 const ROAD_TUNNEL_LINING_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -1475,6 +1541,19 @@ const ROAD_TUNNEL_COPING = createMetricBox(18.8, 0.48, 3.55);
 const ROAD_TUNNEL_REVEAL = createMetricBox(12.6, 0.36, 0.42);
 const ROAD_TUNNEL_WING_CAP = createMetricBox(6.82, 0.24, 1.54);
 const ROAD_TUNNEL_CRASH_KERB = createMetricBox(0.42, 0.34, 5.2);
+/**
+ * ART endFarm: the crash kerb that stood on the walkway, and broke off inside, goes when endFarm
+ * is on for good. The walkway comes out to the approach kerb's end and drops to the ground there.
+ */
+const WALKWAY_OUT = artOn('endFarm') ? 1.7 : 0;
+const WALKWAY_RAMP = (() => {
+  const ramp = createMetricBox(0.58, WALKWAY_HEIGHT, 0.8);
+  ramp.translate(0, WALKWAY_HEIGHT / 2, 0.4);
+  const at = ramp.getAttribute('position');
+  for (let i = 0; i < at.count; i++) if (at.getZ(i) > 0.4) at.setY(i, Math.min(at.getY(i), 0.01));
+  ramp.computeVertexNormals();
+  return ramp;
+})();
 const ROAD_TUNNEL_GANTRY_BEAM = new THREE.BoxGeometry(12.8, 0.32, 0.24);
 const ROAD_TUNNEL_GANTRY_CHEVRON = new THREE.PlaneGeometry(12.1, 0.26);
 const ROAD_TUNNEL_GANTRY_BRACKET = new THREE.BoxGeometry(0.42, 0.72, 0.28);
@@ -1828,9 +1907,15 @@ function createRoadTunnelPortalCraftGeometries(): {
     // Precast concrete approach kerbs & cast-iron storm-drain catch-basin grates along road shoulder.
     addBox([side * (roadHalf + 0.18), 0.1, 8.6], [0.28, 0.16, 13.8], kerbStone);
     for (const gz of [4.2, 8.6, 13.0]) {
-      addBox([side * (roadHalf - 0.18), 0.082, gz], [0.36, 0.03, 0.72], grateIron);
+      // ART endFarm: let into the road; the first of each pair, a plate laid on it, goes when it is on for good.
+      const sunk = artOn('endFarm') ? 0.022 : 0;
+      addBox([side * (roadHalf - 0.18), 0.082 - sunk, gz], [0.36, 0.03, 0.72], grateIron);
       for (let slot = -2; slot <= 2; slot += 1) {
-        addBox([side * (roadHalf - 0.18), 0.098, gz + slot * 0.12], [0.3, 0.014, 0.035], postSteel);
+        addBox(
+          [side * (roadHalf - 0.18), 0.098 - sunk, gz + slot * 0.12],
+          [0.3, 0.014, 0.035],
+          postSteel
+        );
       }
     }
 
@@ -1864,6 +1949,8 @@ function createRoadTunnelPortalCraftGeometries(): {
       addBox([dx, 0.78, dz + 0.052], [0.065, 0.1, 0.015], side > 0 ? delineatorRed : signAmber);
     }
 
+    // ART endFarm: these lumps go when endFarm is on for good; the plants are `exterior/tunnelVerge.ts`.
+    if (artOn('endFarm')) continue;
     // Layered faceted roadside embankment gorse/scrub clusters & weathered verge boulders
     // softening the earth cutting skirt without smooth spheres.
     for (const [ox, oz, sc] of [
@@ -2060,6 +2147,7 @@ function createRoadTunnelPortalCraftGeometries(): {
       [halfWidth + 4.8, 0.24, 11.4, 0.96],
       [halfWidth + 6.3, 0.24, 12.2, 1.02],
     ];
+    if (artOn('endFarm')) continue;
     slopeBeds.forEach(([ox, oy, oz, sc], bi) => {
       pushTinted(
         new THREE.DodecahedronGeometry(0.52 * sc, 0)
@@ -2135,10 +2223,21 @@ const ROAD_TUNNEL_PORTAL_CRAFT = createRoadTunnelPortalCraftGeometries();
  * concrete portal and a dark lined bore. Local +Z faces the valley; the bore
  * runs 90 m toward -Z, where the trucks reset out of sight.
  */
+/** From the carriageway's lead outside the mouth to where the gloom closes. */
+const ROAD_TUNNEL_DASHES = createBoreDashes(-ROAD_TUNNEL_ROAD.lead - 2.5, GLOOM_END);
 export const RoadTunnel: React.FC<{
   position: readonly [number, number, number];
   rotation?: number;
 }> = React.memo(({ position, rotation = 0 }) => {
+  const whiteCentre = useArtSwitch('D16');
+  const footed = useArtSwitch('E1');
+  const gloomy = useArtSwitch('A9');
+  const gloom = gloomy ? roadTunnelGloom() : null;
+  const mound = useTunnelHill(ROAD_TUNNEL_HILL, position, rotation, ROAD_WING);
+  // ART endFarm: the heap on its own, its firs and its crags go when endFarm is on for good.
+  const ridge = position[2] > 0 ? 0 : 1;
+  const hill = useMemo(() => (ROAD_RIDGE_ON ? joinRoadRidge(mound, ridge) : mound), [mound, ridge]);
+  useEffect(() => () => void (ROAD_RIDGE_ON && hill.dispose()), [hill]);
   const roadWidth = ROAD_TUNNEL_ROAD.width;
   const roadLength = ROAD_TUNNEL_ROAD_LENGTH;
   const { halfWidth, height } = ROAD_TUNNEL_BORE;
@@ -2158,13 +2257,13 @@ export const RoadTunnel: React.FC<{
     >
       <mesh
         name="road-tunnel-hill"
-        geometry={ROAD_TUNNEL_HILL}
-        material={ROAD_TUNNEL_EARTH_MATERIAL}
+        geometry={hill}
+        material={footed ? FOOTED_EARTH_MATERIAL : ROAD_TUNNEL_EARTH_MATERIAL}
         castShadow
         receiveShadow
       />
       <group name="road-hill-oaks">
-        <TunnelCopse />
+        {ROAD_RIDGE_ON ? <RidgeCopse ridge={ridge} /> : <TunnelCopse />}
       </group>
 
       {/* Portal */}
@@ -2185,9 +2284,15 @@ export const RoadTunnel: React.FC<{
             receiveShadow
           />
           <mesh
-            geometry={ROAD_TUNNEL_CRASH_KERB}
-            material={ROAD_TUNNEL_COPING_MATERIAL}
-            position={[side * (halfWidth - 0.24), 0.17, -1.0]}
+            geometry={gloom && WALKWAY_OUT ? WALKWAY_RAMP : ROAD_TUNNEL_CRASH_KERB}
+            material={
+              gloom && WALKWAY_OUT ? ROAD_TUNNEL_DRAIN_MATERIAL : ROAD_TUNNEL_COPING_MATERIAL
+            }
+            position={
+              gloom && WALKWAY_OUT
+                ? [side * 5.61, 0, WALKWAY_OUT]
+                : [side * (halfWidth - 0.24), 0.17, -1.0]
+            }
             receiveShadow
           />
         </group>
@@ -2439,16 +2544,41 @@ export const RoadTunnel: React.FC<{
         scale={[roadWidth, roadLength, 1]}
         receiveShadow
       />
-      <mesh
-        geometry={CULVERT_WATER}
-        material={ROAD_TUNNEL_LINE_MATERIAL}
-        position={[0, 0.09, ROAD_TUNNEL_ROAD.lead - roadLength / 2]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        scale={[0.16, roadLength, 1]}
-        renderOrder={RENDER_ORDER.floorMarkings}
-        receiveShadow
-      />
-      {[-1, 1].map((side) => (
+      {gloom ? (
+        // The valley road's own dashes, carried on: one centre line, not a second beside it.
+        <mesh
+          geometry={ROAD_TUNNEL_DASHES}
+          material={whiteCentre ? ROAD_TUNNEL_WHITE_LINE_MATERIAL : ROAD_TUNNEL_LINE_MATERIAL}
+          position={[0, 0.09, 0]}
+          renderOrder={RENDER_ORDER.floorMarkings}
+          receiveShadow
+        />
+      ) : (
+        // ART A9: goes when A9 is on for good.
+        <mesh
+          geometry={CULVERT_WATER}
+          material={whiteCentre ? ROAD_TUNNEL_WHITE_LINE_MATERIAL : ROAD_TUNNEL_LINE_MATERIAL}
+          position={[0, 0.09, ROAD_TUNNEL_ROAD.lead - roadLength / 2]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[0.16, roadLength, 1]}
+          renderOrder={RENDER_ORDER.floorMarkings}
+          receiveShadow
+        />
+      )}
+      {gloom &&
+        [-1, 1].map((side) => (
+          // A raised walkway over the strip of turf between the road and the wall.
+          <mesh
+            key={`walkway-${side}`}
+            geometry={TUNNEL_SHARED_GEOS.box}
+            material={ROAD_TUNNEL_DRAIN_MATERIAL}
+            position={[side * 5.45, WALKWAY_HEIGHT / 2, (WALKWAY_OUT - ROAD_TUNNEL_DEPTH) / 2]}
+            scale={[0.9, WALKWAY_HEIGHT, ROAD_TUNNEL_DEPTH + WALKWAY_OUT]}
+            dispose={null}
+            receiveShadow
+          />
+        ))}
+      {(gloom ? [] : [-1, 1]).map((side) => (
         <mesh
           key={`drain-${side}`}
           position={[side * (roadWidth / 2 - 0.22), 0.1, -ROAD_TUNNEL_DEPTH / 2]}
@@ -2459,13 +2589,25 @@ export const RoadTunnel: React.FC<{
         />
       ))}
 
-      {/* A recessed end cap preserves depth while hiding the vehicle reset. */}
-      <mesh
-        geometry={CULVERT_WATER}
-        material={ROAD_TUNNEL_VOID_MATERIAL}
-        position={[0, height / 2, -ROAD_TUNNEL_DEPTH + 0.08]}
-        scale={[halfWidth * 2, height, 1]}
-      />
+      {gloom ? (
+        // Its lamps, and the dark past them that hides the hill and the vehicle reset.
+        <mesh
+          name="road-tunnel-gloom"
+          geometry={gloom.geometry}
+          material={gloom.material}
+          userData={ROAD_TUNNEL_UNBATCHED}
+          dispose={null}
+        />
+      ) : (
+        // ART A9: goes when A9 is on for good.
+        // A recessed end cap preserves depth while hiding the vehicle reset.
+        <mesh
+          geometry={CULVERT_WATER}
+          material={ROAD_TUNNEL_VOID_MATERIAL}
+          position={[0, height / 2, -ROAD_TUNNEL_DEPTH + 0.08]}
+          scale={[halfWidth * 2, height, 1]}
+        />
+      )}
     </group>
   );
 });

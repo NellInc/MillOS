@@ -166,7 +166,7 @@ it('keeps a paused 42 cancellable, levels a tilted touch view and alights on the
   advance(32);
   expect(route42.phase).toBe('travel');
   expect(pitch()).toBeCloseTo(-0.14 + ridePitch('mill', route42.elapsed), 4);
-  expect(camera.near).toBe(0.24);
+  expect(camera.near).toBe(0.2);
   const inTransit = camera.position.clone();
   act(() => game.getState().setGameSpeed(0));
   advance(2);
@@ -183,6 +183,7 @@ it('keeps a paused 42 cancellable, levels a tilted touch view and alights on the
   advance(35);
   expect(route42.riding).toBe(false);
   expect(camera.position.toArray()).toEqual([meadowPad.x, SEATED_EYE - 0.02, meadowPad.z]);
-  expect(camera.near).toBe(0.8);
+  // Still on foot after the ride, so the view goes on beginning 20 cm from the eye (A20, useFootSight.ts).
+  expect(camera.near).toBe(0.2);
   expect(screen.getByRole('button', { name: /Ride to the mill/ })).toBeVisible();
 });

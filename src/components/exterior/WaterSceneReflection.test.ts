@@ -1,8 +1,41 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { selectWaterReflectionObjects } from './WaterSceneReflection';
 import { CANAL_WEIR_IMPACT } from './canalOutletGeometry';
 describe('bounded actual-water reflection content', () => {
+  it('collects lights and meshes in one visible walk and rechecks layers on the next capture', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    bank.geometry.computeBoundingSphere();
+    const far = new THREE.PointLight();
+    far.position.x = 500;
+    const hidden = new THREE.Group();
+    hidden.visible = false;
+    const sun = new THREE.DirectionalLight();
+    hidden.add(sun);
+    const fill = new THREE.HemisphereLight();
+    fill.layers.set(3);
+    scene.add(bank, far, hidden, fill);
+    scene.updateMatrixWorld(true);
+    const walk = vi.spyOn(scene, 'traverseVisible');
+    const select = () => selectWaterReflectionObjects(scene, camera.layers, bank.position, true);
+    const first = select();
+    expect(walk).toHaveBeenCalledTimes(1);
+    expect(first.selected).toEqual([bank]);
+    expect(first.lights).toEqual([far]);
+    expect(first.draws).toBe(1);
+    expect(first.triangles).toBe(12);
+    hidden.visible = true;
+    camera.layers.enable(3);
+    far.visible = false;
+    expect(select().lights).toEqual([sun, fill]);
+    expect(walk).toHaveBeenCalledTimes(2);
+    expect(fill.layers.mask).toBe(1 << 3);
+    walk.mockRestore();
+    bank.geometry.dispose();
+    bank.material.dispose();
+  });
   it('selects actual visible near-bank objects without changing ownership, layers or transforms', () => {
     const scene = new THREE.Scene(),
       geometry = new THREE.BoxGeometry(),

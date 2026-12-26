@@ -104,8 +104,9 @@ uniform float uNightWarmth;
 varying float vAlpha;
 varying vec3 vRainWorld;
 bool rainSheltered( vec3 p ) {
+  float within = 0.0;
 ${SHELTER_GLSL}
-  return false;
+  return within > 0.0;
 }
 void main() {
   if ( vAlpha <= 0.001 || rainSheltered( vRainWorld ) ) discard;

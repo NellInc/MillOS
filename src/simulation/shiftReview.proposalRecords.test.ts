@@ -114,6 +114,17 @@ beforeEach(() => {
 });
 
 describe('partner records in the shift review', () => {
+  it('separates a completed choice’s estimated spread from actuals and skips unexecuted choices', () => {
+    const done = proposal('proposal-00012', 'run-on');
+    const skipped = proposal('proposal-00013', 'service');
+    skipped.resolution!.ran = false;
+    skipped.comparison!.prices[1].price.currency = 250;
+    const saved = JSON.parse(JSON.stringify([skipped, done]));
+    expect(review.decisionAtStake(saved, 'en')).toMatchObject({ spread: 66.75 });
+    expect(review.decisionAtStake([skipped, null, {}], 'pt-BR')).toBeNull();
+    expect(review.decisionAtStake(undefined, 'en')).toBeNull();
+  });
+
   it('keeps every record compared in the window, however much the plant narrated after', () => {
     const records = ['proposal-00001', 'proposal-00002', 'proposal-00003'].map((id) =>
       proposal(id, 'run-on')
@@ -126,13 +137,13 @@ describe('partner records in the shift review', () => {
     ];
     const built = report(logbook);
     // The narration's tail is eight lines of the latest narration: none of them.
-    expect(built.narration?.some((text) => / chose .+ would have cost /.test(text))).toBe(false);
+    expect(built.narration?.some((text) => / chose .+ would have cost: /.test(text))).toBe(false);
     const lines = review.describeShiftProposals(built, 'en');
     expect(lines).toHaveLength(3);
     // Saved with a verdict, a "run on" record reads without one: its
     // comparison is fixed by arithmetic (review 2, finding 5).
     for (const text of lines) {
-      expect(text).toMatch(/ chose .+ would have cost .+\.$/);
+      expect(text).toMatch(/ chose .+ would have cost: .+\.$/);
       expect(text).not.toMatch(/better\./);
     }
   });
@@ -142,7 +153,7 @@ describe('partner records in the shift review', () => {
     const built = report([line(100, review.describeProposalRecord(p, 'en')!, recordWording(p))]);
     const [pt] = review.describeShiftProposals(built, 'pt-BR');
     expect(pt).toBe(review.describeProposalRecord(p, 'pt-BR'));
-    expect(pt).toMatch(/teria custado .+\.$/);
+    expect(pt).toMatch(/teria custado: .+\.$/);
     expect(pt).not.toMatch(/A outra resposta era melhor/);
   });
 

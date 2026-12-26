@@ -42,7 +42,7 @@ vi.mock('@react-three/drei', () => ({
 vi.mock('./mobile/MobilePanel', () => ({ MobilePanel: () => null }));
 
 /** Open hall floor west of the mills, and open yard west of the hall. */
-const HALL: [number, number] = [-30, 10];
+const HALL: [number, number] = [-33, 6];
 const YARD: [number, number] = [-60, 10];
 
 beforeEach(() => {
@@ -59,16 +59,20 @@ afterEach(() => {
   useUIStore.getState().setFpsMode(false);
 });
 
-/** Ground covered in one second of held forward input, heading -z. */
+/** Half a second: a walk takes a quarter of one to get going (H2). */
+const SETTING_OFF = 30;
+
+/** Ground covered in one second of held forward input at full pace, heading -z. */
 function desktopMetresPerSecond([x, z]: [number, number], hurry: boolean): number {
   harness.camera.position.set(x, 6, z);
   render(<FirstPersonController />);
   harness.lock();
   const camera = harness.camera;
   camera.lookAt(camera.position.x, camera.position.y, camera.position.z - 10);
-  const start = camera.position.clone();
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
   if (hurry) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' }));
+  for (let i = 0; i < SETTING_OFF; i++) harness.frame({}, 1 / 60);
+  const start = camera.position.clone();
   for (let i = 0; i < 60; i++) harness.frame({}, 1 / 60);
   return Math.hypot(camera.position.x - start.x, camera.position.z - start.z);
 }
@@ -78,9 +82,10 @@ function phoneMetresPerSecond([x, z]: [number, number], hurry: boolean): number 
   render(<MobileFirstPersonController />);
   const camera = harness.camera;
   harness.frame({}, 1 / 60);
-  const start = camera.position.clone();
   useMobileControlStore.getState().setIsSprinting(hurry);
   useMobileControlStore.getState().setDpadDirection({ x: 0, y: -1 });
+  for (let i = 0; i < SETTING_OFF; i++) harness.frame({}, 1 / 60);
+  const start = camera.position.clone();
   for (let i = 0; i < 60; i++) harness.frame({}, 1 / 60);
   return Math.hypot(camera.position.x - start.x, camera.position.z - start.z);
 }

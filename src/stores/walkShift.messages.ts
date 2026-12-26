@@ -3,10 +3,10 @@ import { defineMessages } from '../i18n';
 export const walkShiftMessages = defineMessages({
   en: {
     intake:
-      'Last wheat delivery {lot}: moisture {moisture}%, protein {protein}%, falling number {falling} s. {action}',
+      'Separate intake record. Last wheat delivery {lot}: moisture {moisture}%, protein {protein}%, falling number {falling} s. {action}',
     wet: 'Check drying options before tempering.',
     sprouted: 'Low falling number. Check which flour grades this lot can meet.',
-    sound: 'Sound wheat. Check the finished batch against the order.',
+    sound: 'Sound wheat.',
     paired: '{tag}: {before} → {after} {unit}.',
     opposed:
       'Less grain, more current. Check the roll gap and compare the next scan before adjusting feed.',
@@ -30,10 +30,10 @@ export const walkShiftMessages = defineMessages({
   },
   'pt-BR': {
     intake:
-      'Última entrega de trigo {lot}: umidade {moisture}%, proteína {protein}%, número de queda {falling} s. {action}',
+      'Registro de recebimento separado. Última entrega de trigo {lot}: umidade {moisture}%, proteína {protein}%, número de queda {falling} s. {action}',
     wet: 'Confira as opções de secagem antes do condicionamento.',
     sprouted: 'Número de queda baixo. Confira quais tipos de farinha o lote pode atender.',
-    sound: 'Trigo sadio. Compare o lote final com o pedido.',
+    sound: 'Trigo sadio.',
     paired: '{tag}: {before} → {after} {unit}.',
     opposed:
       'Menos grãos e mais corrente. Confira a abertura dos rolos e a próxima leitura antes de ajustar a alimentação.',
@@ -44,18 +44,18 @@ export const walkShiftMessages = defineMessages({
     same: 'Igual',
     lower: 'Menor',
     mill: 'Moinho',
-    desk: 'Console',
+    desk: 'Mesa',
     readings: '{site} · {tag}: {before} → {after} {unit}.',
     matched: 'Previsão confirmada: {result}.',
     unexpected: 'Previsão: {guess}. Leitura: {result}.',
     stoppedFeed:
       'A alimentação chegou a zero. Verifique a entrada e o abastecimento antes de atribuir a falha ao motor.',
     returnedFeed:
-      'A alimentação voltou. Compare a corrente do motor com a volta dos grãos aos rolos.',
+      'A alimentação voltou. Compare a corrente do motor enquanto o grão volta aos rolos.',
     due: 'Na entrada: {customer} · faltam {kg} kg · prazo de {minutes} min.',
     overdue: 'Na entrada: {customer} · faltam {kg} kg · atraso de {minutes} min.',
-    open: '{customer} · {kg} kg enviados no turno · faltam {left} kg.',
-    filled: '{customer} · {kg} kg enviados no turno · pedido atendido.',
-    cancelled: '{customer} · {kg} kg enviados no turno · pedido cancelado.',
+    open: '{customer} · {kg} kg expedidos no turno · faltam {left} kg.',
+    filled: '{customer} · {kg} kg expedidos no turno · pedido atendido.',
+    cancelled: '{customer} · {kg} kg expedidos no turno · pedido cancelado.',
   },
 });

@@ -86,9 +86,9 @@ export function agreedAdjustmentsFor(personId: string): AgreedAdjustments | unde
 }
 
 export function mobilityAidFor(personId: string): MobilityAid | undefined {
-  // The low boarding platform is a regular service, independent of any
-  // individually negotiated workplace adjustment.
-  if (personId === 'mill-east-relief') return 'wheelchair';
+  // The low boarding platform and the low counter in the market (C10) are regular
+  // services, independent of any individually negotiated workplace adjustment.
+  if (personId === 'mill-east-relief' || personId === 'market-cheesemonger') return 'wheelchair';
   return BY_PERSON.get(personId)?.aid;
 }
 

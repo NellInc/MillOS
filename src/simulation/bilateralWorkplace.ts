@@ -96,6 +96,7 @@ import {
   bilateralWorkplaceMessages,
 } from './bilateralWorkplace.messages';
 import { workplaceCampaignMessages } from './workplaceCampaign.messages';
+import { LEGACY_PT_RECEIPT_FUNCTIONS, LEGACY_PT_RECEIPTS } from './workplaceLegacyReceipts';
 import type { KeyedLine } from '../i18n/alertCopy';
 
 // Copy resolves on read (getters), so a language change reaches every importer.
@@ -131,8 +132,11 @@ function recordedSentence(detail: string): string | null {
       ['campaign', workplaceCampaignMessages],
     ] as const;
     for (const [table, catalog] of tables)
-      for (const locale of LOCALES)
-        for (const [key, value] of Object.entries(catalog[locale])) {
+      for (const entries of [
+        ...LOCALES.map((locale) => Object.entries(catalog[locale])),
+        LEGACY_PT_RECEIPTS[table],
+      ])
+        for (const [key, value] of entries) {
           if (typeof value !== 'string') continue;
           // '{id}: sentence' templates record a machine id, then fixed text.
           const sentence = /^\{\w+\}: ([^{}]+)$/.exec(value)?.[1] ?? value;
@@ -276,6 +280,11 @@ function recordedIdReceipt(detail: string): string | null {
         LOCALES.map((locale) => ({ key, locale, text: wm[locale][key] as string }))
       ),
       ...LEGACY_ID_RECEIPTS,
+      ...ID_RECEIPTS.flatMap((key) =>
+        LEGACY_PT_RECEIPTS.workplace
+          .filter(([k]) => k === key)
+          .map(([, text]) => ({ key, locale: 'pt-BR' as Locale, text }))
+      ),
     ];
     for (const { key, locale, text } of sources) {
       const names: string[] = [];
@@ -319,15 +328,27 @@ function recordedIdReceipt(detail: string): string | null {
  * a switch, and a receipt in the active language is shown as written.
  */
 let recordedTemplates:
-  | { pattern: RegExp; names: string[]; locale: Locale; template: (locale: Locale) => string }[]
+  | {
+      pattern: RegExp;
+      names: string[];
+      locale: Locale;
+      legacy: boolean;
+      template: (locale: Locale) => string;
+    }[]
   | null = null;
 function recordedTemplate(detail: string): string | null {
   if (!recordedTemplates) {
     recordedTemplates = [];
-    const tables = [bilateralWorkplaceMessages, workplaceCampaignMessages] as const;
-    for (const catalog of tables)
-      for (const locale of LOCALES)
-        for (const [key, value] of Object.entries(catalog[locale])) {
+    const tables = [
+      [bilateralWorkplaceMessages, LEGACY_PT_RECEIPTS.workplace],
+      [workplaceCampaignMessages, LEGACY_PT_RECEIPTS.campaign],
+    ] as const;
+    for (const [catalog, old] of tables)
+      for (const { locale, legacy, entries } of [
+        ...LOCALES.map((l) => ({ locale: l, legacy: false, entries: Object.entries(catalog[l]) })),
+        { locale: 'pt-BR' as Locale, legacy: true, entries: old },
+      ])
+        for (const [key, value] of entries) {
           if (typeof value !== 'string' || !value.includes('{')) continue;
           // Two placeholders with nothing between them cannot be told apart.
           const literal = value.replace(/\{\w+\}/g, '');
@@ -343,6 +364,7 @@ function recordedTemplate(detail: string): string | null {
             pattern: new RegExp(`^${source}$`, 's'),
             names,
             locale,
+            legacy,
             template: (to) => {
               const text = (catalog[to] as Record<string, unknown>)[key];
               return typeof text === 'string' ? text : value;
@@ -351,8 +373,8 @@ function recordedTemplate(detail: string): string | null {
         }
   }
   const current = getLocale();
-  for (const { pattern, names, locale, template } of recordedTemplates) {
-    if (locale === current) continue;
+  for (const { pattern, names, locale, legacy, template } of recordedTemplates) {
+    if (locale === current && !legacy) continue;
     const match = pattern.exec(detail);
     if (!match) continue;
     const params = new Map(names.map((name, i) => [name, match[i + 1]]));
@@ -386,11 +408,12 @@ function recordedFunction(detail: string): string | null {
     const render = (locale: Locale, key: keyof typeof wm.en, params: Record<string, string>) =>
       (wm[locale][key] as unknown as (p: Record<string, string>) => string)(params);
     for (const [key, list] of variants)
-      for (const params of list)
-        for (const locale of LOCALES)
-          recordedFunctions.set(render(locale, key, params), () =>
-            render(getLocale(), key, params)
-          );
+      for (const params of list) {
+        const now = () => render(getLocale(), key, params);
+        for (const locale of LOCALES) recordedFunctions.set(render(locale, key, params), now);
+        const old = LEGACY_PT_RECEIPT_FUNCTIONS[key];
+        if (old) recordedFunctions.set(old(params), now);
+      }
   }
   return recordedFunctions.get(detail)?.() ?? null;
 }
@@ -1101,10 +1124,23 @@ export function authoredSeasonCommand(s: WorkplaceState): WorkplaceCommand | nul
   if (s.improvement) {
     const i = s.improvement;
     if (s.phase !== 'review' || !i.reviewAcknowledged || i.verdict) return null;
-    const voter = authored.find((m) => !i.ballots[m.id]);
-    return voter
-      ? { type: 'voteImprovementReview', args: [voter.id, authoredVerdict(s, voter.id)] }
-      : null;
+    // Team consent needs one verdict from everybody, so the crew settles on one: to stop
+    // when any of them withholds, else what the player says. A role that has already said
+    // something else says it again. Left apart, the ballots could never finish the review,
+    // and an undecided review holds the plant's clock for good.
+    const verdicts = authored.map((m) => authoredVerdict(s, m.id));
+    const together =
+      s.governance === 'team-consent'
+        ? verdicts.includes('stop')
+          ? 'stop'
+          : (i.ballots.packing ?? 'adopt')
+        : null;
+    const next = authored.findIndex((m) =>
+      together ? i.ballots[m.id] !== together : !i.ballots[m.id]
+    );
+    return next < 0
+      ? null
+      : { type: 'voteImprovementReview', args: [authored[next].id, together ?? verdicts[next]] };
   }
   const c = s.campaign;
   if (!c) return null;
@@ -1751,6 +1787,33 @@ export function transitionWorkplace(
     !['start', 'configure', 'selectPlan', 'stop', 'endExercise'].includes(command.type)
   )
     return reject('rejPilot');
+  // Fast-reject no-op ticks before structuredClone(previous) so idle / settled
+  // review frames do not deep-clone the entire workplace state at tick frequency.
+  if (command.type === 'tick') {
+    const [delta, shipped, emergency] = command.args;
+    if (
+      (!['active', 'review'].includes(previous.phase) &&
+        !(previous.phase === 'deliberating' && workplaceMission(previous))) ||
+      !finite(delta) ||
+      delta <= 0 ||
+      delta > 1e6 ||
+      !finite(shipped) ||
+      shipped < 0 ||
+      shipped > 1e9 ||
+      typeof emergency !== 'boolean'
+    )
+      return reject('rejNoTick');
+    if (
+      previous.phase === 'review' &&
+      (emergency || !previous.members.some((m) => m.recoveryOwedMinutes > 0))
+    ) {
+      const observing = !(previous.campaign?.shift === 2 || previous.improvement);
+      const hasAnyLink = Boolean(
+        workplaceMission(previous) || previous.campaign?.followOn || previous.campaign?.sequenced
+      );
+      if (!observing || !hasAnyLink) return reject('rejNoRecovery');
+    }
+  }
   const s = structuredClone(previous);
   const member = (id: string) => s.members.find((m) => m.id === id);
   const deliberating = s.phase === 'deliberating';
@@ -3319,14 +3382,17 @@ function restoreImprovementSnapshot(input: object): WorkplaceState {
   if (!restored) return fallback;
   const originalMission = origin.campaign?.mission;
   const restoredMission = i.mission;
+  // On the season's own order the link must be the season's; once that order is
+  // delivered a trial runs on the mill's next one (workplaceStore linkedMission).
   if (
     originalMission &&
     (!restoredMission ||
-      ['orderId', 'materialSessionId', 'startingShippedKg', 'originalTargetKg', 'targetKg'].some(
-        (key) =>
-          restoredMission[key as keyof typeof restoredMission] !==
-          originalMission[key as keyof typeof originalMission]
-      ))
+      (restoredMission.orderId === originalMission.orderId &&
+        ['materialSessionId', 'startingShippedKg', 'originalTargetKg', 'targetKg'].some(
+          (key) =>
+            restoredMission[key as keyof typeof restoredMission] !==
+            originalMission[key as keyof typeof originalMission]
+        )))
   )
     return fallback;
   restored.improvement = {

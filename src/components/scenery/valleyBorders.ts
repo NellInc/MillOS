@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { WAY_RAILS } from '../../constants/meadowWay';
+import { VALLEY_WALK_PATHS } from '../../constants/valleyWalk';
+import { artOn } from '../../runtime/artSwitches';
+
+/** The kerbed island the weighbridge's office stands on (`WEIGHBRIDGE_ISLAND`), where nothing grows. */
+export const WEIGHBRIDGE_KERBS = { minX: 29, maxX: 34.1, minZ: 106.4, maxZ: 115.7 } as const;
 
 // One small cutout sheet for seed spray, the close sward and branched
 // flower heads. The front petals and broad leaves stay three dimensional.
@@ -68,7 +73,22 @@ export function vergeAtlas() {
             i % 3 ? '#789736' : '#99aa3e'
           );
         }
-        if (oat) {
+        if (oat && artOn('endFarm')) {
+          // Wild oats: a loose panicle, each grain hung on a hair of its own, still half green.
+          for (let i = 0; i < 13; i++) {
+            const a = i % 2 ? 1 : -1;
+            const out = a * (2.5 + (i % 5) * 1.9) * (0.35 + i / 13);
+            const [X, Y] = [x + out + (r - x) * 0.03 * i, y + 1 + 3.1 * i + (i % 3) * 1.4];
+            g.strokeStyle = '#93994f';
+            g.lineWidth = 0.7;
+            g.beginPath();
+            g.moveTo(x + (r - x) * 0.03 * i, Y - 5);
+            g.quadraticCurveTo(X, Y - 6, X, Y - 2);
+            g.stroke();
+            ellipse(X, Y, 1.25, 3.7, a * 0.22, ['#c4b86e', '#a3a357', '#d3c184'][i % 3]);
+          }
+        } else if (oat) {
+          // ART endFarm: the ladder of nine grains goes when endFarm is on for good.
           for (let i = 0; i < 9; i++) {
             const a = i % 2 ? 1 : -1;
             ellipse(
@@ -131,6 +151,16 @@ export function vergeAtlas() {
   map.anisotropy = 2;
   return map;
 }
+
+/** Whether a root here would stand on the valley walk (ART E9), whose paths are square-ended. */
+const onWalk = (x: number, z: number) =>
+  artOn('E9') &&
+  VALLEY_WALK_PATHS.some(({ start, end, width }) =>
+    [x, z].every((v, k) => {
+      const reach = 0.2 + (start[k] === end[k] ? width / 2 : 0);
+      return v > Math.min(start[k], end[k]) - reach && v < Math.max(start[k], end[k]) + reach;
+    })
+  );
 
 // The brighter heads run in short drifts rather than a random sprinkling of
 // confetti. All the stalks, blades, petals and seeds share one wind draw.
@@ -268,9 +298,27 @@ export function valleyBorders() {
       indices.push(inner, k + 1, k, inner, next, k + 1);
     }
   }
+  // ART A15: whatever was just sown on the weighbridge's island comes out again. It was
+  // sown first, so every other border keeps its own stalks. (Always, when A15 is on for good.)
+  const planted = [vertices, colours, uv, normals, indices];
+  let kept = planted.map((list) => list.length);
+  function pullUp(x: number, z: number) {
+    const { minX, maxX, minZ, maxZ } = WEIGHBRIDGE_KERBS;
+    const reach = 0.6;
+    if (
+      artOn('A15') &&
+      x > minX - reach &&
+      x < maxX + reach &&
+      z > minZ - reach &&
+      z < maxZ + reach
+    )
+      planted.forEach((list, i) => (list.length = kept[i]));
+    else kept = planted.map((list) => list.length);
+  }
   function border(x: number, from: number, to: number, width: number, lush = 1) {
     const phase = rand() * 16;
     for (let i = 0; i < (to - from) * 6.5 * lush; i++) {
+      const planted = indices.length;
       const z = from + rand() * (to - from),
         p = rand(),
         u = x + p * width;
@@ -289,13 +337,19 @@ export function valleyBorders() {
         const variety = Math.floor((z + phase + rand() * 0.86) * 0.91) % 7;
         flower(u, z, size + 0.13 + rand() * 0.12, a, [0, 3, 1, 4, 0, 2, 1][variety]);
       }
+      // Taken out again, not left out, so that every other plant keeps its own chance.
+      if (onWalk(u, z)) indices.length = planted;
+      pullUp(u, z);
     }
     for (let i = 0; i < (to - from) * 10 * lush; i++) {
       const p = rand(),
         u = x + p * width,
         z = from + rand() * (to - from);
       const h = (0.24 + rand() * 0.27) * (1.4 - 0.87 * p);
+      const planted = indices.length;
       tuft(u, z, h, 0.59 + h, Math.PI / 2 + (rand() - 0.5) * 2, 1 + Math.floor(rand() * 6));
+      if (onWalk(u, z)) indices.length = planted;
+      pullUp(u, z);
     }
   }
   for (const [x, lo, hi, sign, width = 1.56] of WAY_RAILS)

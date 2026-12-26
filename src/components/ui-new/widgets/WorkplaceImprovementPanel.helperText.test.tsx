@@ -141,7 +141,7 @@ describe.each(['en', 'pt-BR'] as const)('handoff panel without helper text (%s)'
     mount();
     fireEvent.click(
       screen.getByRole('button', {
-        name: locale === 'en' ? 'Hear the adviser review its forecast' : /Ouvir o conselheiro/,
+        name: locale === 'en' ? 'Hear the adviser review its forecast' : /Ouvir o assessor/,
       })
     );
     fireEvent.change(

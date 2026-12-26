@@ -18,12 +18,13 @@ import {
   PARCEL_SITES,
   parcelAt,
 } from '../groundCharacter';
+import { threadWorkMs } from '../../../test/threadWork';
 
 describe('ground character map', () => {
   it('bakes once, as clamped linear data on the splat grid, inside a second', () => {
-    const start = performance.now();
+    const start = threadWorkMs();
     const texture = getGroundCharacterTexture();
-    const elapsed = performance.now() - start;
+    const elapsed = threadWorkMs() - start;
     expect(texture.image.width).toBe(GROUND_CHARACTER_SIZE);
     expect(texture.colorSpace).toBe(THREE.NoColorSpace);
     expect(texture.wrapS).toBe(THREE.ClampToEdgeWrapping);

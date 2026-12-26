@@ -8,12 +8,16 @@ import {
   WAY_TREES,
 } from '../../constants/meadowWay';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
+import { artOn } from '../../runtime/artSwitches';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { createColorDataTexture, createLinearDataTexture } from '../../utils/textureGenerator';
+import { clippedHedge } from './clippedHedge';
 
 // One strip of hawthorn, with a waved crest. The leaves use the town hall's
 // existing atlas at the same world scale. No alpha test, overdraw or new map.
 export function hedgeGeometry() {
+  // ART finWater: the lumps below go when finWater is on for good.
+  if (artOn('finWater')) return clippedHedge(WAY_RAILS);
   const vertices: number[] = [],
     colours: number[] = [],
     indices: number[] = [],
@@ -142,7 +146,9 @@ export function vergeGround() {
       );
     }
   }
-  for (const [x, X, z, Z] of [
+  // With E4 on the lawn itself grows here, up to the kerb and under the hedges.
+  // ART E4: these mats, and `lawn` above, go when E4 is on for good.
+  const mats = [
     [1.1, 11.86, 150.4, 172.94],
     [1.1, 7, 172.94, 173.78],
     [1.1, 7, 176.25, 183.46],
@@ -156,8 +162,8 @@ export function vergeGround() {
     [40.84, 47.52, 121.12, 123.84],
     [40.84, 49.4, 126.16, 132.84],
     [40.84, 49.4, 135.16, 148.14],
-  ])
-    rectangle(x, X, z, Z, '#889346', true);
+  ];
+  if (!artOn('E4')) for (const [x, X, z, Z] of mats) rectangle(x, X, z, Z, '#889346', true);
   // Crushed stone with a fired-clay soldier course. All three bands share
   // the walk datum; nothing to step over, even at the crown of the lane.
   for (const [z, end] of [
@@ -177,7 +183,8 @@ export function vergeGround() {
   }
   const pavers = ['#cfb991', '#c9b694', '#dcc8a6', '#d1bd98', '#cdb592'];
   // Quarry tiles continue on the walk datum through the open shopfront.
-  for (let i = 0; i < 12; i++) {
+  // ART F7: these go when F7 is on for good; the bakery then lays a floor of its own.
+  for (let i = 0; i < (artOn('F7') ? 0 : 12); i++) {
     const z = MEADOW_ROW.start + i * 0.5;
     rectangle(BAKERY.counter - 0.09, MEADOW_ROW.front, z, z + 0.5, i % 2 ? '#ad7456' : '#b57c61');
   }
@@ -191,7 +198,8 @@ export function vergeGround() {
     const z = MEADOW_SEAT.z + i * 0.5;
     rectangle(-0.8, 0.89, z + 0.002, z + 0.498, pavers[(i + 3) % pavers.length]);
   }
-  for (let i = 0; i < 41; i++) {
+  // ART B23: the brick path has all but the stop's own two metres of this.
+  for (let i = artOn('B23') ? 39 : 0; i < 41; i++) {
     const z = 95.09 + i;
     rectangle(33.48, 35.04, z + 0.008, z + 0.992, pavers[(i + i * i) % 5]);
     for (const x of [33.3, 35.05])
@@ -274,6 +282,18 @@ export function vergeGround() {
     polygonOffsetUnits: POLYGON_OFFSET.exteriorTop.units,
   });
   return { g, material };
+}
+
+/**
+ * The path at the wetness all other ground has: dry up to the damp of a cloudy
+ * day, wet at a rainy one's, soaked at a storm's. Gives back how wet, 0 to 1.
+ */
+export function wetGravel(gravel: THREE.MeshStandardMaterial, wetness: number): number {
+  const wet = THREE.MathUtils.clamp((wetness - 0.08) / 0.74, 0, 1);
+  const soaked = THREE.MathUtils.clamp((wetness - 0.82) / 0.18, 0, 1);
+  gravel.roughness = 0.92 - 0.39 * wet - 0.16 * soaked;
+  gravel.color.setScalar(1 - 0.21 * wet);
+  return wet;
 }
 
 // Keep both banks in road order so a single indexed range can discard

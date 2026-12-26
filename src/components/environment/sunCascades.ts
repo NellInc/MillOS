@@ -4,6 +4,7 @@ import {
   encodeShadowMode,
   SHADOW_STASH,
 } from '../../shaders/sunShadowChunks';
+import { slantShadowRows } from '../../shaders/shadowEdge';
 
 /**
  * Two shadow cascades from the ONE sun light (D-014), as a 2 x 1 atlas.
@@ -74,6 +75,8 @@ export interface SunCascadeState {
   distance: number;
   /** Unit vector toward the sun. */
   sunDirection: THREE.Vector3;
+  /** Slant of both maps' rows (`shadowEdge.ts`), 0 for square. */
+  slant: number;
 }
 
 export function createSunCascadeState(): SunCascadeState {
@@ -85,6 +88,7 @@ export function createSunCascadeState(): SunCascadeState {
     innerHalf: 0,
     distance: 0,
     sunDirection: new THREE.Vector3(0, 1, 0),
+    slant: 0,
   };
 }
 
@@ -243,6 +247,7 @@ export function installSunCascades(
       innerCamera.near = camera.near;
       innerCamera.far = camera.far;
       innerCamera.updateProjectionMatrix();
+      slantShadowRows(innerCamera, state.slant);
       innerCamera.updateMatrixWorld();
       internals._updateMatrix(innerCamera, innerMatrix, innerFrustum, viewports[1]);
 

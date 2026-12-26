@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { artOn } from '../../runtime/artSwitches';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type Point = [number, number, number];
@@ -183,7 +184,13 @@ export function PondFrogModel() {
       userData={{ dynamic: true, noStaticBatch: true }}
       dispose={null}
     >
-      <mesh name="pond-frog-skin" geometry={GEOMETRY.skin} material={SKIN} receiveShadow />
+      <mesh
+        name="pond-frog-skin"
+        geometry={GEOMETRY.skin}
+        material={SKIN}
+        castShadow={artOn('G8')}
+        receiveShadow
+      />
       <mesh name="pond-frog-eyes" geometry={GEOMETRY.eyes} material={EYES} receiveShadow />
     </group>
   );

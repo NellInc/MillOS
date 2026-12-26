@@ -12,6 +12,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { createCastleStepsGeometry } from '../scenery/CastleSteps';
 import { LOOKOUT_SOLIDS, STEP_FREE_PATHS } from '../../constants/stepFreePaths';
 import { CASTLE_ROCK_SINK } from '../../constants/castleAccess';
+import { CASTLE_COURT_BUILT, castleTerraceFloors } from '../../constants/castleCourt';
 import {
   BUS_SHELTER_SITE,
   MILL_GATE_SOLIDS,
@@ -22,6 +23,8 @@ import {
   CANAL_VERGE_SOLIDS,
 } from '../../constants/publicRealmLayout';
 import { LIFT_JAMBS } from '../../constants/galleryLayout';
+import { OLD_MILL_SOLIDS } from '../../constants/oldMillLayout';
+import { WORK_POST_SOLIDS } from '../../constants/workPosts';
 import { railwayStationObstacles } from '../../constants/railwayLayout';
 import {
   COLLISION_FILTERS,
@@ -33,6 +36,7 @@ import {
   createConveyorObstacles,
   DOCK_PLATFORM_OBSTACLES,
 } from '../../constants/factoryObstacles';
+import { artOn } from '../../runtime/artSwitches';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { createDisplacedGeometry } from '../terrain/TerrainGround';
 import { getTerrainGridSegments, TERRAIN_BOUNDS } from '../terrain/terrainTypes';
@@ -90,6 +94,10 @@ export function createValleyCollider(segments: number): [Float32Array, Uint32Arr
   for (const part of [
     createCastleStepsGeometry(segments),
     new BoxGeometry(31.85, 0.14, 31.85).translate(0, 3.13, 0),
+    // ART F5: the terrace at the head of the steps.
+    ...(CASTLE_COURT_BUILT ? castleTerraceFloors() : []).map(([x0, x1, z0, z1]) =>
+      new BoxGeometry(x1 - x0, 0.14, z1 - z0).translate((x0 + x1) / 2, 3.13, (z0 + z1) / 2)
+    ),
   ]) {
     part.translate(0, -CASTLE_ROCK_SINK, 0).applyMatrix4(transform);
     const offset = vertices.length / 3,
@@ -159,6 +167,8 @@ export function generateObstacles(): ObstacleData[] {
     ...createMachineObstacles(),
     // The controller's swept walking test owns the retractable landing gate.
     ...LIFT_JAMBS,
+    ...(artOn('B20') ? OLD_MILL_SOLIDS : []),
+    ...WORK_POST_SOLIDS,
     ...MILL_GATE_SOLIDS,
     ...MEADOW_SOLIDS,
     ...CANAL_VERGE_SOLIDS,
@@ -222,15 +232,18 @@ export function generateObstacles(): ObstacleData[] {
 
   // LockGate walkway at [-145, 50], width=10
   // Walkway at y=3, dimensions [11.5, 0.15, 1]
-  obstacles.push({
-    id: 'lockgate-walkway',
-    minX: -145 - 5.75,
-    maxX: -145 + 5.75,
-    minZ: 50 - 0.5,
-    maxZ: 50 + 0.5,
-    minY: 2.8, // below walkway for step-up
-    maxY: 3.15, // walkway surface
-  });
+  // ART E8: goes when E8 is on for good. The working gates are knee high, and
+  // `canalLockBlocks` (constants/canalLockLayout.ts) says who may stand on them.
+  if (!artOn('E8'))
+    obstacles.push({
+      id: 'lockgate-walkway',
+      minX: -145 - 5.75,
+      maxX: -145 + 5.75,
+      minZ: 50 - 0.5,
+      maxZ: 50 + 0.5,
+      minY: 2.8, // below walkway for step-up
+      maxY: 3.15, // walkway surface
+    });
 
   // Riverside station: platforms, ramps, forecourt steps and the building,
   // the same floors and solids walking reads (constants/railwayLayout.ts).

@@ -220,7 +220,7 @@ describe('the domain-scope check with observer-written paths configured', () => 
         text: 'Domain scope held: an observer of the plant wrote evidence.commands, not this command.',
       })
     ).toBe(
-      'Escopo de domínio mantido: um observador da fábrica gravou evidence.commands, não este comando.'
+      'Escopo de domínio mantido: um observador do moinho gravou evidence.commands, não este comando.'
     );
     expect(pt('agentText', { text: 'Unexpected domain mutations: evidence (replayMode).' })).toBe(
       'Mutações inesperadas de domínio: evidence (replayMode).'

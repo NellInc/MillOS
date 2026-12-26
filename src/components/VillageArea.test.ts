@@ -251,7 +251,9 @@ describe('village square edge feather', () => {
       `uniform vec4 uVillagePavingRegions[${VILLAGE_PAVED_AREAS.length}]`
     );
     expect(shader.fragmentShader).toContain('abs(vLocalPos - region.xy) - region.zw');
-    expect(VILLAGE_GROUND_MATERIAL.customProgramCacheKey()).toBe('villageCobble_feather_v4');
+    expect(VILLAGE_GROUND_MATERIAL.customProgramCacheKey()).toBe(
+      'villageCobble_feather_v4_dry_streets1_lane1_closed2'
+    );
   });
 
   it('uses metre-scaled cobbles on the actual ground geometry', () => {
@@ -736,7 +738,8 @@ it('maps actual fruit and food finishes in sRGB with neutral furnishings and lin
   const data = MARKET_FRUIT_TEXTURES.colour.image.data;
   expect(Array.from(data.slice(0, 4))).toEqual([255, 255, 255, 255]);
   expect(new Set(Array.from(data)).size).toBeGreaterThan(20);
-  const apples = AUTHORED_MARKET_GOODS[0].getAttribute('uv');
+  // The apples are laid by marketStock.ts since endSquare; the squash still wears the rind.
+  const apples = AUTHORED_MARKET_GOODS[3].getAttribute('uv');
   let rind = 0,
     plain = 0;
   for (let i = 0; i < apples.count; i++) {
@@ -745,7 +748,7 @@ it('maps actual fruit and food finishes in sRGB with neutral furnishings and lin
   }
   expect(rind).toBeGreaterThan(100);
   expect(plain).toBeGreaterThan(100);
-  const colours = AUTHORED_MARKET_GOODS[0].getAttribute('color');
+  const colours = AUTHORED_MARKET_GOODS[3].getAttribute('color');
   const peelColours = new Set<string>();
   for (let i = 0; i < apples.count; i++) {
     if (apples.getX(i) >= 0.125 && apples.getY(i) >= 0.125) {
@@ -754,18 +757,19 @@ it('maps actual fruit and food finishes in sRGB with neutral furnishings and lin
       );
     }
   }
-  expect(peelColours.size).toBeGreaterThan(30);
+  expect(peelColours.size).toBe(2);
   const patch = [];
   for (let y = 32; y < 256; y++) for (let x = 32; x < 256; x++) patch.push(data[(y * 256 + x) * 4]);
   expect(Math.min(...patch)).toBeLessThan(200);
   expect(MARKET_FRUIT_TEXTURES.colour.image.width).toBe(256);
   expect(MARKET_FRUIT_TEXTURES.finish.image.width).toBe(256);
-  for (const trade of [1, 2]) {
-    const goods = AUTHORED_MARKET_GOODS[trade],
+  // The loaves too are laid by marketStock.ts: the cheeses are the food left here (endSquare).
+  {
+    const goods = AUTHORED_MARKET_GOODS[1],
       uv = goods.getAttribute('uv'),
       colour = goods.getAttribute('color');
     const finishes = new Set<string>();
-    const [left, right] = trade === 1 ? MARKET_FOOD_TILES.rind : MARKET_FOOD_TILES.crust;
+    const [left, right] = MARKET_FOOD_TILES.rind;
     let food = 0,
       neutral = 0;
     for (let i = 0; i < uv.count; i++) {
@@ -910,17 +914,17 @@ it('varies only the real market red-cloth tile and its matching scallops, retain
   source.dispose();
 });
 
-it('flours only bread crowns while retaining exact market geometry and other trades', () => {
+it('retains the exact market geometry of every trade', () => {
   // r186 closes SphereGeometry poles exactly. Compared with r182: identical
   // topology, indices, UVs and colours; maximum position delta is 2.39e-7 m.
   // Keep exact hashes for the current constructors rather than loosening the check.
   const baseline = [
     {
       attributes: {
-        position: 'bf12affa73ac939a9e4c48364c318da790a06531f2fde3732a5819f6541abd22',
-        normal: '723995d7cb8074625d22e45e683fbc414b7579d19c914898f8ff2d7948c3c2d2',
-        uv: '60b0aa3a28657c984145afddf6865af4fb8ad573ad69e0ab89c48c41066c0dc5',
-        color: '490b52dcb33393533fbbb8e2b7e32dd99ecc93a2ce8d5539a0c3abf358c5f52a',
+        position: 'e697e9aac1366c90d8156e2712713a5fbf0ba8a2f9fcc089ef046fe2ad94b6df',
+        normal: '8a58817e868a54ca7857f908a341c545bab577eac64fc0c329ee3ec5275ea0e0',
+        uv: 'df15bd2cb01c16944e1511c90d931df2042429a395cffd78a84c18efcb3eaed9',
+        color: '5ba88f89b1026d8e6379741540c6ba7c92eb2477143561c5efdb5af65b1b5deb',
       },
       index: null,
     },
@@ -935,19 +939,19 @@ it('flours only bread crowns while retaining exact market geometry and other tra
     },
     {
       attributes: {
-        position: '9024b0f67c1dbb52ed4bd4154d33a274ce0d8735f122b192112e786194718a96',
-        normal: '59a5b46ad4bed1c02a6840eb1caf08e1789c26829fde66365146ac3f8496ae01',
-        uv: '1d6f3b484fa0d890ddb577610d044fc002fa829b35afbd7c11a24a5e7b8cf22a',
-        color: '0c3818254d9d6b636fcb3d054499f6d653163ae64c42dc66ed201a33854f1f52',
+        position: 'a87a71acf664a4db624376f7fc08424333b70d3bba7ab68e6414aa4ab35bfc14',
+        normal: 'b26f665ed650e1f937e9a57c0f775a8bac931f20511921893232251341d486c0',
+        uv: '19736a9de45329901141fd5c659b6161da659c2a5b41cd9ed9074bd0035d328d',
+        color: '7a7134ea35aadf5acfdd3476b67747251ee7ced13ee7975812bfd527f752cae9',
       },
       index: null,
     },
     {
       attributes: {
-        position: '83426fd3eb22227b4c21a0fecf3ce71efcd117269e8304c94010d5822567208b',
-        normal: '9330021c19806464027fa33516cc6cfb527137d821b0312724772794f2b141e4',
-        uv: '916f1a2b130e9a62f47885dbd6b46b6d50196e56822bb04685893b7092e67d30',
-        color: '1c3fb983563a02b95a287641e3737a7ae5ff457f45ecfcd749abc38b2e3fc647',
+        position: 'f7ff347ba651d0a05a4cff1cb8cfb6d1e6c7821a8daae930d286fa76942731e6',
+        normal: '969b9b92a79356a3f1b583388466ccdf56ca74225460100b874dac209107d076',
+        uv: '021d476eeeac42a9b6cf33a3d1a92f3c15fd51eaf55b3d4cabbe3bc627733fa8',
+        color: 'f634323358550643525290867c99aec20875654d8f4b2622765a03131878da0d',
       },
       index: null,
     },
@@ -958,27 +962,12 @@ it('flours only bread crowns while retaining exact market geometry and other tra
       .digest('hex');
   AUTHORED_MARKET_GOODS.forEach((g, trade) => {
     for (const [name, expected] of Object.entries(baseline[trade].attributes)) {
-      if (name === 'color' && trade === 2) continue;
       expect(hash(g.getAttribute(name) as THREE.BufferAttribute), `trade${trade}:${name}`).toBe(
         expected
       );
     }
     expect(g.index ? hash(g.index) : null).toBe(baseline[trade].index);
   });
-  const bread = AUTHORED_MARKET_GOODS[2],
-    uv = bread.getAttribute('uv'),
-    colour = bread.getAttribute('color');
-  let pale = 0,
-    toasted = 0;
-  for (let i = 0; i < uv.count; i++) {
-    const x = uv.getX(i) * 256;
-    if (x < MARKET_FOOD_TILES.crust[0] || x > MARKET_FOOD_TILES.crust[1] || uv.getY(i) > 0.125)
-      continue;
-    if (colour.getZ(i) > 0.32) pale++;
-    if (colour.getZ(i) < 0.1) toasted++;
-  }
-  expect(pale).toBeGreaterThan(50);
-  expect(toasted).toBeGreaterThan(50);
 });
 
 describe('authored miniature fountain bird', () => {

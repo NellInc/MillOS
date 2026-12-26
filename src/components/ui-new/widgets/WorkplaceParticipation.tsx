@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useMobileDetection } from '../../../hooks/useMobileDetection';
-import { useWorkplaceAutoplay } from '../../../simulation/workplaceAutoplay';
+import { defaultSeasonMayStart, useWorkplaceAutoplay } from '../../../simulation/workplaceAutoplay';
 import {
-  defaultSeasonMayArrive,
   firstDeliveryFulfilled,
   useWorkplaceStore,
   workplaceReasonText,
@@ -35,6 +34,8 @@ import { workplaceParticipationMessages } from './WorkplaceParticipation.message
 import { workplaceAutoplayMessages } from '../../../simulation/workplaceAutoplay.messages';
 import { customerDisplayName } from '../../../stores/customerNames';
 import { CAMERA_PRESETS, useCameraStore } from '../../CameraController';
+import { walkMapOwnsSlot } from '../../productionTargetSlot';
+import { getStartupSnapshot } from '../../../utils/startupReadiness';
 
 const button =
   'min-h-11 rounded-md border border-cyan-300/25 px-3 py-2 text-xs font-medium text-cyan-100 hover:bg-cyan-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
@@ -540,7 +541,7 @@ export function WorkplaceAutomaticDemo({ profile }: { profile: WorkplaceProfile 
 
 export function WorkplaceAutoplayStatus() {
   const t = useT(workplaceParticipationMessages);
-  const { isMobile } = useMobileDetection();
+  const { isMobile, isUpright, isCompactLayout } = useMobileDetection();
   const automatic = useWorkplaceAutoplay(
     useShallow((state) => ({
       running: state.running,
@@ -562,6 +563,7 @@ export function WorkplaceAutoplayStatus() {
   const tourShowing = useAnnouncementsStore((s) => s.context.onboarding);
   const journeyVisible = useUIStore((s) => s.journeyVisible);
   const guideCardShowing = tourShowing || journeyVisible;
+  const besideWalkMap = useUIStore(walkMapOwnsSlot);
   // The compact-layout sheet is modal and inerts its own siblings, but this
   // notice is rendered outside them: at 390 px wide it sat over the sheet's
   // throughput and efficiency values. It yields while a sheet is open.
@@ -597,11 +599,13 @@ export function WorkplaceAutoplayStatus() {
       // closes, skips or finishes, and the guided first delivery keeps it.
       if (useAnnouncementsStore.getState().context.onboarding) return;
       if (!useUIStore.getState().hasSeenIntro && !tourSeen.current) return;
-      // A new season arrives only after the first delivery (D4), and only on
-      // an order it can bind; a resumed one carries on whatever it is bound to.
-      if (!resumeProfile && !defaultSeasonMayArrive()) return;
-      if (document.documentElement.dataset.millosStartupReady === 'true')
-        automatic.start(resumeProfile ?? 'toe-dip');
+      // The game is open once its cover is gone, however slowly it draws: the
+      // clean start-up signal also asks for a frame rate some machines never hold.
+      if (!getStartupSnapshot().opened) return;
+      // A new season waits for a shift boundary after the first delivery and a
+      // calm moment; a resumed one carries on whatever it is bound to.
+      if (!resumeProfile && !defaultSeasonMayStart()) return;
+      automatic.start(resumeProfile ?? 'toe-dip');
     };
     admit();
     const timer = window.setInterval(admit, 1000);
@@ -628,23 +632,32 @@ export function WorkplaceAutoplayStatus() {
   // bottom-left column. Beside them the notice collapses to its one 44px
   // takeover control, which ends below the card instead of under it.
   // Working if the takeover control stays fully visible while either card shows.
-  const compact = isMobile || guideCardShowing;
-  const frame = isMobile
-    ? 'pointer-events-auto fixed top-4 left-3 z-40 max-w-[calc(100vw-6rem)] text-xs text-cyan-100'
-    : compact
-      ? 'pointer-events-auto fixed bottom-[8rem] left-3 z-40 max-w-[calc(100vw-1.5rem)] text-xs text-cyan-100'
-      : 'pointer-events-auto fixed bottom-[8rem] left-3 z-40 max-w-[calc(100vw-1.5rem)] rounded-lg border border-cyan-300/25 bg-slate-950 p-3 text-xs text-cyan-100';
+  // On foot the open map owns the corner, and its lowest row is a button: the
+  // notice stands beside the map, level with its foot, which is below the tour
+  // card and the walker's prompts and above the dock. The offset is the map's
+  // own width (MiniMap's walking frame) and margin, plus a gap.
+  // Working if the map's foot and the takeover control never overlap.
+  const compact = isCompactLayout || guideCardShowing || besideWalkMap;
+  const seasonNotice = isUpright ? 'bottom' : isMobile ? 'corner' : 'left';
+  const frame = isUpright
+    ? // On an upright phone, its own row above the dock (src/index.css).
+      'pointer-events-auto fixed left-3 z-40 max-w-[calc(100vw-1.5rem)] text-xs text-cyan-100'
+    : isMobile
+      ? // Held sideways, the corner right of the dock, whose half is 108px and
+        // 2.35rem: at the top left it lay over the clock and the bell.
+        'pointer-events-auto fixed bottom-[max(0.375rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 max-w-[calc(50vw-108px-2.85rem-max(1rem,env(safe-area-inset-right)))] text-xs text-cyan-100'
+      : besideWalkMap
+        ? 'pointer-events-auto fixed bottom-24 left-[calc(1.75rem+clamp(11rem,100dvh-17rem,min(18rem,38vw)))] z-40 max-w-[calc(100vw-1.5rem)] text-xs text-cyan-100'
+        : compact
+          ? 'pointer-events-auto fixed bottom-[8rem] left-3 z-40 max-w-[calc(100vw-1.5rem)] text-xs text-cyan-100'
+          : 'pointer-events-auto fixed bottom-[8rem] left-3 z-40 max-w-[calc(100vw-1.5rem)] rounded-lg border border-cyan-300/25 bg-slate-950 p-3 text-xs text-cyan-100';
   const openAutonomy = () => dispatchOpenWorkspace('autonomy');
   if (!automatic.running) {
     const outcome = campaignOutcomes(s);
     const { deliveredKg, targetKg, status } = outcome.delivery;
     const customer = customerDisplayName(outcome.delivery.customer);
     return (
-      <aside
-        aria-label={t('debriefLabel')}
-        data-season-notice={isMobile ? 'top' : undefined}
-        className={frame}
-      >
+      <aside aria-label={t('debriefLabel')} data-season-notice={seasonNotice} className={frame}>
         {!compact && (
           <>
             <p className="font-semibold text-white">{t('debriefLabel')}</p>
@@ -709,9 +722,8 @@ export function WorkplaceAutoplayStatus() {
   return (
     <aside
       aria-label={t('demoRunningLabel')}
-      // On a phone it takes the top-left corner; src/index.css moves the music
-      // player and the agreement card down below it while it shows.
-      data-season-notice={isMobile ? 'top' : undefined}
+      // src/index.css places the upright one and sizes a low window's words.
+      data-season-notice={seasonNotice}
       // The bottom-left touch pad owns movement, including the return route.
       // Working if the season notice leaves every D-pad button hit-testable.
       className={frame}

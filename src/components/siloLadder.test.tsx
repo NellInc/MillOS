@@ -76,16 +76,24 @@ describe('silo ladder on a phone (1.17)', () => {
     expect(camera.position.y).toBeCloseTo(groundEye(), 3);
 
     act(() => useMobileControlStore.getState().setDpadDirection({ x: 0, y: -1 }));
+    // Half a second to get going (H2), then a second at the ladder's own pace.
+    for (let i = 0; i < 30; i++) act(() => harness.frame({}, 1 / 60));
+    const going = camera.position.y;
     for (let i = 0; i < 60; i++) act(() => harness.frame({}, 1 / 60));
-    const afterOneSecond = camera.position.y;
-    expect(afterOneSecond).toBeCloseTo(groundEye() + LADDER_CLIMB_SPEED, 1);
+    expect(camera.position.y - going).toBeCloseTo(LADDER_CLIMB_SPEED, 1);
 
     act(() => useMobileControlStore.getState().setDpadDirection(null));
     for (let i = 0; i < 30; i++) act(() => harness.frame({}, 1 / 60));
-    expect(camera.position.y).toBeCloseTo(afterOneSecond, 6);
+    const held = camera.position.y;
+    expect(held - going).toBeLessThan(LADDER_CLIMB_SPEED * 1.15);
+    for (let i = 0; i < 30; i++) act(() => harness.frame({}, 1 / 60));
+    expect(camera.position.y).toBeCloseTo(held, 6);
 
     act(() => useMobileControlStore.getState().setDpadDirection({ x: 0, y: 1 }));
     for (let i = 0; i < 120; i++) act(() => harness.frame({}, 1 / 60));
+    // Off the ladder the player walks on, and the eye dips with each step (H2): stand still first.
+    act(() => useMobileControlStore.getState().setDpadDirection(null));
+    for (let i = 0; i < 60; i++) act(() => harness.frame({}, 1 / 60));
     expect(camera.position.y).toBeCloseTo(groundEye(), 6);
   });
 

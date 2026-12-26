@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import '../../test/blankPictures';
 import {
   binGroundCover,
   GROUND_COVER_KINDS,
@@ -8,9 +9,14 @@ import {
   LOOK_AHEAD,
   selectGroundCover,
 } from './GroundCover';
+import { buildPerimeterKerbRuns } from './perimeterKerbLayout';
+import { leanOnRidge } from './railRidge';
+import { sampleSceneryGroundHeight } from '../environment/foothillGround';
 import { grassAlbedoAt, groundCharacterAt } from '../terrain/groundCharacter';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
+import { generateTerrainMacro } from '../terrain/terrainTextures';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { threadWorkMs } from '../../test/threadWork';
 
 const STRIDE = 9;
 
@@ -38,9 +44,11 @@ function legacySelect(
     if ((x - fx) ** 2 + (z - fz) ** 2 > reach2) continue;
     if ((x - camX) ** 2 + (y - camY) ** 2 + (z - camZ) ** 2 > GROUND_COVER_REACH ** 2) continue;
     quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), placements[i + 5]);
+    // On the railway's hillside a clump grows out of the slope, its root in it.
+    const sunk = leanOnRidge(x, z, quaternion) ? 0.1 : 0;
     matrix
       .compose(
-        new THREE.Vector3(x, y, z),
+        new THREE.Vector3(x, y - sunk, z),
         quaternion,
         new THREE.Vector3(placements[i + 3], placements[i + 4], placements[i + 3])
       )
@@ -74,19 +82,25 @@ function cameraPath(steps: number, above = 1.7) {
 describe('ground cover selection', () => {
   // The terrain's shared lazy data (height field, splat map, ground
   // character) is built first: the terrain builds it at load anyway, and it
-  // is not ground cover's cost.
+  // is not ground cover's cost. The same goes for the hills' meshes, which the
+  // sky builds to draw them: grass stands on their hem since endHills. And for the
+  // turf's macro map, which the terrain samples: the clumps take their tint from it. And
+  // for the kerb's runs, which the kerb itself is laid from: grass stands along its foot.
   sampleTerrainGroundHeight(0, 0, 128);
   sampleTerrainGroundHeight(0, 0, 256);
+  sampleSceneryGroundHeight(0, 0, 128);
   groundCharacterAt(0, 0);
   grassAlbedoAt(0, 0);
+  generateTerrainMacro(256);
+  buildPerimeterKerbRuns();
   // The first call lays the site out once and samples its heights; a later
   // call on another grid (a quality change) only samples the heights.
-  let started = performance.now();
+  let started = threadWorkMs();
   const placements = groundCoverPlacements(128);
-  const layoutMs = performance.now() - started;
-  started = performance.now();
+  const layoutMs = threadWorkMs() - started;
+  started = threadWorkMs();
   groundCoverPlacements(256);
-  const regridMs = performance.now() - started;
+  const regridMs = threadWorkMs() - started;
   const fields = Object.fromEntries(
     GROUND_COVER_KINDS.map((kind) => [kind, binGroundCover(placements[kind])])
   ) as Record<(typeof GROUND_COVER_KINDS)[number], ReturnType<typeof binGroundCover>>;

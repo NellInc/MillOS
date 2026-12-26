@@ -274,7 +274,7 @@ function DiagnosticValue({
         {icon}
         <span>{label}</span>
       </div>
-      <div className="truncate font-mono tabular-nums text-slate-200" title={value}>
+      <div className="font-mono tabular-nums text-slate-200 [overflow-wrap:anywhere]" title={value}>
         {value}
       </div>
     </div>

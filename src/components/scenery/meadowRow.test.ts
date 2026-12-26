@@ -5,6 +5,7 @@ import {
   MEADOW_ROW_SOLIDS,
   MEADOW_SEAT,
 } from '../../constants/meadowWay';
+import { MEADOW_YARD_SOLIDS } from '../../constants/meadowYards';
 import { MEADOW_CROSSING } from '../../constants/publicRealmLayout';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { walkingObstacleAt } from '../../utils/walkingObstacles';
@@ -34,7 +35,8 @@ it.each([64, 128])('rolls from the flush home threshold past the bench on grid %
   expect(p.y).toBeCloseTo(y + SEATED_EYE);
 });
 
-it('fits the built terrace, stalls and bicycles inside the real walking solids', () => {
+it('fits the built terrace, stalls, bicycles and yards inside the real walking solids', () => {
+  const solids = [...MEADOW_ROW_SOLIDS, ...MEADOW_YARD_SOLIDS];
   const b = new PlotGeometry();
   const shell = meadowRow(b),
     trim = b.finish({ keepIndices: true });
@@ -50,7 +52,7 @@ it('fits the built terrace, stalls and bicycles inside the real walking solids',
         const x = p.getX(i),
           z = p.getZ(i);
         if (
-          !MEADOW_ROW_SOLIDS.some(
+          !solids.some(
             (s) =>
               x >= s.minX - 1e-5 && x <= s.maxX + 1e-5 && z >= s.minZ - 1e-5 && z <= s.maxZ + 1e-5
           )
@@ -58,9 +60,10 @@ it('fits the built terrace, stalls and bicycles inside the real walking solids',
           throw Error(`Unprotected shop fitting at ${x}, ${z}`);
       }
     }
-    expect(triangles).toBeLessThan(18000);
+    // 31,846: roofs in real courses, garden walls and gates (art entry F2).
+    expect(triangles).toBeLessThan(32000);
     expect(shell.boundingBox!.max.y).toBeGreaterThan(11);
-    for (const s of MEADOW_ROW_SOLIDS)
+    for (const s of solids)
       expect(walkingObstacleAt(s.maxX - 0.05, (s.minZ + s.maxZ) / 2, 0.01)?.id).toBe(s.id);
   } finally {
     shell.dispose();

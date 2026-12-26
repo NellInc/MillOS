@@ -69,12 +69,12 @@ describe('windmill learning card', () => {
     act(() => {
       setLocale('pt-BR');
     });
-    click('Dentro do moinho');
+    click('Dentro do moinho de vento');
     expect(
       screen.getByRole('heading', { name: 'Siga o grão: Força do vento' })
     ).toBeInTheDocument();
     act(() => release?.());
-    expect(screen.getByRole('button', { name: 'Dentro do moinho' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Dentro do moinho de vento' })).toBeDisabled();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
   it('varies choice order by seed and stays deterministic for a seed', () => {

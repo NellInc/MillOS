@@ -1,7 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
-import { useQCLabStore, type ContaminationAlert } from '../../../stores/qcLabStore';
+import {
+  BENCH_TEST_MINUTES,
+  stepLabBench,
+  useQCLabStore,
+  type ContaminationAlert,
+} from '../../../stores/qcLabStore';
+import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
+import { shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
 import { BatchGenealogySection } from './OverviewPanel';
 
 const batch = (
@@ -34,6 +41,16 @@ const alert = (batchId: string): ContaminationAlert => ({
   resolution: null,
   resolvedAt: null,
 });
+
+/** Run the bench for one whole test: a press only asks for it. */
+const runBench = () =>
+  act(() =>
+    stepLabBench(
+      BENCH_TEST_MINUTES,
+      shipmentOrdersFrom(useOperationsCampaignStore.getState().orders),
+      () => false
+    )
+  );
 
 const row = (id: string) => within(screen.getByText(id.toUpperCase()).closest('li')!);
 const rowIds = () => screen.getAllByRole('listitem').map((item) => item.textContent?.split(',')[0]);
@@ -71,7 +88,7 @@ describe('Overview batch quality recovery', () => {
       }));
     });
 
-    expect(row('old-held').getByRole('button', { name: 'Retest and release' })).toBeEnabled();
+    expect(row('old-held').getByRole('button', { name: /^Retest and release/ })).toBeEnabled();
     expect(row('old-held').getByRole('button', { name: 'Recall batch' })).toBeEnabled();
     expect(row('old-alert').getByRole('status')).toHaveTextContent('Investigation active');
     expect(screen.getAllByRole('listitem')).toHaveLength(6);
@@ -80,7 +97,8 @@ describe('Overview batch quality recovery', () => {
     expect(screen.queryByText('RECENT-2')).not.toBeInTheDocument();
     fireEvent.click(row('old-held').getByRole('button', { name: 'Trace batch' }));
     expect(screen.getByRole('region', { name: 'Trace for old-held' })).toBeInTheDocument();
-    fireEvent.click(row('old-held').getByRole('button', { name: 'Retest and release' }));
+    fireEvent.click(row('old-held').getByRole('button', { name: /^Retest and release/ }));
+    runBench();
     expect(useMaterialFlowStore.getState().productionBatches[0].disposition).toBe('released');
   });
 
@@ -120,7 +138,7 @@ describe('Overview batch quality recovery', () => {
     });
     render(<BatchGenealogySection />);
 
-    expect(screen.getAllByRole('button', { name: 'Retest and release' })).toHaveLength(6);
+    expect(screen.getAllByRole('button', { name: /^Retest and release/ })).toHaveLength(6);
     expect(screen.getAllByRole('listitem')).toHaveLength(7);
     expect(screen.getAllByText('HELD-6')).toHaveLength(1);
   });
@@ -147,8 +165,10 @@ describe('Overview batch quality recovery', () => {
 
     for (const id of ['recalled', 'shipped']) {
       expect(row(id).getByRole('button', { name: 'Trace batch' })).toBeEnabled();
-      expect(row(id).queryByRole('button', { name: 'Retest and release' })).not.toBeInTheDocument();
-      expect(row(id).queryByRole('button', { name: 'Test batch' })).not.toBeInTheDocument();
+      expect(
+        row(id).queryByRole('button', { name: /^Retest and release/ })
+      ).not.toBeInTheDocument();
+      expect(row(id).queryByRole('button', { name: /^Test batch/ })).not.toBeInTheDocument();
       expect(row(id).queryByRole('button', { name: 'Place hold' })).not.toBeInTheDocument();
     }
     expect(useMaterialFlowStore.getState().productionBatches[0].disposition).toBe('recalled');
@@ -193,7 +213,8 @@ describe('Overview batch quality recovery', () => {
       productionBatches: [{ ...batch('lot'), qualityScore: score }],
     });
     render(<BatchGenealogySection />);
-    fireEvent.click(row('lot').getByRole('button', { name: 'Test batch' }));
+    fireEvent.click(row('lot').getByRole('button', { name: /^Test batch/ }));
+    runBench();
     expect(useQCLabStore.getState().qcLab.testHistory.at(-1)?.grade).toBe(grade);
   });
 

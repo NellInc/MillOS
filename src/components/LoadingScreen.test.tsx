@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   errors: 0,
   revision: 0,
   prepared: false,
+  sustainedSlow: false,
   opened: false,
   ready: false,
   deferredShaders: false,
@@ -88,6 +89,7 @@ beforeEach(() => {
   state.finishedTasks = 0;
   state.shaderPrograms = 0;
   state.shaderProgramsReady = 0;
+  state.sustainedSlow = false;
   state.settleFrames = 0;
   state.revision = 0;
   beginTask.mockClear();
@@ -575,6 +577,22 @@ describe('LoadingScreen final readiness', () => {
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Reload']);
   });
 
+  // A saved game that breaks the scene meets this cover after every reload.
+  it('has the way back it is given beside Reload, once loading could not finish', async () => {
+    // A new element each time: React passes over the one it has already drawn.
+    const cover = () => <LoadingScreen wayBack={<button>The way back</button>} />;
+    const view = render(cover());
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    expect(screen.queryByRole('button', { name: 'The way back' })).toBeNull();
+    state.errors = 1;
+    view.rerender(cover());
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Reload',
+      'The way back',
+    ]);
+  });
+
   it('hands over immediately with reduced motion, only after real readiness', async () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
@@ -639,6 +657,22 @@ describe('LoadingScreen final readiness', () => {
 describe('LoadingScreen opens a confirmed slow world by itself', () => {
   afterEach(() => {
     runtime.benchmark = false;
+  });
+
+  it('credits measured slow draws only in player sessions', async () => {
+    state.prepared = state.sustainedSlow = true;
+    runtime.benchmark = true;
+    const view = render(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(8000));
+    expect(openPrepared).not.toHaveBeenCalled();
+    view.unmount();
+    runtime.benchmark = false;
+    render(<LoadingScreen minimumLoadTimeMs={0} />);
+    await act(async () => vi.advanceTimersByTimeAsync(499));
+    expect(openPrepared).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(openPrepared).toHaveBeenCalledTimes(1);
+    expect(state.ready).toBe(false);
   });
 
   it('opens it a few visible seconds after the slow world is confirmed', async () => {

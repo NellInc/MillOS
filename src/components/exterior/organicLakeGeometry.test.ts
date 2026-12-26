@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { LAKE_BANK_Y, LAKE_BASIN } from '../terrain/lakeBasin';
 import {
   createOrganicLakeBankGeometry,
   createOrganicLakeSurfaceGeometry,
   createOrganicLakeBedGeometry,
   LAKE_BED_RIM,
 } from './organicLakeGeometry';
+
+/** Pieces round the shore: 72 until 2026-12-24, when art entry E4 sank the lake. */
+const SEGMENTS = 144;
 
 function expectFiniteGeometry(geometry: ReturnType<typeof createOrganicLakeSurfaceGeometry>) {
   const positions = geometry.getAttribute('position');
@@ -23,12 +28,12 @@ describe('organic lake geometry', () => {
     const bank = createOrganicLakeBankGeometry(19, 14, 21.2, 16.2);
     const mesh = new THREE.Mesh(bank, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = 0.08;
+    mesh.position.y = LAKE_BANK_Y;
     mesh.updateMatrixWorld();
     const p = water.getAttribute('position');
-    const start = p.count - 73;
+    const start = p.count - (SEGMENTS + 1);
     let maximumGap = 0;
-    for (let segment = 0; segment < 72; segment++) {
+    for (let segment = 0; segment < SEGMENTS; segment++) {
       for (const t of [0.1, 0.35, 0.6, 0.85]) {
         const x = THREE.MathUtils.lerp(p.getX(start + segment), p.getX(start + segment + 1), t);
         const z = -THREE.MathUtils.lerp(p.getY(start + segment), p.getY(start + segment + 1), t);
@@ -37,7 +42,7 @@ describe('organic lake geometry', () => {
           new THREE.Vector3(0, -1, 0)
         ).intersectObject(mesh)[0];
         expect(hit).toBeDefined();
-        maximumGap = Math.max(maximumGap, Math.abs(hit.point.y - 0.15));
+        maximumGap = Math.max(maximumGap, Math.abs(hit.point.y - LAKE_BASIN.waterLevel));
       }
     }
     expect(maximumGap).toBeLessThan(0.001);
@@ -89,20 +94,21 @@ describe('organic lake geometry', () => {
 });
 
 describe('lake bank ground contact', () => {
-  it('sinks the outer edge into the terrain and varies the crest without more triangles', () => {
+  it('brings the outer edge up level with the lawn and varies the crest between', () => {
     const bank = createOrganicLakeBankGeometry(19, 14, 21.2, 16.2);
     const p = bank.getAttribute('position');
     const crests: number[] = [];
     for (let i = 0; i < p.count; i += 5) {
-      expect(p.getZ(i + 4) + 0.08).toBeLessThan(-0.02);
+      // The lake lies in the ground (art entry E4); its bank stood over the lawn before.
+      expect(p.getZ(i + 4) + LAKE_BANK_Y).toBeCloseTo(SITE_LAYOUT.datum.terrain, 5);
       crests.push(p.getZ(i + 2));
     }
     expect(Math.max(...crests) - Math.min(...crests)).toBeGreaterThan(0.03);
-    expect(bank.index!.count / 3).toBe(576);
+    expect(bank.index!.count / 3).toBe(8 * SEGMENTS);
     for (let row = 0; row < 5; row += 1) {
-      expect(p.getX(row)).toBe(p.getX(72 * 5 + row));
-      expect(p.getY(row)).toBe(p.getY(72 * 5 + row));
-      expect(p.getZ(row)).toBe(p.getZ(72 * 5 + row));
+      expect(p.getX(row)).toBe(p.getX(SEGMENTS * 5 + row));
+      expect(p.getY(row)).toBe(p.getY(SEGMENTS * 5 + row));
+      expect(p.getZ(row)).toBe(p.getZ(SEGMENTS * 5 + row));
     }
     bank.dispose();
   });
@@ -115,9 +121,9 @@ describe('lake bank width and surface contract', () => {
     const p = bank.getAttribute('position');
     const w = water.getAttribute('position');
     const widths: number[] = [];
-    for (let segment = 0; segment <= 72; segment++) {
+    for (let segment = 0; segment <= SEGMENTS; segment++) {
       const inner = segment * 5;
-      const rim = 1 + 5 * 73 + segment;
+      const rim = 1 + 5 * (SEGMENTS + 1) + segment;
       // Submerged row0 meets the basin; row1 IS the actual water boundary.
       expect(p.getX(inner)).toBeCloseTo(w.getX(rim) * LAKE_BED_RIM, 5);
       expect(p.getY(inner)).toBeCloseTo(w.getY(rim) * LAKE_BED_RIM, 5);
@@ -152,11 +158,11 @@ it('joins the real basin to the submerged bank rim with safe wave separation', (
   const p = bed.getAttribute('position'),
     b = bank.getAttribute('position');
   expect(p.getZ(0)).toBeCloseTo(-0.5, 6);
-  const start = p.count - 73;
-  for (let i = 0; i <= 72; i++) {
+  const start = p.count - (SEGMENTS + 1);
+  for (let i = 0; i <= SEGMENTS; i++) {
     expect(p.getX(start + i)).toBeCloseTo(b.getX(i * 5), 5);
     expect(p.getY(start + i)).toBeCloseTo(b.getY(i * 5), 5);
-    expect(p.getZ(start + i) + 0.15).toBeCloseTo(b.getZ(i * 5) + 0.08, 6);
+    expect(p.getZ(start + i) + LAKE_BASIN.waterLevel).toBeCloseTo(b.getZ(i * 5) + LAKE_BANK_Y, 6);
   }
   for (let i = 0; i < p.count; i++) expect(p.getZ(i)).toBeLessThan(-0.11);
   bed.dispose();

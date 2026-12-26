@@ -54,6 +54,6 @@ describe('replay checkpoint time, twelfth pass', () => {
     render(<WorkplaceReplay seed={17} validSeed navigate={() => {}} />);
     expect(screen.getByText(/^Checkpoint: Bakery/)).toHaveTextContent('Day 1, 14:30');
     act(() => setLocale('pt-BR'));
-    expect(screen.getByText(/^Ponto de controle: Bakery/)).toHaveTextContent('Dia 1, 14:30');
+    expect(screen.getByText(/^Ponto salvo: Bakery/)).toHaveTextContent('Dia 1, 14:30');
   });
 });

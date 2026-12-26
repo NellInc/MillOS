@@ -24,6 +24,27 @@ import {
   FORKLIFT_PALLET_REACH_METRES,
 } from './models/ForkliftModel';
 import {
+  carryForkliftLoad,
+  createForkliftHandling,
+  handleForkliftDeparture,
+  handleForkliftWork,
+  leaveForkliftWork,
+  levelForklift,
+  restoreForkliftTurn,
+  rockForklift,
+  rockWithForklift,
+  saveForkliftTurn,
+} from './models/forkliftHandling';
+import { ForkliftBlueSpot, ForkliftCabLamp } from './models/ForkliftCabParts';
+import { forkliftCabLabelHeight } from '../constants/forkliftCab';
+import { artOn } from '../runtime/artSwitches';
+import { useArtSwitch } from '../runtime/useArtSwitch';
+import { warmDriverKit } from './models/driverKit';
+import { FORKLIFT_COMPACT_LIFT } from '../constants/forkliftSeatView';
+import { ForkliftNumber } from './models/ForkliftNumber';
+import { forkliftNameShown } from './models/forkliftPointing';
+import { useRideStore } from './camera/rideStore';
+import {
   FORKLIFT_BEACON,
   FORKLIFT_LOADED_TRAVEL_FORK_HEIGHT,
   forkliftBeaconLabelHeight,
@@ -34,6 +55,7 @@ import { FLOOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../constants/renderL
 import { createLinearDataTexture } from '../utils/textureGenerator';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 import { useLogisticsLayoutStore } from '../stores/logisticsLayoutStore';
+import { useSpeedZoneDraft } from '../stores/speedZoneDraft';
 import {
   drivenLogisticsRoute,
   reconcileLogisticsMotion,
@@ -95,8 +117,14 @@ import {
   createManualWorldBlocked,
   dockPlatformDetour,
   manualStaticBlocked,
+  shutDockDoor,
   type ManualWorldFrame,
 } from '../simulation/vehicles/forkliftManualWorld';
+import {
+  createDriverHoldState,
+  createStaticObstruction,
+  stepDriverHold,
+} from '../simulation/vehicles/driverHold';
 import { forkliftCrewSite, type ForkliftCrewSite } from '../constants/forkliftCrewLayout';
 import {
   forkliftCrewDuty,
@@ -104,7 +132,8 @@ import {
   forkliftSpellEndTask,
   initialForkliftCrewState,
   isOperatorInCab,
-  FORKLIFT_OPERATOR_SCALE,
+  forkliftOperatorScale,
+  forkliftOperatorSeat,
   operatorSeatPosition,
   dockSpurTwinDistance,
   nearestSpurTurnAhead,
@@ -121,6 +150,7 @@ import { useUIStore } from '../stores/uiStore';
 import {
   FORKLIFT_FLEET_TAGS,
   forkliftBoardable,
+  forkliftBoardingRefusal,
   manualForkliftInput,
   manualForkliftWork,
   useForkliftDriveStore,
@@ -139,6 +169,7 @@ import {
   stepCargoStation,
   takeCargo,
 } from '../simulation/forkliftCargoStations';
+import { observePallet } from '../stores/palletJob';
 import { forkliftCargoStation, type CargoStationLive } from '../stores/forkliftCargoStore';
 import {
   FORKLIFT_APPROACH_METRES,
@@ -807,6 +838,8 @@ const BILLBOARD_AMBER = '#d99a2b';
 const FORKLIFT_LOD_FAR_METRES = 62;
 /** The fleet tag's em, metres; the status line under it is smaller and hides with it. */
 const FORKLIFT_LABEL_FONT_SIZE = 0.17;
+/** With art entry endCars: its raised mast stood in front of the first letters. */
+const LABEL_OVER_MAST = 0.32;
 const FORKLIFT_LOD_CLOSE_METRES = 50;
 
 // Simplified forklift billboard for distant rendering (50+ units away)
@@ -1186,19 +1219,25 @@ const CrossingZoneMarkers: React.FC = () => {
 
 /**
  * The speed zones the Safety panel edits, as translucent floor discs with an
- * edge ring, drawn with the crossings while the speed-zone view is on. A zone
+ * edge ring, drawn with the crossings while the speed-zone view is on and
+ * while the panel's form is open, with the zone being typed in amber. A zone
  * with a non-finite field is skipped, as speedZoneLimit skips it.
  */
 const SPEED_ZONE_FLOOR_ROTATION: [number, number, number] = [-Math.PI / 2, 0, 0];
+const SPEED_ZONE_DRAFT_ID = 'speed-zone-draft';
 const SpeedZoneOverlays: React.FC = () => {
   const zones = useSafetyStore((state) => state.speedZones);
+  const draft = useSpeedZoneDraft((state) => state.draft);
+  const saved = Array.isArray(zones) ? zones : [];
+  const shown = draft ? [...saved, { ...draft, id: SPEED_ZONE_DRAFT_ID }] : saved;
   return (
     <group>
-      {(Array.isArray(zones) ? zones : []).map((zone, index) => {
+      {shown.map((zone, index) => {
         if (!zone || typeof zone !== 'object') return null;
         if (!Number.isFinite(zone.x) || !Number.isFinite(zone.z) || !Number.isFinite(zone.radius))
           return null;
         const radius = Math.max(0.5, zone.radius);
+        const colour = zone.id === SPEED_ZONE_DRAFT_ID ? '#fbbf24' : '#38bdf8';
         return (
           <group key={zone.id ?? index}>
             <mesh
@@ -1209,7 +1248,7 @@ const SpeedZoneOverlays: React.FC = () => {
             >
               <primitive object={EXCLUSION_CIRCLE_UNIT_GEO} attach="geometry" dispose={null} />
               <meshBasicMaterial
-                color="#38bdf8"
+                color={colour}
                 transparent
                 opacity={0.16}
                 depthWrite={false}
@@ -1225,7 +1264,7 @@ const SpeedZoneOverlays: React.FC = () => {
             >
               <ringGeometry args={[Math.max(0.1, radius - 0.15), radius, 48]} />
               <meshBasicMaterial
-                color="#38bdf8"
+                color={colour}
                 transparent
                 opacity={0.55}
                 depthWrite={false}
@@ -1255,6 +1294,7 @@ export const ForkliftSystem: React.FC<ForkliftSystemProps> = ({
   onSelectForklift,
 }) => {
   const layout = useLogisticsLayoutStore((state) => state.layout);
+  const zoneFormOpen = useSpeedZoneDraft((state) => state.draft !== null);
   const forklifts = useMemo<RoutedForklift[]>(
     () =>
       (['shipping', 'receiving'] as const).map((dock, index) =>
@@ -1294,20 +1334,22 @@ export const ForkliftSystem: React.FC<ForkliftSystemProps> = ({
 
   return (
     <group name="forklift-system">
-      {/* Render crossing zone markers on floor */}
-      {showSpeedZones && (
+      {/* The zones, on the floor while their view or the Safety panel's form is
+          open; the crossings and lanes with the view. */}
+      {(showSpeedZones || zoneFormOpen) && (
         <>
-          <CrossingZoneMarkers />
+          {showSpeedZones && <CrossingZoneMarkers />}
           <SpeedZoneOverlays />
-          {forklifts.map((f, i) => (
-            <ForkliftPath
-              key={`path-${f.id}`}
-              path={f.path}
-              waypoints={f.authoredPath}
-              waypointActions={f.authoredActions}
-              color={PATH_COLORS[i % PATH_COLORS.length]}
-            />
-          ))}
+          {showSpeedZones &&
+            forklifts.map((f, i) => (
+              <ForkliftPath
+                key={`path-${f.id}`}
+                path={f.path}
+                waypoints={f.authoredPath}
+                waypointActions={f.authoredActions}
+                color={PATH_COLORS[i % PATH_COLORS.length]}
+              />
+            ))}
         </>
       )}
       {/* Render forklifts */}
@@ -1455,12 +1497,34 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       maximumReverseSpeed: Infinity,
     },
   });
+  // Why the driver is not moving when they ask to (driverHold.ts), for the cab's line.
+  const driverHoldRef = useRef(createDriverHoldState());
+  const staticObstruction = useMemo(() => createStaticObstruction(manualFrameRef.current), []);
   // A near miss is logged once per closing: set when logged, cleared once
   // nobody is within the look-ahead either way.
   const nearMissLatchRef = useRef(false);
   // A pick or drop the driver asked for is under way: the autopilot's own
   // operation runs it (below) with the driver still in the seat.
   const manualWorkRef = useRef(false);
+  // Its drawn turn, its body on the tyres and its wheels (art D3).
+  const [handling] = useState(createForkliftHandling);
+  // The roomier cab: a small amber lamp, and a blue spot on the floor (art D1).
+  const roomyCab = useArtSwitch('D1');
+  const driven = useForkliftDriveStore((state) => state.drivenId === data.id);
+  // The player walking up to it: their hands and lap are made before they sit down (art D2).
+  const boarding = useForkliftDriveStore((state) => state.inReachId === data.id);
+  const seatDrawn = useArtSwitch('D2');
+  useEffect(() => (boarding && seatDrawn ? warmDriverKit() : undefined), [boarding, seatDrawn]);
+  // Its number is painted on; the name in the air is for whoever points at it (art B8).
+  const numbered = useArtSwitch('B8');
+  const labelLegibleRef = useRef(true);
+  const pointedRef = useRef(false);
+  const drawnSpeedRef = useRef(0);
+  const spotBlocked = useCallback(
+    (x: number, z: number) => manualStaticBlocked(x, z, 0.35, 0, 64),
+    []
+  );
+  const bodyRef = useRef<THREE.Group>(null);
   // Where the driver lined up, against where the operation starts: eased out
   // over the creep in, so nothing jumps (forkliftWork.test.ts).
   const workEaseRef = useRef({ active: false, x: 0, z: 0, heading: 0, fork: 0, forkDelta: 0 });
@@ -1581,6 +1645,19 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
   // e-stop or drill freezes the cycle, or the forklift unmounts, and a release
   // plays only what is left. A pace change mid-lift does not restart them.
   const hydraulicHeld = simulationPaused || forkliftEmergencyStop || emergencyDrillMode;
+  // Manual travel takes at most 0.72 m / 0.35 m/s. Leave room for the
+  // envelope, then release on the first stationary frame or handoff.
+  const manualLiftDirection = useRef(0);
+  const stopManualLift = useCallback(() => {
+    if (!manualLiftDirection.current) return;
+    manualLiftDirection.current = 0;
+    audioManager.stopHydraulic(data.id);
+  }, [data.id]);
+  useEffect(() => {
+    if (!audioReady || hydraulicHeld || !isTabVisible) stopManualLift();
+    return stopManualLift;
+  }, [audioReady, hydraulicHeld, isTabVisible, stopManualLift]);
+
   useEffect(() => {
     if (!audioReady) return undefined;
     if (replayOperationRef.current === currentOperation) return undefined;
@@ -1637,6 +1714,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       positionRegistry.unregister(data.id);
       vehicleTelemetryRegistry.unregister(data.id);
       forkliftBoardable.delete(data.id);
+      forkliftBoardingRefusal.delete(data.id);
       // A forklift that unmounts under its driver puts the player back on foot.
       if (useForkliftDriveStore.getState().drivenId === data.id)
         useForkliftDriveStore.getState().exit();
@@ -1743,6 +1821,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           innerSteeringAngleRef: innerSteeringAngleRef.current,
           outerSteeringAngleRef: outerSteeringAngleRef.current,
           stoppedMirrorRef: stoppedMirrorRef.current,
+          drawnTurn: saveForkliftTurn(handling),
           workRef: { ...workRef.current },
           pickupStation: pickupStation ? { ...pickupStation.station } : null,
           dropoffStation: dropoffStation ? { ...dropoffStation.station } : null,
@@ -1756,6 +1835,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
         restore: (snapshot) => {
           // The snapshot holds no manual state: a restore puts the vehicle back
           // on autopilot at the captured route distance and the player on foot.
+          stopManualLift();
           if (useForkliftDriveStore.getState().drivenId === data.id)
             useForkliftDriveStore.getState().exit();
           manualModeRef.current = 'none';
@@ -1763,6 +1843,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           manualWorkRef.current = false;
           workEaseRef.current.active = false;
           rejoinBlendRef.current = null;
+          restoreForkliftTurn(handling, snapshot.drawnTurn);
           motionStateRef.current = snapshot.motionStateRef;
           actionMarkerIndexRef.current = snapshot.actionMarkerIndexRef;
           // Not in the snapshot: re-earned on the restored leg.
@@ -1842,7 +1923,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           replayPresentationRef.current();
         },
       }),
-    [data.id, pickupStation, dropoffStation]
+    [data.id, pickupStation, dropoffStation, handling, stopManualLift]
   );
 
   // The seat carries the camera, and the view turns with the truck: while
@@ -1851,7 +1932,11 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     const heading = vehicle.rotation.y;
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
-    const [seatX, seatY, seatZ] = FORKLIFT_SEAT_EYE;
+    const [seatX] = FORKLIFT_SEAT_EYE;
+    // The low tier's cab stands a little higher, and its driver with it (art D2).
+    const raised = seatDrawn && !authoredVehicleVisual;
+    const seatY = FORKLIFT_SEAT_EYE[1] + (raised ? FORKLIFT_COMPACT_LIFT.y : 0);
+    const seatZ = FORKLIFT_SEAT_EYE[2] + (raised ? FORKLIFT_COMPACT_LIFT.z : 0);
     camera.position.set(
       vehicle.position.x + cos * seatX + sin * seatZ,
       vehicle.position.y + seatY,
@@ -1888,13 +1973,20 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     // leave the tag as it is rather than reading through undefined.
     const renderRows = (state.size?.height ?? 0) * (state.viewport?.dpr ?? 1);
     if (labelGroup && renderRows > 0) {
-      labelGroup.visible = sceneTextLegible(
+      labelLegibleRef.current = sceneTextLegible(
         FORKLIFT_LABEL_FONT_SIZE,
         cameraDistanceRef.current,
         renderRows,
         (state.camera as THREE.PerspectiveCamera).fov ?? 50,
-        labelGroup.visible
+        numbered ? labelLegibleRef.current : labelGroup.visible
       );
+      // ART B8: the second half goes when B8 is on for good
+      labelGroup.visible = numbered
+        ? labelLegibleRef.current &&
+          forkliftNameShown(data.id, vehicle.position, state, pointedRef.current)
+        : labelLegibleRef.current;
+      // The bar names what is ridden along with (art H3), so no tag hangs in the picture.
+      if (useRideStore.getState().riding) labelGroup.visible = false;
     }
     if (distanceTier === 'close' && cameraDistanceRef.current > FORKLIFT_LOD_FAR_METRES) {
       setDistanceTier('far');
@@ -1952,11 +2044,14 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       manualModeRef.current = 'driven';
       manualHeadingRef.current = vehicle.rotation.y;
       rejoinBlendRef.current = null;
+      // The swing it was making ends here, with its lock: the wheels are the driver's.
+      restoreForkliftTurn(handling, null);
       actionCommittedRef.current = false;
       for (const [crossingId, owner] of crossingReservations) {
         if (owner === data.id) crossingReservations.delete(crossingId);
       }
     } else if (!drivenHere && manualModeRef.current === 'driven') {
+      stopManualLift();
       manualModeRef.current = 'lane';
       laneReturnRef.current = createLaneReturnState();
     }
@@ -1972,6 +2067,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       frame.segments = segments;
       frame.originGround = sampleWalkingGroundHeight(manualState.x, manualState.z, segments);
       const mode = manualModeRef.current;
+      frame.door = mode === 'driven' ? shutDockDoor(manualState, hasCargoRef.current) : null;
 
       let next = manualState;
       let manualYield = false;
@@ -2076,6 +2172,21 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           nearMissLatchRef.current = false;
         }
 
+        useForkliftDriveStore
+          .getState()
+          .setDriverHold(
+            stepDriverHold(
+              driverHoldRef.current,
+              next,
+              input.throttle,
+              manualYield,
+              hasCargoRef.current,
+              wallDelta,
+              manualBlocked,
+              staticObstruction
+            )
+          );
+
         // Its own pick or drop, lined up at one of its stations (D-060): the
         // driver's activation runs the autopilot's operation from here.
         let offerIndex = -1;
@@ -2147,16 +2258,30 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
               loadPhaseRef.current = 'aligning';
               stopReasonRef.current = 'load-operation';
               currentSpeedRef.current = 0;
+              stopManualLift();
               setCurrentOperation(operationRef.current);
               manualModeRef.current = 'none';
               manualStateRef.current = null;
               manualWorkRef.current = true;
               drive.setWorkOffer(null);
+              drive.setDriverHold(null);
               publishMotionTelemetry();
               return;
             }
           }
         }
+      }
+
+      const direction =
+        mode === 'driven' && audioReady && !emergency && !held && !audioManager.muted
+          ? Math.sign(next.forkHeight - manualState.forkHeight)
+          : 0;
+      if (direction !== manualLiftDirection.current) {
+        // Both play methods release the previous sound on reversal.
+        if (direction > 0) audioManager.playHydraulicLift(data.id, 2.5);
+        else if (direction < 0) audioManager.playHydraulicLower(data.id, 2.5);
+        else stopManualLift();
+        manualLiftDirection.current = direction;
       }
 
       // Not counted toward the layout's vehicle metres: a player's drive, and
@@ -2168,7 +2293,8 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       vehicle.rotation.y = next.heading;
       vehicle.rotation.z += (0 - vehicle.rotation.z) * poseResponse;
       vehicle.rotation.x +=
-        (THREE.MathUtils.clamp(-next.acceleration * 0.008, -0.025, 0.025) - vehicle.rotation.x) *
+        ((artOn('D3') ? 0 : THREE.MathUtils.clamp(-next.acceleration * 0.008, -0.025, 0.025)) -
+          vehicle.rotation.x) *
         poseResponse;
       steeringAngleRef.current = next.steeringAngle;
       innerSteeringAngleRef.current = next.innerSteeringAngle;
@@ -2466,12 +2592,20 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       // the forks' at engagement, and the station's again at release.
       if (action === 'pickup' && loadPose.cargoEngaged && !hasCargoRef.current) {
         hasCargoRef.current = true;
-        if (stationEntry) takeCargo(stationEntry.station);
+        if (stationEntry) {
+          takeCargo(stationEntry.station);
+          observePallet(stationEntry, true);
+        }
         setHasCargo(true);
+        if (audioReady) audioManager.playPalletContact?.(data.id, true);
       } else if (action === 'dropoff' && !loadPose.cargoEngaged && hasCargoRef.current) {
         hasCargoRef.current = false;
-        if (stationEntry) placeCargo(stationEntry.station);
+        if (stationEntry) {
+          placeCargo(stationEntry.station);
+          observePallet(stationEntry, false);
+        }
         setHasCargo(false);
+        if (audioReady) audioManager.playPalletContact?.(data.id, false);
       }
       cargoPresenceRef.current = stationEntry?.pose
         ? hasCargoRef.current
@@ -2502,6 +2636,19 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       vehicle.position.x = workX;
       vehicle.position.z = workZ;
       vehicle.rotation.y = workHeading;
+      if (artOn('D3')) {
+        const drawn = handleForkliftWork(handling, vehicle, routePlan, {
+          action,
+          seconds: operationTimerRef.current,
+          duration,
+          surface: work.surface ?? marker?.action.surfaceForkHeight ?? 0,
+          carryHeight: travelForkHeight(routePlan, work.markerDistance, true),
+          swing: !manualWorkRef.current && !ease.active,
+          work,
+        });
+        forkHeightRef.current = drawn.forkHeight + (ease.active ? ease.forkDelta * easeFade : 0);
+        mastTiltRef.current = drawn.mastTilt;
+      }
       currentSpeedRef.current = workSpeed;
       if (manualWorkRef.current && drivenHere) carrySeatCamera(state.camera, vehicle);
       positionRegistry.register(
@@ -2554,6 +2701,8 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           // Not while it turns standing: only the metres it drives fade it.
           seconds: work.spur ? 0 : -REJOIN_BLEND_SECONDS,
         };
+        if (leaveForkliftWork(handling, motionStateRef.current.wheelTravel))
+          rejoinBlendRef.current = null;
         // A raised surface keeps the forks at its height until the vehicle has backed off.
         forkHeightRef.current = travelForkHeight(routePlan, resume, hasCargoRef.current);
         mastTiltRef.current = resolveForkliftMastTilt('traveling', hasCargoRef.current);
@@ -2833,6 +2982,8 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
         startTravel: nextMotion.wheelTravel,
         seconds: 0,
       };
+      // What an earlier swing left over is in the blend now, and must not count twice.
+      restoreForkliftTurn(handling, null);
       nextMotion = { ...nextMotion, routeDistance: spurTurn.turnTo, x: twin.x, z: twin.z };
     }
     useLogisticsLayoutStore
@@ -2870,8 +3021,25 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     vehicle.position.x = nextMotion.x + (blend ? blend.x * blendFade : 0);
     vehicle.position.z = nextMotion.z + (blend ? blend.z * blendFade : 0);
     vehicle.rotation.y = nextMotion.heading;
-    vehicle.rotation.z += (targetRoll - vehicle.rotation.z) * poseResponse;
-    vehicle.rotation.x += (targetPitch - vehicle.rotation.x) * poseResponse;
+    // Under D3 the body rocks inside the vehicle (rockForklift), so the wheels stay down.
+    const rocks = artOn('D3');
+    if (!rocks) handling.turn = null;
+    else {
+      // A stop holds the swing where it is; it is still drawn there.
+      handleForkliftDeparture(
+        handling,
+        vehicle,
+        nextMotion,
+        emergencyStopped ? 0 : simulationDelta
+      );
+      // It wrote the position again, over the plant's own.
+      if (blend) {
+        vehicle.position.x += blend.x * blendFade;
+        vehicle.position.z += blend.z * blendFade;
+      }
+    }
+    vehicle.rotation.z += ((rocks ? 0 : targetRoll) - vehicle.rotation.z) * poseResponse;
+    vehicle.rotation.x += ((rocks ? 0 : targetPitch) - vehicle.rotation.x) * poseResponse;
     // Parked or waiting a while, the load goes down onto the floor and the
     // forks stay down; they come back up before it moves off.
     const standing =
@@ -2905,8 +3073,29 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
   useFrame(({ clock }, delta) => {
     const vehicle = ref.current;
     if (!vehicle) return;
+    const rocks = artOn('D3');
+    if (rocks) {
+      if (operationRef.current === 'traveling')
+        carryForkliftLoad(handling, hasCargoRef.current, forkHeightRef.current);
+      const { gameSpeed: pace } = useGameSimulationStore.getState();
+      const seconds =
+        isTabVisible && !isForkliftSimulationPaused(pace) && !isWorkplaceReplayRestoring()
+          ? Math.min(Math.max(delta, 0), 0.1) * plantTimeScale(pace)
+          : 0;
+      handling.body = bodyRef.current;
+      rockForklift(
+        handling,
+        vehicle,
+        operationRef.current === 'traveling' ? steeringAngleRef.current : 0,
+        manualModeRef.current !== 'none',
+        seconds
+      );
+      steeringAngleRef.current = handling.sway.steer;
+    } else levelForklift(handling);
     if (!crewSite) {
-      forkliftBoardable.set(data.id, operationRef.current === 'traveling');
+      const travelling = operationRef.current === 'traveling';
+      forkliftBoardable.set(data.id, travelling);
+      forkliftBoardingRefusal.set(data.id, travelling ? null : 'working');
       return;
     }
     const pose = crewLive.vehicle ?? (crewLive.vehicle = { x: 0, y: 0, z: 0, heading: 0 });
@@ -2957,19 +3146,24 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
     const crewActive = isForkliftCrewActive(crewLive, crewNowMs, delta * 1000);
     const crewPhase = crewActive ? crewLive.state?.phase : undefined;
     const operatorSeated = crewPhase === 'aboard' || crewPhase === 'wants-off';
-    forkliftBoardable.set(
-      data.id,
-      operationRef.current === 'traveling' &&
-        crewPhase !== 'boarding' &&
-        crewPhase !== 'alighting' &&
-        !(
-          operatorSeated &&
-          (crewLive.handover === null ||
-            forkliftEmergencyStop ||
-            emergencyDrillMode ||
-            useGameSimulationStore.getState().emergencyActive)
-        )
-    );
+    // The reason is what a walker beside it reads. In a stop or a drill it says
+    // only that the operator stays: the banner has the rest.
+    const refusal =
+      operationRef.current !== 'traveling'
+        ? 'working'
+        : crewPhase === 'boarding' || crewPhase === 'alighting'
+          ? 'changing'
+          : !operatorSeated
+            ? null
+            : forkliftEmergencyStop ||
+                emergencyDrillMode ||
+                useGameSimulationStore.getState().emergencyActive
+              ? 'operatorStays'
+              : crewLive.handover === null
+                ? 'noStepDown'
+                : null;
+    forkliftBoardable.set(data.id, refusal === null);
+    forkliftBoardingRefusal.set(data.id, refusal);
     crewLive.vehicleHeartbeat = crewNowMs;
     // The operator steers with it, and looks back over a shoulder while it
     // backs out of a pick or a drop (forkliftCrew.ts forkliftDriveCue).
@@ -2981,6 +3175,12 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
         loadPhaseRef.current === 'carrying' ||
         loadPhaseRef.current === 'withdrawing' ||
         loadPhaseRef.current === 'resetting');
+    if (rocks) controls.reversing = handling.sway.speed < -0.12;
+    // C3: read by the operator's hand (companyScene.ts); it changes nothing here.
+    if (artOn('C3')) controls.giving = stopReasonRef.current === 'pedestrian-yield';
+    drawnSpeedRef.current = rocks
+      ? handling.sway.speed
+      : currentSpeedRef.current * (controls.reversing ? -1 : 1);
     const root = crewLive.operatorRoot;
     const crew = crewLive.state;
     if (root && crew && isOperatorInCab(crew) && crewActive) {
@@ -2991,7 +3191,17 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       );
       root.position.set(...operatorSeatRef.current);
       root.rotation.y = pose.heading;
-      root.scale.setScalar(FORKLIFT_OPERATOR_SCALE[authoredVehicleVisual ? 'authored' : 'compact']);
+      root.scale.setScalar(forkliftOperatorScale(authoredVehicleVisual ? 'authored' : 'compact'));
+      if (rocks) {
+        const tier = authoredVehicleVisual ? 'authored' : 'compact';
+        rockWithForklift(handling, vehicle, root, forkliftOperatorSeat(tier));
+        handling.rider = true;
+      }
+    }
+    // Out of the cab, or with D3 off again, its operator is upright.
+    if (root && handling.rider && !(rocks && crew && isOperatorInCab(crew))) {
+      handling.rider = false;
+      root.rotation.set(0, root.rotation.y, 0);
     }
   });
 
@@ -3023,36 +3233,69 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
       ref={ref}
       name={data.id}
       onClick={handleClick}
-      onPointerOver={() => (document.body.style.cursor = 'pointer')}
-      onPointerOut={() => (document.body.style.cursor = 'auto')}
+      onPointerOver={() => {
+        pointedRef.current = true;
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        pointedRef.current = false;
+        document.body.style.cursor = 'auto';
+      }}
     >
-      {/* Forklift model - full detail when close, billboard when far */}
-      {distanceTier === 'close' ? (
-        <ForkliftModel
-          cargoPresenceRef={cargoPresenceRef}
-          isMoving={!motionStopped && !isOperating}
-          forkHeightRef={forkHeightRef}
-          mastTiltRef={mastTiltRef}
-          steeringAngleRef={steeringAngleRef}
-          innerSteeringAngleRef={innerSteeringAngleRef}
-          outerSteeringAngleRef={outerSteeringAngleRef}
-          grime={forkliftGrime}
-          load={loadKind}
-        />
-      ) : (
-        <ForkliftBillboard cargoPresenceRef={cargoPresenceRef} load={loadKind} />
-      )}
+      {/* What rocks on the tyres (art D3); level, it is only a group. */}
+      <group ref={bodyRef}>
+        {/* Forklift model - full detail when close, billboard when far */}
+        {distanceTier === 'close' ? (
+          <ForkliftModel
+            cargoPresenceRef={cargoPresenceRef}
+            isMoving={!motionStopped && !isOperating}
+            forkHeightRef={forkHeightRef}
+            mastTiltRef={mastTiltRef}
+            steeringAngleRef={steeringAngleRef}
+            innerSteeringAngleRef={innerSteeringAngleRef}
+            outerSteeringAngleRef={outerSteeringAngleRef}
+            grime={forkliftGrime}
+            load={loadKind}
+            handling={handling}
+            driven={driven}
+          />
+        ) : (
+          <ForkliftBillboard cargoPresenceRef={cargoPresenceRef} load={loadKind} />
+        )}
 
-      {/* Warning light - always mounted so the point-light count is constant;
-          its housing and wedge are drawn only in the close tier. The compact
-          (low) model's roof is at 2.13 m, so the 0.15 m housing centres at 2.205. */}
-      <WarningLight
-        isStopped={effectiveStopped}
-        isInCrossing={isInCrossing}
-        simulationPaused={simulationPaused}
-        height={FORKLIFT_BEACON.mountHeight[authoredVehicleVisual ? 'authored' : 'compact']}
-        showGeometry={distanceTier === 'close'}
-      />
+        {numbered && distanceTier === 'close' && (
+          <ForkliftNumber id={data.id} tier={authoredVehicleVisual ? 'authored' : 'compact'} />
+        )}
+
+        {/* Warning light - always mounted so the point-light count is constant;
+            its housing and wedge are drawn only in the close tier. The compact
+            (low) model's roof is at 2.13 m, so the 0.15 m housing centres at 2.205. */}
+        {roomyCab ? (
+          <ForkliftCabLamp
+            tier={authoredVehicleVisual ? 'authored' : 'compact'}
+            paused={simulationPaused || !isTabVisible}
+            visible={distanceTier === 'close'}
+          />
+        ) : (
+          // ART D1: goes when D1 is on for good
+          <WarningLight
+            isStopped={effectiveStopped}
+            isInCrossing={isInCrossing}
+            simulationPaused={simulationPaused}
+            height={FORKLIFT_BEACON.mountHeight[authoredVehicleVisual ? 'authored' : 'compact']}
+            showGeometry={distanceTier === 'close'}
+          />
+        )}
+      </group>
+
+      {roomyCab && distanceTier === 'close' && (
+        <ForkliftBlueSpot
+          speedRef={drawnSpeedRef}
+          paused={simulationPaused || !isTabVisible}
+          visible={!effectiveStopped}
+          blocked={spotBlocked}
+        />
+      )}
 
       {/* Fleet identity and operation status, rendered only when close */}
       {distanceTier === 'close' && (
@@ -3060,7 +3303,9 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           ref={labelGroupRef}
           position={[
             0,
-            forkliftBeaconLabelHeight(authoredVehicleVisual ? 'authored' : 'compact'),
+            (roomyCab ? forkliftCabLabelHeight : forkliftBeaconLabelHeight)(
+              authoredVehicleVisual ? 'authored' : 'compact'
+            ) + (artOn('endCars') ? LABEL_OVER_MAST : 0),
             0,
           ]}
           follow
@@ -3080,7 +3325,7 @@ const Forklift: React.FC<{ data: Forklift; onSelect?: (forklift: ForkliftData) =
           {/* Show operation status when loading/unloading */}
           {isOperating && (
             <Text
-              position={[0, 0.24, 0]}
+              position={[0, artOn('endCars') ? 0.27 : 0.24, 0]}
               fontSize={0.14}
               color={currentOperation === 'loading' ? '#22c55e' : '#f59e0b'}
               anchorX="center"

@@ -23,7 +23,7 @@ const MetricCard: React.FC<{
 }> = ({ label, value, detail, icon: Icon, accent }) => (
   <div className="millos-well rounded-xl p-3">
     <div className="flex items-center justify-between gap-3">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-300">
+      <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-slate-300">
         {label}
       </span>
       <Icon className={`h-4 w-4 ${accent}`} aria-hidden="true" />
@@ -106,7 +106,7 @@ export const AutonomyPanel: React.FC = () => {
   );
 
   return (
-    // ContextSidebar clips its body (`flex-1 overflow-hidden`), so the panel owns
+    // ContextSidebar clips its body (`flex-1 overflow-clip`), so the panel owns
     // its scroll root like its siblings. Working if the wheel reaches AgentCockpit.
     <div
       className="h-full space-y-4 overflow-y-auto overscroll-contain p-3"
@@ -203,7 +203,7 @@ export const AutonomyPanel: React.FC = () => {
                     type="button"
                     data-testid="autonomy-focus-alarmed"
                     onClick={() => dispatchFocusMachine(primaryAlarmedMachine.id)}
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 text-[0.6875rem] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <MapPin className="h-3 w-3" aria-hidden="true" />
                     {t('inspectMachine', { machine: primaryAlarmedMachine.name })}
@@ -221,7 +221,7 @@ export const AutonomyPanel: React.FC = () => {
                     type="button"
                     data-testid="autonomy-open-safety"
                     onClick={() => dispatchOpenWorkspace('safety')}
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-2 text-[0.6875rem] font-medium text-amber-200 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                     {t('openSafety')}

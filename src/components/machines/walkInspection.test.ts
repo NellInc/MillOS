@@ -27,6 +27,7 @@ import {
   gateTravel,
   modelGateCycle,
   packingStroke,
+  sampleSackFill,
   sampleTravel,
   siftedSample,
 } from '../../simulation/inspectionSample';
@@ -201,6 +202,19 @@ it('allows a model charge only while the slide has fully cleared the hopper', ()
   }
   expect(open).toBeGreaterThan(0);
   expect(open).toBeLessThan(25);
+});
+
+it('fills the sample sack only while the gate is clear, in either direction', () => {
+  for (let step = 0; step <= 50; step++) {
+    const progress = step / 50;
+    const fill = sampleSackFill(progress);
+    expect(fill).toBeCloseTo(1 - sampleSackFill(1 - progress));
+    if (gateClears(modelGateCycle(progress))) {
+      expect(fill).toBeGreaterThan(0);
+      expect(fill).toBeLessThan(1);
+    } else expect(fill).toBe(progress < 0.5 ? 0 : 1);
+  }
+  expect(sampleSackFill(0.5)).toBeCloseTo(0.5);
 });
 
 it('passes whole particles between the real wires, including their full turning radius', () => {

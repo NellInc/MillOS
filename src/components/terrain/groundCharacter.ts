@@ -39,6 +39,7 @@ import {
   FRONT_POND_APPROACH,
   FRONT_POND_RING,
   LAKE_APPROACH_PATH,
+  SCHOOL_GROUNDS,
   VILLAGE_REALM_PATCHES,
   VILLAGE_REALM_PATHS,
   WORLD_REALM_PATCHES,
@@ -46,6 +47,8 @@ import {
   type RealmPatch,
   type RealmPath,
 } from '../../constants/publicRealmLayout';
+import { artOn } from '../../runtime/artSwitches';
+import { STREETS_CHURCHYARD } from '../../constants/villageStreets';
 import { SPLAT_BOUNDS } from './terrainTypes';
 import {
   getDistanceToRiver,
@@ -55,6 +58,7 @@ import {
   VILLAGE_TERRACE,
 } from './splatMapGenerator';
 import { LAKE_BASIN } from './lakeBasin';
+import { lakeEdgeEarthAt } from './wornEarth';
 
 /** Texels across SPLAT_BOUNDS: the splat map's own grid, 0.547 m a texel. */
 export const GROUND_CHARACTER_SIZE = 1024;
@@ -126,7 +130,8 @@ const SLOPE_ENCODE = 2;
  * broken-ground look the grass relief had at 0.55. */
 const UNDULATION_RMS_SLOPE = 0.085;
 
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+// No branch here, and none at the rim of `chamferDistance`: the map asks both millions of times.
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = clamp01((x - e0) / (e1 - e0));
   return t * t * (3 - 2 * t);
@@ -241,12 +246,32 @@ const landmarkPatch = (
   };
 };
 
+/** ART finFields: null goes when finFields is on for good. */
+const FARM_TRACK = artOn('finFields')
+  ? landmarkPath(SITE_LAYOUT.landmarks.farm, FARM_REALM_PATHS[0])
+  : null;
+/** Bare earth under the wheels of whatever goes to the fields, 0 to 1; the track runs along z. */
+function rutWear({ start, end }: RealmPath, x: number, z: number, rag: number): number {
+  const off = Math.abs(x - start[0]);
+  if (off > 2.6) return 0;
+  const from = Math.min(start[1], end[1]),
+    to = Math.max(start[1], end[1]);
+  const ends = smoothstep(from - 1.5, from + 0.5, z) * (1 - smoothstep(to - 0.5, to + 1.5, z));
+  const wheel = Math.abs(off - 0.9 - 0.1 * Math.sin(z * 0.5));
+  return ends * (0.72 + 0.26 * rag) * (1 - smoothstep(0.24, 0.62 + 0.3 * rag, wheel));
+}
+
 function footPaths(): RealmPath[] {
   const { village, farm } = SITE_LAYOUT.landmarks;
   return [
     ...WORLD_REALM_PATHS.map(toWorldPath),
     ...VILLAGE_REALM_PATHS.map((p) => landmarkPath(village, p)),
-    ...FARM_REALM_PATHS.map((p) => landmarkPath(farm, p)),
+    // The farm track is two ruts with grass between them (finFields): `rutWear`.
+    ...(artOn('finFields') ? FARM_REALM_PATHS.slice(1) : FARM_REALM_PATHS).map((p) =>
+      landmarkPath(farm, p)
+    ),
+    // The barn's gravel ends where the paved track was: feet carry it on to the ruts.
+    ...(FARM_TRACK ? [{ start: [73.5, 128.4], end: [66.4, 128.4], width: 1.9 } as const] : []),
     ...FRONT_POND_APPROACH.map(fromVec3Path),
     fromVec3Path(LAKE_APPROACH_PATH),
     // The main walk from the front gate to the canal, and CANAL_WEST_PATH.
@@ -259,7 +284,13 @@ function footPaths(): RealmPath[] {
 
 function footPatches(): RealmPatch[] {
   const { village } = SITE_LAYOUT.landmarks;
-  return [...WORLD_REALM_PATCHES, ...VILLAGE_REALM_PATCHES.map((p) => landmarkPatch(village, p))];
+  // The school's yard is paved now, with grass along its walls: no bare earth (ART F8).
+  const worn = artOn('F8')
+    ? VILLAGE_REALM_PATCHES.filter((p) => p !== SCHOOL_GROUNDS)
+    : VILLAGE_REALM_PATCHES;
+  // And the churchyard is turf with a gravel way through it (finStreets).
+  const trodden = STREETS_CHURCHYARD ? worn.filter((p) => p.x !== 0 || p.z !== -40) : worn;
+  return [...WORLD_REALM_PATCHES, ...trodden.map((p) => landmarkPatch(village, p))];
 }
 
 /**
@@ -279,7 +310,15 @@ const WEAR_SPOTS: readonly (readonly [number, number, number, number])[] = [
   [74.2, 110.25, 2.6, 0.9],
   [68.8, 109.95, 2.4, 0.9],
   [63.65, 105.65, 2.8, 0.85],
-  [61.85, 114.75, 2, 0.7],
+  // endFarm: no feeder has stood there since; the hens' own ground by their ramp is bare instead.
+  ...(artOn('endFarm')
+    ? ([
+        [58.5, 124.6, 1.45, 0.95],
+        [57.2, 126.6, 1.05, 0.85],
+        [59.4, 122.6, 0.8, 0.75],
+        [60.2, 125.6, 0.9, 0.8],
+      ] as const)
+    : ([[61.85, 114.75, 2, 0.7]] as const)),
   [81.5, 122, 2.2, 0.75],
 ];
 
@@ -463,41 +502,25 @@ export function parcelAt(x: number, z: number): Parcel {
   return { site: best, use: a.use, edge, neighbour: second };
 }
 
-/** Two-pass 8-neighbour chamfer distance (metres) from every `true` texel. */
+/**
+ * Two-pass 8-neighbour chamfer distance (metres) from every `true` texel. The field has a rim
+ * of texels at `cap` round it, so no step has to ask whether it stands at the edge.
+ */
 function chamferDistance(mask: Uint8Array, n: number, texel: number, cap: number): Float32Array {
-  const d = new Float32Array(n * n);
-  for (let i = 0; i < n * n; i++) d[i] = mask[i] ? 0 : cap;
+  const w = n + 2;
+  const d = new Float32Array(w * w).fill(cap);
+  for (let i = 0; i < n * n; i++) if (mask[i]) d[(floor(i / n) + 1) * w + (i % n) + 1] = 0;
   const a = texel;
   const b = texel * Math.SQRT2;
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      let v = d[i];
-      if (v === 0) continue;
-      if (x > 0) v = Math.min(v, d[i - 1] + a);
-      if (y > 0) {
-        v = Math.min(v, d[i - n] + a);
-        if (x > 0) v = Math.min(v, d[i - n - 1] + b);
-        if (x < n - 1) v = Math.min(v, d[i - n + 1] + b);
-      }
-      d[i] = v;
-    }
-  }
-  for (let y = n - 1; y >= 0; y--) {
-    for (let x = n - 1; x >= 0; x--) {
-      const i = y * n + x;
-      let v = d[i];
-      if (v === 0) continue;
-      if (x < n - 1) v = Math.min(v, d[i + 1] + a);
-      if (y < n - 1) {
-        v = Math.min(v, d[i + n] + a);
-        if (x < n - 1) v = Math.min(v, d[i + n + 1] + b);
-        if (x > 0) v = Math.min(v, d[i + n - 1] + b);
-      }
-      d[i] = v;
-    }
-  }
-  return d;
+  for (let y = 1; y <= n; y++)
+    for (let x = 1, i = y * w + 1; x <= n; x++, i++)
+      d[i] = Math.min(d[i], d[i - 1] + a, d[i - w] + a, d[i - w - 1] + b, d[i - w + 1] + b);
+  for (let y = n; y >= 1; y--)
+    for (let x = n, i = y * w + n; x >= 1; x--, i--)
+      d[i] = Math.min(d[i], d[i + 1] + a, d[i + w] + a, d[i + w + 1] + b, d[i + w - 1] + b);
+  const inner = new Float32Array(n * n);
+  for (let y = 0, i = w + 1; y < n; y++, i += w) inner.set(d.subarray(i, i + n), y * n);
+  return inner;
 }
 
 /** Coarse grid for the smooth fields (relief, water, lawns), upsampled. */
@@ -529,7 +552,8 @@ function bakeGroundCharacter(): THREE.DataTexture {
     const b = splatData[i * 4 + 2];
     const a = splatData[i * 4 + 3];
     if (g + b > 127) paved[i] = 1;
-    else if (a > 110) foot[i] = 1;
+    // The lake's own wet margin is not a path: the grass and reeds by it stay lush.
+    else if (a > 110 && !lakeEdgeEarthAt(worldX(i % n), worldZ(Math.floor(i / n)))) foot[i] = 1;
   }
   // Footpath meshes, rasterised inside their own bounding boxes.
   const toPx = (x: number) => ((x - SPLAT_BOUNDS.minX) / spanX) * n - 0.5;
@@ -753,6 +777,7 @@ function bakeGroundCharacter(): THREE.DataTexture {
       let wear = 1 - smoothstep(0.15, 0.8 + 1.6 * rag, dFoot[i]);
       wear = Math.max(wear, (1 - smoothstep(0.05, 0.35 + 0.9 * rag, dPaved[i])) * 0.45);
       wear = Math.max(wear, parcelWear * open);
+      if (FARM_TRACK) wear = Math.max(wear, rutWear(FARM_TRACK, x, z, rag));
       // Indexed and squared-first: this runs a million times, and iterator
       // destructuring plus Math.hypot here cost seconds.
       for (let s = 0; s < rowSpots.length; s++) {
@@ -843,8 +868,13 @@ function bakeGroundCharacter(): THREE.DataTexture {
 }
 
 /** The baked map, shared by the terrain shader and the CPU lookups below. */
+// The hills' painting asks for this map too, in a worker that knows only the shipped switches,
+// and what a worker paints is kept by name: so a churchyard in turf has a name of its own.
 export const getGroundCharacterTexture = (): THREE.DataTexture =>
-  getTexture(`terrain-ground-character-v1-${GROUND_CHARACTER_SIZE}`, bakeGroundCharacter);
+  getTexture(
+    `terrain-ground-character-v1-${GROUND_CHARACTER_SIZE}${STREETS_CHURCHYARD ? '-turf' : ''}${artOn('finFields') ? '-ruts' : ''}`,
+    bakeGroundCharacter
+  );
 
 export interface GroundCharacter {
   /** 0 parched .. 0.5 ordinary meadow .. 1 lush. */
@@ -855,10 +885,18 @@ export interface GroundCharacter {
   wear: number;
 }
 
+/** The map's bytes, for as long as its name stands: every clump of grass asks, and the name took longer than the reading. */
+let bytes: Uint8Array | undefined;
+let bytesRutted = false;
 /** Ground character at world (x, z): the shader's own bilinear sample. */
 export function groundCharacterAt(x: number, z: number): GroundCharacter {
   const n = GROUND_CHARACTER_SIZE;
-  const data = getGroundCharacterTexture().image.data as Uint8Array;
+  const rutted = artOn('finFields');
+  if (!bytes || rutted !== bytesRutted) {
+    bytes = getGroundCharacterTexture().image.data as Uint8Array;
+    bytesRutted = rutted;
+  }
+  const data = bytes;
   const gx = ((x - SPLAT_BOUNDS.minX) / (SPLAT_BOUNDS.maxX - SPLAT_BOUNDS.minX)) * n - 0.5;
   const gy = ((z - SPLAT_BOUNDS.minZ) / (SPLAT_BOUNDS.maxZ - SPLAT_BOUNDS.minZ)) * n - 0.5;
   const cx = Math.min(Math.max(gx, 0), n - 1);

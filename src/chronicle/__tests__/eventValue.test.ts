@@ -23,6 +23,7 @@ import {
 import { EVENT_DECK } from '../eventDeck';
 import { CUSTOMERS } from '../customers';
 import { FORECASTS } from '../forecasts';
+import { POLICY_LADDERS } from '../governance';
 import { localizedNotice } from '../presentation';
 import { setLocale } from '../../i18n';
 import { INCIDENT_DEFINITIONS } from '../../stores/operationsCampaignStore';
@@ -148,6 +149,61 @@ describe('no beaten advice (4.4)', () => {
     );
   });
 
+  // CS6: about 52 t of stock stands between the mills and the packers, so a
+  // slower line ships the same and is no cost the player feels (D-082).
+  it('never asks a slower line as an answer’s only cost', () => {
+    const felt = (choice: ChronicleEventChoice, effect: ChronicleEventEffect) =>
+      (choice.cost?.fund ?? 0) > 0 ||
+      (choice.cost?.knowHow ?? 0) > 0 ||
+      (effect.fund ?? 0) < 0 ||
+      (effect.knowHow ?? 0) < 0 ||
+      (effect.modifier?.qualityPenalty ?? 0) > 0;
+    const unfelt = EVENT_DECK.flatMap((event) =>
+      event.choices.flatMap((choice) =>
+        [choice.effect, ...(choice.variants ?? []).map((variant) => variant.effect)]
+          .filter((effect) => (effect.modifier?.production ?? 1) < 1 && !felt(choice, effect))
+          .map(() => `${event.id}: ${choice.id}`)
+      )
+    );
+    expect(unfelt).toEqual([]);
+    for (const ladder of POLICY_LADDERS)
+      for (const rung of ladder.rungs)
+        expect(rung.effect.production ?? 1, `${ladder.id}: ${rung.label}`).toBeGreaterThanOrEqual(
+          1
+        );
+  });
+
+  it('charges each of the nine answers more than its slower line was worth (CS6)', () => {
+    const state = rich();
+    // What the engine gave each while a slower line was its price.
+    const before: Array<[string, string, number]> = [
+      ['evt-college-test-milling', 'run', 148],
+      ['evt-wet-intake', 'blend', 111],
+      ['evt-school-specks', 'tighten', -3],
+      ['evt-pest-sign', 'in-house', -2],
+      ['evt-inspector-visit', 'deep-clean', -102],
+      ['evt-growers-weighbridge', 'hill', 98],
+      ['evt-demand-response', 'shed', 76],
+      ['evt-court-sacks', 'blacklist', -1],
+      ['evt-cleaning-log', 'reclean', -62],
+    ];
+    for (const [eventId, choiceId, was] of before) {
+      const choice = EVENT_DECK.find((e) => e.id === eventId)!.choices.find(
+        (c) => c.id === choiceId
+      )!;
+      expect(choiceFundValue(state, choice), `${eventId}: ${choiceId}`).toBeLessThan(was - 5);
+    }
+  });
+
+  it('prices a grade penalty at the net it was measured to cost', () => {
+    const state = rich();
+    const note = EVENT_DECK.find((e) => e.id === 'evt-pest-sign')!.choices.find(
+      (c) => c.id === 'note'
+    )!;
+    // Two points for three shifts, at 506 net a point and the 0.70% share.
+    expect(choiceFundValue(state, note)).toBe(-21);
+  });
+
   it('never recommends an answer another one beats by more than 30 fund', () => {
     const state = rich();
     expect(EVENT_DECK.flatMap((event) => beaten(event, state))).toEqual([]);
@@ -180,7 +236,7 @@ describe('no beaten advice (4.4)', () => {
     setLocale('pt-BR');
     try {
       const local = localizedNotice(saved);
-      expect(local.title).toMatch(/: Cobrir o setor de moagem$/);
+      expect(local.title).toMatch(/: Colocar no setor de moagem$/);
       expect(local.body).not.toBe(saved.body);
     } finally {
       setLocale('en');

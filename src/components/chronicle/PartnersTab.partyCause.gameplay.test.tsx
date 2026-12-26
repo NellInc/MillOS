@@ -61,7 +61,7 @@ describe('organisations’ changes outside rulings', () => {
     const growers = within(screen.getByRole('group', { name: 'Growers’ cooperative' }));
     const changes = growers.getAllByRole('listitem');
     expect(changes).toHaveLength(3);
-    expect(changes[0]).toHaveTextContent('Warning acted on: Intake, any lot');
+    expect(changes[0]).toHaveTextContent('Warning carried out: Intake, any lot');
     expect(changes[0]).toHaveTextContent('-15');
     expect(changes[1]).toHaveTextContent('Intake: Contracted growers only');
     expect(changes[1]).toHaveTextContent('+6');
@@ -79,7 +79,7 @@ describe('organisations’ changes outside rulings', () => {
     render(<PartnersTab state={history()} />);
     const growers = screen.getByRole('group', { name: localizedStakeholderName('growers') });
     expect(within(growers).getAllByRole('listitem')).toHaveLength(3);
-    expect(growers).not.toHaveTextContent('Warning acted on');
+    expect(growers).not.toHaveTextContent('Warning carried out');
     expect(growers).not.toHaveTextContent('Contracted growers only');
     const federation = screen.getByRole('group', {
       name: localizedStakeholderName('federation'),

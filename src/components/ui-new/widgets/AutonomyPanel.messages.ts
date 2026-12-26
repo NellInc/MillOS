@@ -36,19 +36,20 @@ export const autonomyPanelMessages = defineMessages({
     forkliftsGrounded: 'The safety layer has grounded the forklifts.',
     forkliftsShare: 'Forklifts, docks, and crossings share reservations.',
     receivingSequence: 'Receiving sequence',
-    receivingDockState: (p: DockStateParams) => `Receiving dock state: ${p.status}.`,
+    receivingDockState: (p: DockStateParams) =>
+      `Receiving dock state: ${p.status === 'loading' ? 'unloading' : p.status}.`,
     shippingSequence: 'Shipping sequence',
     shippingDockState: (p: DockStateParams) => `Shipping dock state: ${p.status}.`,
     inspectMachine: 'Inspect {machine}',
     openSafety: 'Open Safety',
   },
   'pt-BR': {
-    plantStateTitle: 'Estado da planta autônoma',
+    plantStateTitle: 'Estado do moinho autônomo',
     readinessIndex: 'índice de prontidão',
     metricsLabel: 'Métricas de autonomia',
     activeAssets: 'Ativos em operação',
     activeAssetsDetail: (p: CountParams) =>
-      `${formatFixed(p.count, 0, 'pt-BR')} ${p.count === 1 ? 'precisa' : 'precisam'} de atenção de diagnóstico`,
+      `${formatFixed(p.count, 0, 'pt-BR')} ${p.count === 1 ? 'precisa' : 'precisam'} de diagnóstico`,
     throughput: 'Vazão',
     throughputDetail: 'sacos por hora de jogo',
     programme: 'Programa',
@@ -70,11 +71,11 @@ export const autonomyPanelMessages = defineMessages({
     forkliftsShare: 'Empilhadeiras, docas e cruzamentos compartilham reservas.',
     receivingSequence: 'Sequência de recebimento',
     receivingDockState: (p: DockStateParams) =>
-      `Estado da doca de recebimento: ${ptDockStatus(p.status)}.`,
+      `Estado da doca de recebimento: ${p.status === 'loading' ? 'descarregando' : ptDockStatus(p.status)}.`,
     shippingSequence: 'Sequência de expedição',
     shippingDockState: (p: DockStateParams) =>
       `Estado da doca de expedição: ${ptDockStatus(p.status)}.`,
     inspectMachine: 'Inspecionar {machine}',
-    openSafety: 'Abrir segurança',
+    openSafety: 'Abrir Segurança',
   },
 });

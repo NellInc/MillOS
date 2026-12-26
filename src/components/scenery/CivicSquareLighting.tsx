@@ -27,7 +27,13 @@ import { UPLIGHT_DECAY } from '../../shaders/interiorLighting';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { isWindDeformedMaterial } from './WindDriver';
 import { SKY_AFTERGLOW_STRENGTH } from '../environment/OptimizedSkySystem';
+import { END_SQUARE } from '../village/square/endSquare';
 
+/**
+ * endSquare moves the town hall's name board to its porch, where the square's posts light it. The
+ * lamp over the board's old place goes dark and has no fitting; its slot in the baked picture stays.
+ */
+const unlit = (lamp: (typeof CIVIC_LAMPS)[number]) => END_SQUARE && lamp.kind === 'sign';
 const lampGains = new Map(CIVIC_LAMPS.map((lamp) => [lamp.id, { value: 1 }]));
 const fittings: THREE.BufferGeometry[] = [];
 const lenses: THREE.BufferGeometry[] = [];
@@ -63,7 +69,7 @@ for (const lamp of CIVIC_LAMPS) {
       )
     );
     lenses.push(new THREE.BoxGeometry(0.016, 0.07, 0.09).translate(x, y, z));
-  } else if (lamp.kind === 'sign') {
+  } else if (lamp.kind === 'sign' && !unlit(lamp)) {
     fittings.push(
       new THREE.CylinderGeometry(0.06, 0.06, 3.6, 8).rotateZ(Math.PI / 2).translate(x, y + 0.075, z)
     );
@@ -98,32 +104,7 @@ export function exportCivicOccluders(scene: THREE.Scene) {
       )
     );
   }
-  scene.traverse((object) => {
-    const mesh = object as THREE.Mesh;
-    // `civicOccluder` keeps a mesh in the bake whatever its sun-shadow flag says. The lamp
-    // housings stopped casting sun shadows after the atlas was last baked and would have left
-    // the next bake with them: a garden uplight then lights the ground under its own cup.
-    if (!mesh.isMesh || !(mesh.castShadow || mesh.userData.civicOccluder)) return;
-    let ancestor: THREE.Object3D | null = object;
-    while (ancestor) {
-      if (
-        !ancestor.visible ||
-        ancestor.userData.dynamic ||
-        /worker|personnel|forklift|truck|bird|clock-hand/i.test(ancestor.name)
-      )
-        return;
-      ancestor = ancestor.parent;
-    }
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    if (
-      mesh instanceof THREE.SkinnedMesh ||
-      materials.some(
-        (m) => m.transparent || m.alphaTest > 0 || m.opacity < 0.99 || isWindDeformedMaterial(m)
-      )
-    ) {
-      exclusions.alphaOrMoving = (exclusions.alphaOrMoving ?? 0) + 1;
-      return;
-    }
+  const add = (mesh: THREE.Mesh) => {
     const position = mesh.geometry.getAttribute('position');
     if (!position) return;
     mesh.geometry.computeBoundingBox();
@@ -156,6 +137,41 @@ export function exportCivicOccluders(scene: THREE.Scene) {
       included++;
     }
     if (included) objects.push({ name: mesh.name, vertices: position.count, instances: included });
+  };
+  scene.traverse((object) => {
+    // What a leafy thing keeps still: the valley's trees hand over their boles and boughs,
+    // since bark and leaves are one cut-out mesh there and would be left out below.
+    const solid: THREE.Mesh[] = object.visible ? (object.userData.civicOccluders?.() ?? []) : [];
+    for (const part of solid) {
+      add(part);
+      part.geometry.dispose();
+    }
+    const mesh = object as THREE.Mesh;
+    // `civicOccluder` keeps a mesh in the bake whatever its sun-shadow flag says. The lamp
+    // housings stopped casting sun shadows after the atlas was last baked and would have left
+    // the next bake with them: a garden uplight then lights the ground under its own cup.
+    if (!mesh.isMesh || !(mesh.castShadow || mesh.userData.civicOccluder)) return;
+    let ancestor: THREE.Object3D | null = object;
+    while (ancestor) {
+      if (
+        !ancestor.visible ||
+        ancestor.userData.dynamic ||
+        /worker|personnel|forklift|truck|bird|clock-hand/i.test(ancestor.name)
+      )
+        return;
+      ancestor = ancestor.parent;
+    }
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (
+      mesh instanceof THREE.SkinnedMesh ||
+      materials.some(
+        (m) => m.transparent || m.alphaTest > 0 || m.opacity < 0.99 || isWindDeformedMaterial(m)
+      )
+    ) {
+      exclusions.alphaOrMoving = (exclusions.alphaOrMoving ?? 0) + 1;
+      return;
+    }
+    add(mesh);
   });
   return {
     convention: CIVIC_SHADOW_CONVENTION,
@@ -242,27 +258,53 @@ function CivicShadowAssembly({ texture }: { texture: THREE.Texture | null }) {
   const scene = useThree((s) => s.scene);
   const renderer = useThree((s) => s.gl);
   const installed = useMemo(() => new Set<THREE.Material>(), []);
+  const framesUntilSweepRef = React.useRef(30);
+  const sweepIntervalRef = React.useRef(30);
+  const quietSweepsRef = React.useRef(0);
   useLayoutEffect(() => {
     CIVIC_SHADOW_ATLAS.value = texture;
   }, [texture]);
-  const attach = React.useCallback(() => {
-    if (!texture) return;
+  const attach = React.useCallback((): number => {
+    if (!texture) return 0;
+    let added = 0;
     scene.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of materials) {
-        applyCivicLampShadows(material);
+        if (!material || installed.has(material)) continue;
+        if (applyCivicLampShadows(material)) added += 1;
         if (material instanceof THREE.MeshStandardMaterial) installed.add(material);
       }
     });
+    return added;
   }, [scene, texture, installed]);
-  useLayoutEffect(attach, [attach]);
-  let frames = 0;
+  useLayoutEffect(() => {
+    sweepIntervalRef.current = 30;
+    quietSweepsRef.current = 0;
+    framesUntilSweepRef.current = 30;
+    attach();
+  }, [attach]);
   useFrame(() => {
+    if (!texture) return;
     // Newly streamed or rebatch-cloned materials need the same composed hook.
-    // No graph walk per draw/frame; sweep every 30 rendered frames.
-    if (++frames % 30 === 0) attach();
+    // Exponential frame-count backoff once static batches settle eliminates perpetual 2 Hz sweeps.
+    framesUntilSweepRef.current -= 1;
+    if (framesUntilSweepRef.current > 0) return;
+    const added = attach();
+    const batchesSettled =
+      typeof document === 'undefined' ||
+      document.documentElement.dataset.millosStaticBatchesPending === '0';
+    if (added > 0 || !batchesSettled) {
+      quietSweepsRef.current = 0;
+      sweepIntervalRef.current = 30;
+    } else {
+      quietSweepsRef.current += 1;
+      if (quietSweepsRef.current >= 3) {
+        sweepIntervalRef.current = Math.min(480, sweepIntervalRef.current * 2);
+      }
+    }
+    framesUntilSweepRef.current = sweepIntervalRef.current;
   });
   useEffect(() => {
     if (!getRuntimeMode().benchmark) return;
@@ -340,7 +382,7 @@ export function CivicSquareLighting() {
           name={`civic-lamp:${lamp.id}`}
           gain={lampGains.get(lamp.id)}
           position={lamp.position}
-          intensity={disabled ? 0 : lamp.intensity}
+          intensity={disabled || unlit(lamp) ? 0 : lamp.intensity}
           distance={lamp.distance}
           color={CIVIC_LIGHT_COLOR}
           decay={lamp.kind === 'garden' ? UPLIGHT_DECAY : 2}

@@ -157,6 +157,16 @@ describe('resident tasks in both languages', () => {
     expect(missing).toEqual([]);
   });
 
+  it('says a person without a task is waiting for one, in the active language', () => {
+    const task =
+      'Representing the qualified Awaiting a qualified assignment agreement at a safe observation post';
+    setLocale('en');
+    expect(describeCommunityTask(task)).toBe('Awaiting a qualified assignment');
+    setLocale('pt-BR');
+    expect(describeCommunityTask(task)).toBe('Aguardando tarefa conforme a habilitação');
+    expect(describeCommunityTask(`Walking the safe route; ${task}`)).not.toContain('Awaiting');
+  });
+
   it('renders English as the scene writes it', () => {
     setLocale('en');
     for (const task of tasks.filter((t) => !/fictional shift agreement|Agreed:/.test(t)))

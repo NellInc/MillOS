@@ -7,12 +7,15 @@ import { defineMessages, formatFixed, formatGrouped } from '../i18n';
  * in each language. Machine designations are never translated.
  */
 type ProgrammeBell = { number: number; kg: number };
-type ServiceBell = { machine: string; minutes: number };
+/** `from` and `to` are an unsettled mill's range of minutes; a settled one's bell has `minutes` alone. */
+type ServiceBell = { machine: string; minutes: number; from?: number; to?: number };
 type MachineBell = { machine: string };
 type NumberBell = { number: number };
 type DispatchBell = { customer: string; minimum: number };
 type CustomerBell = { customer: string };
-type CommitmentBell = { number: number; kg: number; late: number; take?: number };
+/** `risk` counts the orders it puts at risk; a bell saved before it was carried has none. */
+type CommitmentBell = { number: number; kg: number; late: number; risk?: number; take?: number };
+type AdviceChange = { number: number; take: number; before?: number; risk?: number; net?: number };
 type ForfeitBell = { customer: string; minimum: number; best: number };
 /**
  * What the other answer would have cost, said by a "decide and tell me" bell:
@@ -37,10 +40,12 @@ type AskedBell = { asked: string; window: number } & Record<string, string | num
  */
 export const askWindow = (locale: 'en' | 'pt-BR', window: unknown): string => {
   if (typeof window !== 'number' || !Number.isFinite(window) || window <= 0) return '';
-  const minutes = formatFixed(Math.ceil(window), 0, locale);
+  const count = Math.ceil(window);
+  const minutes = formatFixed(count, 0, locale);
+  // Game minutes, said in full: at the standard pace ten of them pass in twenty seconds.
   return locale === 'en'
-    ? ` You have ${minutes} min to answer.`
-    : ` Você tem ${minutes} min para responder.`;
+    ? ` You have ${minutes} game ${count === 1 ? 'minute' : 'minutes'} to answer.`
+    : ` Você tem ${minutes} ${count === 1 ? 'minuto' : 'minutos'} de jogo para responder.`;
 };
 
 const askedLine = (locale: 'en' | 'pt-BR', p: AskedBell): string => {
@@ -96,6 +101,24 @@ const ptTime = (minutes: number) =>
     ? `${formatFixed(minutes, 0, 'pt-BR')} min`
     : `${formatFixed(minutes / 60, 1, 'pt-BR')} h`;
 
+const enRisk = (orders = 0) =>
+  orders <= 0
+    ? 'all on time'
+    : `${formatFixed(orders, 0, 'en')} ${orders === 1 ? 'order' : 'orders'} at risk of lateness`;
+const ptRisk = (orders = 0) =>
+  orders <= 0
+    ? 'tudo no prazo'
+    : `${formatFixed(orders, 0, 'pt-BR')} ${orders === 1 ? 'pedido' : 'pedidos'} em risco de atraso`;
+
+const enWhen = ({ minutes, from, to }: ServiceBell) =>
+  from === undefined || to === undefined
+    ? `about ${enTime(minutes)}`
+    : `${enTime(from)} to ${enTime(to)}`;
+const ptWhen = ({ minutes, from, to }: ServiceBell) =>
+  from === undefined || to === undefined
+    ? `cerca de ${ptTime(minutes)}`
+    : `${ptTime(from)} a ${ptTime(to)}`;
+
 export const partnerProposalMessages = defineMessages({
   en: {
     kindProgramme: 'Next programme',
@@ -135,6 +158,23 @@ export const partnerProposalMessages = defineMessages({
     truckDelay: '{chance}% chance the next grain truck is {time} late',
     net: 'net {amount}',
     delegationAsk: 'Ask me',
+    delegationGrade:
+      'Accept if the forecast meets every open flour order’s grade. Ask about blends and refusals.',
+    atPace: 'About {seconds} real seconds left',
+    clockPaused: 'Clock paused',
+    onExpiry: 'Automatic choice · {option}',
+    booked: 'Booked for intake · {option}',
+    hindsightCosts: 'Costs only',
+    hindsightEstimates: 'Estimates made afterwards',
+    bellAdviceChanged: (p: AdviceChange) => {
+      const change = p.take ? 'take it now' : 'wait';
+      const risk =
+        p.before !== undefined && p.risk !== undefined
+          ? ` Extra orders at risk went from ${formatFixed(p.before, 0, 'en')} to ${formatFixed(p.risk, 0, 'en')}.`
+          : '';
+      const net = p.net === undefined ? '' : ` Estimated net £${formatFixed(p.net, 2, 'en')}.`;
+      return `Programme ${formatFixed(p.number, 0, 'en')}, new advice: ${change}.${risk}${net}`;
+    },
     delegationDecide: 'Decide and tell me',
     proposalsHeading: 'Proposals',
     bellProposalTitle: 'Partner proposal',
@@ -142,14 +182,16 @@ export const partnerProposalMessages = defineMessages({
     bellProgrammeProposed: (p: ProgrammeBell) =>
       `Programme ${formatFixed(p.number, 0, 'en')} is offered: ${formatGrouped(p.kg, undefined, 'en')} kg. Partner: accept now.`,
     bellServiceProposed: (p: ServiceBell) =>
-      `${p.machine} is worn and will fail in about ${enTime(p.minutes)}. Partner: service now.`,
+      `${p.machine} is worn and will fail in ${enWhen(p)}. Partner: service now.`,
     bellServiceProposedAgain: (p: ServiceBell) =>
-      `A part has arrived. ${p.machine} will fail in about ${enTime(p.minutes)}. Partner: service now.`,
+      `A part has arrived. ${p.machine} will fail in ${enWhen(p)}. Partner: service now.`,
     bellServiceProposedAfterStop: (p: ServiceBell) =>
-      `The stop has cleared. ${p.machine} will fail in about ${enTime(p.minutes)}. Partner: service now.`,
+      `The stop has cleared. ${p.machine} will fail in ${enWhen(p)}. Partner: service now.`,
     bellProgrammeDecided: (p: NumberBell) =>
       `The partner accepted programme ${formatFixed(p.number, 0, 'en')}.`,
     bellServiceDecided: (p: MachineBell) => `The partner took ${p.machine} offline for service.`,
+    bellServiceWaits: (p: MachineBell) =>
+      `The partner asked for a service on ${p.machine}. It starts when Maintenance is back.`,
     bellProgrammeRefused: (p: NumberBell) =>
       `The partner could not accept programme ${formatFixed(p.number, 0, 'en')}.`,
     bellServiceRefused: (p: MachineBell) => `The partner could not service ${p.machine}.`,
@@ -157,16 +199,21 @@ export const partnerProposalMessages = defineMessages({
       `Flour under the ${p.customer} minimum of ${formatFixed(p.minimum, 0, 'en')} is at the dock. Partner: send it to another order.`,
     bellDispatchDecided: (p: CustomerBell) =>
       `The partner sent the truck. ${p.customer} waits for the next one.`,
+    bellDispatchHeld: (p: CustomerBell) => `The partner held the truck for ${p.customer}.`,
     kindCommitment: 'Next programme early',
     optionTake: 'Take it now',
     optionWait: 'Wait',
     reasonCommitment: 'Programme {number} can be taken now, beside the one running: {kg} kg.',
+    commitmentRush: 'Rush order: {customer}, {product}, due {time} after you take it.',
+    grade: 'grade {grade}',
+    gradeMinimum: 'minimum {minimum}',
+    shortOfWheat: 'too little wheat for the open flour orders',
     subjectCommitment: 'programme {number} early',
     bellCommitmentProposed: (p: CommitmentBell) => {
       const choice = p.take === 1 ? 'take it now' : 'wait';
       return p.late > 0
         ? `Programme ${formatFixed(p.number, 0, 'en')} can be taken now: ${formatGrouped(p.kg, undefined, 'en')} kg, about ${enTime(Math.round(p.late))} late in all. Partner: ${choice}.`
-        : `Programme ${formatFixed(p.number, 0, 'en')} can be taken now: ${formatGrouped(p.kg, undefined, 'en')} kg, all on time. Partner: ${choice}.`;
+        : `Programme ${formatFixed(p.number, 0, 'en')} can be taken now: ${formatGrouped(p.kg, undefined, 'en')} kg, ${enRisk(p.risk)}. Partner: ${choice}.`;
     },
     bellCommitmentTaken: (p: NumberBell) =>
       `The partner took programme ${formatFixed(p.number, 0, 'en')} beside the one running.`,
@@ -193,14 +240,16 @@ export const partnerProposalMessages = defineMessages({
     deciderPartner: 'The partner',
     deciderOperator: 'You',
     deciderAgent: 'An agent',
+    deciderNobody: 'No answer',
+    recordUnanswered:
+      'No answer on {subject}. {option}: {chosenCost}. {other} would have cost: {otherCost}.',
     recordLine:
-      '{decider} chose {option} for {subject}: {chosenCost}. {other} would have cost {otherCost}.',
+      '{decider} chose {option} for {subject}: {chosenCost}. {other} would have cost: {otherCost}.',
     recordOtherBetter: 'The other answer was better.',
+    answerGiven: '{decider} chose {option} for {subject}.',
+    answerAwaited: 'The result is due at {time}.',
     recordRefused: '{decider} chose {option} for {subject}, but it could not run.',
     hindsightHeading: 'Hindsight record',
-    hindsightScore: '{matched} / {judged} matched best',
-    hindsightOverrides: (p: { count: number; countText: string }) =>
-      `${p.countText} ${p.count === 1 ? 'override' : 'overrides'} beat partner`,
     hindsightChose: '{decider}: {option} ({cost})',
     hindsightMatched: 'Matched best',
     hindsightTied: 'Tied',
@@ -208,9 +257,10 @@ export const partnerProposalMessages = defineMessages({
   },
   'pt-BR': {
     kindProgramme: 'Próximo programa',
-    kindService: 'Manutenção da unidade',
+    kindService: 'Manutenção de máquina',
     kindDispatch: 'Caminhão na doca',
-    reasonDispatch: '{kg} kg de farinha testada estão abaixo do mínimo de {minimum} de {customer}.',
+    reasonDispatch:
+      '{kg} kg de farinha testada estão abaixo da nota mínima da {customer}, {minimum}.',
     optionSend: 'Despachar agora',
     reasonProgramme: 'Programa {number} oferecido: {kg} kg para três clientes.',
     reasonService: '{machine} está com desgaste e vai falhar em cerca de {time}.',
@@ -244,6 +294,24 @@ export const partnerProposalMessages = defineMessages({
     truckDelay: '{chance}% de chance de o próximo caminhão de grãos atrasar {time}',
     net: 'líquido {amount}',
     delegationAsk: 'Perguntar',
+    delegationGrade:
+      'Aceitar se a qualidade prevista atender a todos os pedidos de farinha em aberto. Perguntar antes de misturar ou recusar.',
+    atPace: 'Cerca de {seconds} segundos reais restantes',
+    clockPaused: 'Relógio pausado',
+    onExpiry: 'Escolha automática · {option}',
+    booked: 'Recebimento agendado · {option}',
+    hindsightCosts: 'Somente custos',
+    hindsightEstimates: 'Estimativas feitas depois',
+    bellAdviceChanged: (p: AdviceChange) => {
+      const change = p.take ? 'aceitar já' : 'esperar';
+      const risk =
+        p.before !== undefined && p.risk !== undefined
+          ? ` O número de pedidos adicionais em risco passou de ${formatFixed(p.before, 0, 'pt-BR')} para ${formatFixed(p.risk, 0, 'pt-BR')}.`
+          : '';
+      const net =
+        p.net === undefined ? '' : ` Saldo estimado de £${formatFixed(p.net, 2, 'pt-BR')}.`;
+      return `Programa ${formatFixed(p.number, 0, 'pt-BR')}, nova recomendação: ${change}.${risk}${net}`;
+    },
     delegationDecide: 'Decidir e avisar',
     proposalsHeading: 'Propostas',
     bellProposalTitle: 'Proposta do parceiro',
@@ -251,32 +319,39 @@ export const partnerProposalMessages = defineMessages({
     bellProgrammeProposed: (p: ProgrammeBell) =>
       `Programa ${formatFixed(p.number, 0, 'pt-BR')} oferecido: ${formatGrouped(p.kg, undefined, 'pt-BR')} kg. Parceiro: aceitar agora.`,
     bellServiceProposed: (p: ServiceBell) =>
-      `${p.machine} está com desgaste e vai falhar em cerca de ${ptTime(p.minutes)}. Parceiro: fazer manutenção agora.`,
+      `${p.machine} está com desgaste e vai falhar em ${ptWhen(p)}. Parceiro: fazer manutenção agora.`,
     bellServiceProposedAgain: (p: ServiceBell) =>
-      `Chegou uma peça. ${p.machine} vai falhar em cerca de ${ptTime(p.minutes)}. Parceiro: fazer manutenção agora.`,
+      `Chegou uma peça. ${p.machine} vai falhar em ${ptWhen(p)}. Parceiro: fazer manutenção agora.`,
     bellServiceProposedAfterStop: (p: ServiceBell) =>
-      `A parada terminou. ${p.machine} vai falhar em cerca de ${ptTime(p.minutes)}. Parceiro: fazer manutenção agora.`,
+      `A parada terminou. ${p.machine} vai falhar em ${ptWhen(p)}. Parceiro: fazer manutenção agora.`,
     bellProgrammeDecided: (p: NumberBell) =>
       `O parceiro aceitou o programa ${formatFixed(p.number, 0, 'pt-BR')}.`,
     bellServiceDecided: (p: MachineBell) => `O parceiro parou ${p.machine} para manutenção.`,
+    bellServiceWaits: (p: MachineBell) =>
+      `O parceiro pediu a manutenção de ${p.machine}. Ela começa quando a equipe voltar.`,
     bellProgrammeRefused: (p: NumberBell) =>
       `O parceiro não conseguiu aceitar o programa ${formatFixed(p.number, 0, 'pt-BR')}.`,
     bellServiceRefused: (p: MachineBell) =>
       `O parceiro não conseguiu fazer a manutenção de ${p.machine}.`,
     bellDispatchProposed: (p: DispatchBell) =>
-      `Há farinha abaixo do mínimo de ${formatFixed(p.minimum, 0, 'pt-BR')} de ${p.customer} na doca. Parceiro: enviá-la a outro pedido.`,
+      `Na doca há farinha abaixo da nota mínima da ${p.customer}, ${formatFixed(p.minimum, 0, 'pt-BR')}. Parceiro: enviá-la a outro pedido.`,
     bellDispatchDecided: (p: CustomerBell) =>
-      `O parceiro despachou o caminhão. ${p.customer} espera o próximo.`,
+      `O parceiro despachou o caminhão. A ${p.customer} espera o próximo.`,
+    bellDispatchHeld: (p: CustomerBell) => `O parceiro segurou o caminhão da ${p.customer}.`,
     kindCommitment: 'Próximo programa antecipado',
     optionTake: 'Aceitar já',
     optionWait: 'Esperar',
     reasonCommitment: 'O programa {number} pode ser aceito já, junto ao que está rodando: {kg} kg.',
+    commitmentRush: 'Pedido urgente: {customer}, {product}, prazo de {time} após o aceite.',
+    grade: 'nota {grade}',
+    gradeMinimum: 'mínimo {minimum}',
+    shortOfWheat: 'trigo insuficiente para os pedidos de farinha em aberto',
     subjectCommitment: 'o programa {number} antecipado',
     bellCommitmentProposed: (p: CommitmentBell) => {
       const choice = p.take === 1 ? 'aceitar já' : 'esperar';
       return p.late > 0
         ? `O programa ${formatFixed(p.number, 0, 'pt-BR')} pode ser aceito já: ${formatGrouped(p.kg, undefined, 'pt-BR')} kg, cerca de ${ptTime(Math.round(p.late))} de atraso no total. Parceiro: ${choice}.`
-        : `O programa ${formatFixed(p.number, 0, 'pt-BR')} pode ser aceito já: ${formatGrouped(p.kg, undefined, 'pt-BR')} kg, tudo no prazo. Parceiro: ${choice}.`;
+        : `O programa ${formatFixed(p.number, 0, 'pt-BR')} pode ser aceito já: ${formatGrouped(p.kg, undefined, 'pt-BR')} kg, ${ptRisk(p.risk)}. Parceiro: ${choice}.`;
     },
     bellCommitmentTaken: (p: NumberBell) =>
       `O parceiro aceitou o programa ${formatFixed(p.number, 0, 'pt-BR')} junto ao que está rodando.`,
@@ -290,27 +365,29 @@ export const partnerProposalMessages = defineMessages({
     optionForfeit: 'Abrir mão agora',
     optionKeep: 'Manter aberto',
     reasonForfeit:
-      'O pedido de {customer} está atrasado, e o melhor que a linha produz é {best}, abaixo do mínimo de {minimum}.',
-    subjectForfeit: 'o pedido de {customer}',
+      'O pedido da {customer} está atrasado, e o melhor que a linha produz é {best}, abaixo do mínimo de {minimum}.',
+    subjectForfeit: 'o pedido da {customer}',
     bellForfeitProposed: (p: ForfeitBell) =>
-      `O melhor que a linha produz é ${formatFixed(p.best, 1, 'pt-BR')}, abaixo do mínimo de ${formatFixed(p.minimum, 0, 'pt-BR')} de ${p.customer}. Parceiro: abrir mão do pedido agora.`,
+      `O melhor que a linha produz é ${formatFixed(p.best, 1, 'pt-BR')}, abaixo da nota mínima da ${p.customer}, ${formatFixed(p.minimum, 0, 'pt-BR')}. Parceiro: abrir mão do pedido agora.`,
     bellForfeitDecided: (p: CustomerBell) =>
-      `O parceiro abriu mão do pedido de ${p.customer}, que a linha não consegue fazer.`,
+      `O parceiro abriu mão do pedido da ${p.customer}, que a linha não consegue fazer.`,
     bellForfeitRefused: (p: CustomerBell) =>
-      `O parceiro não conseguiu abrir mão do pedido de ${p.customer}.`,
+      `O parceiro não conseguiu abrir mão do pedido da ${p.customer}.`,
     subjectProgramme: 'o programa {number}',
-    subjectDispatch: 'o caminhão de {customer}',
+    subjectDispatch: 'o caminhão da {customer}',
     deciderPartner: 'O parceiro',
     deciderOperator: 'Você',
     deciderAgent: 'Um agente',
+    deciderNobody: 'Sem resposta',
+    recordUnanswered:
+      'Sem resposta sobre {subject}. {option}: {chosenCost}. {other} teria custado: {otherCost}.',
     recordLine:
-      '{decider} escolheu {option} para {subject}: {chosenCost}. {other} teria custado {otherCost}.',
+      '{decider} escolheu {option} para {subject}: {chosenCost}. {other} teria custado: {otherCost}.',
     recordOtherBetter: 'A outra resposta era melhor.',
+    answerGiven: '{decider} escolheu {option} para {subject}.',
+    answerAwaited: 'O resultado sai às {time}.',
     recordRefused: '{decider} escolheu {option} para {subject}, mas não foi possível executar.',
     hindsightHeading: 'Histórico em retrospecto',
-    hindsightScore: '{matched} / {judged} no melhor resultado',
-    hindsightOverrides: (p: { count: number; countText: string }) =>
-      `${p.countText} ${p.count === 1 ? 'escolha sua superou' : 'escolhas suas superaram'} o parceiro`,
     hindsightChose: '{decider}: {option} ({cost})',
     hindsightMatched: 'Melhor escolha',
     hindsightTied: 'Empate',

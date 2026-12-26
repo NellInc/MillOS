@@ -29,8 +29,11 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS } from '../../utils/modelLoader';
+import { applyRainCoat } from '../../shaders/rainCoat';
+import { applySeasonRoofs } from '../../shaders/seasonShade';
 import ErrorBoundary from '../ErrorBoundary';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { shownPace } from '../../runtime/openingHour';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 import { getWindmillAngularSpeed } from '../../simulation/ambientWorld';
@@ -47,6 +50,7 @@ import {
   WINDMILL_RENDER_PARS,
   WINDMILL_RENDER_VERTEX,
 } from './windmillDressing';
+import { WINDMILL_TURN } from '../../shaders/lakeShore';
 
 /** Mesh-local Y of the sail axis. */
 export const SAIL_HUB_Y = 0.0948;
@@ -244,6 +248,8 @@ export function prepareWindmillModel(scene: THREE.Group, angle: THREE.IUniform<n
       injectTowerRender(shader);
     };
     material.customProgramCacheKey = () => `${SAIL_CACHE_KEY}_${TOWER_RENDER_KEY}`;
+    applyRainCoat(material);
+    applySeasonRoofs(material, '1.0 - aSailWeight');
     mesh.material = material;
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (shader) => injectSailRotation(shader, angle);
@@ -515,7 +521,7 @@ export const GeneratedWindmillModel: React.FC = () => {
   useFrame((_state, delta) => {
     const { gameDay, gameTime, gameSpeed, weather, isTabVisible } =
       useGameSimulationStore.getState();
-    if (!reducedMotion && isTabVisible && gameSpeed > 0) {
+    if (!reducedMotion && isTabVisible && shownPace(gameSpeed) > 0) {
       const atmosphere = sampleAtmosphere(gameDay, gameTime, weather, atmosphereRef.current);
       windAngle.current =
         (windAngle.current - Math.min(delta, 0.1) * getWindmillAngularSpeed(atmosphere.wind)) %
@@ -526,6 +532,7 @@ export const GeneratedWindmillModel: React.FC = () => {
     const degrees = open ? useWindmillLearningStore.getState().sailDegrees : null;
     angleRef.current.value =
       degrees === null ? windAngle.current : -THREE.MathUtils.degToRad(degrees);
+    WINDMILL_TURN.value = angleRef.current.value;
   }, -1);
 
   return (

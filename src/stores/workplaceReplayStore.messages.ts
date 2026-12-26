@@ -47,6 +47,7 @@ export const workplaceReplayStoreMessages = defineMessages({
     openOrderRequired:
       'Select an open, quality-qualified customer order without a recovery challenge.',
     captureFirst: 'Capture a paused starting situation first.',
+    firstDeliveryFirst: 'A replay starts after the first delivery.',
     knownCharter: 'Choose a known charter.',
     sceneChanged: 'The scene changed. Reloading or remounting invalidates an in-memory checkpoint.',
     materialSessionChanged:
@@ -70,10 +71,10 @@ export const workplaceReplayStoreMessages = defineMessages({
   },
   'pt-BR': {
     soloOnly:
-      'A reprodução pareada só funciona em Encenação individual: as vezes dos participantes não podem agir durante uma reprodução.',
+      'A reprodução pareada só funciona em Encenação individual: os participantes não podem jogar na sua vez durante uma reprodução.',
     pauseFirst: 'Pause a simulação antes de capturar ou voltar no tempo.',
     safetyHold:
-      'Resolva primeiro a retenção de segurança do local. A reprodução não pode anular a autoridade de emergência.',
+      'Resolva primeiro a retenção de segurança do moinho. A reprodução não pode anular a autoridade de emergência.',
     localControlOnly:
       'A reprodução só está disponível com controle local da simulação, nunca com SCADA ao vivo ou híbrido.',
     labTestRunning: 'Conclua o teste de laboratório atual antes de capturar ou voltar no tempo.',
@@ -82,25 +83,26 @@ export const workplaceReplayStoreMessages = defineMessages({
     gameModeOnly: 'Escolha o modo Jogo para uma reprodução operacional.',
     recoveryOwed:
       'Conceda todo o tempo de recuperação devido antes de voltar no tempo. A devolução desse tempo não pode ser apagada.',
-    seedRange: 'Escolha uma semente inteira de 1 a {max}.',
+    seedRange: 'Escolha para o cenário um número inteiro de 1 a {max}.',
     untouchedStart:
       'Capture uma discussão inicial ainda intocada. Conclua e registre esta execução primeiro.',
     waitForScene: (p: { missing: string }) =>
       `Aguarde a cena local completa: ${sceneParts(p.missing, PT_PARTS, 'empilhadeira')}.`,
     openOrderRequired:
-      'Selecione um pedido de cliente em aberto, qualificado pela qualidade e sem desafio de recuperação.',
+      'Selecione um pedido de cliente em aberto, aprovado pela qualidade e sem desafio de recuperação.',
     captureFirst: 'Capture primeiro uma situação inicial pausada.',
+    firstDeliveryFirst: 'A reprodução começa depois da primeira entrega.',
     knownCharter: 'Escolha um estatuto conhecido.',
     sceneChanged:
-      'A cena mudou. Recarregar ou remontar invalida um ponto de controle mantido na memória.',
+      'A cena mudou. Recarregar a página ou remontar a cena invalida um ponto salvo só na memória.',
     materialSessionChanged:
       'A sessão de material mudou. Comece um novo experimento a partir de uma discussão ainda intocada.',
     finishCurrentShift: 'Conclua e registre o turno atual antes de iniciar outra reprodução.',
     restorationFailed:
-      'A restauração falhou. A situação anterior foi restaurada; capture um novo ponto de controle.',
+      'A restauração falhou. A situação anterior foi restaurada; capture um novo ponto salvo.',
     rollbackFailed:
-      'A restauração e a reversão falharam. O jogo continua pausado; ponto de controle desativado. Recarregue antes de outro experimento. Os comprovantes revisados continuam disponíveis.',
-    startRunFirst: 'Inicie uma execução a partir do ponto de controle antes de registrar.',
+      'A restauração e a reversão falharam. O jogo continua pausado; ponto salvo desativado. Recarregue a página antes de outro experimento. Os comprovantes revisados continuam disponíveis.',
+    startRunFirst: 'Inicie uma execução a partir do ponto salvo antes de registrar.',
     alreadyRetained:
       'A revisão desta execução já foi guardada. Reproduza um estatuto para registrar outra execução.',
     matchedEvidenceLocal:
@@ -112,8 +114,8 @@ export const workplaceReplayStoreMessages = defineMessages({
     finishAgreement:
       'Conclua o acordo e conceda a recuperação devida antes de encerrar o experimento.',
     reportScope:
-      'Execuções sintéticas e locais do jogo; variações reais do registro contábil, sem alegação de eficácia para trabalhadores reais.',
+      'Execuções simuladas e locais do jogo; variações reais dos registros, sem alegação de eficácia para trabalhadores reais.',
     reportLimits:
-      'As condições iniciais são as mesmas. O movimento dos veículos depende dos quadros e pode variar entre execuções. Compare o tempo decorrido e o tempo de acordo; nenhum vencedor nem índice de confiança é inferido. Pontos de controle brutos e consentimentos nunca são exportados.',
+      'As condições iniciais são as mesmas. O movimento dos veículos depende dos quadros e pode variar entre execuções. Compare o tempo decorrido e o tempo de acordo; nenhum vencedor nem índice de confiança é inferido. Pontos salvos brutos e consentimentos nunca são exportados.',
   },
 });

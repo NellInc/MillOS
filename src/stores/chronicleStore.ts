@@ -8,8 +8,12 @@
  * is signed, so benchmarks and captures see the plant unchanged.
  */
 import { create } from 'zustand';
+import { onPlantRollback } from '../systems/plantStep';
 import { persist } from 'zustand/middleware';
 import { safeJSONStorage } from './storage';
+import { announceChronicleResults } from './chronicleResults';
+import { fileEndedChronicle } from './keptChroniclesStore';
+import { isBenchmarkRuntime } from '../runtime/runtimeMode';
 import { useOperationsCampaignStore, type ShiftCampaignReport } from './operationsCampaignStore';
 import { useGameSimulationStore } from './gameSimulationStore';
 import { OPERATOR_CONTROL_SOURCE, useQCLabStore } from './qcLabStore';
@@ -18,8 +22,10 @@ import { energyTariffPerKwh } from '../utils/energyCalculations';
 import { useKnowledgeStore } from './knowledgeStore';
 import { useWorkplaceStore } from './workplaceStore';
 import { campaignOutcomes } from '../simulation/workplaceCampaign';
+import { readKnowledge } from '../simulation/unsettled';
 import type { WorkplaceState } from '../types/workplace';
 import { EVENT_DECK } from '../chronicle/eventDeck';
+import { answerLevelOffer } from '../chronicle/levelOffer';
 import { chronicleEffect, NEUTRAL_EFFECT } from '../chronicle/effects';
 import { newCharterSeed } from '../chronicle/rng';
 import { initialStakeholders } from '../chronicle/stakeholders';
@@ -127,13 +133,24 @@ interface ChronicleStore {
   setDeferredPrompts: (ids: string[]) => void;
   /**
    * The temper answers booked, by their card (`<charter seed>:<subject>`),
-   * with what each booked for drying; saved with the Chronicle, which saves
-   * at once while the plant saves every 5 s. A reload between the two saves
-   * restores the plant from before an answer the Chronicle already holds, and
-   * the card is answered again: `answerTemper` then books nothing twice
-   * (review 2). The latest TEMPER_ANSWERS_KEPT are kept.
+   * with what each booked for drying; saved with the Chronicle. The builds
+   * published up to December 2026 saved that at once and the plant every 5 s: a
+   * reload between the two restores the plant from before an answer the
+   * Chronicle already holds, and the card is answered again. `answerTemper`
+   * then books nothing twice (review 2). The latest TEMPER_ANSWERS_KEPT are kept.
    */
   temperAnswers: TemperAnswerRecord[];
+  /**
+   * The ending is due: set when the last shift closes and cleared when its
+   * dialog first shows, so a reload does not tell it again. Saved, so an ending
+   * held back (a drill, a walk) still shows after one. A save from before it
+   * has none, and an old ending is not news.
+   */
+  endingDue: boolean;
+  /** The ending is on screen. Not persisted. */
+  endingOpen: boolean;
+  showEnding: () => void;
+  closeEnding: () => void;
   /** The answer already booked for a temper card, or undefined. */
   temperAnswerFor: (key: string) => TemperAnswerRecord | undefined;
   startQuiz: (questionIds: string[]) => void;
@@ -175,6 +192,8 @@ interface ChronicleStore {
   stepTemper: (minute: number) => void;
   suppress: (method?: 'suppress' | 'by_hand') => void;
   setDelegation: (level: DelegationLevel) => void;
+  /** The player's answer to the partner's offer about its own level (chronicle/levelOffer.ts). */
+  answerLevelOffer: (yes: boolean) => void;
   acceptTraining: () => void;
   readNote: (noteId: string) => void;
   /** The Notes tab is open: clear its badge without reading anything. */
@@ -263,9 +282,11 @@ function nowMinute(): number {
  * the plant's counters, so a batch is keyed by the plant run (the material
  * session id, which a saved session keeps) as the campaign's batch credit is.
  */
-function qcTestKeys(): ShiftCloseEvidence['qcTests'] {
+export function qcTestKeys(
+  history = useQCLabStore.getState().qcLab.testHistory
+): ShiftCloseEvidence['qcTests'] {
   const run = useMaterialFlowStore.getState().sessionId;
-  return useQCLabStore.getState().qcLab.testHistory.map((test) => {
+  return history.map((test) => {
     const ts = new Date(test.timestamp).getTime();
     return {
       id: `${test.id}@${Number.isFinite(ts) ? ts : 0}`,
@@ -452,6 +473,14 @@ export const useChronicleStore = create<ChronicleStore>()(
             : [],
         }),
       temperAnswers: [],
+      endingDue: false,
+      endingOpen: false,
+      showEnding: () => {
+        if (get().endingDue) set({ endingDue: false, endingOpen: true });
+      },
+      closeEnding: () => {
+        if (get().endingDue || get().endingOpen) set({ endingDue: false, endingOpen: false });
+      },
       temperAnswerFor: (cardKey) => {
         const key = `${get().chronicle.charter?.seed ?? 0}:${cardKey}`;
         return get().temperAnswers.find((answer) => answer.key === key);
@@ -514,11 +543,16 @@ export const useChronicleStore = create<ChronicleStore>()(
         });
         apply(step);
         const latest = campaign.reports.at(-1);
-        if (latest)
-          set({ chronicle: { ...get().chronicle, lastReportEndedAt: latest.endedAtMinute } });
+        set({
+          chronicle: {
+            ...get().chronicle,
+            signedAtMinute: nowMinute(),
+            ...(latest ? { lastReportEndedAt: latest.endedAtMinute } : {}),
+          },
+        });
         // Instance ids restart with each charter: no deferral carries over.
         // Nor does a temper answer of an earlier charter (review 2).
-        set({ deferredPrompts: [], temperAnswers: [] });
+        set({ deferredPrompts: [], temperAnswers: [], endingDue: false, endingOpen: false });
         _wasPaused = false;
       },
 
@@ -530,6 +564,8 @@ export const useChronicleStore = create<ChronicleStore>()(
           quiz: null,
           deferredPrompts: [],
           temperAnswers: [],
+          endingDue: false,
+          endingOpen: false,
           chronicle: {
             ...createInitialState(),
             unlockedNotes: current.unlockedNotes,
@@ -545,15 +581,21 @@ export const useChronicleStore = create<ChronicleStore>()(
       observe: (paused) => {
         const state = get().chronicle;
         if (state.status !== 'active') return;
+        const wasPaused = _wasPaused;
+        const incidents = _lastIncidents;
+        onPlantRollback(() => {
+          _wasPaused = wasPaused;
+          _lastIncidents = incidents;
+        });
         const campaign = useOperationsCampaignStore.getState();
         const latest = campaign.reports.at(-1);
         if (paused || _wasPaused) {
           // Replays and improvement trials own the clock: what happens in them
           // is not history. Re-baseline on each new report while paused, and
           // once more as the pause ends to absorb its tests and shipments.
-          // A replay rewinds the plant without saving it, while the chronicle saves
-          // at once: a baseline moved back mid-pause outlives a reload, which then
-          // credits the restored report again. Only the pause's end moves it back.
+          // A replay rewinds the plant without saving it, so a baseline moved back
+          // mid-pause must not outlive a reload, which would credit the restored
+          // report again. Only the pause's end moves it back.
           const ending = !paused;
           _wasPaused = paused;
           const forward =
@@ -581,7 +623,13 @@ export const useChronicleStore = create<ChronicleStore>()(
           }
         }
         if (!latest || latest.id === get().chronicle.lastReportId) return;
-        apply(closeShift(get().chronicle, evidenceFor(latest), EVENT_DECK));
+        const before = get().chronicle;
+        apply(closeShift(before, evidenceFor(latest), EVENT_DECK));
+        announceChronicleResults(before, get().chronicle);
+        if (get().chronicle.status === 'ended' && !isBenchmarkRuntime()) {
+          set({ endingDue: true });
+          fileEndedChronicle(get().chronicle);
+        }
         // A fire this close started is the delegated partner's to answer at once;
         // waiting for the next tick would open the fire dialog for one tick.
         const closed = get().chronicle;
@@ -670,6 +718,7 @@ export const useChronicleStore = create<ChronicleStore>()(
       suppress: (method = 'suppress') =>
         apply(suppressFire(get().chronicle, nowMinute(), 'player', method)),
       setDelegation: (level) => apply(setDelegation(get().chronicle, level)),
+      answerLevelOffer: (yes) => apply(answerLevelOffer(get().chronicle, yes, EVENT_DECK)),
       acceptTraining: () => set({ chronicle: acceptTraining(get().chronicle) }),
       readNote: (noteId) => set({ chronicle: markNoteRead(get().chronicle, noteId) }),
       seeNotes: () => {
@@ -698,9 +747,16 @@ export const useChronicleStore = create<ChronicleStore>()(
         chronicle: state.chronicle,
         deferredPrompts: state.deferredPrompts,
         temperAnswers: state.temperAnswers,
+        endingDue: state.endingDue,
       }),
-      merge: (persisted, current) => {
+      // A chronicle that ended before endings were kept is filed as it loads, so
+      // the next charter does not lose it. It is a record, never an ending to show.
+      onRehydrateStorage: () => (state) => {
+        if (state) fileEndedChronicle(state.chronicle);
+      },
+      merge: (persisted, initial) => {
         const persistedObj = isRecord(persisted) ? persisted : null;
+        const current = { ...initial, endingDue: false, endingOpen: false };
         const restored = persistedObj?.chronicle as Partial<ChronicleState> | undefined;
         const savedDeferrals = persistedObj?.deferredPrompts;
         const deferredPrompts = Array.isArray(savedDeferrals)
@@ -737,6 +793,7 @@ export const useChronicleStore = create<ChronicleStore>()(
           chronicle.delegation === 3
             ? chronicle.delegation
             : base.delegation;
+        if (!Number.isInteger(chronicle.levelAnsweredShift)) delete chronicle.levelAnsweredShift;
         for (const key of Object.keys(base) as Array<keyof ChronicleState>) {
           if (Array.isArray(base[key]) && !Array.isArray(chronicle[key]))
             (chronicle as unknown as Record<string, unknown>)[key] = base[key];
@@ -775,6 +832,7 @@ export const useChronicleStore = create<ChronicleStore>()(
             (id): id is string => typeof id === 'string'
           );
         else delete chronicle.orderForfeited;
+        if (!Number.isFinite(restored.signedAtMinute)) delete chronicle.signedAtMinute;
         // What each plan's avoided cost brought (item 4.3): absent before it was
         // kept, which is none; an entry without finite figures is dropped.
         if (isRecord(restored.planSavings)) {
@@ -849,6 +907,25 @@ export const useChronicleStore = create<ChronicleStore>()(
           const { length, ...charter } = chronicle.charter;
           chronicle.charter = length === 'short' ? { ...charter, length } : charter;
         }
+        // An unsettled mill (GW1) saves its temper and what has been found out;
+        // absent, or anything else, is the settled one every older save is.
+        if (isRecord(chronicle.charter) && 'mill' in chronicle.charter) {
+          const { mill, ...charter } = chronicle.charter;
+          chronicle.charter = mill === 'unsettled' ? { ...charter, mill } : charter;
+        }
+        if ('unsettled' in chronicle) chronicle.unsettled = readKnowledge(chronicle.unsettled);
+        const promise = chronicle.wetPromise;
+        if (
+          promise !== undefined &&
+          (!isRecord(promise) ||
+            !Number.isInteger(promise.shift) ||
+            promise.shift < 1 ||
+            promise.shift > chronicle.shift ||
+            !Number.isFinite(promise.kg) ||
+            promise.kg <= 0 ||
+            (promise.route !== 'dry-first' && promise.route !== 'meters'))
+        )
+          delete chronicle.wetPromise;
         // Where an Inspection run broke (item 4.5): absent before it, and dropped
         // if it has not the shape the failure notice reads.
         chronicle.trials = chronicle.trials
@@ -959,6 +1036,7 @@ export const useChronicleStore = create<ChronicleStore>()(
           chronicle: chronicle.status === 'ended' ? settleUnfinishedInstalls(chronicle) : chronicle,
           deferredPrompts,
           temperAnswers,
+          endingDue: chronicle.status === 'ended' && persistedObj?.endingDue === true,
         };
       },
     }

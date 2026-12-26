@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { setLocale } from '../../../i18n';
 import { customerFit, flourProfile } from '../../../simulation/flourProfile';
@@ -81,7 +81,8 @@ it('compares released flour on bench and operator readings without allocating st
   const history = () => useQCLabStore.getState().qcLab.testHistory;
   expect(history()[0]).toMatchObject({ ashContent, particleSize, damagedStarch, grade: 'A' });
   render(<BatchGenealogySection />);
-  fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Test batch/ }));
+  act(() => stepLabBench(BENCH_TEST_MINUTES, [], () => false));
   expect(history()[1]).toMatchObject({ ashContent, particleSize, damagedStarch, grade: 'A' });
   fireEvent.click(screen.getByText('Indicative fit: Bread bakery · 50.0 kg'));
   fireEvent.change(screen.getByRole('combobox', { name: 'Customer brief' }), {

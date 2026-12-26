@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { artOn } from '../../runtime/artSwitches';
 import { visualTerm } from '../../runtime/visualTerms';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
@@ -80,13 +81,16 @@ export function saloonJoinery(b: PlotGeometry) {
 
 // The full-width lift sweeps to +3.0. Keep every part of the driving
 // position ahead of that edge, including the seat back and column.
+/** A10: the wheel's far side stands higher than its near one, square on the column. */
+const HELD = artOn('A10');
 export const CAB_SEAT: THREE.Vector3Tuple = [0.51, 0.58, 3.26];
 export const createCoachDrive = () => ({
   wheelX: 0,
   wheelY: 0.886,
   wheelZ: 0.468,
   radius: 0.183,
-  tilt: 0.825,
+  tilt: HELD ? -0.825 : 0.825,
+  tube: HELD ? 0.014 : undefined,
   rimTurn: 0,
   lookYaw: 0,
 });
@@ -334,7 +338,7 @@ export function coachCabin() {
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.24, roughness: 0.38 }),
     'painted'
   );
-  lightInCoach(material);
+  lightInCoach(material, false, true);
   const floor: Parameters<typeof footprint> = [];
   for (const z of COACH_ROWS)
     for (const side of [-1, 1]) {

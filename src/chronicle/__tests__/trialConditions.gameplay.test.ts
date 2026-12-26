@@ -121,7 +121,7 @@ describe('trials test the player (4.5)', () => {
       `Dispatch broke it: 100 of ${kg.toLocaleString('en-GB')} kg dispatched.`
     );
     expect(portuguese(wet, failed.failureReason!)).toBe(
-      `O despacho a fez falhar: 100 de ${kg.toLocaleString('de-DE')} kg expedidos.`
+      `A expedição a fez falhar: 100 de ${kg.toLocaleString('de-DE')} kg expedidos.`
     );
   });
 
@@ -166,7 +166,7 @@ describe('trials test the player (4.5)', () => {
       `An incident broke it at the shift ${inspection.startShift + 4} close: a high-severity incident was still open. 0 of 3 consecutive clean shift closes.`
     );
     expect(portuguese(inspection, failed.failureReason!)).toBe(
-      `Uma ocorrência a fez falhar no fechamento do turno ${inspection.startShift + 4}: uma ocorrência de alta gravidade continuava aberta. 0 de 3 encerramentos de turno consecutivos sem falhas.`
+      `Uma ocorrência a fez falhar no fechamento do turno ${inspection.startShift + 4}: uma ocorrência de alta gravidade continuava aberta. 0 de 3 fechamentos de turno consecutivos sem falhas.`
     );
     const noQc = run(inspection, [
       { qcPassedThisShift: false },

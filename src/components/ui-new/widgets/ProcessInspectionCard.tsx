@@ -8,6 +8,8 @@ import { windmillStages, useWindmillLearningStore } from '../../../stores/windmi
 import { miniMapMessages } from '../../game/MiniMap.messages';
 import { windmillLearningMessages } from './WindmillLearningCard.messages';
 import { WindmillLearningCard } from './WindmillLearningCard';
+import { FinishedWorks } from './FinishedWorks';
+import { GateSample, SieveSample } from './InspectionSample';
 import {
   hasInspectionTrial,
   inspectionChoiceOrder,
@@ -138,6 +140,8 @@ function PackerSample({ id }: { id: string }) {
   );
 }
 
+const fullSample = siftedSample(1);
+
 /** A hand-driven explanation, independent of the mill clock. */
 function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
   const t = useT(processInspectionMessages);
@@ -149,16 +153,34 @@ function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
   const front = progress * BREAK_ROLL_DIFFERENTIAL;
   let label = t('turnModel');
   let reading: string;
+  let success = '';
   if (kind === 'sifter') {
     label = t('traceSample');
     const { through, over } = siftedSample(progress);
-    reading = t('screenReading', { through: formatFixed(through, 0), over: formatFixed(over, 0) });
+    if (through === fullSample.through && over === 0) success = t('splitSample');
+    reading =
+      sample === null
+        ? t('trySieve', {
+            fine: formatFixed(fullSample.through, 0),
+            coarse: formatFixed(fullSample.over, 0),
+          })
+        : t('screenReading', { through: formatFixed(through, 0), over: formatFixed(over, 0) });
   } else if (kind === 'packer') {
     label = t('cycleGate');
     const cycle = modelGateCycle(progress);
-    reading = t(
-      cycle === 0 ? 'shut' : gateClears(cycle) ? 'flowing' : progress < 0.5 ? 'opening' : 'closing'
-    );
+    if (sample === 1) success = t('filledSack');
+    reading =
+      sample === null
+        ? t('tryGate')
+        : t(
+            cycle === 0
+              ? 'shut'
+              : gateClears(cycle)
+                ? 'flowing'
+                : progress < 0.5
+                  ? 'opening'
+                  : 'closing'
+          );
   } else {
     reading = t('readTurns', { front: formatFixed(front, 2), back: formatFixed(progress, 2) });
   }
@@ -214,9 +236,22 @@ function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
           {end(t('rear'), -progress * 360, progress)}
         </div>
       ) : (
-        <span className="block min-h-5 text-sm tabular-nums text-white">
-          {sample !== null && reading}
-        </span>
+        <>
+          {kind === 'sifter' ? (
+            <SieveSample progress={progress} />
+          ) : (
+            <GateSample progress={progress} />
+          )}
+          <div className="mt-1 grid items-center text-xs tabular-nums text-white">
+            <span id={id + '-reading'} className="text-balance">
+              {reading}
+            </span>
+            <span aria-live="polite" className="flex min-h-6 items-center gap-1 text-emerald-200">
+              {success && <CircleCheck aria-hidden="true" size={16} />}
+              {success}
+            </span>
+          </div>
+        </>
       )}
       <input
         ref={slider}
@@ -226,6 +261,7 @@ function MechanismTrial({ kind }: { kind: ProcessInspectionKind }) {
         max={1}
         step={0.02}
         value={progress}
+        aria-describedby={sample === null && kind !== 'mill' ? id + '-reading' : undefined}
         aria-valuetext={sample === null ? undefined : reading}
         onKeyDown={(event) => {
           if (event.key === 'Home' && sample === null) setSample(0);
@@ -480,6 +516,8 @@ export function ProcessInspectionCard({
               {!fromWalk && `${subject?.name}: `}
               {lesson(`title${stage}`)}
             </h3>
+            {/* The Inspector lists these itself, beside the machine's status. */}
+            {fromWalk && stage === 0 && <FinishedWorks machineId={id} />}
             {fromWalk && subject?.kind === 'packer' && stage === 0 && (
               <PackerSample key={id} id={id} />
             )}

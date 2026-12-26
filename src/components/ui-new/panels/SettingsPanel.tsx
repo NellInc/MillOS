@@ -1,7 +1,18 @@
 import { useWheelchairMode } from '../../../stores/wheelchairMode';
+import { LOOK_SETTINGS_STORAGE_KEY } from '../../../stores/lookSettings';
+import { LookSettings } from './LookSettings';
+import { StepRhythmSwitch } from '../../onFoot/StepRhythmSwitch';
+import { STEP_RHYTHM_STORAGE_KEY } from '../../../stores/stepRhythm';
+import { artOn } from '../../../runtime/artSwitches';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
+import { useWorkplaceHold } from '../../../hooks/useWorkplaceHold';
+import { copy as contractMessages } from '../onboarding/MillBook.messages';
+import { startMillTour } from '../startMillTour';
+import { takePicture } from '../../../utils/takePicture';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Volume2,
+  Camera,
   Monitor,
   Gauge,
   Music,
@@ -25,7 +36,7 @@ import {
 import { useGraphicsStore, GraphicsQuality } from '../../../stores/graphicsStore';
 import { useAdaptiveResolutionStore } from '../../../stores/adaptiveResolutionStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
-import { suspendPersistence } from '../../../stores/storage';
+import { PREVIOUS_SAVE_KEY, suspendPersistence, takeGameAway } from '../../../stores/storage';
 import { suspendResourcePersistence } from '../../../utils/resourcePersistence';
 import { AUDIO_SETTINGS_KEY } from '../../../utils/audioManager';
 import { LOCALE_STORAGE_KEY, formatFixed, useLocale, useT } from '../../../i18n';
@@ -39,7 +50,7 @@ import { formatPlantStamp, formatTime } from '../../../utils/timeFormatting';
 import { useShallow } from 'zustand/react/shallow';
 // Import optimized audio hook (uses useSyncExternalStore instead of forceUpdate)
 import { useAudioStateWithControls as useAudioState } from '../../../hooks/useAudioState';
-import { useMobileDetection } from '../../../hooks/useMobileDetection';
+import { getMobileDetection, useMobileDetection } from '../../../hooks/useMobileDetection';
 import { resolutionScaleBounds, useDevicePixelRatio } from '../../../hooks/useDevicePixelRatio';
 import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import { FEATURE_FLAGS } from '../../../config/featureFlags';
@@ -53,6 +64,7 @@ import {
 } from '../../../stores/motionPreferenceStore';
 import { useAnnouncementsStore, type PAMode } from '../../../stores/announcementsStore';
 import { BuildCacheDiagnostics } from './BuildCacheDiagnostics';
+import { SavedGameSection } from './SavedGameSection';
 import { useIncidentReplayStore } from '../../../stores/incidentReplayStore';
 import { settingsPanelMessages } from './SettingsPanel.messages';
 import { HistoryStore } from '../../../scada/HistoryStore';
@@ -121,6 +133,69 @@ const clearScadaHistory = async (): Promise<void> => {
 const clearScadaHistoryBounded = (): Promise<void> =>
   settleWithin(clearScadaHistory(), SCADA_HISTORY_CLEAR_DEADLINE_MS);
 
+const HOLD_MS = 300;
+
+/**
+ * Holds the scale slider where it is on the screen while the text above it changes
+ * size; it ran out of the panel's sight under the very hand that moved it. The new
+ * sizes take a few frames to settle, so it is held for a moment. Returns what to
+ * call before each change.
+ */
+function useHeldInPlace(slider: React.RefObject<HTMLInputElement | null>): () => void {
+  const hold = useRef({ top: 0, until: 0, frame: 0 });
+  React.useEffect(() => () => cancelAnimationFrame(hold.current.frame), []);
+  return () => {
+    const held = hold.current;
+    const now = performance.now();
+    if (now > held.until) held.top = slider.current?.getBoundingClientRect().top ?? 0;
+    held.until = now + HOLD_MS;
+    const keep = (): void => {
+      const element = slider.current;
+      let box = element?.parentElement ?? null;
+      while (box && !/auto|scroll/.test(window.getComputedStyle(box).overflowY))
+        box = box.parentElement;
+      if (element && box) box.scrollTop += element.getBoundingClientRect().top - held.top;
+      if (performance.now() < held.until) held.frame = requestAnimationFrame(keep);
+    };
+    cancelAnimationFrame(held.frame);
+    held.frame = requestAnimationFrame(keep);
+  };
+}
+
+/** Set as this panel leaves with the scale slider in hand and the layout changed. */
+let sliderInHand = false;
+
+/**
+ * Larger text can bring the other layout, and with it a new Settings panel, under
+ * the very slider that is being moved. The new one opens at the slider and gives
+ * it the focus.
+ * Working if the arrow keys carry the scale from 90% to 150% in a 1024 px window.
+ */
+function useSliderAcrossLayouts(
+  slider: React.RefObject<HTMLInputElement | null>,
+  compact: boolean
+): void {
+  React.useLayoutEffect(() => {
+    let frame = 0;
+    if (sliderInHand) {
+      sliderInHand = false;
+      // A frame later: the sheet focuses its Close as it opens.
+      frame = requestAnimationFrame(() => {
+        useUIStore.getState().clearPanelFocus();
+        slider.current?.scrollIntoView?.({ block: 'center' });
+        slider.current?.focus({ preventScroll: true });
+      });
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      sliderInHand =
+        document.activeElement === slider.current &&
+        getMobileDetection().isCompactLayout !== compact;
+    };
+    // The panel is in one layout for as long as it is shown.
+  }, []);
+}
+
 export const SettingsPanel: React.FC<{
   productionSpeed: number;
   setProductionSpeed: (v: number) => void;
@@ -128,6 +203,17 @@ export const SettingsPanel: React.FC<{
   setShowZones?: (v: boolean) => void;
 }> = ({ productionSpeed, setProductionSpeed, showZones, setShowZones }) => {
   const t = useT(settingsPanelMessages);
+  const contract = useT(contractMessages);
+  // A handoff trial compares a shift with a forecast made at the rate it began with.
+  const rateHeld = useWorkplaceHold('lineRate') !== null;
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const savePhoto = async () => {
+    setSavingPhoto(true);
+    setPhotoFailed(false);
+    setPhotoFailed((await takePicture(true)) !== 'saved');
+    setSavingPhoto(false);
+  };
   // Subscribe to the used slice only — the bare useGraphicsStore() form
   // re-rendered the whole panel on any graphics-store mutation.
   const graphics = useGraphicsStore(
@@ -160,8 +246,11 @@ export const SettingsPanel: React.FC<{
   const showFPSCounter = useUIStore((state) => state.showFPSCounter);
   const setShowFPSCounter = useUIStore((state) => state.setShowFPSCounter);
   const { isCompactLayout } = useMobileDetection();
+  const scaleSliderRef = useRef<HTMLInputElement>(null);
+  useSliderAcrossLayouts(scaleSliderRef, isCompactLayout);
+  const holdSlider = useHeldInPlace(scaleSliderRef);
   const chair = useWheelchairMode();
-  // Swapping controllers mid-walk would reset the camera and drop a cab lease.
+  const reducedMotion = useReducedMotion();
   const walking = useUIStore((state) => state.fpsMode);
   const motionMode = useMotionPreferenceStore((state) => state.mode);
   const setMotionMode = useMotionPreferenceStore((state) => state.setMode);
@@ -256,16 +345,18 @@ export const SettingsPanel: React.FC<{
             max="2"
             step="0.05"
             value={productionSpeed}
+            disabled={rateHeld}
             onChange={(e) => {
               const next = parseFloat(e.target.value);
               if (Number.isFinite(next)) setProductionSpeed(next);
             }}
-            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             aria-valuemin={0}
             aria-valuemax={200}
             aria-valuenow={productionSpeed * 100}
             aria-valuetext={t('percentValue', { value: formatFixed(productionSpeed * 100, 0) })}
           />
+          {rateHeld && <p className="mt-2 text-xs text-amber-200">{contract('rateHeld')}</p>}
         </div>
       </section>
 
@@ -287,7 +378,7 @@ export const SettingsPanel: React.FC<{
                 onClick={() => audio.setMuted(!audio.muted)}
                 aria-label={t('muteAudio')}
                 aria-pressed={audio.muted}
-                className="min-h-11 min-w-11 rounded px-2 text-xs text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-11 min-w-11 shrink-0 rounded px-2 text-xs text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
                 {audio.muted ? t('unmute') : t('mute')}
               </button>
@@ -316,7 +407,7 @@ export const SettingsPanel: React.FC<{
 
           {/* Music Volume */}
           <div>
-            <div className="flex justify-between items-center mb-2">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
               <div className="flex items-center gap-2">
                 <Music size={12} className="text-slate-300" aria-hidden="true" />
                 <label htmlFor="music-volume-slider" className="text-xs text-slate-200">
@@ -328,7 +419,7 @@ export const SettingsPanel: React.FC<{
                 onClick={() => audio.setMusicEnabled(!audio.musicEnabled)}
                 aria-label={t('musicPlayback')}
                 aria-pressed={audio.musicEnabled}
-                className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`ml-auto min-h-11 min-w-11 shrink-0 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   audio.musicEnabled
                     ? 'border border-emerald-400/35 bg-emerald-500/20 text-emerald-100'
                     : 'millos-well text-slate-300'
@@ -368,7 +459,7 @@ export const SettingsPanel: React.FC<{
                   {t('machineSounds')}
                 </label>
               </div>
-              <span className="text-[10px] text-orange-400 font-mono tabular-nums">
+              <span className="text-[0.6875rem] text-orange-400 font-mono tabular-nums">
                 {Math.round(audio.machineVolume * 100)}%
               </span>
             </div>
@@ -429,7 +520,7 @@ export const SettingsPanel: React.FC<{
           </fieldset>
 
           {/* Captions and the on-device PA voice (D-025) are independent. */}
-          <div className="flex items-center justify-between border-t border-white/5 pt-2">
+          <div className="flex items-center justify-between gap-2 border-t border-white/5 pt-2">
             <span className="flex items-center gap-2 text-xs text-slate-200">
               <Megaphone size={12} aria-hidden="true" />
               {t('paVoice')}
@@ -439,7 +530,7 @@ export const SettingsPanel: React.FC<{
               onClick={() => setVoiceEnabled(!voiceEnabled)}
               aria-label={t('paVoice')}
               aria-pressed={voiceEnabled}
-              className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 min-w-11 shrink-0 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 voiceEnabled
                   ? 'border border-teal-400/35 bg-teal-500/20 text-teal-100'
                   : 'millos-well text-slate-300'
@@ -486,7 +577,7 @@ export const SettingsPanel: React.FC<{
               })}
             </div>
           )}
-          <div className="flex items-center justify-between border-t border-white/5 pt-2">
+          <div className="flex items-center justify-between gap-2 border-t border-white/5 pt-2">
             <span className="flex items-center gap-2 text-xs text-slate-200">
               <Captions size={12} aria-hidden="true" />
               {t('paCaptions')}
@@ -496,7 +587,7 @@ export const SettingsPanel: React.FC<{
               onClick={() => setCaptionsEnabled(!captionsEnabled)}
               aria-label={t('paCaptions')}
               aria-pressed={captionsEnabled}
-              className={`min-h-11 min-w-11 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 min-w-11 shrink-0 rounded-lg px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 captionsEnabled
                   ? 'border border-teal-400/35 bg-teal-500/20 text-teal-100'
                   : 'millos-well text-slate-300'
@@ -534,7 +625,7 @@ export const SettingsPanel: React.FC<{
                 className="millos-well max-h-48 space-y-1.5 overflow-y-auto overscroll-contain rounded-xl p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
               >
                 {filteredTranscript.length === 0 ? (
-                  <p className="p-2 text-[10px] text-slate-300">
+                  <p className="p-2 text-[0.6875rem] text-slate-300">
                     {transcript.length === 0 ? t('transcriptEmpty') : t('transcriptNoMatches')}
                   </p>
                 ) : (
@@ -543,7 +634,7 @@ export const SettingsPanel: React.FC<{
                       key={announcement.id}
                       className="rounded border border-slate-800 bg-slate-900/60 p-2"
                     >
-                      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wider text-slate-300">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[0.6875rem] uppercase tracking-wider text-slate-300">
                         <span>{t('paChannel', { channel: announcement.channel })}</span>
                         <time
                           dateTime={
@@ -558,7 +649,7 @@ export const SettingsPanel: React.FC<{
                         </time>
                       </div>
                       {/* Keyed lines read in the language active now. */}
-                      <p className="text-[11px] leading-4 text-slate-300">
+                      <p className="text-[0.6875rem] leading-4 text-slate-300">
                         {keyedText(announcement.copy, announcement.message)}
                       </p>
                     </article>
@@ -680,12 +771,131 @@ export const SettingsPanel: React.FC<{
             <div className="text-xs uppercase tracking-wider text-slate-300 mb-1">
               {t('postProcessing')}
             </div>
-            {/* REMOVED: Light Shafts, Contact Shadows, Machine Vibration and
-                Floor Puddles. Their keys are read only by modules that do not
-                ship (Machines.tsx, machines/InstancedSilos.tsx,
-                infrastructure/FactoryFloor.tsx, utils/environmentRegistry.ts),
-                so the switches changed nothing. The store keys stay for saved
-                graphics records. */}
+            <Toggle
+              label={t('hybridLighting')}
+              icon={<Eye size={12} aria-hidden="true" />}
+              value={graphics.graphics.enableHybridLighting}
+              onChange={(v) => graphics.setGraphicsSetting('enableHybridLighting', v)}
+            />
+            <Toggle
+              label={t('distanceFields')}
+              icon={<Eye size={12} aria-hidden="true" />}
+              value={graphics.graphics.enableDistanceFields}
+              onChange={(v) => graphics.setGraphicsSetting('enableDistanceFields', v)}
+            />
+            <Toggle
+              label={t('denseGroves')}
+              icon={<Eye size={12} aria-hidden="true" />}
+              value={graphics.graphics.enableDenseGroves}
+              onChange={(v) => graphics.setGraphicsSetting('enableDenseGroves', v)}
+            />
+            <Toggle
+              label={t('temporalAA')}
+              icon={<Eye size={12} aria-hidden="true" />}
+              value={graphics.graphics.enableTemporalAA}
+              onChange={(v) => graphics.setGraphicsSetting('enableTemporalAA', v)}
+            />
+            {graphics.graphics.enableTemporalAA && !reducedMotion && (
+              <Toggle
+                label={t('motionBlur')}
+                icon={<Eye size={12} aria-hidden="true" />}
+                value={graphics.graphics.enableMotionBlur}
+                onChange={(v) => graphics.setGraphicsSetting('enableMotionBlur', v)}
+              />
+            )}
+            {graphics.graphics.enableTemporalAA && (
+              <Toggle
+                label={t('upscale')}
+                icon={<Eye size={12} aria-hidden="true" />}
+                value={graphics.graphics.enableTemporalUpscale}
+                onChange={(v) => graphics.setGraphicsSetting('enableTemporalUpscale', v)}
+              />
+            )}
+            <Toggle
+              label={t('roofLighting')}
+              icon={<Eye size={12} aria-hidden="true" />}
+              value={graphics.graphics.enableLightShafts}
+              onChange={(v) => graphics.setGraphicsSetting('enableLightShafts', v)}
+            />
+            <Toggle
+              label={t('jointRelief')}
+              icon={<Eye size={12} aria-hidden="true" />}
+              value={graphics.graphics.enableJointRelief}
+              onChange={(v) => graphics.setGraphicsSetting('enableJointRelief', v)}
+            />
+            {(
+              [
+                'enableFilmicGrade',
+                'enableHallReflections',
+                'enableLampGlow',
+                'enableContactDetail',
+              ] as const
+            ).map((key) => (
+              <Toggle
+                key={key}
+                label={t(key)}
+                icon={<Eye size={12} aria-hidden="true" />}
+                value={graphics.graphics[key]}
+                onChange={(v) => graphics.setGraphicsSetting(key, v)}
+              />
+            ))}
+            <button
+              type="button"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-amber-300/40 bg-amber-100/5 px-3 py-2 text-sm text-amber-100 hover:bg-amber-100/10 focus-visible:outline-2 focus-visible:outline-amber-300 disabled:opacity-75"
+              disabled={walking}
+              onClick={() => startMillTour(reducedMotion)}
+            >
+              <Camera size={16} aria-hidden="true" />
+              {t(walking ? 'tourWalking' : 'startMillTour')}
+            </button>
+            <Toggle
+              label={t('photoMode')}
+              icon={<Camera size={12} aria-hidden="true" />}
+              value={graphics.graphics.enablePhotoMode}
+              onChange={(v) => graphics.setGraphicsSetting('enablePhotoMode', v)}
+            />
+            {graphics.graphics.enablePhotoMode && (
+              <div className="space-y-2 border-l border-slate-600 pl-3">
+                <Toggle
+                  label={t('silverPrint')}
+                  icon={<Palette size={12} aria-hidden="true" />}
+                  value={graphics.graphics.photoSilver}
+                  onChange={(v) => graphics.setGraphicsSetting('photoSilver', v)}
+                />
+                <label className="flex justify-between text-xs text-slate-200" htmlFor="photo-ev">
+                  {t('exposure')}{' '}
+                  <output htmlFor="photo-ev">
+                    {formatFixed(graphics.graphics.photoExposure, 1)}
+                  </output>
+                </label>
+                <input
+                  type="range"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  id="photo-ev"
+                  value={graphics.graphics.photoExposure}
+                  className="w-full accent-cyan-400"
+                  onChange={(event) =>
+                    graphics.setGraphicsSetting('photoExposure', event.target.valueAsNumber)
+                  }
+                />
+                <button
+                  type="button"
+                  className="flex items-center gap-2 px-2 py-2 text-xs text-cyan-300 hover:text-white disabled:opacity-50"
+                  disabled={savingPhoto}
+                  onClick={savePhoto}
+                >
+                  <Download size={14} aria-hidden="true" />
+                  {t('savePhoto')}
+                </button>
+                {photoFailed && (
+                  <p role="alert" className="text-xs text-amber-300">
+                    {t('photoFailed')}
+                  </p>
+                )}
+              </div>
+            )}
             <Toggle
               label={t('colourGrade')}
               icon={<Palette size={12} aria-hidden="true" />}
@@ -710,12 +920,14 @@ export const SettingsPanel: React.FC<{
               value={graphics.graphics.enableVignette}
               onChange={(v) => graphics.setGraphicsSetting('enableVignette', v)}
             />
-            <Toggle
-              label={t('antiAliasing')}
-              icon={<Monitor size={12} aria-hidden="true" />}
-              value={graphics.graphics.enableSMAA}
-              onChange={(v) => graphics.setGraphicsSetting('enableSMAA', v)}
-            />
+            {!graphics.graphics.enableTemporalAA && (
+              <Toggle
+                label={t('antiAliasing')}
+                icon={<Monitor size={12} aria-hidden="true" />}
+                value={graphics.graphics.enableSMAA}
+                onChange={(v) => graphics.setGraphicsSetting('enableSMAA', v)}
+              />
+            )}
             <Toggle
               label={t('depthOfField')}
               icon={<Eye size={12} aria-hidden="true" />}
@@ -808,7 +1020,7 @@ export const SettingsPanel: React.FC<{
               </div>
               <output
                 htmlFor="resolution-scale-slider"
-                className="text-[10px] font-mono tabular-nums font-bold text-cyan-400"
+                className="text-[0.6875rem] font-mono tabular-nums font-bold text-cyan-400"
               >
                 {shownResolutionPercent}%
               </output>
@@ -834,7 +1046,7 @@ export const SettingsPanel: React.FC<{
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             />
             <div
-              className="flex justify-between text-[10px] tabular-nums text-slate-400 mt-1"
+              className="flex justify-between text-[0.6875rem] tabular-nums text-slate-400 mt-1"
               aria-hidden="true"
             >
               {resolutionFloorPercent % 25 !== 0 && <span>{resolutionFloorPercent}%</span>}
@@ -883,6 +1095,7 @@ export const SettingsPanel: React.FC<{
             </output>
           </div>
           <input
+            ref={scaleSliderRef}
             id="ui-scale-slider"
             type="range"
             min="0.9"
@@ -891,7 +1104,9 @@ export const SettingsPanel: React.FC<{
             value={uiScale}
             onChange={(event) => {
               const next = Number(event.target.value);
-              if (Number.isFinite(next)) setUIScale(next);
+              if (!Number.isFinite(next)) return;
+              holdSlider();
+              setUIScale(next);
             }}
             aria-valuemin={90}
             aria-valuemax={150}
@@ -902,18 +1117,14 @@ export const SettingsPanel: React.FC<{
           <label className="mt-3 flex items-start gap-3 border-t border-white/5 pt-3 text-xs text-slate-200">
             <input
               type="checkbox"
-              disabled={walking}
               checked={chair.enabled}
               onChange={(event) => chair.setEnabled(event.currentTarget.checked)}
               className="mt-0.5 size-4 accent-cyan-400"
             />
-            <span>
-              {t('wheelchair')}
-              {walking && (
-                <span className="mt-1 block text-slate-400">{t('wheelchairLocked')}</span>
-              )}
-            </span>
+            <span>{t('wheelchair')}</span>
           </label>
+          <LookSettings />
+          {artOn('H2') && <StepRhythmSwitch inSettings />}
           {FEATURE_FLAGS.IN_APP_REDUCED_MOTION_ENABLED && (
             <fieldset className="mt-3 space-y-2 border-t border-white/5 pt-3">
               <legend className="text-xs font-medium text-slate-200">{t('reduceMotion')}</legend>
@@ -1026,6 +1237,10 @@ export const SettingsPanel: React.FC<{
 
       <BuildCacheDiagnostics />
 
+      <SavedGameSection
+        reload={() => void clearScadaHistoryBounded().then(() => window.location.reload())}
+      />
+
       {/* Simulation Reset Section */}
       <section>
         <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -1097,9 +1312,9 @@ export const SettingsPanel: React.FC<{
           // the reload commits, and its writes would restore the old orders and
           // clock. The GPU resource cache writes outside the shared store
           // storage, so it is suspended separately. Sound (mute, volume, music),
-          // language and reduced motion are the person's preferences, not
-          // simulation state.
-          // Working if: no millos-* key survives the reload except those three,
+          // language, reduced motion, how the view turns and whether it moves
+          // with each step are the person's preferences, not simulation state.
+          // Working if: no millos-* key survives the reload except those five,
           // the interface scale and the PA preferences (captions, voice, the
           // chosen voices, On or Off) with an empty transcript, and the SCADA
           // trend history is empty after it.
@@ -1110,18 +1325,23 @@ export const SettingsPanel: React.FC<{
             LOCALE_STORAGE_KEY,
             AUDIO_SETTINGS_KEY,
             MOTION_PREFERENCE_STORAGE_KEY,
+            LOOK_SETTINGS_STORAGE_KEY,
+            STEP_RHYTHM_STORAGE_KEY,
           ]);
           // Interface scale is an accessibility preference too, but it shares
-          // millos-ui with tour and journey state: carry the scale alone
-          // across the sweep. An unreadable record costs the scale, never the
-          // sweep (the store already rehydrates past one).
+          // millos-ui with tour and journey state: carry the scale, and the
+          // choice to play a phone upright, alone across the sweep. An
+          // unreadable record costs the two, never the sweep (the store
+          // already rehydrates past one).
           let uiScale: number | undefined;
+          let playUpright: boolean | undefined;
           try {
-            uiScale = sanitizeUIState(
+            ({ uiScale, playUpright } = sanitizeUIState(
               JSON.parse(localStorage.getItem(UI_STORAGE_KEY) ?? 'null')?.state
-            ).uiScale;
+            ));
           } catch {
             uiScale = undefined;
+            playUpright = undefined;
           }
           // The PA's switches (captions, voice, the chosen voices, On or Off)
           // are the person's too (D-070), but millos-pa also holds the
@@ -1151,13 +1371,25 @@ export const SettingsPanel: React.FC<{
           // Blocked site data throws on the first read. Nothing was saved then,
           // so the reload alone is the reset; it must still happen.
           try {
+            // The game goes first and as one: a page that dies in the sweep below
+            // leaves none of it (takeGameAway), not a mill without its Chronicle.
+            localStorage.removeItem(PREVIOUS_SAVE_KEY);
+            try {
+              takeGameAway(localStorage);
+            } catch {
+              // A browser that takes no write at all still lets the sweep remove.
+            }
             Object.keys(localStorage)
               .filter((key) => key.startsWith('millos-') && !keptKeys.has(key))
               .forEach((key) => localStorage.removeItem(key));
-            if (uiScale !== undefined && uiScale !== 1) {
+            const uiCarried = {
+              ...(uiScale !== undefined && uiScale !== 1 ? { uiScale } : {}),
+              ...(playUpright ? { playUpright } : {}),
+            };
+            if (Object.keys(uiCarried).length > 0) {
               localStorage.setItem(
                 UI_STORAGE_KEY,
-                JSON.stringify({ state: { uiScale }, version: UI_STORAGE_VERSION })
+                JSON.stringify({ state: uiCarried, version: UI_STORAGE_VERSION })
               );
             }
             if (paCarried) localStorage.setItem(paCarried.key, paCarried.record);
@@ -1186,17 +1418,17 @@ const Toggle: React.FC<{
       onClick={() => onChange(!value)}
       aria-label={label}
       aria-pressed={value}
-      className={`w-full min-h-11 flex items-center justify-between px-2.5 py-2 rounded-xl border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+      className={`w-full min-h-11 flex flex-wrap items-center justify-between gap-x-2 px-2.5 py-2 rounded-xl border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
         value
           ? 'border-cyan-300/25 bg-cyan-400/[0.08] text-white'
           : 'border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
       }`}
     >
-      <div className="flex items-center gap-2 text-xs">
+      <div className="flex flex-1 items-center gap-2 text-left text-xs">
         <span aria-hidden="true">{icon}</span>
         <span>{label}</span>
       </div>
-      <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
+      <span className="ml-auto flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider">
         <span className={value ? 'text-emerald-300' : 'text-slate-300'}>
           {value ? t('toggleOn') : t('toggleOff')}
         </span>

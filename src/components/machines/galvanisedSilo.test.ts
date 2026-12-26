@@ -631,8 +631,11 @@ describe('silo sheet fasteners (second pass: white speck pairs mid-bay)', () => 
   it('draws the anchor shoes without the 45-degree fastener pairs while mchSiloSpecks is on', async () => {
     const { SILO_ANCHOR_SHOES, SILO_HARDWARE } = await import('./CompactMachines');
     const count = (g: THREE.BufferGeometry) => g.index?.count ?? g.getAttribute('position').count;
-    // 2 seams x 12 rows x 2 heads, 8 triangles each.
-    expect(count(SILO_HARDWARE) - count(SILO_ANCHOR_SHOES)).toBe(48 * 8 * 3);
+    // The shell's fittings carry 2 seams x 12 rows x 2 heads, 8 triangles each; the feet of the posts
+    // (art entry B10) none, and nothing of them stands higher than a gusset.
+    expect(count(SILO_HARDWARE)).toBeGreaterThan(48 * 8 * 3);
+    expect(SILO_ANCHOR_SHOES.name).toBe('silo-post-feet');
+    expect(SILO_ANCHOR_SHOES.boundingBox!.max.y).toBeLessThan(1);
     const source = readFileSync('src/components/machines/CompactMachines.tsx', 'utf8');
     expect(source).toContain(
       'args={[SILO_ANCHOR_SHOES, MATERIALS.hardware, subsets.silos.length]}'

@@ -19,6 +19,15 @@ import {
 } from '../simulation/forkliftCargoStations';
 import { forkliftCargoStation, type CargoStationLive } from '../stores/forkliftCargoStore';
 import { BarePallet, SuppliesLoad } from './models/forkliftLoads';
+import { useArtSwitch } from '../runtime/useArtSwitch';
+import { useDispatchSackProduct } from '../hooks/useSackProduct';
+import {
+  getMillSackGeometry,
+  getMillSackMaterial,
+  MILL_PALLET_LAYOUT,
+  MILL_PALLET_SACK_SCALE,
+} from '../utils/millSack';
+import { sacksLaid } from './conveyors/sackArmMotion';
 
 /**
  * The loads standing at the forklifts' stations (forkliftCargoStations.ts):
@@ -72,6 +81,58 @@ function placeStationGroup(group: THREE.Group, entry: CargoStationLive): boolean
   return true;
 }
 
+/** The same station load in the mill's printed sacks (B2). */
+const PrintedStationLoad: React.FC<{ entry: CargoStationLive }> = ({ entry }) => {
+  const group = useRef<THREE.Group>(null);
+  const sacks = useRef<THREE.InstancedMesh>(null);
+  const shown = useRef(-1);
+  const product = useDispatchSackProduct();
+  const scratch = useMemo(() => new THREE.Object3D(), []);
+  useLayoutEffect(() => {
+    const mesh = sacks.current;
+    if (!mesh) return;
+    MILL_PALLET_LAYOUT.forEach((sack, index) => {
+      scratch.position.set(...sack.position);
+      scratch.rotation.set(0, sack.rotationY, 0);
+      scratch.scale.set(...sack.press).multiplyScalar(MILL_PALLET_SACK_SCALE);
+      scratch.updateMatrix();
+      mesh.setMatrixAt(index, scratch.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+    shown.current = -1;
+  }, [product, scratch]);
+  useFrame(() => {
+    if (!group.current || !placeStationGroup(group.current, entry)) return;
+    // The arm at the belt's end lays a course at a time (sackArmMotion.ts).
+    const bags = entry.station.kind === 'build' ? sacksLaid(entry.station.progress) : 12;
+    if (bags === shown.current || !sacks.current) return;
+    shown.current = bags;
+    sacks.current.count = bags;
+    sacks.current.visible = bags > 0;
+  });
+  return (
+    <group ref={group} name={`cargo-station-${entry.key}`} visible={false}>
+      <mesh
+        geometry={getFlourPalletGeometry().pallet}
+        material={TIMBER_MATERIAL}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+      <instancedMesh
+        ref={sacks}
+        args={[getMillSackGeometry(product, true), getMillSackMaterial(), CARGO_PALLET_BAGS]}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+    </group>
+  );
+};
+
+// ART B2: goes when B2 is on for good
 const FlourStationLoad: React.FC<{ entry: CargoStationLive }> = ({ entry }) => {
   const group = useRef<THREE.Group>(null);
   const sacks = useRef<THREE.InstancedMesh>(null);
@@ -172,6 +233,7 @@ const SuppliesStationLoad: React.FC<{ entry: CargoStationLive }> = ({ entry }) =
 };
 
 export const ForkliftCargoLoads: React.FC = () => {
+  const printed = useArtSwitch('B2');
   const entries = useMemo(
     () =>
       STATION_KEYS.map(([id, action]) => forkliftCargoStation(id, action)).filter(
@@ -184,6 +246,8 @@ export const ForkliftCargoLoads: React.FC = () => {
       {entries.map((entry) =>
         entry.station.load === 'supplies' ? (
           <SuppliesStationLoad key={entry.key} entry={entry} />
+        ) : printed ? (
+          <PrintedStationLoad key={entry.key} entry={entry} />
         ) : (
           <FlourStationLoad key={entry.key} entry={entry} />
         )

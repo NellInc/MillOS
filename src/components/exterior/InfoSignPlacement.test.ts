@@ -7,13 +7,28 @@ import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { onRealmWalk } from '../../constants/publicRealmLayout';
 
 const source = readFileSync(resolve('src/components/FactoryExterior.tsx'), 'utf8');
-const signs = [...source.matchAll(/<InfoSign position=\{\[([^\]]+)\]\} text="([^"]+)"/g)].map(
-  ([, coordinates, text]) => ({ text, position: coordinates.split(',').map(Number) })
-);
+// A coordinate can be a choice, `artOn('E16') ? a : b`: the sign has to be right at both.
+const signs = [
+  ...source.matchAll(/<InfoSign\s+position=\{\[([^\]]+)\]\}\s+text="([^"]+)"/g),
+].flatMap(([, coordinates, text]) => {
+  const choices = coordinates.split(',').map((part) =>
+    part
+      .replace(/artOn\('\w+'\)\s*\?/, '')
+      .split(':')
+      .map(Number)
+  );
+  return [0, 1].map((i) => ({ text, position: choices.map((c) => c[i] ?? c[0]) }));
+});
 
 describe('waterside information sign placement', () => {
   it('keeps every sign on undisplaced terrain, including the river approach', () => {
-    expect(signs.map((sign) => sign.text)).toEqual(['CANAL', 'LAKE', 'RIVER', 'DOCK']);
+    expect([...new Set(signs.map((sign) => sign.text))]).toEqual([
+      'CANAL',
+      'LAKE',
+      'RIVER',
+      'DOCK',
+    ]);
+    expect(signs.every(({ position }) => position.every(Number.isFinite))).toBe(true);
     const resolution = 512;
     const map = generateHeightmap(resolution);
     const sample = (x: number, z: number) => {

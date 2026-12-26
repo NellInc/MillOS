@@ -9,7 +9,8 @@
  * - zero-incidents                  (24 game hours without a blocked-route stop or near miss)
  * - full-capacity                   (the line rate held while every machine runs clear)
  * - safety-first                    (an egress verification drill completes)
- * - maintenance-master              (service on a machine with no active breakdown)
+ * - maintenance-master              (a service the operator's log entry says they asked for,
+ *                                   finished on a machine with no active breakdown)
  * - first-preference / boundary-setter / collaborative-spirit
  *                                   (answers recorded against AI decisions)
  * - vote-participant                (decisions deferred for another look)
@@ -17,15 +18,23 @@
  *                                   (operationsCampaignStore: an order fulfilled by its
  *                                   due time, an A report, a programme accepted, a
  *                                   recovery challenge completed)
- * - first-hold-resolved             (qcLabStore: a contamination alert settled)
+ * - first-early-programme           (one the operator took early, every order open then on time)
+ * - first-contract-met              (the book: a buyer's capacity agreement settled as met)
+ * - first-hold-resolved             (qcLabStore: a contamination alert the operator settled)
  * - first-season                    (workplaceStore: a season reaches its final review)
  * - charter-signed                  (chronicleStore: a charter signed)
+ * - first-hand-delivery             (handDelivery: a pallet set down from the cab)
+ * - first-meadow-shift              (walkShift: home again from a shift on foot)
+ * - first-drill-prediction          (drillHistory: a drill found the named route blocked)
  *
  * Achievements with no live signal carry `tracked: false` and are hidden by
  * the panel rather than shown as unreachable goals.
  *
  * Also watches the achievements store itself and fires a success toast +
- * celebration whenever ANY achievement unlocks.
+ * celebration whenever a person's achievement unlocks. The mill's own record
+ * (category 'record': bags, the first A shift) is earned with nobody touching
+ * anything, "Century" 42 seconds in, so it is filed in the panel and
+ * interrupts nobody.
  *
  * Tracking is reference-counted: every mount shares one set of subscriptions,
  * so mounting the tracker in more than one place never doubles a toast or a
@@ -33,18 +42,36 @@
  */
 
 import { useEffect } from 'react';
-import { BAG_ACHIEVEMENT_IDS, useAchievementsStore } from '../stores/achievementsStore';
+import { onPlantRollback } from '../systems/plantStep';
+import {
+  awaitedOf,
+  BAG_ACHIEVEMENT_IDS,
+  setAwaited,
+  useAchievementsStore,
+} from '../stores/achievementsStore';
 import { useProductionStore } from '../stores/productionStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useSafetyStore } from '../stores/safetyStore';
 import { useBreakdownStore } from '../stores/breakdownStore';
 import { useUIStore } from '../stores/uiStore';
-import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
+import {
+  programmeOfOrder,
+  useOperationsCampaignStore,
+  type CampaignLogEntry,
+  type CustomerOrder,
+} from '../stores/operationsCampaignStore';
 import { OPERATOR_CONTROL_SOURCE, useQCLabStore } from '../stores/qcLabStore';
 import { useWorkplaceStore } from '../stores/workplaceStore';
 import { useChronicleStore } from '../stores/chronicleStore';
 import { usePartnerProposalStore } from '../stores/partnerProposalStore';
 import { KNOWLEDGE_ENTRIES, useKnowledgeStore } from '../stores/knowledgeStore';
+import { useHandDeliveries } from '../stores/handDelivery';
+import { useWalkShift } from '../stores/walkShift';
+import { predictedBlockFound } from '../systems/drillHistory';
+import { capacityBooking } from '../simulation/capacityProposal';
+import { result as contractResult, type Book, type Booking } from '../simulation/millTerms';
+import type { PartnerProposal } from '../simulation/partnerProposals';
+import { isWorkplaceReplayActive } from '../simulation/workplaceReplayRuntime';
 import type { AIDecision } from '../types';
 import type { WorkplaceState } from '../types/workplace';
 import { translate } from '../i18n';
@@ -86,8 +113,89 @@ const atFinalReview = (workplace: WorkplaceState): boolean =>
   workplace.campaign?.shift === 2 &&
   workplace.campaign.history.length === 2;
 
+type CampaignState = ReturnType<typeof useOperationsCampaignStore.getState>;
+
+const orderOpen = (order: CustomerOrder): boolean =>
+  order.status !== 'fulfilled' && order.status !== 'cancelled';
+const deliveredOnTime = (order: CustomerOrder): boolean =>
+  order.status === 'fulfilled' &&
+  order.completedAtMinute !== null &&
+  order.completedAtMinute <= order.dueAtMinute + ON_TIME_EPSILON_MINUTES;
+
+/** The player's own acceptance only: the partner (logged as the controller) and an agent also take programmes. */
+const operatorTookProgramme = (entry: CampaignLogEntry): boolean =>
+  entry.wording?.key === 'logProgrammeAccepted' && entry.actor === 'operator';
+
+/** The unit an operator's service entry names, or null (recordOperatorAction). */
+const operatorServicedUnit = (entry: CampaignLogEntry): string | null =>
+  entry.actor === 'operator' &&
+  entry.wording?.key === 'operatorAction' &&
+  (entry.wording.action.kind === 'maintenance' || entry.wording.action.kind === 'maintenanceBooked')
+    ? entry.wording.action.machine
+    : null;
+
+/**
+ * True when the partner or an agent signed this contract from its card. One
+ * signed in the contracts book carries no such record: the player signed it.
+ */
+const signedByAnother = (booking: Booking): boolean =>
+  usePartnerProposalStore
+    .getState()
+    .proposals.some(
+      (proposal) =>
+        proposal.kind === 'capacity' &&
+        proposal.resolution?.optionId === 'sign-contract' &&
+        proposal.resolution.decidedBy !== 'operator' &&
+        capacityBooking(proposal as PartnerProposal<'capacity'>, [booking]) !== null
+    );
+
+/**
+ * True when the capacity agreement running before this update settled in it, was
+ * met, and was the player's own signature.
+ */
+const contractMet = (state: CampaignState, previous: CampaignState): boolean => {
+  const was = previous.shiftMetrics.book?.active;
+  if (!was) return false;
+  const settled = (book: Book | undefined) =>
+    book?.closed.find((booking) => booking.buyer === was.buyer && booking.start === was.start);
+  // One that settles as its shift closes is already in that shift's report.
+  const booking =
+    settled(state.shiftMetrics.book) ??
+    appendedSince(previous.reports, state.reports)
+      .map((report) => settled(report.metrics.book))
+      .find(Boolean);
+  return !!booking && contractResult(booking) > 0 && !signedByAnother(booking);
+};
+
+/**
+ * True when the player settled this hold: a release or recall pressed in
+ * Quality, or their own answer to the supplier's notice, whose recall the
+ * plant's controller then carries out.
+ */
+const operatorSettledHold = (alertId: string): boolean => {
+  const record = useQCLabStore
+    .getState()
+    .qcLab.dispositionHistory.filter(
+      (entry) =>
+        entry.referenceId === alertId && (entry.action === 'release' || entry.action === 'recall')
+    )
+    .at(-1);
+  if (record?.controlSource === OPERATOR_CONTROL_SOURCE) return true;
+  const { incidents, logbook } = useOperationsCampaignStore.getState();
+  const answered = incidents
+    .filter(
+      (i) => i.kind === 'supplier_contamination' && i.response === 'recall' && i.responseActed
+    )
+    .at(-1);
+  return (
+    !!answered && logbook.filter((e) => e.relatedId === answered.id).at(-1)?.actor === 'operator'
+  );
+};
+
 /** Polling cadence for aggregate checks (full-capacity and safety streaks). */
 const POLL_INTERVAL_MS = 5000;
+const MAINTENANCE = 'maintenance-master';
+const EARLY_PROGRAMME = 'first-early-programme';
 /** Makes each unlock notice's id unique within a millisecond. */
 let unlockSerial = 0;
 
@@ -139,6 +247,7 @@ const startTracking = (): (() => void) => {
           }
           if (announcedUnlocks.has(a.id)) return;
           announcedUnlocks.add(a.id);
+          if (a.category === 'record') return;
 
           useUIStore.getState().addAlert({
             // The serial keeps two unlocks in one millisecond (a re-earn after a
@@ -195,7 +304,11 @@ const startTracking = (): (() => void) => {
     })
   );
 
-  // --- maintenance-master: preventive service ---------------------------------
+  // --- maintenance-master: preventive service the player asked for -----------
+  // The operator's log entry (written when a service starts, waits for the
+  // season's Maintenance or is booked for a quiet spell) puts the unit on the
+  // achievement's waiting list; the service that then finishes on it counts.
+  // The partner's own services write no such entry, so they count nothing.
   // performMaintenance is the only writer of lastMaintenance. The post-breakdown
   // restart also calls it, but its breakdown is still active at that moment, so
   // only service on a machine with no active breakdown counts as preventive.
@@ -206,6 +319,8 @@ const startTracking = (): (() => void) => {
     useProductionStore.subscribe(
       (state) => state.machines,
       (machines) => {
+        const waiting = awaitedOf(useAchievementsStore.getState().getAchievement(MAINTENANCE));
+        let served = 0;
         let preventive = 0;
         for (const machine of machines) {
           const seen = lastServiceById.get(machine.id);
@@ -222,9 +337,17 @@ const startTracking = (): (() => void) => {
           const brokenDown = useBreakdownStore
             .getState()
             .activeBreakdowns.some((breakdown) => breakdown.machineId === machine.id);
+          // Any service meets the request, a repair's restart included; only
+          // one before a breakdown is preventive.
+          const asked = waiting.findIndex(([id]) => id === machine.id);
+          if (asked < 0) continue;
+          waiting.splice(asked, 1);
+          served += 1;
           if (!brokenDown) preventive += 1;
         }
-        addProgress('maintenance-master', preventive);
+        if (served === 0) return;
+        setAwaited(MAINTENANCE, waiting);
+        addProgress(MAINTENANCE, preventive);
       }
     )
   );
@@ -324,21 +447,55 @@ const startTracking = (): (() => void) => {
   // something else also moves. A state that was already true when tracking
   // began, or that arrives by a wholesale replace, earns nothing.
   const unlock = (id: string) => useAchievementsStore.getState().unlockAchievement(id);
+  // Taken early, a programme joins orders still open, and pressing it on early
+  // may be what makes one of those late: every order open at that moment, old
+  // and new, has to arrive on time. The list waits on the achievement, saved
+  // with it, until the last of them closes.
+  const awaitEarlyProgramme = (orders: readonly CustomerOrder[]) => {
+    const taken = programmeOfOrder(orders.at(-1)?.id ?? '');
+    const open = orders.filter(orderOpen);
+    if (!open.some((order) => programmeOfOrder(order.id) !== taken)) return;
+    setAwaited(EARLY_PROGRAMME, [
+      ...awaitedOf(useAchievementsStore.getState().getAchievement(EARLY_PROGRAMME)),
+      open.map((order) => order.id),
+    ]);
+  };
+  const settleEarlyProgrammes = (orders: readonly CustomerOrder[]) => {
+    const waiting = awaitedOf(useAchievementsStore.getState().getAchievement(EARLY_PROGRAMME));
+    if (waiting.length === 0) return;
+    const byId = new Map(orders.map((order) => [order.id, order]));
+    // An order closed late or forfeited, or gone from the book, ends its attempt.
+    const alive = waiting.filter((ids) =>
+      ids.every((id) => {
+        const order = byId.get(id);
+        return !!order && (orderOpen(order) || deliveredOnTime(order));
+      })
+    );
+    const met = alive.some((ids) => ids.every((id) => !orderOpen(byId.get(id)!)));
+    if (alive.length !== waiting.length) setAwaited(EARLY_PROGRAMME, alive);
+    if (met) unlock(EARLY_PROGRAMME);
+  };
   cleanups.push(
     useOperationsCampaignStore.subscribe((state, previous) => {
       const advanced = state.elapsedMinutes - previous.elapsedMinutes;
-      if (!(advanced >= 0 && advanced <= MAX_EVENT_STEP_MINUTES)) return;
+      if (!(advanced >= 0 && advanced <= MAX_EVENT_STEP_MINUTES)) {
+        // A new campaign uses the old one's order ids again, so nothing from the
+        // old one may wait on them. A checkpoint brings its own waiting lists.
+        if (!isWorkplaceReplayActive() && advanced < 0) {
+          setAwaited(EARLY_PROGRAMME, []);
+          setAwaited(MAINTENANCE, []);
+        }
+        return;
+      }
       if (state.orders !== previous.orders) {
         const before = new Map(previous.orders.map((order) => [order.id, order.status]));
         const onTime = state.orders.some(
           (order) =>
-            order.status === 'fulfilled' &&
-            before.has(order.id) &&
-            before.get(order.id) !== 'fulfilled' &&
-            order.completedAtMinute !== null &&
-            order.completedAtMinute <= order.dueAtMinute + ON_TIME_EPSILON_MINUTES
+            before.has(order.id) && before.get(order.id) !== 'fulfilled' && deliveredOnTime(order)
         );
         if (onTime) unlock('first-on-time-delivery');
+        // A replay earns nothing here; its plant, if kept, settles afterwards.
+        if (!isWorkplaceReplayActive()) settleEarlyProgrammes(state.orders);
       }
       if (appendedSince(previous.reports, state.reports).some((report) => report.grade === 'A'))
         unlock('first-a-shift');
@@ -348,14 +505,44 @@ const startTracking = (): (() => void) => {
         )
       )
         unlock('first-challenge');
-      // The player's own acceptance only: the partner (logged as the
-      // controller) and an agent also take programmes since wave 3d.
-      if (
-        appendedSince(previous.logbook, state.logbook).some(
-          (entry) => entry.wording?.key === 'logProgrammeAccepted' && entry.actor === 'operator'
-        )
-      )
+      const logged = appendedSince(previous.logbook, state.logbook);
+      if (logged.some(operatorTookProgramme)) {
         unlock('first-programme');
+        awaitEarlyProgramme(state.orders);
+      }
+      for (const entry of logged) {
+        const name = operatorServicedUnit(entry);
+        const unit =
+          name && useProductionStore.getState().machines.find((machine) => machine.name === name);
+        if (!unit) continue;
+        const waiting = awaitedOf(useAchievementsStore.getState().getAchievement(MAINTENANCE));
+        if (!waiting.some(([id]) => id === unit.id))
+          setAwaited(MAINTENANCE, [...waiting, [unit.id]]);
+      }
+      if (!isWorkplaceReplayActive() && contractMet(state, previous)) unlock('first-contract-met');
+    })
+  );
+  // --- The rest of what only a person does (GP4, FH5) ------------------------
+  cleanups.push(
+    useHandDeliveries.subscribe((state, previous) => {
+      if (state.count > previous.count) unlock('first-hand-delivery');
+    })
+  );
+  // Only checkHome ends a shift, and only from the walk home; a shift given up
+  // or put away with the first-person view goes another way.
+  cleanups.push(
+    useWalkShift.subscribe((state, previous) => {
+      if (state.stage === 'shiftDone' && previous.stage === 'walkHome')
+        unlock('first-meadow-shift');
+    })
+  );
+  cleanups.push(
+    useGameSimulationStore.subscribe((state, previous) => {
+      if (state.safetyEvents === previous.safetyEvents || isWorkplaceReplayActive()) return;
+      const drill = state.safetyEvents.find((event) => event.id === state.activeSafetyEventId);
+      if (!drill || !predictedBlockFound(drill)) return;
+      const before = previous.safetyEvents.find((event) => event.id === drill.id);
+      if (before && !predictedBlockFound(before)) unlock('first-drill-prediction');
     })
   );
   // A hold is settled when its investigation closes (release or recall).
@@ -365,7 +552,11 @@ const startTracking = (): (() => void) => {
       const before = previous.qcLab.contaminationAlerts;
       if (alerts === before) return;
       const open = new Set(before.filter((alert) => !alert.resolved).map((alert) => alert.id));
-      if (alerts.some((alert) => alert.resolved && open.has(alert.id)))
+      if (
+        alerts.some(
+          (alert) => alert.resolved && open.has(alert.id) && operatorSettledHold(alert.id)
+        )
+      )
         unlock('first-hold-resolved');
     })
   );
@@ -442,6 +633,7 @@ const startTracking = (): (() => void) => {
           continue;
         if (checkedComparisons.has(proposal.id)) continue;
         checkedComparisons.add(proposal.id);
+        onPlantRollback(() => checkedComparisons.delete(proposal.id));
         if (
           proposal.resolution.decidedBy === 'operator' &&
           proposal.resolution.optionId !== proposal.defaultOptionId &&

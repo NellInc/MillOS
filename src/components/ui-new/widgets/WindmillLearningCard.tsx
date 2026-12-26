@@ -51,7 +51,7 @@ function SailTrial() {
             if (event.key === 'Home' && degrees === null) turn(0);
           }}
           onChange={(event) => turn(event.currentTarget.valueAsNumber)}
-          className="block h-11 w-full cursor-ew-resize rounded-md accent-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-300 [&::-moz-range-track]:bg-slate-500 [&::-webkit-slider-runnable-track]:bg-none [&::-webkit-slider-runnable-track]:bg-slate-500"
+          className="block h-11 w-full cursor-ew-resize rounded-md accent-amber-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-300 [&::-moz-range-track]:bg-slate-500 [&::-webkit-slider-runnable-track]:bg-none [&::-webkit-slider-runnable-track]:bg-slate-500"
         />
       </label>
       <button

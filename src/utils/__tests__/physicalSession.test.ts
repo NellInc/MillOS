@@ -45,6 +45,7 @@ import { useQCLabStore } from '../../stores/qcLabStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useSafetyStore } from '../../stores/safetyStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useSavedShiftStore } from '../../stores/savedShiftStore';
 import { safeJSONStorage, suspendPersistence } from '../../stores/storage';
 import { captureUnifiedTickState, resetUnifiedTickState } from '../../systems/UnifiedGameTick';
 import { MachineType } from '../../types';
@@ -63,10 +64,11 @@ import { createMachineObstacles } from '../../constants/factoryObstacles';
 import { registerLogisticsVehicle } from '../../simulation/logisticsRuntime';
 
 const SAVE_FIXTURES = join(__dirname, 'fixtures', 'physical-saves');
-// Real saves from the build served at www.millos.net before this one (see below).
+// Real saves from builds served at www.millos.net before this one (see below).
 const LIVE_SAVES = [
   '2026-11-09-bb193231-fresh-session.json',
   '2026-11-09-bb193231-mid-charter.json',
+  '2026-12-24-63b7075b-returning.json',
 ];
 /** Ids this build's scene registers as replay participants; a `prefix:` stands for a family. */
 function sceneOwnerIds(): Set<string> {
@@ -311,6 +313,9 @@ describe('saves written before a saved field was added', () => {
   // is a version 1 record still carrying production.productionTarget and
   // lacking maintenance.servicesAwaitingCrew. Unlike the records above, their
   // scene owners' records are the live build's own, so each must have an owner here.
+  // The last is from the build after it (v0.40-63b7075b0b87), taken on 24 December by
+  // `validate:returning-player --write-save`: a version 2 record an hour in, the
+  // charter just signed.
   // Each is skipped, by name, until its fixture file is in the folder.
   for (const name of LIVE_SAVES)
     it.skipIf(!existsSync(join(SAVE_FIXTURES, name)))(
@@ -341,9 +346,9 @@ function restoresLiveSave(name: string) {
       material: { sessionId: string };
       participants: { id: string; value: unknown }[];
     };
-    expect(live.version).toBe(1);
-    expect('productionTarget' in live.production).toBe(true);
-    expect('servicesAwaitingCrew' in live.maintenance).toBe(false);
+    const first = live.version === 1;
+    expect('productionTarget' in live.production).toBe(first);
+    expect('servicesAwaitingCrew' in live.maintenance).toBe(!first);
     // Every scene record in the save is one this build's scene registers.
     const owned = sceneOwnerIds();
     for (const { id } of live.participants)
@@ -420,6 +425,7 @@ const PINNED_SAVED_FIELDS: Record<string, string[]> = {
     'processGenealogy',
     'processSequence',
     'productionBatches',
+    'recalledGrainCost',
     'receivedKg',
     'sessionId',
     'shippedKg',
@@ -446,6 +452,7 @@ const PINNED_SAVED_FIELDS: Record<string, string[]> = {
     'incidents',
     'initialized',
     'lastMaterialSessionId',
+    'lastRecalledGrainCost',
     'lastWasteKg',
     'logbook',
     'orders',
@@ -592,6 +599,34 @@ describe('atomic local physical shift continuation', () => {
     dispose = installPhysicalSession();
     expect(useUIStore.getState().alerts.map((alert) => alert.id)).toContain('breakdown-rm-101');
     expect(useUIStore.getState().alerts[0]?.timestamp).toBeInstanceOf(Date);
+  });
+
+  // A notice about saving belongs to the page that filed it: a copy made where
+  // storage is blocked said "progress will not be saved" in the browser it was
+  // loaded in, for good. The one that names a set-aside save is still true.
+  it('leaves behind the notices about how the last page was saving', () => {
+    heldShift();
+    const ids = ['breakdown-rm-101', 'physical-save-set-aside'];
+    const stale = ['physical-autosave-skipped', 'physical-session-readonly'];
+    for (const id of [...ids, ...stale])
+      useUIStore.getState().addAlert({
+        id,
+        type: 'warning',
+        title: id,
+        message: '',
+        timestamp: new Date(),
+        acknowledged: false,
+      });
+    localStorage.setItem(PHYSICAL_SESSION_KEY, encodePhysicalSession(capturePhysicalSession()));
+    resetPlant();
+    useUIStore.setState({ alerts: [] });
+    dispose = installPhysicalSession();
+    expect(
+      useUIStore
+        .getState()
+        .alerts.map((alert) => alert.id)
+        .sort()
+    ).toEqual(ids);
   });
 
   it('restores once and saves actual holds after explicit slow-device access', () => {
@@ -777,8 +812,12 @@ describe('atomic local physical shift continuation', () => {
     exit();
     expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).toBe(invalid);
     expect(useUIStore.getState().alerts.at(-1)?.title).toBe('Shift save needs attention');
+    // Never "reset" as the way on: it erases the Chronicle, the orders and the money.
     expect(useUIStore.getState().alerts.at(-1)?.message).toContain(
-      'Settings > Simulation > Reset Simulation starts a fresh shift.'
+      'The orders, the money and the Chronicle are safe.'
+    );
+    expect(useUIStore.getState().alerts.at(-1)?.message).toContain(
+      'Reset Simulation would erase all of them.'
     );
     expect(useGameSimulationStore.getState().gameSpeed).toBe(0);
   });
@@ -899,6 +938,49 @@ describe('atomic local physical shift continuation', () => {
       expect(notices()[0]?.acknowledged).toBe(false);
       expect(useUIStore.getState().alerts[0]?.id).toBe('physical-autosave-skipped');
       expect(useGameSimulationStore.getState().gameSpeed).toBe(60);
+    } finally {
+      vi.useRealTimers();
+      logged.mockRestore();
+    }
+  });
+
+  // The build of 24 December could copy no scene, so no save was ever written, and
+  // only "Autosave skipped" in the bell said so. Working if a minute of failed
+  // saves rings one warning, and the first good save takes it away.
+  it('rings one warning when saving fails for a minute, until a save is written', () => {
+    heldShift();
+    const storage = {
+      getItem: (key: string) => localStorage.getItem(key),
+      setItem: vi.fn((): void => {
+        throw new Error('could not be cloned');
+      }),
+    };
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const notice = () =>
+      useUIStore.getState().alerts.filter((a) => a.id === 'physical-autosave-skipped');
+    try {
+      dispose = installPhysicalSession(storage);
+      ready();
+      useGameSimulationStore.getState().setGameSpeed(30);
+      vi.advanceTimersByTime(55_000);
+      expect(notice()).toMatchObject([{ type: 'info', title: 'Autosave skipped' }]);
+      vi.advanceTimersByTime(5_000);
+      expect(notice()).toMatchObject([
+        { type: 'warning', title: 'Autosave stopped', acknowledged: false },
+      ]);
+      expect(notice()[0]?.message).toContain('has not been saved for a minute');
+      // Said once: the player's own Acknowledge stands while it goes on.
+      useUIStore.getState().acknowledgeAlert('physical-autosave-skipped');
+      vi.advanceTimersByTime(60_000);
+      expect(notice()).toMatchObject([{ acknowledged: true }]);
+      expect(useGameSimulationStore.getState().gameSpeed).toBe(30);
+      storage.setItem.mockImplementation((...entry: unknown[]) =>
+        localStorage.setItem(entry[0] as string, entry[1] as string)
+      );
+      vi.advanceTimersByTime(5_000);
+      expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).not.toBeNull();
+      expect(notice()).toEqual([]);
     } finally {
       vi.useRealTimers();
       logged.mockRestore();
@@ -1075,19 +1157,56 @@ describe('atomic local physical shift continuation', () => {
     expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).toBeNull();
   });
 
-  it('handles blocked browser storage without throwing through application bootstrap', () => {
+  // Working if a browser that keeps nothing still runs the mill: nothing was
+  // saved, so nothing was lost, and Reset could not help. The last case has a
+  // part of the scene missing too, which must not add a second notice.
+  it.each([
+    ['access refused', 'throws', false],
+    ['storage missing', 'missing', false],
+    ['a read that fails', 'reads', false],
+    ['a read that fails, with a scene part missing', 'reads', true],
+  ] as const)('runs the clock with no storage and says so once: %s', (_label, how, partMissing) => {
+    const own = Object.getOwnPropertyDescriptor(window, 'localStorage');
     const blocked = {
       getItem: () => {
-        throw new Error('Blocked');
+        throw new DOMException('Blocked', 'SecurityError');
       },
       setItem: () => {
-        throw new Error('Blocked');
+        throw new DOMException('Blocked', 'SecurityError');
       },
     };
-    expect(() => {
-      dispose = installPhysicalSession(blocked);
-    }).not.toThrow();
-    expect(useUIStore.getState().alerts.at(-1)?.title).toBe('Shift save needs attention');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    if (partMissing) removeOwners.shift()?.();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      if (how !== 'reads')
+        Object.defineProperty(window, 'localStorage', {
+          configurable: true,
+          get: () => {
+            if (how === 'throws') throw new DOMException('Denied', 'SecurityError');
+            return undefined;
+          },
+        });
+      useGameSimulationStore.getState().setGameSpeed(30);
+      dispose = installPhysicalSession(how === 'reads' ? blocked : undefined);
+      ready();
+      vi.advanceTimersByTime(RESTORE_STALL_LIMIT_MS + 30_000);
+      exit();
+      expect(useGameSimulationStore.getState().clockHolds).toEqual([]);
+      expect(useGameSimulationStore.getState().gameSpeed).toBe(30);
+      const { alerts } = useUIStore.getState();
+      expect(alerts.map((alert) => alert.id)).toEqual(['physical-storage-blocked']);
+      expect(alerts[0].message).toBe(
+        'This browser is blocking storage, so progress will not be saved.'
+      );
+      expect(alerts[0].message).not.toContain('Reset');
+      expect(alerts[0].copy).toMatchObject({ message: 'storageBlockedMessage' });
+      expect(useSavedShiftStore.getState().refused).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      if (own) Object.defineProperty(window, 'localStorage', own);
+      else delete (window as { localStorage?: Storage }).localStorage;
+    }
   });
 });
 
@@ -1360,7 +1479,16 @@ describe('save size and scene-owner visibility', () => {
       expect(isPhysicalSessionRestoring()).toBe(false);
       expect(
         useUIStore.getState().alerts.find((a) => a.id === 'physical-save-unavailable')?.message
-      ).toContain('Scene continuation could not be restored');
+      ).toContain('Part of the saved mill could not be restored');
+      // Nothing can be saved while a part of the scene is missing, so the choice
+      // to save this mill from now on is not offered; the way back still is.
+      expect(useSavedShiftStore.getState().refused).toEqual({
+        setAside: null,
+        previous: null,
+        recordUnread: false,
+      });
+      // Loading a copy over it still keeps the record that was not restored.
+      expect(useSavedShiftStore.getState().unrestored).toBe(true);
       expect(useGameSimulationStore.getState().gameSpeed).toBe(0);
       // "Continue without the save" (the pace hold note's release).
       useGameSimulationStore.getState().releaseNoticeHold('restoreFailed');
@@ -1395,6 +1523,123 @@ describe('save size and scene-owner visibility', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('part of the scene missing', () => {
+  const notice = (id: string) => useUIStore.getState().alerts.find((a) => a.id === id);
+  const registerAgain = () =>
+    removeOwners.push(
+      registerReplayParticipant(REQUIRED_REPLAY_PARTICIPANTS[0], {
+        capture: () => ({ value: 17 }),
+        restore: (value) => restored.push(value),
+      })
+    );
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+  afterEach(() => vi.useRealTimers());
+
+  // D-265 warns of a minute without a save whatever the cause; a missing part
+  // tries no save, so none ever failed. Working if it is counted all the same.
+  it('rings the warning after a minute unsaved, and both notices go once it is back', () => {
+    dispose = installPhysicalSession();
+    ready();
+    useGameSimulationStore.getState().setGameSpeed(30);
+    vi.advanceTimersByTime(5_000);
+    removeOwners.shift()?.();
+    vi.advanceTimersByTime(55_000);
+    expect(notice('physical-autosave-skipped')).toBeUndefined();
+    vi.advanceTimersByTime(5_000);
+    expect(notice('physical-autosave-skipped')).toMatchObject({
+      type: 'warning',
+      title: 'Autosave stopped',
+    });
+    expect(notice('physical-scene-incomplete')?.title).toBe('Autosave paused');
+    registerAgain();
+    vi.advanceTimersByTime(5_000);
+    expect(notice('physical-autosave-skipped')).toBeUndefined();
+    expect(notice('physical-scene-incomplete')).toBeUndefined();
+  });
+
+  it('rings it too in a scene that opened without ever being ready', () => {
+    removeOwners.shift()?.();
+    dispose = installPhysicalSession();
+    startup.opened = true;
+    startup.listeners.forEach((f) => f());
+    vi.advanceTimersByTime(60_000);
+    expect(notice('physical-autosave-skipped')).toMatchObject({ title: 'Autosave stopped' });
+  });
+
+  it('finishes the restore when the last part comes after the loading has ended', () => {
+    heldShift();
+    useGameSimulationStore.getState().setGameSpeed(30);
+    localStorage.setItem(PHYSICAL_SESSION_KEY, encodePhysicalSession(capturePhysicalSession()));
+    resetPlant();
+    removeOwners.shift()?.();
+    dispose = installPhysicalSession();
+    ready();
+    expect(isPhysicalSessionRestoring()).toBe(true);
+    registerAgain();
+    vi.advanceTimersByTime(5_000);
+    expect(isPhysicalSessionRestoring()).toBe(false);
+    expect(restored).toHaveLength(REQUIRED_REPLAY_PARTICIPANTS.length);
+    expect(useGameSimulationStore.getState().clockHolds).toEqual([]);
+    expect(useGameSimulationStore.getState().gameSpeed).toBe(30);
+  });
+});
+
+// The readings of a paused plant still waver behind a hidden tab, and a save of
+// them made the tab the player had just opened a read-only one. Working if a
+// hidden tab writes once, as it is hidden, and again only if that write failed.
+describe('a tab left in the background', () => {
+  let hidden = false;
+  const hide = (value: boolean) => {
+    hidden = value;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const waver = (temperature: number) =>
+    useProductionStore.setState((s) => ({
+      machines: s.machines.map((m) => ({ ...m, metrics: { ...m.metrics, temperature } })),
+    }));
+  beforeEach(() => {
+    hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('writes nothing after the save made as it was hidden', () => {
+    heldShift();
+    dispose = installPhysicalSession();
+    ready();
+    waver(61);
+    hide(true);
+    const written = localStorage.getItem(PHYSICAL_SESSION_KEY);
+    expect(written).toContain('"temperature":61');
+    waver(62);
+    vi.advanceTimersByTime(30_000);
+    exit();
+    expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).toBe(written);
+    hide(false);
+    vi.advanceTimersByTime(5_000);
+    expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).toContain('"temperature":62');
+  });
+
+  it('tries again when that save failed', () => {
+    heldShift();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const storage = {
+      getItem: (key: string) => localStorage.getItem(key),
+      setItem: vi.fn((key: string, value: string) => localStorage.setItem(key, value)),
+    };
+    dispose = installPhysicalSession(storage);
+    ready();
+    storage.setItem.mockImplementationOnce(() => {
+      throw new Error('busy');
+    });
+    hide(true);
+    expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).toBeNull();
+    vi.advanceTimersByTime(5_000);
+    expect(localStorage.getItem(PHYSICAL_SESSION_KEY)).not.toBeNull();
   });
 });
 

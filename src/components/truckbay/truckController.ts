@@ -302,7 +302,7 @@ const NEXT_PHASE: Record<TruckPhase, TruckPhase> = {
   leaving: 'entering',
 };
 
-const SERVICE_ORDER: readonly TruckServicePhase[] = [
+export const SERVICE_ORDER: readonly TruckServicePhase[] = [
   'parking-brake',
   'chocking',
   'dock-locking',
@@ -316,7 +316,7 @@ const SERVICE_ORDER: readonly TruckServicePhase[] = [
   'departure-ready',
 ];
 
-const SERVICE_DURATION: Record<TruckServicePhase, number> = {
+export const SERVICE_DURATION: Record<TruckServicePhase, number> = {
   approach: 0,
   'parking-brake': 0.8,
   chocking: 0.9,

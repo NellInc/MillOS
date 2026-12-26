@@ -181,7 +181,8 @@ it('installs each real shop trade on a private material, keeping shared body and
   }
   view.rerender(<GeneratedModel asset="church" shopTrade="bakery" />);
   expect((clones.at(-1)!.material as THREE.Material).customProgramCacheKey()).toBe(
-    'millos-authored-village-windows-v10-stained'
+    // Roofs hold frost and old snow (E17).
+    'millos_season_roofs_year18:millos-authored-village-windows-v10-stained'
   );
   expect(material.customProgramCacheKey()).not.toContain('shop-joinery');
   view.unmount();
@@ -443,13 +444,13 @@ it('finishes only the cloned castle paving material, retaining geometry, atlas, 
   const view = render(<GeneratedModel asset="castle" />);
   const castle = clones[0].material as THREE.Material;
   expect(castle.customProgramCacheKey()).toBe(
-    'millos-castle-paving-v1:millos-authored-village-windows-v8'
+    'millos_season_roofs_year18:millos-castle-paving-v1:millos-authored-village-windows-v8'
   );
   const dispose = vi.spyOn(castle, 'dispose');
   view.rerender(<GeneratedModel asset="cottage" />);
   expect(dispose).toHaveBeenCalledTimes(1);
   expect((clones[1].material as THREE.Material).customProgramCacheKey()).toBe(
-    'millos-authored-village-windows-v8'
+    'millos_season_roofs_year18:millos-authored-village-windows-v8'
   );
   for (const clone of clones) {
     expect(clone.geometry).toBe(geometry);
@@ -536,7 +537,9 @@ it('owns farm glazing materials only, preserving loader geometry, textures and o
     const finish = copy.material as THREE.MeshStandardMaterial;
     expect(finish).not.toBe(material);
     expect(finish.map).toBe(map);
-    expect(finish.customProgramCacheKey()).toBe(`millos-farm-window-${asset}-v1`);
+    expect(finish.customProgramCacheKey()).toBe(
+      `millos_season_roofs_year18:millos_rain_coat_v1:millos-farm-window-${asset}-v1`
+    );
     expect(copy.children).toHaveLength(0);
     const ownedDisposals = [vi.spyOn(finish, 'dispose')];
     expect(body.children).toHaveLength(0);
@@ -722,7 +725,9 @@ it('cleans up real barn replacement geometry and paint while leaving cached asse
   const paint = copy.material as THREE.MeshStandardMaterial;
   expect(paint.vertexColors).toBe(true);
   expect(paint.map).toBe(material.map);
-  expect(paint.customProgramCacheKey()).toBe('millos-farm-window-barn-v1');
+  expect(paint.customProgramCacheKey()).toBe(
+    'millos_season_roofs_year18:millos_rain_coat_v1:millos-farm-window-barn-v1'
+  );
   const ownedGeometry = vi.spyOn(copy.geometry, 'dispose'),
     ownedPaint = vi.spyOn(paint, 'dispose');
   view.unmount();

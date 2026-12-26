@@ -13,18 +13,23 @@ import { useBreakdownStore } from '../../../stores/breakdownStore';
 import { useProductionStore, wearHoldsWarning } from '../../../stores/productionStore';
 import { openProposalCard } from '../../proposalCardFocus';
 import { openMachineService, openRepairWorkspace } from '../openRepairWorkspace';
+import { goToWork } from '../goToWork';
+import { workSight } from '../../../chronicle/workSites';
 import { isPASafetyHeld, useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { audioManager } from '../../../utils/audioManager';
 import { isBenchmarkRuntime } from '../../../runtime/runtimeMode';
 import { createTranslator, formatGrouped, useLocale, type Locale } from '../../../i18n';
-import { alertText } from '../../../i18n/alertCopy';
+import { alertText, keyedText } from '../../../i18n/alertCopy';
 import { formatShiftDuration } from '../../../simulation/shiftReview';
 import { LiveRegionPortal } from '../../ui/LiveRegionPortal';
+import { notesTop } from '../../game/captionPlace';
 import { hudResultMessages } from './HudResult.messages';
 import { useReorientAfterRestore } from './reorientAfterRestore';
 import type { AlertData } from '../../../types';
 import { customerDisplayName } from '../../../stores/customerNames';
 import { dispatchOpenWorkspace } from '../../../utils/millosNavigation';
+import { settledContractBuyer } from '../../../systems/contractResults';
+import { openContractsBook } from '../onboarding/contractsBookFocus';
 
 const RESULT_MS = 6000;
 const NOTICE_MS = 5000;
@@ -69,17 +74,20 @@ export function resultText(event: CelebrationEvent, locale: Locale): string | nu
     const shift = /(morning|afternoon|night)$/.exec(event.shiftKey ?? '')?.[1] ?? '';
     return t('shiftGraded', { shift, grade: event.grade });
   }
+  // A result filed with its own keyed line (stores/resultNotice.ts).
+  if (event.type === 'result') return keyedText(event.line, event.message ?? '') || null;
   // An unlock carries its own words. A daily-target milestone from an older
   // save carried a bag count, and that target is gone (D11).
   if (event.type === 'milestone') return event.value === undefined ? (event.message ?? null) : null;
   return null;
 }
 
-/** A win sounds: an order in on time and to spec, an A or B shift, an unlock. */
+/** A win sounds, and shows the medal: an order in on time and to spec, an A or B shift, an unlock, a result filed as one. */
 const isWin = (event: CelebrationEvent) =>
   (event.type === 'order_fulfilled' && !event.lateMinutes && !event.offSpecKg) ||
   (event.type === 'shift_complete' && (event.grade === 'A' || event.grade === 'B')) ||
-  event.type === 'milestone';
+  event.type === 'milestone' ||
+  (event.type === 'result' && event.win === true);
 
 // A live region whose text does not change is not read again (AlertSystem's rule).
 const NBSP = String.fromCharCode(0xa0);
@@ -88,10 +96,14 @@ const reread = (text: string) => (previous: string) =>
 
 function HudResultHost({
   compact,
+  covered,
   onFocusMachine,
+  children,
 }: {
   compact: boolean;
+  covered: boolean;
   onFocusMachine?: (machineId: string) => void;
+  children?: React.ReactNode;
 }) {
   const locale = useLocale();
   const queue = useGameSimulationStore((state) => state.celebrations.milestoneQueue);
@@ -103,21 +115,6 @@ function HudResultHost({
   // stop or drill holds; the line goes below it rather than under it.
   const forkliftStop = useSafetyStore((state) => state.forkliftEmergencyStop);
   const emergencyActive = useGameSimulationStore((state) => state.emergencyActive);
-  const safetyStateActive = useGameSimulationStore(
-    (state) => state.emergencyActive || state.emergencyDrillMode || state.crisisState.active
-  );
-  const journeyVisible = useUIStore((state) => state.journeyVisible);
-  const hasSeenIntro = useUIStore((state) => state.hasSeenIntro);
-  const fpsMode = useUIStore((state) => state.fpsMode);
-  const showShortcuts = useUIStore((state) => state.showShortcuts);
-  const journeyShowing =
-    compact &&
-    journeyVisible &&
-    hasSeenIntro &&
-    !fpsMode &&
-    !showShortcuts &&
-    !forkliftStop &&
-    !safetyStateActive;
   const noticeAlert = useUIStore((state) =>
     shown?.kind === 'notice' ? state.alerts.find((alert) => alert.id === shown.alertId) : undefined
   );
@@ -164,16 +161,24 @@ function HudResultHost({
     });
   }, []);
 
-  // Each shows for its time; a later arrival does not extend it.
+  // Each shows for its time; a later arrival does not extend it. Under an open sheet
+  // it waits, and has its whole time when the sheet closes.
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || covered) return;
     const timer = setTimeout(() => setShown(null), shown.kind === 'result' ? RESULT_MS : NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [shown]);
+  }, [shown, covered]);
 
-  // One at a time: results first, then notices, each shown once and dequeued.
+  // One at a time: results first, then notices, each shown once and dequeued. A sheet
+  // may be where a notice is answered, so under one it goes back to the queue, where
+  // an answered notice is passed over.
   useEffect(() => {
-    if (shown) return;
+    if (shown) {
+      if (!covered || shown.kind !== 'notice') return;
+      setNotices((queued) => [shown.alertId, ...queued].slice(0, 5));
+      setShown(null);
+      return;
+    }
     const game = useGameSimulationStore.getState();
     const live = game.celebrations.milestoneQueue;
     if (Array.isArray(live) && live.length > 0) {
@@ -184,14 +189,14 @@ function HudResultHost({
         setShown({ kind: 'result', event, serial: ++serial.current });
       return;
     }
-    if (notices.length > 0) {
+    if (notices.length > 0 && !covered) {
       const [next, ...rest] = notices;
       setNotices(rest);
       const alert = useUIStore.getState().alerts.find((item) => item.id === next);
       if (alert && !alert.acknowledged)
         setShown({ kind: 'notice', alertId: next, serial: ++serial.current });
     }
-  }, [shown, queue, notices, locale]);
+  }, [shown, queue, notices, locale, covered]);
 
   // A win rings the cycle bell (a tone, not the PA voice). A fulfilment and an unlock are read once to screen readers; a
   // shift's grade is already read by its bell notice and PA caption.
@@ -209,7 +214,7 @@ function HudResultHost({
       !isPASafetyHeld(pa.context)
     )
       audioManager.playCycleBell?.();
-    if (shown.event.type === 'order_fulfilled' || shown.event.type === 'milestone') {
+    if (shown.event.type !== 'shift_complete') {
       const text = resultText(shown.event, locale);
       if (text) setSpoken(reread(text));
     }
@@ -225,9 +230,12 @@ function HudResultHost({
         : null;
   // Its own line under the HUD row, wrapped, never truncated: beside the
   // target at 1280 px it was cut to "Achievemen..." and the win went unread.
-  // On a phone it sits below the music player (top 4rem, z-40), which hid it
-  // under the bell. Working if the whole sentence shows in either language.
-  const Icon = shown?.kind === 'notice' ? Bell : Award;
+  // On a phone it stands in the column under the clock and bell, where the music
+  // player hid it once. Working if the whole sentence shows in either language.
+  // The medal and its green are for a win: a penalty paid or an order in late
+  // looks as a notice does.
+  const won = shown?.kind === 'result' && isWin(shown.event);
+  const Icon = won ? Award : Bell;
   const routeAction = (() => {
     if (!shown) return null;
     if (shown.kind === 'notice') {
@@ -260,22 +268,34 @@ function HudResultHost({
       }
       return null;
     }
-    if (shown.event.type === 'shift_complete') {
+    const { work } = shown.event;
+    if (work && workSight(work))
       return () => {
         setShown(null);
-        dispatchOpenWorkspace('overview');
+        goToWork(work);
+      };
+    const buyer = settledContractBuyer(shown.event.line);
+    if (buyer)
+      return () => {
+        setShown(null);
+        openContractsBook(buyer);
+      };
+    const target = shown.event.type === 'shift_complete' ? 'overview' : shown.event.open;
+    if (target) {
+      return () => {
+        setShown(null);
+        dispatchOpenWorkspace(target);
       };
     }
     return null;
   })();
-  const chipClasses = `millos-glass flex min-w-0 max-w-[min(40rem,100%)] items-center gap-1.5 rounded border px-3 py-1.5 text-[12px] font-semibold tabular-nums ${
-    shown?.kind === 'notice'
-      ? 'border-amber-300/40 text-amber-100'
-      : 'border-emerald-300/40 text-emerald-100'
+  const chipClasses = `millos-glass flex min-w-0 max-w-[min(37rem,100%)] items-center gap-1.5 rounded border px-3 py-1.5 text-[0.75rem] font-semibold tabular-nums ${
+    won ? 'border-emerald-300/40 text-emerald-100' : 'border-amber-300/40 text-amber-100'
   }`;
   const chip =
     text &&
     shown &&
+    !covered &&
     (routeAction ? (
       <button
         key={shown.serial}
@@ -284,7 +304,7 @@ function HudResultHost({
         data-kind={shown.kind}
         data-actionable="true"
         onClick={routeAction}
-        className={`${chipClasses} pointer-events-auto min-h-9 cursor-pointer transition-colors motion-reduce:transition-none hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
+        className={`${chipClasses} pointer-events-auto ${compact ? 'min-h-11' : 'min-h-9'} cursor-pointer transition-colors motion-reduce:transition-none hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
       >
         <Icon size={12} className="shrink-0" aria-hidden="true" />
         <span className="min-w-0 break-words text-left">{text}</span>
@@ -314,23 +334,22 @@ function HudResultHost({
           {spoken}
         </div>
       </LiveRegionPortal>
-      {chip && (
+      {(chip || children) && (
         <div
+          data-hud-notes=""
           className={[
-            'pointer-events-none fixed inset-x-0 flex justify-center px-4',
-            journeyShowing ? 'z-[45]' : 'z-30',
+            // One column for the partner's question (children) and the result
+            // under it: laid out together, neither can cover the other.
+            'pointer-events-none flex flex-col items-center gap-1.5',
+            // Compact: rows of the column under the clock and bell, after a
+            // stop's title and Release (src/index.css, data-upright-stack).
             compact
-              ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)]'
-              : forkliftStop || emergencyActive
-                ? 'top-[6.75rem]'
-                : 'top-14',
-            compact && journeyShowing
-              ? '[@media(min-width:640px)_and_(max-height:500px)]:pl-[10rem] [@media(min-width:640px)_and_(max-height:500px)]:pr-[22rem]'
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+              ? 'relative z-[45] w-full'
+              : // src/index.css sets its sides beside a card or an open workspace.
+                `fixed inset-x-0 z-30 px-4 ${notesTop(forkliftStop || emergencyActive)}`,
+          ].join(' ')}
         >
+          {children}
           {chip}
         </div>
       )}
@@ -348,9 +367,17 @@ function HudResultHost({
  */
 export const HudResult: React.FC<{
   compact?: boolean;
+  /** A phone's sheet is open: the line waits, as only a stop's border lies over one (D-205). */
+  covered?: boolean;
   onFocusMachine?: (machineId: string) => void;
-}> = ({ compact = false, onFocusMachine }) => {
+  /** Shares the column above the result (HudQuestion). */
+  children?: React.ReactNode;
+}> = ({ compact = false, covered = false, onFocusMachine, children }) => {
   useReorientAfterRestore();
   if (isBenchmarkRuntime()) return null;
-  return <HudResultHost compact={compact} onFocusMachine={onFocusMachine} />;
+  return (
+    <HudResultHost compact={compact} covered={covered} onFocusMachine={onFocusMachine}>
+      {children}
+    </HudResultHost>
+  );
 };

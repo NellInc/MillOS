@@ -1,12 +1,17 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FirstDeliveryJourney, OperationsPlayCard } from './PlayableShift';
+import { FirstDeliveryJourney, OperationsPlayCard, ShiftDebrief } from './PlayableShift';
+import { fulfilFirstDelivery } from '../../../test/firstDelivery';
 import { useUIStore } from '../../../stores/uiStore';
-import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
+import {
+  selectProvisionalShiftReport,
+  useOperationsCampaignStore,
+} from '../../../stores/operationsCampaignStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { useWorkplaceStore } from '../../../stores/workplaceStore';
 import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
 import { useChronicleStore } from '../../../stores/chronicleStore';
+import { DEFAULT_CHARTER } from '../../../chronicle/charter';
 import { createWorkplace } from '../../../simulation/bilateralWorkplace';
 import {
   FUNNEL_STORAGE_KEY,
@@ -102,4 +107,66 @@ it('offers no next layer while the programme is still running', () => {
   render(<OperationsPlayCard />);
   expect(screen.queryByRole('button', { name: 'Cooperative season' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Chronicle charter' })).not.toBeInTheDocument();
+});
+
+// FH3: the partner takes the next programme in the tick the last one closes, so
+// the cards' own offer lasts no time. The debrief keeps it until a charter is signed.
+const selectReport = (state: ReturnType<typeof useOperationsCampaignStore.getState>) =>
+  selectProvisionalShiftReport({
+    ...state,
+    currentShiftKey: '1:morning',
+    elapsedMinutes: state.shiftStartedAtMinute + 240,
+  })!;
+const closeAShift = () =>
+  useOperationsCampaignStore.setState((state) => ({
+    reports: [{ ...selectReport(state), id: 'shift-report-1' }],
+  }));
+const beginProgramme = () => {
+  useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
+  useOperationsCampaignStore.getState().initializeCampaign();
+};
+
+it('offers the Chronicle on every debrief from the first closed shift until a charter is signed', () => {
+  const storage = memoryStorage();
+  uninstall = installChronicleFunnel(useChronicleStore, storage);
+  beginProgramme();
+  render(<ShiftDebrief />);
+  expect(screen.queryByRole('button', { name: 'Chronicle charter' })).toBeNull();
+  act(closeAShift);
+  fireEvent.click(screen.getByRole('button', { name: 'Chronicle charter' }));
+  expect(opened).toEqual(['chronicle']);
+  expect(parseFunnelLog(storage.getItem(FUNNEL_STORAGE_KEY)).charterOffersOpened).toBe(1);
+  const before = useChronicleStore.getState();
+  try {
+    act(() => useChronicleStore.getState().sign({ ...DEFAULT_CHARTER }, 21));
+    expect(screen.queryByRole('button', { name: 'Chronicle charter' })).toBeNull();
+  } finally {
+    act(() => useChronicleStore.setState(before, true));
+  }
+});
+
+it('offers the Chronicle to no benchmark run', () => {
+  beginProgramme();
+  closeAShift();
+  const before = window.location.href;
+  window.history.replaceState(null, '', '/?benchmark=overview');
+  try {
+    render(<ShiftDebrief />);
+    expect(screen.queryByRole('button', { name: 'Chronicle charter' })).toBeNull();
+  } finally {
+    window.history.replaceState(null, '', before);
+  }
+});
+
+it('hides the season button while a season is being played', () => {
+  beginProgramme();
+  fulfilFirstDelivery();
+  expect(useWorkplaceStore.getState().startMission('toe-dip').changed).toBe(true);
+  useOperationsCampaignStore.setState((state) => ({
+    orders: state.orders.map((order) => ({ ...order, status: 'fulfilled' as const })),
+    activeOrderId: null,
+  }));
+  render(<OperationsPlayCard />);
+  expect(screen.getByRole('button', { name: 'Chronicle charter' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cooperative season' })).toBeNull();
 });

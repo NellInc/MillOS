@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { MachineData, MachineType } from '../../../types';
+import { FinishedWorks } from '../widgets/FinishedWorks';
 import { ProcessInspectionCard } from '../widgets/ProcessInspectionCard';
 import { useProcessInspectionStore } from '../../../stores/processInspectionStore';
 import {
@@ -62,6 +63,7 @@ import {
 import { machineInspectorMessages } from './MachineInspector.messages';
 import { SiloLotReadings } from './SiloLotReadings';
 import { LearningNote } from '../../knowledge/LearningNote';
+import { useFailureRange, WearReading } from '../../FoundAtMachine';
 import { productPathQuality } from '../../../systems/UnifiedGameTick';
 import {
   energyTariffPerKwh,
@@ -217,6 +219,8 @@ export const MachineInspector: React.FC<{
     ? t('partsAllHeld')
     : t('outOfParts');
   const wearConfig = getWearConfig(machine.type);
+  // An unsettled mill's unit fails somewhere in a range; null in a settled one.
+  const failsAt = useFailureRange(machine);
   // performMaintenance refuses below this; a broken-down unit is exempt.
   const minimumWear = minimumServiceWear(machine.type);
   const safeWear =
@@ -406,6 +410,7 @@ export const MachineInspector: React.FC<{
             <p className="mt-3 text-sm text-slate-300">{t('idleRestartGuidance')}</p>
           )}
         {buffer?.machineType === 'silo' && <SiloLotReadings machineId={machine.id} />}
+        <FinishedWorks machineId={machine.id} className="mt-3" />
       </div>
 
       <dl className="space-y-2">
@@ -454,10 +459,11 @@ export const MachineInspector: React.FC<{
         <p className="text-xs leading-5 tabular-nums text-slate-300">
           {t('wearThresholds', {
             warning: formatFixed(wearConfig.warningThreshold, 0),
-            breakdown: formatFixed(wearConfig.breakdownThreshold, 0),
+            breakdown: failsAt ?? formatFixed(wearConfig.breakdownThreshold, 0),
             efficiency: formatReading(metrics?.efficiency, 0),
           })}
         </p>
+        <WearReading machineId={machine.id} />
         {qualityImpact && (
           <p
             data-testid="machine-quality-impact"
@@ -635,7 +641,7 @@ export const MachineInspector: React.FC<{
               {(powerProfile.warningPct > 0 ||
                 powerProfile.maintenancePct > 0 ||
                 powerProfile.overdrivePct > 0) && (
-                <div className="flex flex-wrap gap-1.5 text-[10px] font-mono tabular-nums">
+                <div className="flex flex-wrap gap-1.5 text-[0.6875rem] font-mono tabular-nums">
                   {powerProfile.warningPct > 0 && (
                     <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-amber-200">
                       {t('powerWarningPenalty', { pct: formatFixed(powerProfile.warningPct, 0) })}
@@ -809,7 +815,7 @@ function RecordedFeedTrend({
   if (!paths.length) return null;
   return (
     <figure className="millos-well rounded-xl p-3">
-      <figcaption className="text-[11px] font-medium text-slate-300">
+      <figcaption className="text-[0.6875rem] font-medium text-slate-300">
         {t('trendCaption', { unit })}
       </figcaption>
       <svg
@@ -836,7 +842,7 @@ const MetricCard: React.FC<{ label: string; value: string; unit: string }> = ({
   unit,
 }) => (
   <div className="millos-well min-w-0 rounded-xl px-3.5 py-2.5">
-    <dt className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-300">
+    <dt className="mb-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-slate-300">
       {label}
     </dt>
     <dd className="flex flex-wrap items-baseline gap-1.5">

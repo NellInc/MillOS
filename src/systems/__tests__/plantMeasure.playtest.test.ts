@@ -9,23 +9,28 @@ import {
   type ShiftRow,
   type Arm,
   ARM_POLICY,
+  sizeDecisions,
   round,
   TICK_SECONDS,
   RENDER_FRAME_SECONDS,
 } from './plantDriver';
+import { runWithDefaultSeason } from './seasonDriver';
 import { execSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { useProductionStore } from '../../stores/productionStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
-import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
+import { FIRST_ORDER_ID, useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useTruckScheduleStore } from '../../stores/truckScheduleStore';
 import { useBreakdownStore } from '../../stores/breakdownStore';
 import { usePartnerProposalStore } from '../../stores/partnerProposalStore';
+import { dockState } from '../partnerProposalRuntime';
+import { programmeRiskNow } from '../dockOutlookRuntime';
 import {
   DELEGATION_EVIDENCE,
   priceOption,
+  projectDock,
   PROPOSAL_KIND_IDS,
   SERVICE_CARD,
   type CommitmentFacts,
@@ -37,6 +42,12 @@ import { useChronicleStore } from '../../stores/chronicleStore';
 import { shiftMargin } from '../../simulation/shiftReview';
 import { grainValueOnSite } from '../../simulation/grainPrice';
 import { STANDARD_GAME_SPEED } from '../../simulation/pace';
+import {
+  duration as contractMinutes,
+  result as contractResult,
+  type Buyer,
+} from '../../simulation/millTerms';
+import { signCapacity } from '../millBook';
 
 vi.setConfig({ testTimeout: 3_600_000 });
 
@@ -706,6 +717,10 @@ describe.skipIf(!PARTNER_OUT)('the partner proposes, the player decides', () => 
       q: 'arm p, but the operator answers every service proposal "run on"',
       delegated:
         'arm p with both kinds on "decide and tell me": the partner decides as each is raised',
+      season:
+        'arm p with the default cooperative season, which starts itself at the first calm moment after the first shift boundary; never archived, so it is the only one',
+      seasons:
+        'arm season, each season archived as it ends, so the next starts itself: a season nearly always running',
       proposals: 'every proposal of the run, its last version (the store keeps a short tail)',
     },
     arms: {} as Record<string, unknown>,
@@ -754,7 +769,7 @@ describe.skipIf(!PARTNER_OUT)('the partner proposes, the player decides', () => 
       // which keeps only its last eight lines.
       reviewLines: (() => {
         const reports = useOperationsCampaignStore.getState().reports;
-        const isRecord = (line: string) => / chose .+ would have cost /.test(line);
+        const isRecord = (line: string) => / chose .+ would have cost: /.test(line);
         return {
           reports: reports.length,
           choices: reports.reduce(
@@ -790,8 +805,13 @@ describe.skipIf(!PARTNER_OUT)('the partner proposes, the player decides', () => 
         notRun: resolved.filter((p) => p.resolution && !p.resolution.ran).length,
         withdrawn: proposals.filter((p) => p.status === 'withdrawn').length,
         compared: resolved.filter((p) => p.comparison).length,
+        // Judged choices only. A contract or a larger programme nobody answered
+        // is left as it was, which is not the partner's mark (`unansweredOptionId`).
         otherWasBetter: resolved.filter(
-          (p) => p.comparison?.bestOptionId && p.comparison.bestOptionId !== p.resolution?.optionId
+          (p) =>
+            p.resolution?.decidedBy !== 'nobody' &&
+            p.comparison?.bestOptionId &&
+            p.comparison.bestOptionId !== p.resolution?.optionId
         ).length,
       },
     };
@@ -901,6 +921,40 @@ describe.skipIf(!PARTNER_OUT)('the partner proposes, the player decides', () => 
     record('delegated', result);
     expect(result.totals.ordersLate).toBe(0);
     expect(result.rows.filter((row) => !row.partial).every((row) => row.grade === 'A')).toBe(true);
+  });
+
+  // The path a new player is on: the season the game starts by itself. Last,
+  // so the arms above run as they always have.
+  it.each([
+    ['season', false],
+    ['seasons', true],
+  ] as const)('arm %s: the default season leaves nothing late', (label, archive) => {
+    ledger.clear();
+    const stop = usePartnerProposalStore.subscribe((state) => {
+      for (const proposal of state.proposals) ledger.set(proposal.id, proposal);
+    });
+    try {
+      const { result, started, ended } = runWithDefaultSeason(
+        { ...noInput, label },
+        STANDARD_GAME_SPEED,
+        WHOLE_SHIFTS,
+        sources(),
+        { archive }
+      );
+      record(label, result);
+      (partnerOutput.arms as Record<string, Record<string, unknown>>)[label].seasons = {
+        started,
+        ended,
+      };
+      writeFileSync(PARTNER_OUT!, JSON.stringify(partnerOutput, null, 1));
+      process.stdout.write(`${label} seasons ${JSON.stringify({ started, ended })}\n`);
+      expect(started.length).toBeGreaterThanOrEqual(archive && WHOLE_SHIFTS > 2 ? 2 : 1);
+      expect(result.totals.ordersLate).toBe(0);
+      expect(result.end.orders.shortAtDue).toBe(0);
+      expect(result.end.orders.overdueOpenAtEnd).toBe(0);
+    } finally {
+      stop();
+    }
   });
 });
 
@@ -1769,7 +1823,9 @@ describe.skipIf(!ASK_OUT)('which kinds are asked, the early programme, the way o
     const verdicts: Record<string, unknown> = {};
     for (const kind of PROPOSAL_KIND_IDS) {
       // Evidence labelled 'floor:' is an arm of plantFloor.playtest.test.ts, checked there.
-      const fromHere = (label: string | null) => (label?.startsWith('floor:') ? null : label);
+      // Evidence labelled 'contracts:' or 'size:' is an arm of the block below of that name.
+      const fromHere = (label: string | null) =>
+        /^(floor|contracts|size):/.test(label ?? '') ? null : label;
       const otherBetter = fromHere(DELEGATION_EVIDENCE[kind].otherBetter);
       const otherWorse = fromHere(DELEGATION_EVIDENCE[kind].otherWorse);
       const better = otherBetter ? summaries[otherBetter]?.byKind[kind] : null;
@@ -1798,6 +1854,8 @@ describe.skipIf(!ASK_OUT)('which kinds are asked, the early programme, the way o
       // an incident is read per incident kind (INCIDENT_DELEGATION_EVIDENCE).
       const elsewhere =
         kind === 'incident' ||
+        kind === 'capacity' ||
+        kind === 'size' ||
         !!DELEGATION_EVIDENCE[kind].otherBetter?.startsWith('floor:') ||
         !!DELEGATION_EVIDENCE[kind].otherWorse?.startsWith('floor:');
       if (elsewhere) continue;
@@ -1833,6 +1891,360 @@ describe.skipIf(!ASK_OUT)('which kinds are asked, the early programme, the way o
     }
     askOutput.rule = verdicts;
     writeFileSync(ASK_OUT!, JSON.stringify(askOutput, null, 1));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// How much work to take on: every new programme larger, or larger only where
+// the dock has the room (finding GW1), and what the goal tracker would have
+// said meanwhile (GP7). MILLOS_PLANT_SIZE_OUT; MILLOS_PLANT_SIZE_ARMS picks
+// arms by label, separated by commas (absent: the five the rule and the tracker
+// rest on). A claim is checked only when its arm is in the run, so a run
+// without the card arms says nothing about the rule.
+// ---------------------------------------------------------------------------
+
+const SIZE_OUT = process.env.MILLOS_PLANT_SIZE_OUT;
+
+describe.skipIf(!SIZE_OUT)('how much work to take on', () => {
+  const noInput: Policy = {
+    label: 'p',
+    accepts: false,
+    repairs: false,
+    lineRate: LINE_RATE,
+    service: false,
+    proposals: 'leave',
+  };
+  const ARMS: Record<string, Partial<Policy>> = {
+    p: {},
+    eager: { commitment: 'eager' },
+    'card-larger': { sizeAnswer: 'larger' },
+    'card-larger-wait': { sizeAnswer: 'larger', commitment: 'never' },
+    'card-advice': { sizeAnswer: 'partner' },
+    delegate: { proposals: 'delegate' },
+    ...Object.fromEntries(
+      [1.25, 1.5, 1.75, 2].flatMap((factor) =>
+        (['always', 'safe'] as const).map((when) => [
+          `grow-${when} x${factor}`,
+          { grow: { factor, when } } satisfies Partial<Policy>,
+        ])
+      )
+    ),
+  };
+  const wanted = process.env.MILLOS_PLANT_SIZE_ARMS?.split(',').filter(Boolean) ?? [
+    'p',
+    'eager',
+    'card-larger',
+    'card-larger-wait',
+    'card-advice',
+  ];
+  interface SizeArm {
+    summary: {
+      net: number;
+      late: number;
+      grades: string;
+      cards: number;
+      otherBetter: number;
+      otherBetterHeld: number;
+      advisedBest: number;
+    };
+  }
+  const sizeOutput: { shifts: number; arms: Record<string, SizeArm & Record<string, unknown>> } =
+    SIZE_OUT && existsSync(SIZE_OUT)
+      ? JSON.parse(readFileSync(SIZE_OUT, 'utf8'))
+      : { shifts: WHOLE_SHIFTS, arms: {} };
+  it.each(wanted)('arm %s', (label) => {
+    expect(ARMS[label], label).toBeDefined();
+    const outlook: unknown[] = [];
+    // The goal tracker's own forecast (dockOutlookRuntime.ts), each time it changes.
+    const warnings: { minute: number; orderId: string | null; lateMinutes: number }[] = [];
+    const cards = new Map<string, PartnerProposal<'size'>>();
+    let next = 0;
+    const result = runPolicy(
+      { ...noInput, ...ARMS[label], label },
+      STANDARD_GAME_SPEED,
+      WHOLE_SHIFTS,
+      extractRoster(),
+      extractDockPredicates(),
+      () => {
+        const campaign = useOperationsCampaignStore.getState();
+        const risk = programmeRiskNow();
+        if ((risk?.orderId ?? null) !== (warnings.at(-1)?.orderId ?? null))
+          warnings.push({
+            minute: round(campaign.elapsedMinutes, 1),
+            orderId: risk?.orderId ?? null,
+            lateMinutes: risk?.lateMinutes ?? 0,
+          });
+        for (const proposal of usePartnerProposalStore.getState().proposals)
+          if (proposal.kind === 'size') cards.set(proposal.id, proposal as PartnerProposal<'size'>);
+        if (campaign.elapsedMinutes < next) return;
+        next = campaign.elapsedMinutes + 2;
+        const dock = dockState(undefined);
+        const projection = projectDock(dock.orders, dock, campaign.elapsedMinutes);
+        const open = campaign.orders.filter(
+          (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
+        );
+        const shipping = useTruckScheduleStore.getState().truckSchedule.shipping;
+        outlook.push([
+          round(campaign.elapsedMinutes, 1),
+          shipping.lifecyclePhase,
+          round(dock.nextTruckInMinutes, 1),
+          campaign.getActiveProductionPlan()?.finishedMaterial ?? null,
+          open.map((order, i) => [
+            order.id,
+            round(order.dueAtMinute, 1),
+            projection.completesAt[i] === null ? null : round(projection.completesAt[i]!, 1),
+            Math.round(order.requiredKg - order.shippedKg),
+          ]),
+          dock,
+          campaign.execution.dispatchLoad,
+        ]);
+      }
+    );
+    const whole = result.rows.filter((row) => !row.partial);
+    const compared = [...cards.values()].filter((card) => card.comparison);
+    const otherBetter = compared.filter(
+      (card) => card.comparison!.bestOptionId !== card.defaultOptionId
+    );
+    const summary = {
+      cards: cards.size,
+      larger: [...cards.values()].filter(
+        (card) => card.resolution?.ran && card.resolution.optionId === 'larger-programme'
+      ).length,
+      compared: compared.length,
+      otherBetter: otherBetter.length,
+      otherBetterHeld: otherBetter.filter((card) =>
+        Object.entries(result.end.orders.log).every(
+          ([id, { due, completed }]) =>
+            !id.startsWith(`${card.facts.programme}-`) || (completed !== null && completed <= due)
+        )
+      ).length,
+      advisedBest: compared.length - otherBetter.length,
+      shippedKg: result.totals.shippedKg,
+      onTime: result.totals.ordersOnTime,
+      late: result.totals.ordersLate,
+      forfeited: result.totals.ordersForfeited,
+      latePenalties: result.totals.latePenalties,
+      net: result.totals.net,
+      netPerShift: round(result.totals.net / Math.max(1, whole.length), 1),
+      grades: whole.map((row) => row.grade ?? '-').join(''),
+      programmes: result.end.programmesAccepted,
+      grown: sizeDecisions.filter((decision) => decision.grown).length,
+      asked: sizeDecisions.length,
+      tightest: result.end.orders.tightestMarginMinutes,
+    };
+    // Late orders the tracker never named before their due time.
+    const unwarned = Object.entries(result.end.orders.log)
+      .filter(([, { due, completed }]) => completed !== null && completed > due)
+      .filter(([id, { due }]) => !warnings.some((w) => w.orderId === id && w.minute < due))
+      .map(([id]) => id);
+    sizeOutput.arms[label] = {
+      summary,
+      unwarned,
+      rows: result.rows,
+      cards: [...cards.values()].map(({ facts: _facts, ...card }) => card),
+      nets: whole.map((row) => row.net),
+      decisions: [...sizeDecisions],
+      orders: result.end.orders.log,
+      warnings,
+      outlook,
+    };
+    writeFileSync(SIZE_OUT!, JSON.stringify(sizeOutput));
+    process.stdout.write(`${table(result)}\n${label} ${JSON.stringify(summary)}\n`);
+    expect(whole).toHaveLength(WHOLE_SHIFTS);
+    expect(Math.abs(result.end.materialBalanceErrorKg)).toBeLessThan(0.001);
+    // GP7: with nobody touching the plant every order leaves on time, so the
+    // tracker never says otherwise.
+    if (label === 'p') {
+      expect(warnings).toEqual([]);
+      if (WHOLE_SHIFTS === 10) expect(result.totals.net).toBeCloseTo(42_593.2, 1);
+    }
+    // Taken early every time, orders do leave late, and the tracker named each
+    // one before it was due.
+    if (label === 'eager') {
+      expect(result.totals.ordersLate).toBeGreaterThan(0);
+      expect(unwarned).toEqual([]);
+    }
+  });
+
+  it('the delegation rule holds for the programme’s size (DELEGATION_EVIDENCE)', () => {
+    if (WHOLE_SHIFTS !== 10) return;
+    const armOf = (label: string | null) =>
+      sizeOutput.arms[label?.replace(/^size:/, '') ?? '']?.summary;
+    const { otherBetter, otherWorse } = DELEGATION_EVIDENCE.size;
+    expect([otherBetter, otherWorse]).not.toContain(null);
+    // Each claim is read where its arm ran. The other answer won, and what the
+    // record said held: every order of those programmes left on time.
+    const better = armOf(otherBetter);
+    if (better) expect(better.otherBetterHeld, `other better in ${otherBetter}`).toBeGreaterThan(0);
+    const worse = armOf(otherWorse);
+    if (worse) expect(worse.advisedBest, `other worse in ${otherWorse}`).toBeGreaterThan(0);
+    // Taken every time it costs the shift's record; taken as advised it does
+    // not, and it nets more than arm p, where nobody answers.
+    const [larger, advised] = [armOf('card-larger'), armOf('card-advice')];
+    if (larger) expect(larger.late).toBeGreaterThan(0);
+    if (advised) {
+      expect(advised).toMatchObject({ late: 0, grades: 'A'.repeat(10) });
+      expect(advised.net).toBeGreaterThan(42_593.2);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Buyers' capacity contracts (findings FE1 and FE2): nothing signed, one buyer
+// every time it is free, every card signed, and every card answered as the
+// partner advises. MILLOS_PLANT_CONTRACTS_OUT; MILLOS_PLANT_CONTRACTS_ARMS
+// picks arms by label, separated by commas (absent: all five; empty: none). A
+// second run on the same file adds its arms, and the claims are checked once
+// all are there.
+// ---------------------------------------------------------------------------
+
+const CONTRACTS_OUT = process.env.MILLOS_PLANT_CONTRACTS_OUT;
+const CONTRACT_ARMS: Record<string, { policy: Partial<Policy>; buyer?: Buyer }> = {
+  'k-none': { policy: {} },
+  'k-growers': { policy: {}, buyer: 'growers' },
+  'k-grid': { policy: {}, buyer: 'grid' },
+  'k-sign': { policy: { capacityAnswer: 'sign' } },
+  'k-advice': { policy: { capacityAnswer: 'partner' } },
+};
+
+interface ContractArm {
+  summary: {
+    shippedKg: number;
+    onTime: number;
+    late: number;
+    grades: string;
+    net: number;
+    nets: number[];
+    cards: number;
+    asked: { buyer: string; advised: string; answered: string | null; by: string | null }[];
+    compared: number;
+    otherBetter: number;
+    advisedBest: number;
+    contracts: { buyer: string; start: number; minutes: number; repeat: boolean; paid: number }[];
+    booked: number;
+  };
+}
+
+describe.skipIf(!CONTRACTS_OUT)('buyers’ capacity contracts', () => {
+  const wanted =
+    process.env.MILLOS_PLANT_CONTRACTS_ARMS?.split(',').filter(Boolean) ??
+    Object.keys(CONTRACT_ARMS);
+  const output: { shifts: number; arms: Record<string, ContractArm & Record<string, unknown>> } =
+    CONTRACTS_OUT && existsSync(CONTRACTS_OUT)
+      ? JSON.parse(readFileSync(CONTRACTS_OUT, 'utf8'))
+      : { shifts: WHOLE_SHIFTS, arms: {} };
+
+  it.each(wanted)('arm %s', (label) => {
+    const arm = CONTRACT_ARMS[label];
+    expect(arm, label).toBeDefined();
+    const cards = new Map<string, PartnerProposal<'capacity'>>();
+    const result = runPolicy(
+      {
+        label,
+        accepts: false,
+        repairs: false,
+        lineRate: LINE_RATE,
+        service: false,
+        proposals: 'leave',
+        ...arm.policy,
+      },
+      STANDARD_GAME_SPEED,
+      WHOLE_SHIFTS,
+      extractRoster(),
+      extractDockPredicates(),
+      () => {
+        for (const proposal of usePartnerProposalStore.getState().proposals)
+          if (proposal.kind === 'capacity')
+            cards.set(proposal.id, proposal as PartnerProposal<'capacity'>);
+        const open = useOperationsCampaignStore
+          .getState()
+          .orders.some((order) => order.id === FIRST_ORDER_ID && order.status !== 'fulfilled');
+        // The guided first delivery signs nothing, as the card never does.
+        if (arm.buyer && !open) signCapacity(arm.buyer);
+      }
+    );
+    const whole = result.rows.filter((row) => !row.partial);
+    // The part shift before the first whole one is outside the totals, as its net is.
+    const settled = useOperationsCampaignStore
+      .getState()
+      .reports.slice(1)
+      .flatMap((report) => report.metrics.book?.closed ?? []);
+    const asked = [...cards.values()];
+    const compared = asked.filter((card) => card.comparison);
+    const summary: ContractArm['summary'] = {
+      shippedKg: result.totals.shippedKg,
+      onTime: result.totals.ordersOnTime,
+      late: result.totals.ordersLate,
+      grades: whole.map((row) => row.grade ?? '-').join(''),
+      net: result.totals.net,
+      nets: whole.map((row) => row.net),
+      cards: asked.length,
+      asked: asked.map((card) => ({
+        minute: round(card.raisedAtMinute, 1),
+        buyer: card.facts.buyer,
+        call: card.facts.call,
+        targetKg: card.facts.targetKg,
+        forecastKg: Math.round(card.facts.workKg),
+        forecastKwh: card.facts.workKwh === null ? null : Math.round(card.facts.workKwh),
+        advised: card.defaultOptionId,
+        answered: card.resolution?.optionId ?? null,
+        by: card.resolution?.decidedBy ?? null,
+        measured: card.comparison?.prices.find((priced) => priced.id === 'sign-contract')?.price
+          .net,
+        best: card.comparison?.bestOptionId ?? null,
+      })),
+      compared: compared.length,
+      otherBetter: compared.filter((card) => card.comparison!.bestOptionId !== card.defaultOptionId)
+        .length,
+      advisedBest: compared.filter((card) => card.comparison!.bestOptionId === card.defaultOptionId)
+        .length,
+      contracts: settled.map((booking) => ({
+        buyer: booking.buyer,
+        start: round(booking.start, 1),
+        minutes: contractMinutes(booking),
+        repeat: booking.repeat,
+        paid: contractResult(booking),
+        work: Object.fromEntries(
+          Object.entries(booking.work).map(([key, value]) => [key, Math.round(value)])
+        ),
+      })),
+      booked: settled.reduce((sum, booking) => sum + contractResult(booking), 0),
+    };
+    output.arms[label] = { summary, rows: result.rows };
+    writeFileSync(CONTRACTS_OUT!, JSON.stringify(output, null, 1));
+    process.stdout.write(`${table(result)}\n${label} ${JSON.stringify(summary)}\n`);
+    expect(whole).toHaveLength(WHOLE_SHIFTS);
+    expect(Math.abs(result.end.materialBalanceErrorKg)).toBeLessThan(0.001);
+    if (WHOLE_SHIFTS !== 10) return;
+    // A contract pays for work on the orders there are: it moves no kilogram,
+    // no due time and no grade, and the net by exactly what it paid or charged.
+    expect(summary.shippedKg).toBeCloseTo(209_500, 1);
+    expect(summary.onTime).toBe(52);
+    expect(summary.late).toBe(0);
+    expect(summary.grades).toBe('A'.repeat(10));
+    expect(summary.net - summary.booked).toBeCloseTo(42_593.2, 0);
+  });
+
+  it('the delegation rule holds for the capacity card (DELEGATION_EVIDENCE)', () => {
+    const { otherBetter, otherWorse } = DELEGATION_EVIDENCE.capacity;
+    const armOf = (label: string | null) => label?.replace(/^contracts:/, '') ?? '';
+    for (const [claim, count] of [
+      [otherBetter, 'otherBetter'],
+      [otherWorse, 'advisedBest'],
+    ] as const) {
+      // A named claim needs its own arm; a null one, every arm.
+      const needs = claim ? [armOf(claim)] : Object.keys(CONTRACT_ARMS);
+      if (!needs.every((label) => output.arms[label])) {
+        process.stdout.write(`not checked: ${count} needs ${needs.join(', ')}\n`);
+        continue;
+      }
+      if (claim)
+        expect(output.arms[armOf(claim)].summary[count], `${count} in ${claim}`).toBeGreaterThan(0);
+      // A null claim is a claim: no arm here found it.
+      else
+        for (const [label, { summary }] of Object.entries(output.arms))
+          expect(summary[count], `${count} in ${label}`).toBe(0);
+    }
   });
 });
 

@@ -34,7 +34,7 @@ export const safetyAnalyticsPanelMessages = defineMessages({
     typeEmergency: 'Emergência: {count}',
     typeNearMiss: 'Quase acidente: {count}',
     typeStop: 'Parada: {count}',
-    typeEvasion: 'Desvio: {count}',
+    typeEvasion: 'Manobra evasiva: {count}',
 
     heatMap: 'Mapa de calor de ocorrências',
     hotspotsRecorded: (p: { count: string; n: number }) =>
