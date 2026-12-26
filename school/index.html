@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Nothing here talks to another site, so nothing outside is allowed.
+         The inline allowances are for the development server. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0f1a" />
+    <meta name="color-scheme" content="dark" />
+    <title>Mill School</title>
+    <meta
+      name="description"
+      content="Eight short investigations in a grain mill. Read the evidence, make the decision, then try it on another shift. In English and Brazilian Portuguese."
+    />
+    <meta name="author" content="Nell Watson" />
+    <link rel="canonical" href="https://www.millos.net/school/" />
+    <link rel="icon" type="image/png" href="%BASE_URL%textures/signage/millos-mark-v1.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.millos.net/school/" />
+    <meta property="og:title" content="Mill School" />
+    <meta
+      property="og:description"
+      content="Eight short investigations in a grain mill. Read the evidence, then make the decision."
+    />
+    <meta property="og:image" content="https://www.millos.net/og-image.png" />
+    <meta property="og:site_name" content="MillOS" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <p lang="en">Mill School needs JavaScript.</p>
+      <p lang="pt-BR">A Escola do moinho precisa de JavaScript.</p>
+    </noscript>
+    <script type="module" src="/src/school/main.tsx"></script>
+  </body>
+</html>

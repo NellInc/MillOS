@@ -22,9 +22,9 @@ export const safetyMetricsDisplayMessages = defineMessages({
     hoursAgo: 'há {count}h',
     title: 'Estatísticas de segurança',
     liveStatus: 'Paradas por rota bloqueada: {stops}',
-    stops: 'Paradas por rota',
+    stops: 'Paradas na rota',
     lastEvent: 'Último evento',
     fleetClear: 'Frota liberada',
-    fleetHalted: 'Parada ativa',
+    fleetHalted: 'Emergência ativa',
   },
 });

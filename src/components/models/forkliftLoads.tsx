@@ -1,7 +1,9 @@
 import React from 'react';
 import * as THREE from 'three';
+import { artOn } from '../../runtime/artSwitches';
 import { getFlourPalletGeometry } from '../../utils/flourSacks';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { packerSuppliesGeometry } from './packerSupplies';
 
 /**
  * The receiving forklift's load: a pallet of packaging supplies (flat-packed
@@ -42,7 +44,18 @@ const SUPPLY_MATERIALS = (() => {
     roughness: 0.36,
   });
   applyWorldSurface(timber, 'vehicle');
-  return { timber, wrapped, band };
+  // Paper, straps and film (D6), their colours in the vertices.
+  const goods = applyWorldSurface(
+    new THREE.MeshStandardMaterial({
+      name: 'supply-goods',
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0,
+    }),
+    'vehicle'
+  );
+  return { timber, wrapped, band, goods };
 })();
 
 /**
@@ -64,26 +77,40 @@ export const SuppliesLoad: React.FC<{
         receiveShadow
       />
       <group ref={contentsRef} position={[0, DECK_TOP, 0]}>
-        <mesh
-          geometry={SUPPLY_GEOMETRY.block}
-          material={SUPPLY_MATERIALS.wrapped}
-          position={[0, half, 0]}
-          castShadow
-          receiveShadow
-        />
-        <mesh
-          geometry={SUPPLY_GEOMETRY.band}
-          material={SUPPLY_MATERIALS.band}
-          position={[0, SUPPLY_BLOCK.height - 0.0135, 0]}
-        />
-        {[-0.22, 0.22].map((x) => (
+        {artOn('D6') ? (
+          // ART D6: bales of empty sacks and rolls of film, in the same block.
           <mesh
-            key={x}
-            geometry={SUPPLY_GEOMETRY.bandUp}
-            material={SUPPLY_MATERIALS.band}
-            position={[x, half, 0]}
+            name="packer-supplies"
+            geometry={packerSuppliesGeometry()}
+            material={SUPPLY_MATERIALS.goods}
+            castShadow
+            receiveShadow
           />
-        ))}
+        ) : (
+          // ART D6: goes when D6 is on for good (the plain block and its bands)
+          <>
+            <mesh
+              geometry={SUPPLY_GEOMETRY.block}
+              material={SUPPLY_MATERIALS.wrapped}
+              position={[0, half, 0]}
+              castShadow
+              receiveShadow
+            />
+            <mesh
+              geometry={SUPPLY_GEOMETRY.band}
+              material={SUPPLY_MATERIALS.band}
+              position={[0, SUPPLY_BLOCK.height - 0.0135, 0]}
+            />
+            {[-0.22, 0.22].map((x) => (
+              <mesh
+                key={x}
+                geometry={SUPPLY_GEOMETRY.bandUp}
+                material={SUPPLY_MATERIALS.band}
+                position={[x, half, 0]}
+              />
+            ))}
+          </>
+        )}
       </group>
     </group>
   );

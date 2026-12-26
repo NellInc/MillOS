@@ -51,7 +51,7 @@ export function MillingBench() {
             {t(key, { value: n(v, step === 0.5 ? 1 : 0) })}
             <input
               type="range"
-              className="block h-9 w-full accent-cyan-300"
+              className="block h-11 w-full accent-cyan-300"
               min={min}
               max={max}
               step={step}

@@ -58,6 +58,7 @@ import {
   shiftAbsentee,
   shiftResumable,
 } from '../simulation/workplaceCampaign';
+import { workplaceHolds, type WorkplaceHolds } from '../simulation/workplaceHolds';
 import { safeJSONStorage } from './storage';
 import { isWorkplaceReplayActive } from '../simulation/workplaceReplayRuntime';
 import { formatFixed, translate, useLocaleStore } from '../i18n';
@@ -154,6 +155,12 @@ function openActiveOrderMission(exceptOrderId?: string): WorkplaceMission | unde
   return missionFor(order);
 }
 
+/** Whether a linked order has been delivered in full, in the book or since dropped from it. */
+function missionDelivered(link: WorkplaceMission): boolean {
+  const order = useOperationsCampaignStore.getState().orders.find((o) => o.id === link.orderId);
+  return order ? order.status === 'fulfilled' : linkDelivered(link);
+}
+
 /** A fresh link to `order`, from its shipped weight now, so nothing shipped before is credited. */
 function missionFor(
   order: ReturnType<typeof useOperationsCampaignStore.getState>['orders'][number]
@@ -201,6 +208,28 @@ export function defaultSeasonMayArrive(): boolean {
   return firstDeliveryFulfilled() && openActiveOrderMission() !== undefined;
 }
 
+/** What the workplace holds back now, read from the live stores (workplaceHolds). */
+export function workplaceHoldsNow(): WorkplaceHolds {
+  const { orders, activeOrderId } = useOperationsCampaignStore.getState();
+  return workplaceHolds(useWorkplaceStore.getState().workplace, {
+    orders,
+    activeOrderId,
+    replaying: isWorkplaceReplayActive(),
+  });
+}
+
+/**
+ * Whether a linked order is delivered in full. The campaign keeps only its
+ * last orders and programmes go on being taken through a season, so an order
+ * can leave the book while the season it belongs to is still open; the link's
+ * own last receipt then says what it shipped.
+ */
+function linkDelivered(link: WorkplaceMission): boolean {
+  const order = useOperationsCampaignStore.getState().orders.find((o) => o.id === link.orderId);
+  if (order) return order.status === 'fulfilled';
+  return link.evidence === 'current' && link.creditedKg + 1e-6 >= link.originalTargetKg;
+}
+
 /**
  * The order the next campaign shift links, if any: the mill's open active
  * order, once the order being worked is fulfilled or the follow-on's evidence
@@ -213,9 +242,7 @@ export function pendingFollowOn(state: WorkplaceState): WorkplaceMission | undef
   const campaign = state.campaign;
   if (!campaign?.mission || campaign.shift >= 2) return undefined;
   const link = campaign.followOn ?? campaign.mission;
-  const fulfilled =
-    useOperationsCampaignStore.getState().orders.find((o) => o.id === link.orderId)?.status ===
-    'fulfilled';
+  const fulfilled = linkDelivered(link);
   if (!fulfilled && (!campaign.followOn || campaign.followOn.evidence === 'current'))
     return undefined;
   // A stale link to an order still open may be relinked fresh; it starts at
@@ -795,6 +822,12 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
         const order = operations.orders.find(
           (o) => o.id === (retained?.orderId ?? operations.activeOrderId)
         );
+        // Nothing more can ship on a delivered order, so a trial on it would
+        // always measure 0 kg: it runs on the mill's next open one.
+        if (retained && missionDelivered(retained)) {
+          const next = openActiveOrderMission(retained.orderId);
+          if (next) return next;
+        }
         if (!order || order.status === 'cancelled')
           return retained ? { ...retained, evidence: 'missing' as const } : undefined;
         if (
@@ -991,9 +1024,11 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
           // season when it closes, so the season's surplus is shared first.
           if (unsettledSurplus(get().workplace)?.kind === 'vote')
             return refuse('settleSurplusBeforeArchive');
+          const mission = linkedMission(mode);
+          if (mission && missionDelivered(mission)) return refuse('trialNeedsOpenOrder');
           return apply({
             type: 'beginImprovement',
-            args: [profile, revision, linkedMission(mode), mode],
+            args: [profile, revision, mission, mode],
           });
         },
         cancelImprovement: (...args) => apply({ type: 'cancelImprovement', args }),
@@ -1007,8 +1042,11 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
           apply({ type: 'acknowledgeImprovementReview', args }),
         voteImprovementReview: (...args) => apply({ type: 'voteImprovementReview', args }),
         finishImprovementReview: (...args) => apply({ type: 'finishImprovementReview', args }),
-        continueImprovement: (revision) =>
-          apply({ type: 'continueImprovement', args: [revision, linkedMission()] }),
+        continueImprovement: (revision) => {
+          const mission = linkedMission();
+          if (mission && missionDelivered(mission)) return refuse('trialNeedsOpenOrder');
+          return apply({ type: 'continueImprovement', args: [revision, mission] });
+        },
         resumeShift: (revision) => apply({ type: 'resumeShift', args: [revision] }),
         closeImprovement: (revision) => {
           const origin = get().workplace.improvement?.origin;
@@ -1244,10 +1282,21 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
           const mission = workplaceMission(get().workplace);
           const followOn = get().workplace.campaign?.followOn;
           const sequenced = get().workplace.campaign?.sequenced;
-          const observe = (orderId: string) => {
+          const observe = (link: WorkplaceMission) => {
+            const orderId = link.orderId;
             const order = useOperationsCampaignStore
               .getState()
               .orders.find((o) => o.id === orderId);
+            // Delivered and since dropped from the book: its last receipt stands.
+            if (!order && linkDelivered(link))
+              return {
+                orderId,
+                materialSessionId: useMaterialFlowStore.getState().sessionId,
+                shippedKg: link.observedShippedKg,
+                qualityFailureKg: 0,
+                manifestIds: [...link.manifestIds],
+                cancelled: false,
+              };
             return {
               orderId: order?.id ?? null,
               materialSessionId: useMaterialFlowStore.getState().sessionId,
@@ -1264,10 +1313,7 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
             const working =
               sequenced && get().workplace.phase === 'active'
                 ? sequenced.orderId
-                : followOn &&
-                    useOperationsCampaignStore
-                      .getState()
-                      .orders.find((o) => o.id === mission.orderId)?.status === 'fulfilled'
+                : followOn && linkDelivered(mission)
                   ? followOn.orderId
                   : mission.orderId;
             const bench = isWorkplaceReplayActive() ? {} : mondayBench(get().workplace, working);
@@ -1277,9 +1323,9 @@ export const useWorkplaceStore = create<WorkplaceStore>()(
                 args[0],
                 args[1],
                 args[2],
-                { ...observe(mission.orderId), ...bench },
-                followOn ? observe(followOn.orderId) : undefined,
-                sequenced ? observe(sequenced.orderId) : undefined,
+                { ...observe(mission), ...bench },
+                followOn ? observe(followOn) : undefined,
+                sequenced ? observe(sequenced) : undefined,
               ],
             });
             putMondaySampleFirst(get().workplace);

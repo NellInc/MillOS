@@ -17,6 +17,7 @@
  * published positions (forkliftCrewStore). Allocates nothing per call beyond
  * the result object.
  */
+import { artOn } from '../runtime/artSwitches';
 import { FORKLIFT_CREW_SITES } from '../constants/forkliftCrewLayout';
 import { forkliftCrewLive } from '../stores/forkliftCrewStore';
 import { PERSONNEL_DOORS } from '../constants/accessibilityLayout';
@@ -70,7 +71,9 @@ export const STEP_FREE_EGRESS: readonly StepFreeEgress[] = Object.freeze([
   {
     zoneId: 'west',
     route: [
-      [-24, -20],
+      // A finished load waits at x -24.55: the way out starts beside it.
+      // ART A24: the old start, under that load, goes when A24 is on for good
+      [artOn('A24') ? -26.2 : -24, -20],
       [-40, -20],
       [-42, -20],
     ],

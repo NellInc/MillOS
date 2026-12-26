@@ -12,6 +12,7 @@
  * The plant has spare capacity (plan, "Which levers bind"): a unit offline for
  * service costs no tonnes, so nothing here prices the minutes in tonnes.
  */
+import { onPlantRollback } from './plantStep';
 import {
   getWearConfig,
   minimumServiceWear,
@@ -143,7 +144,7 @@ export function beginUnitService(machineId: string): ServiceStart {
   return { started: true, part, minutes };
 }
 
-/** Book the unit's service for the next quiet spell; false when it already has a booking. */
+/** Book the unit's service for the next quiet spell; false when one is booked or under way. */
 export function bookUnitServiceForQuiet(machineId: string): boolean {
   const machine = useProductionStore.getState().machines.find((m) => m.id === machineId);
   if (!machine || useBreakdownStore.getState().getBreakdownForMachine(machineId)) return false;
@@ -416,7 +417,14 @@ export function stepUnitWork(gameSeconds: number): void {
       }
       // Back on line, then serviced: performMaintenance judges a running unit.
       // A unit idle when its service began stays idle, as it was.
-      if (task.serviceResume !== 'idle') production.updateMachineStatus(task.machineId, 'running');
+      // One tripped below the wear a service needs is handed over tripped, as it was
+      // when the service was allowed: judged running, it was refused, and the part and
+      // the minutes went without a service or a record of one.
+      const wear = Number.isFinite(machine.metrics.wear) ? machine.metrics.wear : 0;
+      if (wear < minimumServiceWear(machine.type))
+        production.updateMachineStatus(task.machineId, 'critical');
+      else if (task.serviceResume !== 'idle')
+        production.updateMachineStatus(task.machineId, 'running');
       useProductionStore
         .getState()
         .performMaintenance(task.machineId, undefined, task.serviceMinutes ?? 0);
@@ -426,6 +434,12 @@ export function stepUnitWork(gameSeconds: number): void {
   }
 
   if (restarts.size > 0) {
+    const before = structuredClone(restarts);
+    onPlantRollback(() => {
+      restarts.clear();
+      before.forEach((job, id) => restarts.set(id, job));
+      notify();
+    });
     let changed = false;
     for (const [machineId, job] of [...restarts]) {
       if (restartBlocked(machineId)) {

@@ -42,6 +42,19 @@ describe('StartupFrameWindow', () => {
     );
   });
 
+  it('requires repeated late draws on the same prepared scene for accelerated access', () => {
+    const window = new StartupFrameWindow();
+    const draw = (now: number, revision = 'a') =>
+      window.sample({ now, prerequisitesReady: true, revision });
+    for (const time of [0, 3100, 3116, 3132, 3148, 3164, 3764, 4364, 4964, 5564]) draw(time);
+    expect(window.prepared).toBe(true);
+    expect(window.sustainedSlow).toBe(false);
+    expect(draw(6164)).toBe(false);
+    expect(window.sustainedSlow).toBe(true);
+    draw(6764, 'b');
+    expect(window.sustainedSlow).toBe(false);
+  });
+
   it('distinguishes a prepared slow world from strict readiness', () => {
     const window = new StartupFrameWindow();
     for (let i = 0; i < 45; i++) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { artOn } from '../../runtime/artSwitches';
 import {
   FARM_GATES,
   MILL_CYCLE_STAND,
@@ -15,6 +16,8 @@ import { waysideFlowers } from './waysideFlowers';
 import { BICYCLE_WHEELS } from './commuterBicycle';
 import { meadowRow, rowFascias } from './meadowRow';
 import { footprint } from './vehicleFootprint';
+import { shopSpill } from './shopSpill';
+import { END_SQUARE } from '../village/square/endSquare';
 
 const iron = '#143d37',
   gilt = '#dea84f',
@@ -60,7 +63,7 @@ function plantBaskets(b: PlotGeometry) {
     for (const dx of [0.48, 2.22])
       b.box([0.056, 0.125, 0.29], [sx + dx, 2.5, end + side * 0.159], iron);
   }
-  plants.finish(b);
+  plants.finish(b, 'meadow');
 }
 
 function lantern(b: PlotGeometry, glass: PlotGeometry, x: number, z: number, sign: number) {
@@ -367,7 +370,9 @@ export function meadowIronwork() {
     glass = new PlotGeometry();
   const shadows: Patch[] = [],
     pools: Patch[] = [];
-  for (const [x, z, scale] of WAY_TREES) {
+  // ART finWater: whole patches under the trunks go when finWater is on for good (treeContact.ts).
+  const trunks = artOn('finWater') ? [] : WAY_TREES;
+  for (const [x, z, scale] of trunks) {
     shadows.push(
       [x, z, 0.95 * scale, 0.95 * scale, 0.71],
       [x, z, 3.37 * scale, 2.75 * scale, 0.29]
@@ -422,6 +427,7 @@ export function meadowIronwork() {
       [x + side * 1.19, z, 2.92, 3.32, 0.087, '#ffda8c']
     );
   }
+  if (END_SQUARE) pools.push(...shopSpill());
   return {
     row: meadowRow(b),
     grain: railFinish(b, timberParts),

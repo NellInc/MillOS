@@ -21,12 +21,39 @@ import { DisplayHueSaturation } from './environment/DisplayHueSaturation';
 import { DisplayBrightnessContrast } from './environment/DisplayBrightnessContrast';
 import { DisplayToneMapping } from './environment/DisplayToneMapping';
 import { SunShafts } from './environment/SunShafts';
+import { carrySight } from './environment/effectSight';
+import { FOCUS, holdFocus } from './environment/focus';
+import { createTemporalRenderPass } from './environment/TemporalRenderPass';
+import { useMillTour } from './millTourPath';
+import {
+  FilmicGrade,
+  LampGlow,
+  ContactDetail,
+  TourLens,
+  syncComposerDepth,
+  updateFilmLight,
+} from './environment/FilmLook';
+import { SURFACE_DEPTH } from '../utils/worldSurface';
+import { PhotoExposure, PhotoPrint } from './environment/PhotoPrint';
+import {
+  SCENE_GLOW_SETTINGS as GLOW,
+  setGlowDaylight,
+  tendGlow,
+  tendSceneGlow,
+} from './environment/sceneGlow';
 // `n8ao` ships no type declarations, so hold its ref through the base class.
 // The guarded transparency adapter handles the additional runtime contract.
-import type { EffectComposer as Composer, Pass, SMAAEffect, VignetteEffect } from 'postprocessing';
+import type {
+  DepthOfFieldEffect,
+  EffectComposer as Composer,
+  Pass,
+  SMAAEffect,
+  VignetteEffect,
+} from 'postprocessing';
 import { useFrame } from '@react-three/fiber';
 import { useShallow } from 'zustand/react/shallow';
 import { useGraphicsStore, isPostProcessingActive } from '../stores/graphicsStore';
+import { shownHour } from '../runtime/openingHour';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../simulation/atmosphere';
 import { useAudioAnalyzerStore } from '../stores/audioAnalyzerStore';
@@ -38,7 +65,6 @@ import { drawStartupFrame, getStartupSnapshot, subscribeStartup } from '../utils
 import {
   AMBIENT_OCCLUSION,
   AO_QUALITY_LEVELS,
-  BLOOM,
   COLOR_GRADE,
   COMPOSER_MULTISAMPLING,
   DISPLAY_TOE_STRENGTH,
@@ -48,8 +74,7 @@ import {
   vignetteDarknessFor,
 } from '../constants/colorGrade';
 
-/** Scratch atmosphere for the per-frame toe strength; never allocated in `useFrame`. */
-const _toeAtmosphere = createAtmosphereState();
+const _displayAtmosphere = createAtmosphereState();
 
 /**
  * Reads screenshot requests back from the composer's finished frame (see
@@ -99,13 +124,19 @@ function ComposerCaptureReader(): null {
  * of the deps is a Settings switch that silently stops working.
  */
 export const PostProcessing: React.FC = () => {
+  const tourLens = useMillTour((s) => s.shot >= 0 && s.lens);
   const composerRef = useRef<Composer>(null);
+  const depthOwner = useRef<Composer['inputBuffer'] | null>(null);
   const startupReady = useSyncExternalStore(subscribeStartup, () => getStartupSnapshot().ready);
   // The real caller owns admission, before AO temporarily filters the scene.
   // Working if rejected draws preserve every flag/target and never count as frames.
   useFrame(
     ({ gl }, delta) => {
-      if (startupReady || !isPostProcessingActive(useGraphicsStore.getState().graphics)) return;
+      if (
+        startupReady ||
+        (!tourLens && !isPostProcessingActive(useGraphicsStore.getState().graphics))
+      )
+        return;
       const composer = composerRef.current;
       if (!composer) return;
       const first = composer.passes[0];
@@ -137,15 +168,31 @@ export const PostProcessing: React.FC = () => {
       enableFilmGrain: state.graphics.enableFilmGrain,
       enableDepthOfField: state.graphics.enableDepthOfField,
       enableLightShafts: state.graphics.enableLightShafts,
+      enableFilmicGrade: state.graphics.enableFilmicGrade,
+      enableLampGlow: state.graphics.enableLampGlow,
+      enableContactDetail: state.graphics.enableContactDetail,
+      enablePhotoMode: state.graphics.enablePhotoMode,
       enableColorGrade: state.graphics.enableColorGrade,
-      enableSMAA: state.graphics.enableSMAA && !state.graphics.perfDebug.disableSMAA,
-      composerMsaa: !state.graphics.perfDebug.disableComposerMsaa,
+      enableTemporalAA: state.graphics.enableTemporalAA,
+      enableSMAA:
+        !state.graphics.enableTemporalAA &&
+        state.graphics.enableSMAA &&
+        !state.graphics.perfDebug.disableSMAA,
+      composerMsaa:
+        !state.graphics.enableTemporalAA && !state.graphics.perfDebug.disableComposerMsaa,
       displayToe: !state.graphics.perfDebug.disableDisplayToe,
       toneMappingMode: state.graphics.toneMappingMode,
       aoQuality: state.graphics.aoQuality,
       enableAudioReactive: state.graphics.enableAudioReactive,
     }))
   );
+
+  useEffect(() => {
+    SURFACE_DEPTH.value = graphics.enableContactDetail ? 1 : 0;
+    return () => {
+      SURFACE_DEPTH.value = 0;
+    };
+  }, [graphics.enableContactDetail]);
 
   // --- Audio-reactive vignette -------------------------------------------
   // The alarm response writes the uniform directly through a ref. Routing it
@@ -202,45 +249,62 @@ export const PostProcessing: React.FC = () => {
     if (n8aoRef.current) n8aoRef.current.enabled = graphics.enableAmbientOcclusion;
   }, [graphics.enableAmbientOcclusion, aoMounted]);
 
-  // --- Display toe -------------------------------------------------------
-  // A shared uniform, written rather than passed as a prop, so neither the
-  // hour nor the paired control rebuilds a pass. Priority 0 runs before the
-  // composer's priority-1 render in the same frame. `nightToeStrength` is
-  // exactly 0 from dawn to dusk, so the day image is the stock image.
-  // Restored on unmount: the uniform outlives this component.
+  // Update display uniforms before the composer's priority-1 render. The
+  // simulation owns the light, including while the tour playhead is paused.
+  // Passing the hour as a prop would rebuild passes every clock tick.
   const { displayToe } = graphics;
-  const lastToeKeyRef = useRef({
+  const filmLight = graphics.enableFilmicGrade || graphics.enableLampGlow;
+  const lastDisplayKey = useRef({
     gameDay: Number.NaN,
     gameTime: Number.NaN,
     weather: '',
     displayToe: false,
+    filmLight: false,
   });
-  useFrame(() => {
-    const passes = composerRef.current?.passes;
+  // Written to the composer itself: a changed `multisampling` prop would build another one.
+  // And on the frame, for whichever composer there is: the library only makes it after the
+  // first render, too late for an effect of this component when it mounts with temporal AA on.
+  const msaaSamples = graphics.composerMsaa ? COMPOSER_MULTISAMPLING : 0;
+  const focusRef = useRef<DepthOfFieldEffect | null>(null);
+  useFrame(({ camera, controls }) => {
+    const composer = composerRef.current;
+    if (composer) {
+      if (composer.multisampling !== msaaSamples) composer.multisampling = msaaSamples;
+      depthOwner.current = syncComposerDepth(
+        depthOwner.current,
+        composer.inputBuffer,
+        composer.outputBuffer
+      );
+    }
+    const passes = composer?.passes;
+    carrySight(passes, focusRef.current, camera);
+    holdFocus(focusRef.current, camera, controls);
     const screenPass = passes?.[passes.length - 1];
     if (screenPass instanceof EffectPass && !screenPass.dithering) screenPass.dithering = true;
 
-    const last = lastToeKeyRef.current;
-    if (!displayToe) {
-      if (DISPLAY_TOE_STRENGTH.value !== 0) DISPLAY_TOE_STRENGTH.value = 0;
-      last.displayToe = false;
-      return;
-    }
-    const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
+    const last = lastDisplayKey.current;
+    const { gameDay, gameTime: plantHour, weather } = useGameSimulationStore.getState();
+    const gameTime = shownHour(plantHour);
     if (
-      last.displayToe &&
+      last.displayToe === displayToe &&
+      last.filmLight === filmLight &&
       last.gameDay === gameDay &&
       last.gameTime === gameTime &&
       last.weather === weather
     ) {
       return;
     }
-    last.displayToe = true;
+    last.displayToe = displayToe;
+    last.filmLight = filmLight;
     last.gameDay = gameDay;
     last.gameTime = gameTime;
     last.weather = weather;
-    const toeAtmos = sampleAtmosphere(gameDay, gameTime, weather, _toeAtmosphere);
-    DISPLAY_TOE_STRENGTH.value = nightToeStrength(toeAtmos.daylight * toeAtmos.lightMultiplier);
+    const sky = sampleAtmosphere(gameDay, gameTime, weather, _displayAtmosphere);
+    DISPLAY_TOE_STRENGTH.value = displayToe
+      ? nightToeStrength(sky.daylight * sky.lightMultiplier)
+      : 0;
+    if (filmLight) updateFilmLight(sky);
+    setGlowDaylight(sky.daylight);
   });
   useEffect(
     () => () => {
@@ -252,15 +316,7 @@ export const PostProcessing: React.FC = () => {
   // --- Anti-aliasing ------------------------------------------------------
   // MSAA resolves geometric edges whatever their brightness, including thin
   // members narrower than a pixel; SMAA then cleans the shading edges MSAA
-  // cannot see. The perf-debug switch writes the composer's own setter rather
-  // than the prop: the R3F wrapper lists `multisampling` in the memo that
-  // CONSTRUCTS the composer, so a prop change would build a second composer
-  // and leak the first one's targets.
-  const msaaSamples = graphics.composerMsaa ? COMPOSER_MULTISAMPLING : 0;
-  useEffect(() => {
-    const composer = composerRef.current;
-    if (composer && composer.multisampling !== msaaSamples) composer.multisampling = msaaSamples;
-  }, [msaaSamples]);
+  // cannot see. `msaaSamples` goes to the composer in the frame hook above.
   const setSmaaRef = useCallback((effect: SMAAEffect | null) => {
     if (effect && !encodeSmaaEdgeInput(effect.edgeDetectionMaterial)) {
       console.warn('[PostProcessing] SMAA edge shader changed shape; edges compared in linear');
@@ -298,33 +354,31 @@ export const PostProcessing: React.FC = () => {
           />
         )}
 
+        {tourLens && <TourLens />}
+        {graphics.enableContactDetail && <ContactDetail />}
+        {graphics.enableLampGlow && <LampGlow ref={tendGlow} />}
+
         {/* Sun shafts in the hall's dusty air (environment/SunShafts), High and
             Ultra. Scene-referred and additive, so ahead of Bloom and the tone
             curve; not a convolution, so it merges into the next EffectPass. */}
         {graphics.enableLightShafts && <SunShafts />}
 
-        {/* Cinematic focus, opt-in at every tier. */}
-        {graphics.enableDepthOfField && (
-          <DepthOfField
-            focusDistance={0.02}
-            focalLength={0.15} // Very wide = almost everything in focus
-            bokehScale={0.2} // Extremely subtle blur
-            height={480}
-          />
+        {/* Cinematic focus, opt-in at every tier. How far off, how soft: environment/focus.ts. */}
+        {graphics.enableDepthOfField && !tourLens && (
+          <DepthOfField ref={focusRef} focusRange={FOCUS.range} height={480} />
         )}
 
-        {/* SCREEN, not the ADD that the R3F wrapper substitutes for
-            `BloomEffect`'s own default: ADD stacks linearly onto already-bright
-            pixels and blows them out. */}
+        {/* How it is mixed in, and what may glow: environment/sceneGlow.ts. */}
         {graphics.enableBloom && (
           <Bloom
-            blendFunction={BlendFunction.SCREEN}
+            ref={tendSceneGlow}
+            blendFunction={GLOW.blendFunction}
             mipmapBlur
-            intensity={BLOOM.intensity}
-            radius={BLOOM.radius}
-            levels={BLOOM.levels}
-            luminanceThreshold={BLOOM.luminanceThreshold}
-            luminanceSmoothing={BLOOM.luminanceSmoothing}
+            intensity={GLOW.intensity}
+            radius={GLOW.radius}
+            levels={GLOW.levels}
+            luminanceThreshold={GLOW.luminanceThreshold}
+            luminanceSmoothing={GLOW.luminanceSmoothing}
           />
         )}
 
@@ -332,6 +386,8 @@ export const PostProcessing: React.FC = () => {
             composer tier so an adaptive quality change never moves the curve.
             While the composer is mounted it forces `gl.toneMapping` to
             NoToneMapping, so this pass is the only tone curve in the frame. */}
+        {graphics.enablePhotoMode && <PhotoExposure />}
+        {graphics.enableFilmicGrade && <FilmicGrade />}
         <DisplayToneMapping mode={graphics.toneMappingMode} />
 
         {/* Both non-convolution, so the composer merges them into the same
@@ -363,7 +419,8 @@ export const PostProcessing: React.FC = () => {
           <ChromaticAberration offset={[0.0005, 0.0005]} blendFunction={BlendFunction.NORMAL} />
         )}
 
-        {graphics.enableFilmGrain && (
+        {graphics.enablePhotoMode && <PhotoPrint />}
+        {graphics.enableFilmGrain && !graphics.enablePhotoMode && (
           <Noise opacity={0.025} blendFunction={BlendFunction.OVERLAY} />
         )}
 
@@ -390,6 +447,11 @@ export const PostProcessing: React.FC = () => {
       graphics.enableVignette,
       graphics.enableChromaticAberration,
       graphics.enableFilmGrain,
+      tourLens,
+      graphics.enableLampGlow,
+      graphics.enableContactDetail,
+      graphics.enableFilmicGrade,
+      graphics.enablePhotoMode,
       graphics.enableSMAA,
       setSmaaRef,
       setVignetteRef,
@@ -400,7 +462,7 @@ export const PostProcessing: React.FC = () => {
   // Must agree exactly with the `postProcessingEnabled` derivation in
   // MillScene: if MillScene mounts this component and this returns null, the
   // renderer keeps its own tone mapping and the entire grade silently vanishes.
-  if (!isPostProcessingActive(graphics)) {
+  if (!tourLens && !isPostProcessingActive(graphics)) {
     return null;
   }
 
@@ -410,11 +472,12 @@ export const PostProcessing: React.FC = () => {
     // submission. N8AO needs only depth.
     // `multisampling` is set explicitly: the R3F default of 8 costs roughly
     // 132 MB of MSAA storage at 1920x1080 plus a per-frame resolve. It is the
-    // construction value only; the perf-debug switch above goes through the
-    // composer's setter.
+    // construction value only; the frame hook above sets what is wanted through
+    // the composer's setter.
     <>
       <EffectComposer
         ref={composerRef}
+        renderPass={createTemporalRenderPass}
         enabled={startupReady}
         enableNormalPass={false}
         multisampling={COMPOSER_MULTISAMPLING}

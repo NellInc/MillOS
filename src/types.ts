@@ -142,6 +142,17 @@ export interface AIDecisionMeasuredOutcome {
   measurements: Record<string, string | number | boolean | null>;
 }
 
+/** The numeric plant brief only. Never store a prompt, connection or private shift record. */
+export interface StrategicReadings {
+  capturedAt: number;
+  asOf?: { day: number; hour: number };
+  metrics: { throughput: number; efficiency: number; uptime: number; quality: number };
+  telemetry: Array<
+    Pick<MachineData, 'id' | 'status'> &
+      Pick<MachineData['metrics'], 'load' | 'temperature' | 'vibration' | 'wear'>
+  >;
+}
+
 export interface AIDecision {
   id: string;
   timestamp: Date;
@@ -161,6 +172,8 @@ export interface AIDecision {
   priority: 'low' | 'medium' | 'high' | 'critical';
   expiresAt?: Date;
   provenance?: AIDecisionProvenance;
+  /** For plans, legacy status describes filing and confidence is an uncalibrated placeholder. */
+  advisory?: { state: 'recorded'; execution: 'not-applicable'; input: StrategicReadings };
   response?: AIDecisionResponse;
   measuredOutcome?: AIDecisionMeasuredOutcome;
   /** The plant clock at admission; absent on a decision recorded before it was kept. */

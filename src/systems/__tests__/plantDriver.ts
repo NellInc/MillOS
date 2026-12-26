@@ -144,6 +144,7 @@ import { DEFAULT_SHIPMENT_POLICY, type ShipmentPolicy } from '../../simulation/s
 import { minimumServiceWear, useProductionStore } from '../../stores/productionStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import {
+  programmeOfOrder,
   recordOperatorAction,
   useOperationsCampaignStore,
   type ShiftCampaignReport,
@@ -155,14 +156,20 @@ import { beginUnitService } from '../unitService';
 import { usePartnerProposalStore } from '../../stores/partnerProposalStore';
 import {
   priceOption,
+  projectDock,
   PROPOSAL_KIND_IDS,
   type CommitmentFacts,
   type PartnerProposal,
 } from '../../simulation/partnerProposals';
 import { DEFAULT_CHARTER } from '../../chronicle/charter';
 import type { ImprovementId } from '../../chronicle/types';
-import { answerPartnerProposal } from '../partnerProposalRuntime';
-import { useQCLabStore } from '../../stores/qcLabStore';
+import { answerPartnerProposal, dockState } from '../partnerProposalRuntime';
+import { largerOrderKg, orderUntouched } from '../../simulation/programmes';
+import {
+  BENCH_CONTROL_SOURCE,
+  OPERATOR_CONTROL_SOURCE,
+  useQCLabStore,
+} from '../../stores/qcLabStore';
 import { useWorkplaceStore } from '../../stores/workplaceStore';
 import { useChronicleStore } from '../../stores/chronicleStore';
 import { useLogisticsLayoutStore } from '../../stores/logisticsLayoutStore';
@@ -326,6 +333,17 @@ export interface Policy {
    * Absent, left to the partner (its default waits).
    */
   commitment?: 'eager' | 'slack' | 'never' | 'priced';
+  /**
+   * Test-side: every programme accepted after the guided one grown to `factor`
+   * times its size the moment it is accepted, same customers and due times
+   * (programmes.ts largerOrderKg, orders nobody has started to load).
+   * 'always' grows every one; 'safe' only where the dock projection puts no
+   * order at risk (projectDock). What each decision saw is kept in
+   * `sizeDecisions`.
+   */
+  grow?: { factor: number; when: 'always' | 'safe' };
+  /** How the player answers `size` proposals (GW1): the larger programme, or as the partner advises; absent, left. */
+  sizeAnswer?: 'larger' | 'partner';
   /** How the player answers ordinary `programme` proposals; absent, as `proposals` says. */
   programmeAnswer?: 'hold';
   /** How the player answers `forfeit` proposals (plan item 3.7); absent, left to the partner. */
@@ -342,6 +360,19 @@ export interface Policy {
    * that meets it (skilledTemper).
    */
   temperAnswer?: 'standard' | 'dry-first' | 'partner' | 'lapse' | 'skilled';
+  /**
+   * How the player meets `capacity` proposals (FE1); absent, left unanswered,
+   * which signs nothing. 'sign': every card signed; 'partner': its own advice,
+   * pressed on the first tick.
+   */
+  capacityAnswer?: 'sign' | 'partner';
+  /**
+   * With `charter`: the charter is signed on this seed for an unsettled mill
+   * (finding GW1), and its two cards a truck prices, the early programme and
+   * the programme's size, are met by `answer`, tried on every open one every
+   * tick; null leaves it open (unsettled.playtest.test.ts).
+   */
+  unsettled?: { seed: number; answer: (card: PartnerProposal) => string | null };
   /**
    * Test-side, with `charter`: the crop year is held 'typical' for this many
    * whole shifts first, then at the charter's kind, as a chronicle's year
@@ -410,6 +441,9 @@ export interface ShiftRow {
   packerIdleMinutes: number;
   qcTests: number;
   qcFailed: number;
+  qcBench: number;
+  qcOperator: number;
+  qcOther: number;
   repairPresses: number;
   breakdownMachines: string;
   servicePresses: number;
@@ -533,12 +567,36 @@ function answerProposals(policy: Policy): number {
     !policy.dispatch &&
     !policy.intakeAnswer &&
     !policy.temperAnswer &&
+    !policy.capacityAnswer &&
+    !policy.sizeAnswer &&
+    !policy.unsettled &&
     !policy.incident?.answer
   )
     return 0;
   let answers = 0;
   for (const proposal of usePartnerProposalStore.getState().proposals) {
     if (proposal.status !== 'open') continue;
+    if (policy.unsettled && (proposal.kind === 'commitment' || proposal.kind === 'size')) {
+      const answer = policy.unsettled.answer(proposal);
+      if (answer && answerPartnerProposal(proposal.id, answer, 'operator')) answers++;
+      continue;
+    }
+    if (proposal.kind === 'capacity') {
+      const answer =
+        policy.capacityAnswer === 'sign'
+          ? 'sign-contract'
+          : policy.capacityAnswer && proposal.defaultOptionId;
+      if (answer && answerPartnerProposal(proposal.id, answer, 'operator')) answers++;
+      continue;
+    }
+    if (proposal.kind === 'size') {
+      const answer =
+        policy.sizeAnswer === 'larger'
+          ? 'larger-programme'
+          : policy.sizeAnswer && proposal.defaultOptionId;
+      if (answer && answerPartnerProposal(proposal.id, answer, 'operator')) answers++;
+      continue;
+    }
     if (proposal.kind === 'temper') {
       const asked = policy.temperAnswer;
       const answer =
@@ -830,6 +888,75 @@ function scaleNewOrders(known: Set<string>, kg: number, due: number) {
   });
 }
 
+/** What one programme's size decision saw and did (Policy.grow). */
+export interface SizeDecision {
+  minute: number;
+  programme: string;
+  early: boolean;
+  addedKg: number;
+  heldOrders: number;
+  grown: boolean;
+  risk: [number, number];
+  late: [number, number];
+  lateCost: [number, number];
+  finishes: [number, number];
+}
+export const sizeDecisions: SizeDecision[] = [];
+
+/** Test-side: `policy.grow` on the programme accepted this tick. */
+function growNewProgramme(known: ReadonlySet<string>, grow: NonNullable<Policy['grow']>) {
+  const state = useOperationsCampaignStore.getState();
+  const fresh = state.orders.filter((order) => !known.has(order.id));
+  if (fresh.length === 0) return;
+  const growths = fresh
+    .filter((order) => orderUntouched(order, state.execution.dispatchLoad))
+    .map((order) => ({
+      orderId: order.id,
+      toKg: largerOrderKg(order.requiredKg, grow.factor),
+    }));
+  const dock = dockState(undefined);
+  const open = state.orders.filter((o) => o.status !== 'fulfilled' && o.status !== 'cancelled');
+  const added = open.map((order) => {
+    const growth = growths.find((candidate) => candidate.orderId === order.id);
+    return growth ? growth.toKg - order.requiredKg : 0;
+  });
+  const ordinary = projectDock(dock.orders, dock, state.elapsedMinutes, true);
+  const larger = projectDock(
+    dock.orders.map((order, i) => ({ ...order, remainingKg: order.remainingKg + added[i] })),
+    dock,
+    state.elapsedMinutes,
+    true
+  );
+  const take = grow.when === 'always' || larger.lateOrders === 0;
+  sizeDecisions.push({
+    minute: round(state.elapsedMinutes, 1),
+    programme: programmeOfOrder(fresh[0].id),
+    early: open.length > fresh.length,
+    addedKg: added.reduce((sum, kg) => sum + kg, 0),
+    heldOrders: fresh.length - growths.length,
+    grown: take,
+    risk: [ordinary.lateOrders, larger.lateOrders],
+    late: [ordinary.lateDeliveries, larger.lateDeliveries],
+    lateCost: [ordinary.lateCost, larger.lateCost],
+    finishes: [round(ordinary.finishAt, 1), round(larger.finishAt, 1)],
+  });
+  if (!take) return;
+  const size = new Map(growths.map((growth) => [growth.orderId, growth.toKg]));
+  const orders = state.orders.map((order) =>
+    size.has(order.id) ? { ...order, requiredKg: size.get(order.id)! } : order
+  );
+  const lead = orders.find((order) => order.id === state.execution.orderId);
+  useOperationsCampaignStore.setState({
+    orders,
+    execution: {
+      ...state.execution,
+      remainingKg: lead
+        ? Math.max(0, lead.requiredKg - lead.shippedKg)
+        : state.execution.remainingKg,
+    },
+  });
+}
+
 /** Receiving, buffers and the shipping dock's lifecycle, one tick at a time. */
 function observeSupplyAndDock(
   acc: {
@@ -916,6 +1043,7 @@ export function runPolicy(
   onTick?: () => void
 ): ArmResult {
   resetPlant(makeRoster, pace, policy.lineRate);
+  sizeDecisions.length = 0;
   // The card's delegation toggles (PartnerProposalCards setDelegation). An arm
   // that answers a kind asks for it, as a player must; the arms from before
   // the delegation rule were measured with every kind asking, and keep that.
@@ -936,13 +1064,21 @@ export function runPolicy(
   if (policy.forfeitAnswer) proposalStore.setDelegation('forfeit', 'ask');
   if (policy.intakeAnswer) proposalStore.setDelegation('intake', 'ask');
   if (policy.temperAnswer) proposalStore.setDelegation('temper', 'ask');
+  if (policy.capacityAnswer) proposalStore.setDelegation('capacity', 'ask');
   if (policy.incident?.answer) proposalStore.setDelegation('incident', 'ask');
   const cropNow = (wholeShiftsDone: number) =>
     policy.charter && policy.cropTurn !== undefined && wholeShiftsDone < policy.cropTurn
       ? ('typical' as const)
       : policy.charter;
   if (policy.charter) {
-    useChronicleStore.getState().sign({ ...DEFAULT_CHARTER, mode: 'sandbox' }, 21);
+    useChronicleStore.getState().sign(
+      {
+        ...DEFAULT_CHARTER,
+        mode: 'sandbox',
+        ...(policy.unsettled ? { mill: 'unsettled' as const } : {}),
+      },
+      policy.unsettled?.seed ?? 21
+    );
     holdCrop(cropNow(0)!);
     if (policy.chroniclePlans?.length)
       useChronicleStore.setState((state) => ({
@@ -971,6 +1107,7 @@ export function runPolicy(
     });
     useMaterialFlowStore.setState({ machineBuffers: buffers });
   }
+  const lab = measureLabTests();
   let fetchCalls = 0;
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
     fetchCalls++;
@@ -1024,8 +1161,6 @@ export function runPolicy(
       minutesAnyMachineDown: 0,
       machineDownMinutes: 0,
       packerIdleMinutes: 0,
-      qcTests: 0,
-      qcFailed: 0,
       minProductQuality: Infinity,
       programmesAccepted: 0,
       repairPresses: 0,
@@ -1132,7 +1267,6 @@ export function runPolicy(
       const flowBefore = useMaterialFlowStore.getState();
       const sequenceBefore = flowBefore.processSequence;
       const shippedBefore = flowBefore.shippedKg;
-      const qcBefore = useQCLabStore.getState().qcLab.testHistory.length;
       const receivedBefore = flowBefore.receivedKg;
       const receivingReady = useTruckScheduleStore.getState().truckSchedule.receiving.transferReady;
       const deliveryThisTick = receivingReady && !lastReceivingReady;
@@ -1244,10 +1378,6 @@ export function runPolicy(
           acc.breakdowns++;
           acc.breakdownMachines.push(workOrder.machineId);
         }
-      const tests = useQCLabStore.getState().qcLab.testHistory;
-      acc.qcTests += Math.max(0, tests.length - qcBefore);
-      acc.qcFailed += tests.slice(qcBefore).filter((t) => !t.passed).length;
-
       // --- A closed shift.
       const report: ShiftCampaignReport | undefined = useOperationsCampaignStore
         .getState()
@@ -1305,8 +1435,7 @@ export function runPolicy(
           minutesAnyMachineDown: round(acc.minutesAnyMachineDown, 2),
           machineDownMinutes: round(acc.machineDownMinutes, 2),
           packerIdleMinutes: round(acc.packerIdleMinutes, 2),
-          qcTests: acc.qcTests,
-          qcFailed: acc.qcFailed,
+          ...lab.closeShift(),
           repairPresses: acc.repairPresses,
           breakdownMachines: acc.breakdownMachines.join(' '),
           servicePresses: acc.servicePresses,
@@ -1449,6 +1578,7 @@ export function runPolicy(
             .triggerIncident(policy.incident.kind, { origin: 'plant' });
           if (raised) incidentRaisedAt = useOperationsCampaignStore.getState().elapsedMinutes;
         }
+      if (policy.grow) growNewProgramme(knownOrderIds, policy.grow);
       // Orders the partner accepted (a decided or expired card, or one taken
       // early) are scaled as the arm's own acceptance scales them.
       scaleNewOrders(knownOrderIds, policy.demandScale ?? 1, policy.dueScale ?? 1);
@@ -1580,6 +1710,34 @@ export function runPolicy(
       },
     };
   } finally {
+    lab.stop();
     fetchSpy.mockRestore();
   }
+}
+
+// Every result is appended individually, even after the two bounded
+// histories fill. Observe the append itself, including manual work between
+// ticks. An alert also advances auditSequence but never adds a test.
+export function measureLabTests() {
+  const blank = () => ({ qcTests: 0, qcFailed: 0, qcBench: 0, qcOperator: 0, qcOther: 0 });
+  let counts = blank();
+  const stop = useQCLabStore.subscribe(({ qcLab }, previous) => {
+    const before = previous.qcLab.testHistory;
+    if (qcLab.testHistory === before) return;
+    const test = qcLab.testHistory.at(-1);
+    if (!test || test.id === before.at(-1)?.id) return;
+    counts.qcTests++;
+    if (!test.passed) counts.qcFailed++;
+    if (test.controlSource === BENCH_CONTROL_SOURCE) counts.qcBench++;
+    else if (test.controlSource === OPERATOR_CONTROL_SOURCE) counts.qcOperator++;
+    else counts.qcOther++;
+  });
+  return {
+    stop,
+    closeShift() {
+      const measured = counts;
+      counts = blank();
+      return measured;
+    },
+  };
 }

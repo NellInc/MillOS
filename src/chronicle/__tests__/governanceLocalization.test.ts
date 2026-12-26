@@ -555,7 +555,7 @@ describe('saved part-three sentences', () => {
     for (const shape of [
       /carries the .* \| Carried \d+ to \d+, \d+ abstaining\./,
       /carries the .* \| Carried (\d+) to \1, \d+ abstaining\. .* The tie carries it: the move leaves a step an organisation has warned against\.$/,
-      /carries the .* \| Carried (\d+) to \1, \d+ abstaining\. .* The tie carries it: the move leaves the step a standing condition needs left to clear\.$/,
+      /carries the .* \| Carried (\d+) to \1, \d+ abstaining\. .* The tie carries it: the move leaves the step that must be left to clear a standing condition\.$/,
       /does not carry the .* \| \d+ for, \d+ against, \d+ abstaining\./,
       /^The federation sends an administrator \| \d+ of the valley’s organisations have cooled .* The order book change before the assembly is set aside\.$/,
       /^The administrator leaves \| .*keeps the grant you set\.$/,
@@ -621,7 +621,7 @@ describe('saved part-three sentences', () => {
       reason: 'The forecast stood at 45%, at or above the 40% threshold.',
     };
     expect(localizedInitiative(current).reason).toBe(
-      'A previsão estava em 45%, igual ou acima do limite de 40%.'
+      'A previsão estava em 45%, igual ou superior ao limite de 40%.'
     );
   });
 

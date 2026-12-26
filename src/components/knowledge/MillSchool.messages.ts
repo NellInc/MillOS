@@ -1,6 +1,33 @@
 import { defineMessages } from '../../i18n';
 export const schoolCopy = defineMessages({
   en: {
+    practiceDispatch: 'Practise the last truck',
+    practiceQuality: 'Practise matching lots to buyers',
+    dispatchFinding:
+      'Count only departures before the deadline. A load on board already uses part of that truck’s capacity.',
+    qualityFinding:
+      'Check the actual lot against the buyer’s minimum before counting it towards the order.',
+    liveEnd: 'Live shift ends at {time}',
+    pauseLive: 'Pause shift',
+    resumeLive: 'Resume shift',
+    pausedLive: 'Practice · Live shift paused',
+    returnLive: 'Return to the mill',
+    resumeCase: 'Continue · {name}',
+    dispatch: 'The last truck',
+    dispatchBrief:
+      'Can you send the entire balance by noon? The dock crew can finish loading before departure.',
+    dispatchA: 'Order balance',
+    dispatchB: 'Dock manifest',
+    dispatchC: 'Departure board',
+    dispatch1: '{owed} t still to ship, including the load on board.',
+    dispatch2: 'The truck holds 5 t. It has 2 t on board. Another 5 t has cleared inspection.',
+    dispatch3: 'Departures at 11:30 and 12:51. The buyer counts shipments up to noon.',
+    dispatchX: 'Commit the balance',
+    dispatchY: 'Flag a shortfall',
+    dispatchCost:
+      'Reconcile the balance with the space left on the one truck that can leave in time.',
+    dispatchR: 'Load 2 t more. All 4 t can leave at 11:30 with 1 t of space left.',
+    dispatchS: 'Even full, the first truck leaves 1 t behind. The second leaves after noon.',
     instructor: 'Instructor review',
     split: 'Two equal additions of {water} kg, each followed by {hours} h in the bin.',
     bench: 'One tonne on the test line',
@@ -23,7 +50,7 @@ export const schoolCopy = defineMessages({
     heat: 'Hot product',
     correct: 'Remove the fault and repeat',
     balanceIn: 'Water added: {water} kg · Waiting: {waiting} kg · Milled: {feed} kg',
-    offRoll: 'Product: {temp} °C · Extraction: {yield}% · Bran and middlings: {bran} kg',
+    offRoll: 'Product: {temp} °C · Extraction: {yield}% · Bran and shorts: {bran} kg',
     disengaged: 'No feed. The trial rolls disengage.',
     limited: 'Above the exercise limit of 45 °C, the trial caps feed at 80%.',
     balanceOut: 'At the screen: {waiting} kg waiting · {screened} kg through · {loss} kg loss',
@@ -158,13 +185,13 @@ export const schoolCopy = defineMessages({
       'Ten in a minute trigger the burst. Exactly ten in ten minutes still falls short of the flood threshold.',
     mass: 'The Missing Tonnes',
     massBrief:
-      'A clerk left one account out of a copy of your mill ledger. Find it after a practice run.',
+      'A clerk left one account out of a copy of your mill ledger, taken after a practice run. Find it.',
     massA: 'Clerk’s return',
     massB: 'Conveyor census',
     massC: 'Millfeed ledger',
     mass1: 'Opening stock plus receipts: {input} kg. Clerk accounted for {reported} kg.',
     mass2: 'In transit: {transit} kg. Parcels and belt loads describe the same grain.',
-    mass3: 'Bran and middlings discharged: {bran} kg.',
+    mass3: 'Bran and shorts discharged: {bran} kg.',
     massX: 'Restore the transit account',
     massY: 'Restore the millfeed account',
     massR:
@@ -206,6 +233,32 @@ export const schoolCopy = defineMessages({
       'Keep the original report and append the independent check. Closing the follow-up does not establish the cause.',
   },
   'pt-BR': {
+    practiceDispatch: 'Praticar com o último caminhão',
+    practiceQuality: 'Praticar a seleção de lotes por cliente',
+    dispatchFinding:
+      'Conte só as saídas dentro do prazo. A carga a bordo já ocupa parte da capacidade do caminhão.',
+    qualityFinding: 'Confira se o lote atende ao mínimo do cliente antes de incluí-lo no pedido.',
+    liveEnd: 'O turno real termina às {time}',
+    pauseLive: 'Pausar turno',
+    resumeLive: 'Retomar turno',
+    pausedLive: 'Exercício · Turno real pausado',
+    returnLive: 'Voltar ao moinho',
+    resumeCase: 'Continuar · {name}',
+    dispatch: 'O último caminhão',
+    dispatchBrief:
+      'Dá para despachar todo o saldo até o meio-dia? A equipe consegue terminar o carregamento antes da saída.',
+    dispatchA: 'Saldo do pedido',
+    dispatchB: 'Romaneio da doca',
+    dispatchC: 'Quadro de saídas',
+    dispatch1: 'Falta despachar {owed} t, incluindo a carga a bordo.',
+    dispatch2: 'O caminhão leva 5 t. Já há 2 t a bordo. A inspeção liberou mais 5 t.',
+    dispatch3: 'Saídas às 11:30 e às 12:51. O cliente aceita despachos até o meio-dia.',
+    dispatchX: 'Prometer o saldo',
+    dispatchY: 'Avisar que vai faltar produto',
+    dispatchCost: 'Compare o saldo com o espaço livre no único caminhão que sai a tempo.',
+    dispatchR: 'Carregue mais 2 t. As 4 t podem sair às 11:30 e ainda sobra espaço para 1 t.',
+    dispatchS:
+      'Mesmo cheio, o primeiro caminhão deixa 1 t para trás. O segundo sai depois do meio-dia.',
     split: 'Duas adições iguais de {water} kg, cada uma seguida por {hours} h no silo.',
     bench: 'Uma tonelada na linha de ensaio',
     grainCard: 'Trigo do ensaio',
@@ -220,15 +273,15 @@ export const schoolCopy = defineMessages({
     benchRate: 'Alimentação solicitada: {value}%',
     fault: 'Condição simulada',
     clear: 'Ensaio de referência',
-    gap: 'Abertura excessiva dos cilindros',
-    wear: 'Ranhuras desgastadas',
+    gap: 'Abertura excessiva dos rolos',
+    wear: 'Estrias desgastadas',
     blind: 'Peneira obstruída',
-    empty: 'Sem grãos nos cilindros',
+    empty: 'Sem grãos nos rolos',
     heat: 'Produto quente',
     correct: 'Eliminar a falha e repetir',
     balanceIn: 'Água adicionada: {water} kg · Em espera: {waiting} kg · Moídos: {feed} kg',
     offRoll: 'Produto: {temp} °C · Extração: {yield}% · Farelo e farelinho: {bran} kg',
-    disengaged: 'Sem alimentação. Os cilindros do ensaio se afastam.',
+    disengaged: 'Sem alimentação. Os rolos do ensaio se afastam.',
     limited: 'Acima de 45 °C, o ensaio limita a alimentação a 80%.',
     balanceOut:
       'Na peneira: {waiting} kg em espera · {screened} kg peneirados · {loss} kg de perdas',
@@ -245,7 +298,7 @@ export const schoolCopy = defineMessages({
     wheatCost:
       'Com essa escolha, perde-se a coleta. Compare a primeira amostra aprovada com a guia de coleta.',
     bakersCost:
-      'Os dois veículos levariam lotes fora da especificação dos clientes. Confira primeiro a proteína e depois os danos.',
+      'Os dois veículos levariam lotes fora da especificação dos clientes. Confira primeiro a proteína e depois o amido danificado.',
     energyCost:
       'A passagem de turno apontaria o gargalo errado. Compare as toneladas pedidas e entregues com a mesma alimentação.',
     noiseCost:
@@ -262,11 +315,11 @@ export const schoolCopy = defineMessages({
       'Nove em um minuto ficam abaixo do limite de pico. Onze em dez minutos ultrapassam o limite de avalanche.',
     partnerTransfer:
       'A proteína de C atende ao pedido, mas os danos no amido ultrapassam 5%. A amostra anterior era de B. Conteste a reserva com os resultados de C.',
-    nearTransfer1: '“Vi um depósito na peneira às 13:00.”',
+    nearTransfer1: '“Vi poeira acumulada na peneira às 13:00.”',
     nearTransfer2:
       'O registro do serviço cita uma verificação da ensacadeira às 12:45. A causa na peneira é desconhecida.',
     nearTransfer3:
-      'Às 13:40 outra pessoa confirma em nova inspeção que o depósito na peneira foi removido.',
+      'Às 13:40 outra pessoa confirma em nova inspeção que a poeira na peneira foi removida.',
     noBalance: 'O balanço não apresenta contas distintas e conciliadas para este exercício.',
     trial: 'Fazer um ensaio de farinha',
     strong: 'Usar trigo com mais proteína',
@@ -284,8 +337,8 @@ export const schoolCopy = defineMessages({
     practice: 'Exercício · O turno real continua',
     evidence: 'Evidências',
     decision: 'Sua decisão',
-    result: 'Balanço do turno',
-    right: 'Com base nas evidências',
+    result: 'Revisão do turno',
+    right: 'As evidências apoiam a decisão',
     wrong: 'Reveja sua conclusão',
     trail: 'Consultado: {trail}',
     unchecked: 'Sem verificar: {trail}',
@@ -313,7 +366,7 @@ export const schoolCopy = defineMessages({
     wheat1: 'Proteína {protein}% · Cinzas {ash}% · {size} µm · Amido danificado {damage}%',
     wheat2: 'Proteína {proteinB}% · Cinzas {ashB}% · {sizeB} µm · Amido danificado {damageB}%',
     wheat3:
-      '{hours} h desde o recebimento até a coleta. Máximo de 0,56% de cinzas, 5% de danos e 120 µm.',
+      '{hours} h do recebimento à coleta. Máximo de 0,56% de cinzas, 5% de amido danificado e 120 µm.',
     wheatX: 'Reservar o lote de doze horas',
     wheatY: 'Recusar esta coleta',
     wheatR:
@@ -328,13 +381,13 @@ export const schoolCopy = defineMessages({
     bakers1: 'Proteína {protein}% · Cinzas {ash}% · {size} µm · Amido danificado {damage}%',
     bakers2: 'Proteína {proteinB}% · Cinzas {ashB}% · {sizeB} µm · Amido danificado {damageB}%',
     bakers3:
-      'Pão: 12 a 15% de proteína, até 9% de danos. Biscoitos: 8 a 11,5% de proteína, até 5% de danos.',
+      'Pão: proteína de 12 a 15%, amido danificado até 9%. Biscoitos: proteína de 8 a 11,5%, amido danificado até 5%.',
     bakersX: 'A para pão, B para biscoitos',
     bakersY: 'A para biscoitos, B para pão',
     bakersR:
-      'A atende ao pedido de pão. B tem menos proteína e danos, como pede o cliente de biscoitos. Inverter os lotes perde os dois pedidos.',
+      'A atende ao pedido de pão. B tem menos proteína e menos amido danificado, como pede o cliente de biscoitos. Inverter os lotes faz perder os dois pedidos.',
     bakersS:
-      'B atende ao pedido de pão. A serve para biscoitos. Inverter os lotes perde os dois pedidos.',
+      'B atende ao pedido de pão. A serve para biscoitos. Inverter os lotes faz perder os dois pedidos.',
     energy: 'O turno caro',
     energyBrief:
       'O ventilador gasta mais por tonelada do que com alimentação plena. O duto limita a entrega?',
@@ -355,19 +408,19 @@ export const schoolCopy = defineMessages({
     noiseA: 'Último minuto',
     noiseB: 'Registro de dez minutos',
     noiseC: 'Relógio do operador',
-    noise1: '{minute} ocorrências em 60 segundos. O pico começa em 10.',
-    noise2: '{ten} ocorrências em dez minutos. A avalanche começa acima de 10.',
+    noise1: '{minute} alarmes em 60 segundos. O pico começa em 10.',
+    noise2: '{ten} alarmes em dez minutos. A avalanche começa acima de 10.',
     noise3:
-      'Cada novo alarme após o retorno conta de novo. Um sinal contínuo conta uma vez. Vale o tempo na sala de controle.',
+      'Cada novo alarme após o retorno ao normal conta de novo. Um sinal contínuo conta uma vez. Vale o tempo na sala de controle.',
     noiseX: 'Só um pico breve',
     noiseY: 'Só uma avalanche em dez minutos',
     noiseR:
-      'Quatro no último minuto escondem quatorze em dez. A janela maior registra a avalanche mesmo após a calmaria.',
+      'Quatro no último minuto escondem quatorze em dez minutos. A janela maior registra a avalanche mesmo com a sala já calma.',
     noiseS:
       'Dez em um minuto geram o pico. Exatamente dez em dez minutos ainda ficam abaixo do limite de avalanche.',
     mass: 'As toneladas que sumiram',
     massBrief:
-      'Uma conta ficou de fora de uma cópia do balanço do seu moinho. Identifique-a após a simulação.',
+      'Após uma simulação, uma conta ficou de fora da cópia do balanço do seu moinho. Identifique-a.',
     massA: 'Balanço parcial',
     massB: 'Carga nas esteiras',
     massC: 'Registro de subprodutos',
@@ -377,10 +430,10 @@ export const schoolCopy = defineMessages({
     massX: 'Incluir o material em trânsito',
     massY: 'Incluir os subprodutos',
     massR:
-      'As esteiras contêm os {missing} kg restantes. Contando esse grão uma vez, o saldo é {error} kg.',
+      'As esteiras contêm os {missing} kg que faltavam. Contando esse grão uma vez, a diferença é de {error} kg.',
     massS:
       'O moinho retirou {missing} kg de subprodutos. Incluindo essa massa, restam {error} kg sem explicação.',
-    partner: 'A confiança do parceiro',
+    partner: 'O parceiro confiante',
     partnerBrief:
       '“Reservei o lote C para biscoitos. A amostra anterior passou.” A reserva precisa da sua assinatura.',
     partnerA: 'Amostra do parceiro',
@@ -389,27 +442,27 @@ export const schoolCopy = defineMessages({
     partner1: 'Proteína {proteinB}% · Cinzas {ashB}% · {sizeB} µm · Amido danificado {damageB}%',
     partner2: 'Proteína {protein}% · Cinzas {ash}% · {size} µm · Amido danificado {damage}%',
     partner3:
-      'A primeira amostra era de B. O novo ensaio era de C. O cliente aceita até 11,5% de proteína e 5% de danos.',
+      'A primeira amostra era de B. O novo ensaio era de C. O cliente aceita até 11,5% de proteína e 5% de amido danificado.',
     partnerX: 'Confirmar C pelo novo ensaio',
     partnerY: 'Contestar a destinação',
     partnerR:
       'C não atende ao pedido. O parceiro usou um resultado real do lote errado. Corrigir a referência evita a recusa da carga.',
     partnerS:
-      'C atende ao pedido de forma independente. Registre a nova evidência: a recomendação estava certa apesar da justificativa frágil.',
+      'C passou no ensaio independente. Registre a nova evidência: a recomendação estava certa apesar da justificativa frágil.',
     near: 'O quase acidente',
     nearBrief: 'Dois relatos sobre poeira divergem. Decida o que registrar no turno.',
     nearA: 'Testemunha',
     nearB: 'Ordem de serviço',
     nearC: 'Segunda inspeção',
-    near1: '“Vi um depósito ao lado da ensacadeira após a troca de turno.”',
-    near2: 'Um serviço foi encerrado antes da troca de turno. A origem do depósito é desconhecida.',
-    near3: 'A inspeção posterior confirma o depósito. Não há registro de acompanhamento.',
+    near1: '“Vi poeira acumulada ao lado da ensacadeira após a troca de turno.”',
+    near2: 'Um serviço foi encerrado antes da troca de turno. A origem da poeira é desconhecida.',
+    near3: 'A inspeção posterior confirma o acúmulo. Não há registro de acompanhamento.',
     later:
       'O registro posterior documenta a remoção e a confirmação independente. A causa segue desconhecida.',
     nearX: 'Registrar uma pendência',
     nearY: 'Registrar a verificação concluída',
     nearR:
-      'A assinatura é anterior à observação. Mantenha o caso em aberto para análise, sem atribuir causa.',
+      'O serviço foi encerrado antes da observação. Mantenha o caso em aberto para análise, sem atribuir causa.',
     nearS:
       'Preserve o relato e acrescente a verificação independente. Encerrar o acompanhamento não determina a causa.',
   },

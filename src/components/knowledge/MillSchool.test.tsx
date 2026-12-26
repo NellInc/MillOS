@@ -70,7 +70,7 @@ it('retains a partial trail through language changes and opens the related artic
   act(() => setLocale('pt-BR'));
   expect(screen.getByText(/Sem verificar:/)).toBeTruthy();
   click('Tentar de novo');
-  expect(document.activeElement?.textContent).toBe('A confiança do parceiro');
+  expect(document.activeElement?.textContent).toBe('O parceiro confiante');
   click('Novo ensaio independente');
   click('Contestar a destinação');
   click('Ler o estudo de caso');

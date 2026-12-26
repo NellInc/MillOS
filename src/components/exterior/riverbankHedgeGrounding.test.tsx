@@ -735,8 +735,11 @@ const unchangedSourceHashes = {
   // 2026-12-06, reviewed (Wave HU): canopyTint saturation/lightness tuning; hedge placement unchanged.
   // 2026-12-09, reviewed (D-132): leaf-hued crown materials, depth shading, low
   // proxy shadow casters and clutter tufts; hedge placement unchanged.
+  // 2026-12-24, reviewed (art entries E2, A5, A8, E4, all switched off by default): joined
+  // far boles and crowns, branching stands for oak and birch, wet weather on leaves, lawn
+  // tufts. Switched off, every plant keeps its geometry and material; hedge placement unchanged either way.
   'src/components/scenery/InstancedFoliage.tsx':
-    'b8c1ac3559d3d7527b4511619211a1919b3f6fbf84e8642f985ce60ae9044e7f',
+    'f620ff1b4c4c3bc1388ed0ef28f9807ab3e158a217b94dace9c54405c6226d31',
   // 2026-12-05, reviewed (cee862a0): wind driver material/uniform updates; placement unchanged.
   'src/components/scenery/WindDriver.tsx':
     'd39401cf1d8b928ce2a069a6e1f37e867aed6e90f83ff2b54981289100c7b968',

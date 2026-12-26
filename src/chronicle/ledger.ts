@@ -40,7 +40,7 @@ export const KNOW_HOW_SOURCE_LABELS: Record<KnowHowSource, string> = {
   events: 'Events',
   plans: 'Plans drawn up',
   forced_maintenance: 'Forced maintenance',
-  library: 'Members library',
+  library: 'Members’ library',
   event_costs: 'Spent on events',
   policies: 'Policy changes',
 };

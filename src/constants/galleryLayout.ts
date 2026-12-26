@@ -1,3 +1,4 @@
+import { artOn } from '../runtime/artSwitches';
 import { SITE_LAYOUT } from './siteLayout';
 
 export const GALLERY_DECK_TOP = SITE_LAYOUT.datum.mezzanine - 0.15;
@@ -16,6 +17,10 @@ export const LIFT_WELL = {
   minZ: LIFT_Z - 1.74,
   maxZ: LIFT_Z + 1.61,
 } as const;
+
+/** The upper call station on its own post inside the rail, west of the gate (B19). */
+export const CALL_POST_ON = artOn('B19');
+export const CALL_POST = { x: LIFT_X - 1, z: LIFT_Z + 2.24, half: 0.17 } as const;
 
 // Only the guided transfer may enter the well. Keep the side pockets and
 // rear screen solid even with the lower leaves fully withdrawn.
@@ -78,9 +83,30 @@ const fittings: [number, number, number, number][] = [
   [4, 4.69, 24.49, 25.07],
   [6.23, 7.77, 24.37, 25.07],
   [11.61, 11.99, 24.58, 25.07],
+  ...(CALL_POST_ON
+    ? [
+        [
+          CALL_POST.x - CALL_POST.half,
+          CALL_POST.x + CALL_POST.half,
+          CALL_POST.z - 0.14,
+          CALL_POST.z + 0.14,
+        ] as [number, number, number, number],
+      ]
+    : []),
 ];
 
+/**
+ * The way down at the west end, filled in by the spiral stair while it stands
+ * (`stores/galleryStair.ts`, art report B20). `take` carries a step that has left
+ * the deck; `stands` says a spot off the deck is a tread somebody was standing on.
+ */
+export const gallerySteps: {
+  take: ((p: { x: number; z: number }, dx: number, dz: number) => boolean) | null;
+  stands: ((x: number, z: number) => boolean) | null;
+} = { take: null, stands: null };
+
 export function clearGallery(x: number, z: number, r = 0.44) {
+  if (gallerySteps.stands?.(x, z)) return true;
   if (z > 25.2 - r) {
     if (z < room.z + 0.16 + r && Math.abs(x - room.door) > room.halfDoor - r) return false;
     if (Math.abs(x - room.x) > room.width / 2 - 0.14 - r || z > room.z + room.depth - 0.14 - r)
@@ -107,6 +133,7 @@ export function walkGallery(p: { x: number; z: number }, dx: number, dz: number)
   const steps = Math.ceil(Math.hypot(dx, dz) / 0.12);
   if (!Number.isFinite(steps)) return;
   for (let i = 0; i < steps; i++) {
+    if (gallerySteps.take?.(p, dx / steps, dz / steps)) continue;
     const x = p.x + dx / steps,
       z = p.z + dz / steps;
     if (clearGallery(x, p.z)) p.x = x;

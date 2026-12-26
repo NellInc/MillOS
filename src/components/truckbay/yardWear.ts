@@ -1,25 +1,25 @@
 import { TRUCK_TYRE_WIDTH, TRUCK_WHEEL_LAYOUT } from './OptimizedTruckBay';
 import { createTruckController, stepTruckController } from './truckController';
 import type { TruckAnimState } from './useTruckPhysics';
+import { drawnPlan } from './lorryNow';
+import { planPose, type LorryPlan, type LorryPose } from './lorryVisitPlan';
 
 /**
  * TYRE TRACKS AND OIL ON THE TRUCK YARDS, laid from the trucks' real paths.
  *
- * Nothing here is placed by eye. One whole shipping visit is stepped through
- * the same controller the trucks drive with (`truckController.ts`), and every
- * wheel line of the compact truck (`TRUCK_WHEEL_LAYOUT`) is followed across the
+ * Nothing here is placed by eye. One whole visit to each dock is followed as it
+ * is drawn (`lorryVisitPlan.ts`, art entries D4 and A23), and every wheel line of the compact truck (`TRUCK_WHEEL_LAYOUT`) is followed across the
  * yard. Wear is heaviest where a real yard wears: the back-in lane, where every
  * trailer reverses on the same line, then the 14 m arcs, where the tandems
  * scrub; open straights at road speed leave the least. Oil drips where a
  * tractor stands with its engine running: the dock, where the trailer stops on
  * the bumper and the tractor idles through the service.
  *
- * The receiving yard is the shipping yard turned half a revolution about the
- * site origin, exactly as the controller turns its truck, so it is the same
- * layout with x and z negated.
+ * The receiving lorry's plan is in the shipping yard's frame, which is turned half
+ * a revolution about the site origin into its own yard: x and z are negated.
  *
  * Working if the marks sit under the wheels in every capture, and a change to
- * the controller's paths moves them with it (`yardWear.test.ts`).
+ * the drawn paths moves them with it (`yardWear.test.ts`).
  */
 
 export interface TruckWheelLine {
@@ -146,6 +146,25 @@ interface TracePoint {
 }
 
 /** One shipping visit, from the road to the road, at the controller's own step. */
+const traceDrawnVisit = (plan: LorryPlan): { poses: TruckAnimState[]; speeds: number[] } => {
+  const poses: TruckAnimState[] = [];
+  const speeds: number[] = [];
+  for (let t = 0; t < plan.gone; t += TRACE_STEP) {
+    const at = planPose(plan, t, {} as LorryPose);
+    if (t < plan.docked && at.z > YARD_WEAR_PAVING.maxZ + 12) continue;
+    if (t > plan.pulls && at.z > YARD_WEAR_PAVING.maxZ + 12) break;
+    poses.push({
+      x: at.x,
+      z: at.z,
+      rotation: at.yaw,
+      trailerAngle: at.trailerYaw - at.yaw,
+    } as TruckAnimState);
+    // What drips on the weighbridge's deck stays on the deck.
+    speeds.push(at.speed || (at.x > 20 ? 0.02 : 0));
+  }
+  return { poses, speeds };
+};
+
 const traceShippingVisit = (): { poses: TruckAnimState[]; speeds: number[] } => {
   let state = createTruckController('shipping', true, 'slowing');
   const poses: TruckAnimState[] = [];
@@ -207,8 +226,9 @@ const finishTrack = (
   };
 };
 
-const buildShippingLayout = (): YardWearLayout => {
-  const { poses, speeds } = traceShippingVisit();
+const buildShippingLayout = (plan: LorryPlan | null): YardWearLayout => {
+  // ART D4, A23: under the wheels that are seen, where the drawn visit is on (`lorryNow.ts`).
+  const { poses, speeds } = plan ? traceDrawnVisit(plan) : traceShippingVisit();
   const tracks: YardTyreTrack[] = [];
 
   for (const line of TRUCK_WHEEL_LINES) {
@@ -391,10 +411,12 @@ export function buildYardSpill(dock: 'shipping' | 'receiving'): YardSpillPatch[]
   return patches;
 }
 
-let shippingLayout: YardWearLayout | null = null;
+const layouts = new Map<LorryPlan | null, YardWearLayout>();
 
-/** The wear layout for one yard, in world metres. Traced once, on first use. */
+/** The wear layout for one yard, in world metres. Each is traced once, on first use. */
 export function buildYardWearLayout(dock: 'shipping' | 'receiving'): YardWearLayout {
-  shippingLayout ??= buildShippingLayout();
-  return dock === 'shipping' ? shippingLayout : turnHalfRevolution(shippingLayout);
+  const plan = drawnPlan(dock);
+  let layout = layouts.get(plan);
+  if (!layout) layouts.set(plan, (layout = buildShippingLayout(plan)));
+  return dock === 'shipping' ? layout : turnHalfRevolution(layout);
 }

@@ -107,6 +107,12 @@ export interface BenchTest {
   progress: number;
 }
 
+/** A test the operator asked the bench for: a retest of a batch on hold, or one of tested stock. */
+export interface OperatorBenchTest {
+  batchId: string;
+  testType: QCTestType;
+}
+
 /** Lab grade bands over the 0-100 product quality score stamped on a batch. */
 export function labGradeForQuality(score: number | undefined): QCGrade {
   if (score === undefined || !Number.isFinite(score) || score >= 95) return 'A';
@@ -189,6 +195,8 @@ export interface QCLabState {
   bench?: BenchTest | null;
   /** A batch the operator asked to be tested next; absent when none. */
   benchFirst?: string | null;
+  /** Tests the operator asked for, in the order asked, until each completes; absent when none. */
+  operatorTests?: OperatorBenchTest[];
 }
 
 export interface QCLabStore {
@@ -564,8 +572,18 @@ export const useQCLabStore = create<QCLabStore>()(
       const lotAffectedBatches = sourceLotIds.length
         ? flow.setLotDisposition(sourceLotIds, 'hold', holdReason, undefined, holdReasonKey)
         : [];
-      const allBatchIds = [...new Set([...batchIds, ...lotAffectedBatches])];
-      flow.setBatchDisposition(allBatchIds, 'hold', holdReason, undefined, holdReasonKey);
+      const namedBatchIds = [...new Set([...batchIds, ...lotAffectedBatches])];
+      flow.setBatchDisposition(namedBatchIds, 'hold', holdReason, undefined, holdReasonKey);
+      // A batch that has left the mill cannot be held, and a save whose open
+      // alert names one is refused on the next load (decodePhysicalSession).
+      const stock = new Map(
+        useMaterialFlowStore
+          .getState()
+          .productionBatches.map((batch) => [batch.id, batch.disposition])
+      );
+      const heldBatchIds = namedBatchIds.filter((id) =>
+        ['hold', 'recalled'].includes(stock.get(id) ?? '')
+      );
 
       set((state) => ({
         qcLab: {
@@ -578,7 +596,7 @@ export const useQCLabStore = create<QCLabStore>()(
               severity: scope?.severity ?? 'medium',
               timestamp: new Date(),
               sourceLotIds,
-              batchIds: allBatchIds,
+              batchIds: heldBatchIds,
               controlNote: note,
               resolved: false,
               resolution: null,
@@ -591,7 +609,7 @@ export const useQCLabStore = create<QCLabStore>()(
               id: auditId(sequence),
               timestamp: new Date(),
               action: 'hold',
-              batchIds: allBatchIds,
+              batchIds: heldBatchIds,
               sourceLotIds,
               referenceId: alertId,
               controlSource,
@@ -806,6 +824,60 @@ export function prioritiseBenchTest(batchId: string): boolean {
   return true;
 }
 
+/** Whether an asked-for test still has something to judge: stock on hold, or tested stock. */
+const operatorTestStands = (
+  test: OperatorBenchTest,
+  batch: ProductionBatch | undefined
+): batch is ProductionBatch =>
+  !!batch &&
+  batch.availableKg > 0 &&
+  (test.testType === 'retest' ? batch.disposition === 'hold' : batch.disposition === 'released');
+
+/** The operator's waiting tests, in order. A save's own list is checked entry by entry. */
+export function operatorBenchTests(
+  qcLab: Pick<QCLabState, 'operatorTests'>,
+  batches: readonly ProductionBatch[]
+): OperatorBenchTest[] {
+  const saved: unknown = qcLab.operatorTests;
+  if (!Array.isArray(saved) || saved.length === 0) return [];
+  const seen = new Set<string>();
+  return saved.filter((test: Partial<OperatorBenchTest> | null): test is OperatorBenchTest => {
+    if (!test || typeof test.batchId !== 'string' || seen.has(test.batchId)) return false;
+    if (test.testType !== 'initial' && test.testType !== 'retest') return false;
+    const batch = batches.find((candidate) => candidate.id === test.batchId);
+    if (!operatorTestStands(test as OperatorBenchTest, batch)) return false;
+    seen.add(test.batchId);
+    return true;
+  });
+}
+
+/**
+ * Ask the bench to test a batch next: a retest of one on hold, or another test
+ * of stock already tested (one still awaiting its first is prioritiseBenchTest's).
+ * It takes the bench's own BENCH_TEST_MINUTES and settles nothing until then.
+ * False when there is nothing to test or it is already asked for. A function,
+ * not a store action, for the same reason as prioritiseBenchTest.
+ */
+export function requestBenchTest(batchId: string, testType: QCTestType): boolean {
+  const batches = useMaterialFlowStore.getState().productionBatches;
+  const batch = batches.find((candidate) => candidate.id === batchId);
+  const test: OperatorBenchTest = { batchId, testType };
+  if (!operatorTestStands(test, batch)) return false;
+  if (testType === 'initial' && batch.awaitingTest) return false;
+  const waiting = operatorBenchTests(useQCLabStore.getState().qcLab, batches);
+  if (waiting.some((other) => other.batchId === batchId)) return false;
+  useQCLabStore.setState((state) => ({
+    qcLab: {
+      ...state.qcLab,
+      operatorTests: [...waiting, test],
+      benchFirst: batchId,
+      // A test the hold cut short lends the retest none of its minutes.
+      ...(state.qcLab.bench?.batchId === batchId ? { bench: null } : {}),
+    },
+  }));
+  return true;
+}
+
 /** An open order as the bench reads it. */
 export interface BenchOrder {
   id: string;
@@ -837,14 +909,18 @@ export function benchOrderFor(
  * operator put first; then by the due time of the earliest-due open order of
  * its product (a batch no open order needs goes last); then the oldest. Only
  * released batches awaiting their test, and only once no more flour can join
- * them: sealed, or their packer is no longer packing their product.
+ * them: sealed, or their packer is no longer packing their product. The tests
+ * the operator asked for (`asked`) come after the batch put first and before
+ * the rest, in the order asked, on hold or not.
  */
 export function benchQueue(
   batches: readonly ProductionBatch[],
   orders: readonly BenchOrder[],
   packerHas: (packerId: string, material: string) => boolean,
-  first: string | null | undefined
+  first: string | null | undefined,
+  asked: readonly OperatorBenchTest[] = []
 ): ProductionBatch[] {
+  const askedAt = new Map(asked.map((test, at) => [test.batchId, at]));
   const dueFor = (material: string) =>
     orders.reduce(
       (due, order) =>
@@ -855,15 +931,18 @@ export function benchQueue(
     );
   const ready = batches.filter(
     (batch) =>
-      batch.awaitingTest &&
-      batch.disposition === 'released' &&
-      batch.availableKg > 0 &&
-      (batch.sealed || batch.id === first || !packerHas(batch.packerId, batch.materialType))
+      askedAt.has(batch.id) ||
+      (batch.awaitingTest &&
+        batch.disposition === 'released' &&
+        batch.availableKg > 0 &&
+        (batch.sealed || batch.id === first || !packerHas(batch.packerId, batch.materialType)))
   );
   const index = new Map(batches.map((batch, at) => [batch.id, at]));
   return ready.sort((a, b) => {
     const firstDiff = Number(b.id === first) - Number(a.id === first);
     if (firstDiff !== 0) return firstDiff;
+    const askedDiff = (askedAt.get(a.id) ?? asked.length) - (askedAt.get(b.id) ?? asked.length);
+    if (askedDiff !== 0) return askedDiff;
     const dueA = dueFor(a.materialType);
     const dueB = dueFor(b.materialType);
     if (dueA !== dueB) return dueA < dueB ? -1 : 1;
@@ -898,9 +977,32 @@ export function batchReadings(batch: ProductionBatch) {
   };
 }
 
+const setOperatorTests = (tests: OperatorBenchTest[]) =>
+  useQCLabStore.setState((state) => {
+    const { operatorTests: _settled, ...qcLab } = state.qcLab;
+    return { qcLab: tests.length > 0 ? { ...qcLab, operatorTests: tests } : qcLab };
+  });
+
+/** A passing retest closes every open investigation over its batch, as far as it is evidence. */
+const settleRetestedHold = (batchId: string) => {
+  const lab = useQCLabStore.getState();
+  for (const alert of lab.qcLab.contaminationAlerts)
+    if (!alert.resolved && alert.batchIds.includes(batchId))
+      lab.resolveContaminationAlert(
+        alert.id,
+        'released',
+        OPERATOR_CONTROL_SOURCE,
+        translate(qcLabStoreMessages, 'noteRetestReleased'),
+        undefined,
+        { catalog: 'qcLab', key: 'noteRetestReleased' }
+      );
+};
+
 /**
  * The lab's tick (plan item 3.2): one test at a time, each BENCH_TEST_MINUTES
  * of game time, read against the minimum of the order the batch would serve.
+ * A test the operator asked for is recorded as theirs; their retest settles
+ * the hold when it completes: a pass releases, a fail keeps the batch held.
  * The tick calls it after packing; nothing is written while nothing awaits.
  * Benchmark runs form no batch awaiting a test, so the bench stays idle there.
  */
@@ -911,14 +1013,22 @@ export function stepLabBench(
 ): void {
   const lab = useQCLabStore.getState();
   const flow = useMaterialFlowStore.getState();
+  // A test asked for a batch since recalled, shipped or settled is dropped.
+  const asked = operatorBenchTests(lab.qcLab, flow.productionBatches);
+  if (lab.qcLab.operatorTests && asked.length !== lab.qcLab.operatorTests.length)
+    setOperatorTests(asked);
   const initialBench = lab.qcLab.bench ?? null;
   let bench = initialBench;
   const benchBatch = initialBench
     ? flow.productionBatches.find((batch) => batch.id === initialBench.batchId)
     : undefined;
   // A batch that left the bench's reach (recalled, held, or dropped from the
-  // record) frees it.
-  if (bench && (!benchBatch || !benchBatch.awaitingTest || benchBatch.disposition !== 'released')) {
+  // record) frees it, unless the operator asked for the test under way.
+  if (
+    initialBench &&
+    !asked.some((test) => test.batchId === initialBench.batchId) &&
+    (!benchBatch || !benchBatch.awaitingTest || benchBatch.disposition !== 'released')
+  ) {
     bench = null;
     useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: null } }));
   }
@@ -926,7 +1036,13 @@ export function stepLabBench(
     // 5.4: no new test starts while the season's Quality is away uncovered
     // (workplaceCrew); one under way runs on. With no season it always starts.
     if (!crewAtWork('quality')) return;
-    const next = benchQueue(flow.productionBatches, orders, packerHas, lab.qcLab.benchFirst)[0];
+    const next = benchQueue(
+      flow.productionBatches,
+      orders,
+      packerHas,
+      lab.qcLab.benchFirst,
+      asked
+    )[0];
     if (!next) return;
     flow.sealBatch(next.id);
     bench = { batchId: next.id, progress: 0 };
@@ -958,13 +1074,21 @@ export function stepLabBench(
   }
   const order = benchOrderFor(batch, orders);
   const { grade, passed } = readAgainstOrder(batch.qualityScore, order?.minimumQuality ?? null);
+  const request = asked.find((test) => test.batchId === batch.id);
   useQCLabStore.setState((state) => ({ qcLab: { ...state.qcLab, bench: null } }));
+  if (request) setOperatorTests(asked.filter((test) => test !== request));
   useQCLabStore.getState().completeQCTest({
     machineId: batch.packerId,
     batchId: batch.id,
     sourceLotIds: [...new Set(batch.sourceContributions.map((source) => source.lotId))],
-    testType: 'initial',
-    controlSource: BENCH_CONTROL_SOURCE,
+    testType: request?.testType ?? 'initial',
+    controlSource: request ? OPERATOR_CONTROL_SOURCE : BENCH_CONTROL_SOURCE,
+    // A failed retest takes the lab's own held note rather than "conforming".
+    ...(request?.testType === 'initial'
+      ? { controlNote: translate(qcLabStoreMessages, 'noteRoutineTest') }
+      : request && grade !== 'FAIL'
+        ? { controlNote: translate(qcLabStoreMessages, 'noteRetest') }
+        : {}),
     grade,
     passed,
     ...batchReadings(batch),
@@ -972,6 +1096,8 @@ export function stepLabBench(
     ...(batch.qualityScore !== undefined && Number.isFinite(batch.qualityScore)
       ? { qualityScore: batch.qualityScore }
       : {}),
-    batchOnly: true,
+    // A person's test also reads for the lots it was packed from.
+    ...(request ? {} : { batchOnly: true }),
   });
+  if (request?.testType === 'retest' && grade !== 'FAIL') settleRetestedHold(batch.id);
 }

@@ -54,10 +54,23 @@ import { crossingTactilePads } from './accessGeometry';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { useGraphicsStore } from '../../stores/graphicsStore';
+import { useUIStore } from '../../stores/uiStore';
+import { artOn } from '../../runtime/artSwitches';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { SceneText } from '../shared/SceneText';
+import { FLOUR_LAB_ON } from '../../constants/flourLab';
+import { FlourLab } from '../facilities/FlourLab';
+import { WORK_POSTS_ON } from '../../constants/workPosts';
+import { WorkPosts } from '../work/WorkPosts';
+import { withRoomGlow } from '../facilities/StaffFacilities';
+import { ROOM_FINISH_ON } from '../../constants/quietRoomLayout';
+import { createFurnishedQuietRoom } from './quietRoomCraft';
+import { NearDetail } from '../infrastructure/NearDetail';
 import { isAlarmSignalling, strobeOn } from './alarmSignal';
 import { StepFreeExits } from './StepFreeExits';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { FrontEntrance } from '../entrance/FrontEntrance';
+import { GateTree } from '../memory/GateTree';
 import { quietRoomBookingSign } from '../../simulation/agreedAdjustments';
 import {
   applyWorldSurface,
@@ -97,7 +110,15 @@ const M = {
   tin: lit('qc-sample-tin', '#bcc2c8', 0.2, 0.86, 'metal', { indoorBounce: 0.85 }, 1.15),
   flour: lit('qc-flour', '#efe7d6', 0.95, 0, 'masonry', { lichen: 0, indoorBounce: 0.85 }),
   felt: lit('quiet-room-felt', '#3c5c5d', 0.92, 0, 'fabric', { indoorBounce: 0.85 }),
-  frame: lit('quiet-room-frame', '#2e3236', 0.34, 0.55, 'metal', { indoorBounce: 0.85 }, 1.08),
+  frame: lit(
+    'quiet-room-frame',
+    artOn('finRooms') ? '#22362f' : '#2e3236',
+    0.34,
+    0.55,
+    'metal',
+    { indoorBounce: 0.85 },
+    1.08
+  ),
   upholstery: lit('quiet-room-chair', '#947356', 0.84, 0, 'fabric', { indoorBounce: 0.85 }),
   stone: lit('town-hall-ramp-stone', TOWN_HALL_RAMP_FINISH.landing, 0.8, 0, 'masonry', {
     lichen: 0,
@@ -127,7 +148,8 @@ const glass = new THREE.MeshStandardMaterial({
   metalness: 0.1,
   envMapIntensity: 1.35,
   transparent: true,
-  opacity: 0.28,
+  // ART B19: 0.28 goes when B19 is on for good. There is something to see inside now.
+  opacity: ROOM_FINISH_ON ? 0.15 : 0.28,
   depthWrite: false,
 });
 /**
@@ -156,6 +178,9 @@ const BLISTER_DOME = lit('crossing-blister-dome', '#a3423e', 0.74, 0, 'masonry',
   weatherWet: true,
 });
 
+/** The walls' outer faces cast, so a low sun does not creep in past the inner ones (B19). */
+if (ROOM_FINISH_ON) M.felt.shadowSide = THREE.FrontSide;
+
 /** Light sources: the strobe lens lit and dark, its glow, the lamps. */
 const LENS_DARK = new THREE.MeshStandardMaterial({
   name: 'visual-alarm-lens',
@@ -175,6 +200,14 @@ const LENS_GLOW = new THREE.MeshBasicMaterial({
 });
 const LAMP_DARK = lit('alert-lamp-lens', '#7a2a1c', 0.3);
 const LAMP_FLASH = new THREE.MeshBasicMaterial({ name: 'alert-lamp-flash', color: '#ff5a2a' });
+/** The furnished quiet room's oak, brass, cloth and paper, in the light of its own lamps (B19). */
+const POD_FITTINGS = withRoomGlow(
+  new THREE.MeshStandardMaterial({
+    name: 'quiet-room-fittings',
+    vertexColors: true,
+    roughness: 0.8,
+  })
+);
 const POD_LIGHT = new THREE.MeshBasicMaterial({ name: 'quiet-room-light', color: '#fff1d6' });
 const POD_FREE = new THREE.MeshBasicMaterial({ name: 'quiet-room-free', color: '#2fbf5b' });
 const POD_IN_USE = new THREE.MeshBasicMaterial({ name: 'quiet-room-in-use', color: '#e0412f' });
@@ -378,6 +411,7 @@ function createBreakTable() {
 }
 
 /** The pod's acoustic felt walls and roof, framed glazing front, lounge chair and side table. */
+/** ART B19: goes when B19 is on for good. */
 function createQuietRoom() {
   const { width, depth, height, doorWidth, seatHeight } = QUIET_ROOM;
   const t = 0.07;
@@ -515,22 +549,46 @@ function createQuietRoom() {
   return { felt, frame, panes, door, chair, light, signal };
 }
 
+/** ART B18: the bench and the tea table on the open floor go when B18 is on for good. */
+function OpenFloorBench() {
+  const bench = useMemo(createQcBench, []);
+  const table = useMemo(createBreakTable, []);
+  useEffect(
+    () => () => {
+      for (const geometry of [...Object.values(bench), ...Object.values(table)]) geometry.dispose();
+    },
+    [bench, table]
+  );
+  const [bx, , bz] = QC_BENCH.centre;
+  const [tx, , tz] = QC_BREAK_TABLE.centre;
+  return (
+    <>
+      <group name="qc-sit-stand-bench" position={[bx, 0, bz]}>
+        <mesh geometry={bench.frame} material={M.steel} castShadow receiveShadow />
+        <mesh geometry={bench.top} material={M.benchTop} castShadow receiveShadow />
+        <mesh geometry={bench.instruments} material={M.instrument} />
+        <mesh geometry={bench.tins} material={M.tin} />
+        <mesh geometry={bench.flour} material={M.flour} />
+      </group>
+      <group name="qc-tea-table" position={[tx, 0, tz]}>
+        <mesh geometry={table.top} material={M.benchTop} castShadow receiveShadow />
+        <mesh geometry={table.base} material={M.steel} castShadow />
+        <mesh geometry={table.mug} material={M.instrument} />
+        <mesh geometry={table.kettle} material={M.tin} />
+      </group>
+    </>
+  );
+}
+
 const _occupant = new THREE.Vector3();
 
 function HallFittings() {
-  const bench = useMemo(createQcBench, []);
-  const table = useMemo(createBreakTable, []);
-  const pod = useMemo(createQuietRoom, []);
+  const pod = useMemo(() => (ROOM_FINISH_ON ? createFurnishedQuietRoom() : createQuietRoom()), []);
   useEffect(
     () => () => {
-      for (const geometry of [
-        ...Object.values(bench),
-        ...Object.values(table),
-        ...Object.values(pod),
-      ])
-        geometry.dispose();
+      for (const geometry of Object.values(pod)) geometry.dispose();
     },
-    [bench, table, pod]
+    [pod]
   );
   const door = useRef<THREE.Mesh>(null);
   const signal = useRef<THREE.Mesh>(null);
@@ -539,7 +597,7 @@ function HallFittings() {
   const doorOpen = useRef(0);
   // The door slides aside as its user comes to it and closes behind them; the
   // lamp above it shows the room in use while they are inside.
-  useFrame(({ scene }, delta) => {
+  useFrame(({ scene, camera }, delta) => {
     // Look the room's user up rarely: a missed lookup walks the whole scene.
     if (!occupant.current?.parent && lookup.current-- <= 0) {
       lookup.current = 120;
@@ -559,6 +617,12 @@ function HallFittings() {
       const seated = person.userData.seated === true;
       target = nearDoor && !seated ? 1 : 0;
     }
+    // The room's walls stop a visitor on foot (A24), so its door opens to them too.
+    if (artOn('A24') && useUIStore.getState().fpsMode) {
+      const { x, y, z } = camera.position;
+      const doorZ = QUIET_ROOM.centre[2] - QUIET_ROOM.depth / 2;
+      if (y < 3 && Math.abs(x - QUIET_ROOM.doorX) < 1.2 && Math.abs(z - doorZ) < 1.8) target = 1;
+    }
     if (signal.current) {
       const nextMat = inside ? POD_IN_USE : POD_FREE;
       if (signal.current.material !== nextMat) signal.current.material = nextMat;
@@ -573,24 +637,11 @@ function HallFittings() {
     doorOpen.current = THREE.MathUtils.damp(doorOpen.current, target, 5, Math.min(0.1, delta));
     if (door.current) door.current.position.x = QUIET_ROOM.doorWidth * 0.98 * doorOpen.current;
   });
-  const [bx, , bz] = QC_BENCH.centre;
-  const [tx, , tz] = QC_BREAK_TABLE.centre;
   const [px, , pz] = QUIET_ROOM.centre;
   return (
     <group name="hall-access-fittings">
-      <group name="qc-sit-stand-bench" position={[bx, 0, bz]}>
-        <mesh geometry={bench.frame} material={M.steel} castShadow receiveShadow />
-        <mesh geometry={bench.top} material={M.benchTop} castShadow receiveShadow />
-        <mesh geometry={bench.instruments} material={M.instrument} />
-        <mesh geometry={bench.tins} material={M.tin} />
-        <mesh geometry={bench.flour} material={M.flour} />
-      </group>
-      <group name="qc-tea-table" position={[tx, 0, tz]}>
-        <mesh geometry={table.top} material={M.benchTop} castShadow receiveShadow />
-        <mesh geometry={table.base} material={M.steel} castShadow />
-        <mesh geometry={table.mug} material={M.instrument} />
-        <mesh geometry={table.kettle} material={M.tin} />
-      </group>
+      {FLOUR_LAB_ON ? <FlourLab /> : <OpenFloorBench />}
+      {WORK_POSTS_ON && <WorkPosts />}
       <group name="quiet-room" position={[px, 0, pz]}>
         <mesh geometry={pod.felt} material={M.felt} castShadow receiveShadow />
         <mesh geometry={pod.frame} material={M.frame} castShadow />
@@ -598,7 +649,19 @@ function HallFittings() {
         <group position={[0, 0, -QUIET_ROOM.depth / 2 + 0.07]}>
           <mesh ref={door} geometry={pod.door} material={glass} />
         </group>
-        <mesh geometry={pod.chair} material={M.upholstery} position={[0, 0, 0.55]} />
+        {'fittings' in pod ? (
+          <>
+            <mesh geometry={pod.fittings} material={POD_FITTINGS} receiveShadow />
+            <NearDetail
+              name="quiet-room-small-things"
+              geometry={pod.small}
+              material={POD_FITTINGS}
+              within={14}
+            />
+          </>
+        ) : (
+          <mesh geometry={pod.chair} material={M.upholstery} position={[0, 0, 0.55]} />
+        )}
         <mesh geometry={pod.light} material={POD_LIGHT} />
         <mesh ref={signal} geometry={pod.signal} material={POD_FREE} />
         <SceneText
@@ -650,6 +713,34 @@ function createAlarmDevice() {
   return { base, lens, glow };
 }
 
+/**
+ * The same device on an arm, `reach` metres off a glazing bar (art report A15): a
+ * clamp on the bar, the arm, a back box, and its red conduit down the bar to the sill.
+ */
+export function createAlarmOnArm(reach: number, device: THREE.BufferGeometry) {
+  const wall = -reach;
+  const foot = -1.84;
+  return merge([
+    device.clone(),
+    box(0.13, 0.24, 0.02, 0, 0, wall + 0.01),
+    ...[-0.08, 0.08].map((y) =>
+      new THREE.CylinderGeometry(0.013, 0.013, 0.014, 6)
+        .rotateX(Math.PI / 2)
+        .translate(0.042, y, wall + 0.026)
+    ),
+    box(0.042, 0.042, reach - 0.05, 0, 0, -reach / 2 - 0.015),
+    // A gusset under the arm, and the round back box the sounder screws to.
+    new THREE.CylinderGeometry(0.012, 0.012, 0.15, 6)
+      .rotateX(Math.PI / 4)
+      .translate(0, -0.055, wall + 0.075),
+    new THREE.CylinderGeometry(0.082, 0.082, 0.045, 22)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0, -0.0225),
+    cylinder(0.012, -0.12 - foot, 0, (foot - 0.12) / 2, wall + 0.016, 8),
+    ...[-0.4, -0.95, -1.5].map((y) => box(0.062, 0.022, 0.034, 0, y, wall + 0.017)),
+  ]);
+}
+
 function createAlertLamp() {
   const { height } = WORKPOST_ALERT_LAMP;
   return {
@@ -683,11 +774,17 @@ function VisualAlarms() {
   const reducedMotion = useReducedMotion();
   const device = useMemo(createAlarmDevice, []);
   const lamp = useMemo(createAlertLamp, []);
+  // A15: every arm is as long as the next, so one shape serves them all.
+  const onArm = useMemo(() => {
+    const reach = HALL_VISUAL_ALARMS.find(({ arm }) => arm)?.arm;
+    return reach ? createAlarmOnArm(reach, device.base) : null;
+  }, [device]);
   useEffect(
     () => () => {
       for (const geometry of [...Object.values(device), ...Object.values(lamp)]) geometry.dispose();
+      onArm?.dispose();
     },
-    [device, lamp]
+    [device, lamp, onArm]
   );
   const lenses = useRef<Array<THREE.Mesh | null>>([]);
   const glows = useRef<Array<THREE.Mesh | null>>([]);
@@ -707,13 +804,13 @@ function VisualAlarms() {
     }
     for (const glow of glows.current) if (glow) glow.visible = flash;
   });
-  const [lx, , lz] = WORKPOST_ALERT_LAMP.position;
+  const [lx, ly, lz] = WORKPOST_ALERT_LAMP.position;
   const count = HALL_VISUAL_ALARMS.length;
   return (
     <group name="hall-visual-alarms">
-      {HALL_VISUAL_ALARMS.map(({ position, facing }, index) => (
+      {HALL_VISUAL_ALARMS.map(({ position, facing, arm }, index) => (
         <group key={index} position={position} rotation={[0, facing, 0]}>
-          <mesh geometry={device.base} material={M.alarmBase} />
+          <mesh geometry={(arm && onArm) || device.base} material={M.alarmBase} />
           <mesh
             ref={(node) => {
               lenses.current[index] = node;
@@ -731,7 +828,7 @@ function VisualAlarms() {
           />
         </group>
       ))}
-      <group name="workpost-alert-lamp" position={[lx, 0, lz]}>
+      <group name="workpost-alert-lamp" position={[lx, ly, lz]}>
         <mesh geometry={lamp.post} material={M.steel} castShadow />
         <mesh
           ref={(node) => {
@@ -1427,11 +1524,15 @@ function AccessibleBays() {
 
 /** Every access fitting, in world coordinates. Mounted once from MillScene. */
 export function AccessFittings() {
+  const entrance = useArtSwitch('B23');
+  const gateTree = useArtSwitch('B25');
   return (
     <group name="access-fittings" userData={{ noStaticBatch: true }}>
       <HallFittings />
       <VisualAlarms />
       <StepFreeExits />
+      {entrance && <FrontEntrance />}
+      {gateTree && <GateTree />}
       <TownHallAccess />
       <CrossingBlisters />
       <AccessibleBays />

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { SITE_LAYOUT, getLandmarkBounds } from '../../constants/siteLayout';
 import { RAILWAY_PORTALS } from '../../constants/railwayLayout';
+import { RAIL_RIDGE_ON } from '../../constants/railRidge';
+import { ridgePlanting } from './railRidge';
 import { onRealmWalk } from '../../constants/publicRealmLayout';
 import {
   MILLOS_TERRAIN_REGIONS,
@@ -257,7 +259,10 @@ export function floraTreeFields(
   // the lake, so one pine set serves both (the water scene was +20 calls with
   // them apart).
   return RAILWAY_PORTALS.map(({ id }, index) => {
-    const wood = tunnelHillWood(index, hillGeometry, existing);
+    // ART endHills: the wood on the heap goes when endHills is on for good.
+    const wood = RAIL_RIDGE_ON
+      ? [...ridgePlanting(index).flora]
+      : tunnelHillWood(index, hillGeometry, existing);
     return id === 'railway-portal-south' ? [...wood, ...lakeConifers()] : wood;
   });
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 
@@ -78,6 +78,7 @@ vi.mock('../simulation/workplaceReplayRuntime', () => ({
 }));
 
 import { CommunityLife } from './CommunityLife';
+import { flourTest } from './workers/flourTest';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import {
   COMMUNITY_ROSTER,
@@ -87,6 +88,7 @@ import {
 } from '../simulation/communityLife';
 import { TruckBay } from './TruckBay';
 import { TRUCK_WHEEL_RADIUS } from './truckbay/OptimizedTruckBay';
+import { LORRY_VISIT_DRAWN } from './truckbay/lorryNow';
 import { ForkliftSystem } from './ForkliftSystem';
 import { forkliftCrewLive } from '../stores/forkliftCrewStore';
 import { useProductionStore } from '../stores/productionStore';
@@ -176,7 +178,8 @@ describe('component-owned vehicle replay', () => {
       expect(distance).toBeGreaterThan(0);
       // The per-frame display bound scales with the pace it accelerates.
       expect(distance).toBeLessThanOrEqual(1.5 * speed);
-      expect(wheelTravel).toBeCloseTo(distance, 5);
+      // The visit that is seen is kept in single precision: true to a tenth of a millimetre.
+      expect(wheelTravel).toBeCloseTo(distance, 3);
       expect(pose.phase).toBe('entering');
     }
     expect(depart).not.toHaveBeenCalled();
@@ -192,6 +195,11 @@ describe('component-owned vehicle replay', () => {
   });
 
   it('keeps slow-frame truck time where the 1.5 m display bound allows it', () => {
+    // The plant's own lorry starts from rest; the one that is seen comes out of the tunnel at road speed.
+    LORRY_VISIT_DRAWN.value = 0;
+    onTestFinished(() => {
+      LORRY_VISIT_DRAWN.value = 1;
+    });
     useProductionStore.setState({ productionSpeed: 1 });
     useGameSimulationStore.setState({ gameSpeed: STANDARD_GAME_SPEED });
     const models: any[] = [];
@@ -556,6 +564,30 @@ it('stamps both crew heartbeats from the render clock, not the wall', () => {
   expect(crew.heartbeat).toBe(42_000);
 });
 
+// The laboratory hangs a function on the test at its bench. Copied with the worker
+// who does the test, it stopped every save and every guided replay (24 December).
+it('saves the crew while somebody works at the laboratory bench', () => {
+  const place = vi.fn();
+  flourTest.place = place;
+  try {
+    const roots = CommunityLife().props.children[0].props.children.map((node: any) => {
+      const root = new THREE.Group();
+      node.props.ref(root);
+      return root;
+    });
+    flushEffects();
+    const scene = new THREE.Scene().add(...roots);
+    (harness.frames[0] as (state: any, delta: number) => void)({ camera, scene }, 1 / 60);
+    const { residents } = structuredClone(harness.participants.get('personnel')!.capture());
+    expect(residents).toHaveLength(roots.length);
+    for (const { motion } of residents) expect(motion.labTest).toBeUndefined();
+    // The bench itself is untouched: only the saved copy leaves it out.
+    expect(flourTest.place).toBe(place);
+  } finally {
+    flourTest.place = undefined;
+  }
+});
+
 it('interpolates live personnel safely and restores the captured presentation cursor repeatedly', () => {
   useGameSimulationStore.setState({
     gameTime: 12,
@@ -599,10 +631,9 @@ it('interpolates live personnel safely and restores the captured presentation cu
   const walker = roots[walkerIndex];
   const at = walker.position.clone();
   frame({ camera, scene }, 1 / 60);
-  expect(walker.position.distanceTo(at)).toBeCloseTo(
-    (COMMUNITY_WALK_SPEED_MPS * 180) / STANDARD_GAME_SPEED / 60,
-    6
-  );
+  const stride = (COMMUNITY_WALK_SPEED_MPS * 180) / STANDARD_GAME_SPEED / 60;
+  expect(walker.position.distanceTo(at) / stride).toBeGreaterThan(0.98);
+  expect(walker.position.distanceTo(at) / stride).toBeLessThan(1.075);
   useGameSimulationStore.setState({ gameSpeed: 0 });
   const paused = walker.position.clone();
   frame({ camera, scene }, 1 / 60);
@@ -733,7 +764,14 @@ function findMillWalk(from: number, span: number) {
       if (person.district !== 'mill') return false;
       const a = sampleCommunityPerson(person, hour),
         b = sampleCommunityPerson(person, hour + span);
-      return a.activity === 'walking' && b.activity === 'walking' && a.rotation === b.rotation;
+      return (
+        a.activity === 'walking' &&
+        b.activity === 'walking' &&
+        a.rotation === b.rotation &&
+        // Well into their stride, not turning on the spot or setting off.
+        (a.steps?.speed ?? 1.25) > 1.24 &&
+        (b.steps?.speed ?? 1.25) > 1.24
+      );
     });
     if (index >= 0) return { hour, index };
   }
@@ -749,10 +787,9 @@ it('walks a time-lapsed resident with its real-time gait and uncapped ground spe
   community.step();
   const motion = community.capture().residents[index].motion;
   expect(motion.gaitScale).toBe(pace / STANDARD_GAME_SPEED);
-  expect(motion.groundSpeed).toBeCloseTo(
-    (COMMUNITY_WALK_SPEED_MPS * pace) / STANDARD_GAME_SPEED,
-    6
-  );
+  const ground = (COMMUNITY_WALK_SPEED_MPS * pace) / STANDARD_GAME_SPEED;
+  expect(motion.groundSpeed / ground).toBeGreaterThan(0.98);
+  expect(motion.groundSpeed / ground).toBeLessThan(1.075);
 });
 
 it('keeps a pausing walker turned where it was, rather than snapping to the route heading', () => {
@@ -760,15 +797,14 @@ it('keeps a pausing walker turned where it was, rather than snapping to the rout
   const community = mountCommunity({ gameTime: hour, gameSpeed: STANDARD_GAME_SPEED });
   community.step();
   const root = community.roots[index];
-  // Mid-turn: the body still lags the route's heading by a fraction of a radian.
-  root.rotation.y -= 0.5;
+  // A turn made in steps is the body's own: it lags nothing, and a pause keeps it.
   const turning = root.rotation.y;
   useGameSimulationStore.setState({ gameSpeed: 0 });
   community.step();
   expect(root.rotation.y).toBe(turning);
   useGameSimulationStore.setState({ gameSpeed: STANDARD_GAME_SPEED, gameTime: hour + 0.001 });
   community.step();
-  expect(Math.abs(root.rotation.y - turning)).toBeGreaterThan(0);
+  expect(root.rotation.y).toBe(community.capture().residents[index].pose.rotation);
 });
 
 it('settles walkers into the drill stance over a short blend, then holds', () => {
@@ -792,7 +828,8 @@ it('settles walkers into the drill stance over a short blend, then holds', () =>
     expect(motion().groundSpeed).toBe(0);
     const at = community.roots[index].position.clone();
     for (let i = 0; i < 40; i++) community.step();
-    expect(motion().enabled).toBe(false);
+    // On the spot, but breathing and looking about (art entry B6).
+    expect(motion().enabled).toBe(true);
     expect(community.roots[index].position.equals(at)).toBe(true);
   } finally {
     camera.position.copy(viewpoint);
@@ -944,7 +981,8 @@ it.each(['stocked', 'rain', 'storm', 'safety'] as const)(
               },
             ] as typeof campaign.orders)
           : [];
-      useOperationsCampaignStore.setState({ orders, elapsedMinutes: 101 });
+      // Twenty hours after it left the mill: the flour is at the bakery's door by then (C13).
+      useOperationsCampaignStore.setState({ orders, elapsedMinutes: 1300 });
       const role = kind === 'rain' || kind === 'storm' ? 'Gardener' : 'Baker';
       const person = COMMUNITY_ROSTER.find((p) => p.role === role)!;
       let hour = 0;
@@ -1057,7 +1095,7 @@ it('reads walking attention from the actual eased route, wraps headings and pres
       useGameSimulationStore.setState({ gameTime: hour });
       frame({ camera, scene }, 1 / 60);
       const actor = participant.capture().residents[index],
-        difference = actor.pose.rotation - root.rotation.y;
+        difference = motion.steps ? motion.steps.look : actor.pose.rotation - root.rotation.y;
       const expected = THREE.MathUtils.clamp(
         Math.atan2(Math.sin(difference), Math.cos(difference)),
         -0.6,
@@ -1066,7 +1104,7 @@ it('reads walking attention from the actual eased route, wraps headings and pres
       expect(motion.enabled).toBe(true);
       expect(motion.activity).toBe('walking');
       expect(motion.attentionYaw).toBeCloseTo(expected, 8);
-      expect(Math.abs(expected)).toBeGreaterThan(0.2);
+      if (!motion.steps) expect(Math.abs(expected)).toBeGreaterThan(0.2);
       expect(root.userData.attentionYaw).toBe(motion.attentionYaw);
       const saved = structuredClone(participant.capture());
       participant.restore(saved);

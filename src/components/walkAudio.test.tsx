@@ -7,7 +7,7 @@ import { route42 } from '../stores/route42Ride';
 import { writeFirstPersonPose, clearFirstPersonPose } from '../utils/firstPersonPose';
 import { SpatialAudioTracker } from './SpatialAudioTracker';
 import { sampleCommunityBus } from '../simulation/communityLife';
-import { walkWave } from '../audio/walkSoundstage';
+import { WalkSoundstage, walkWave } from '../audio/walkSoundstage';
 
 const rig = vi.hoisted(() => ({
   position: { x: 0, y: 1.68, z: 0 },
@@ -204,4 +204,46 @@ it('synthesises distinct, bounded loops with silent seams and no playback device
     marks.add(rms);
   }
   expect(marks.size).toBe(5);
+});
+
+it('brings the machine in view forward in orbit and releases it when production stops', () => {
+  const { gain, starts, stops, pan } = sink();
+  const stage = new WalkSoundstage();
+  useGameSimulationStore.setState({
+    gameSpeed: 30,
+    emergencyActive: false,
+    emergencyDrillMode: false,
+  });
+  useProductionStore.setState({ machines: [unit], productionSpeed: 1 });
+  const eye = { x: 0, y: 3, z: 40 };
+  const turn = (side: number) =>
+    stage.update(rig.bus as GainNode, eye, 0.1, side, 0, [
+      side,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      side,
+      0,
+      0,
+      3,
+      40,
+      1,
+    ]);
+  turn(1);
+  const front = gain.mock.lastCall![0];
+  expect(pan.mock.lastCall![0]).toBeGreaterThan(0);
+  turn(-1);
+  expect(gain.mock.lastCall![0]).toBeLessThan(front / 3);
+  expect(pan.mock.lastCall![0]).toBeLessThan(0);
+  expect(starts).toHaveBeenCalledOnce();
+  useProductionStore.setState({ productionSpeed: 0 });
+  turn(-1);
+  expect(stops).toHaveBeenCalledOnce();
+  stage.clear();
 });

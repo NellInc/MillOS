@@ -1,5 +1,16 @@
-import { defineMessages, translate, type MessageParams } from '../i18n';
+import {
+  createTranslator,
+  defineMessages,
+  translate,
+  type Locale,
+  type MessageParams,
+} from '../i18n';
 
+/**
+ * The keys are saved: a finished chronicle's kept record names the slides it was
+ * shown by them (keptChronicles.ts). Reword a line in place; never renumber,
+ * reuse or drop a key.
+ */
 const catalog = defineMessages({
   en: {
     m0: 'The long night',
@@ -29,7 +40,7 @@ const catalog = defineMessages({
     m24: 'The polenta kitchen filled the old granary with cornmeal. The village bakery moved into a barn and later closed.',
     m25: 'The seed merchant’s rent put a new roof on the old granary. The village never asked the mill for anything again.',
     m26: 'The valley meeting',
-    m27: 'The valley remembered the rebate as the year the mill paid back.',
+    m27: 'The valley remembered the year of the rebate as the year the mill paid back.',
     m28: 'The meeting’s minutes record the mill answering for its own record, and the custom stuck.',
     m29: 'The unanswered meeting became a story the valley told about the mill.',
     m30: 'The mill’s approval was still suspended when the chronicle closed. The school kitchens bought elsewhere until it was restored.',
@@ -48,7 +59,7 @@ const catalog = defineMessages({
     m43: 'The hired sifter’s coarse screen was blamed for a season of speckled flour long after it went back.',
     m44: 'The mill',
     m45: 'The AI partner',
-    m46: 'The valley came to call it {character}. {certifier} rated the mill {standing} of 9{suffix}.',
+    m46: 'The valley came to call the mill {character}. {certifier} rated the mill {standing} of 9{suffix}.',
     m47: ', under suspension',
     m48: 'The AI partner made every one of the {total} decisions in the record.',
     m49: 'The AI partner made {partner} of the {total} decisions in the record.',
@@ -70,27 +81,40 @@ const catalog = defineMessages({
     m65: 'For a few shifts the federation’s administrator ran the mill. The report it left praised the crew and said nothing about the steward.',
     m66: 'The co-op reserve',
     m67: 'The co-op reserve was never touched. It paid for the new intake twenty years later.',
-    m68: 'The co-op reserve carried the mill through a shortfall and was built back up before the chronicle closed.',
+    m68: 'The co-op reserve carried the mill through a shortfall, and there was still money in it when the chronicle closed.',
     m69: 'The co-op reserve was spent keeping the plant maintained when the fund ran dry.',
     m70: 'The assembly refused the federation’s administrator and steered the mill through its bad year alone. The federation remembered it, and so did the members.',
     m71: 'The cooperative seasons',
     m72: 'Every cooperative season the floor worked kept both its delivery and its agreement. The agreement was renewed each year without a change.',
     m73: 'Some cooperative seasons kept their delivery and their agreement and some fell short. The members read the short ones first at the next assembly.',
     m74: 'The cooperative seasons the floor worked fell short of their delivery or their agreement. The agreement was rewritten before the next one.',
+    m75: 'How far the mill grew',
+    m76: 'The mill grew as far as its charter allowed and closed it as a {era}. Stewards from other mills came to see how it was run.',
+    m77: 'The mill signed as a village mill and closed its charter as a {era}. The plans it never drew up stayed in the drawer.',
+    m78: 'The mill was a village mill when it signed and a village mill when the charter closed. The valley always knew where to find it.',
+    m79: 'The trials',
+    m80: '{trial} was the trial people still brought up years later. The mill took {medal}.',
+    m81: 'The mill faced the valley’s trials and took no medal. The flour went out all the same.',
+    m82: 'The works',
+    m83: 'What the mill built stayed in use long after the charter closed. The last works finished: {plan}.',
+    m84: 'Nothing was built under this charter. The next steward took over the plant as the mill had signed for it.',
+    m85: 'gold',
+    m86: 'silver',
+    m87: 'bronze',
   },
   'pt-BR': {
     m0: 'A longa noite',
-    m1: 'As duas frentes resistiram. O relato do moinho sobre a longa noite foi lido nas assembleias da federação durante anos, e o recebimento e a sala elétrica eram apresentados a cada novo moinho cooperado.',
+    m1: 'As duas frentes resistiram. O relato do moinho sobre a longa noite foi lido nas assembleias da federação durante anos, e o recebimento e a sala elétrica eram apresentados a cada novo moinho filiado.',
     m2: 'O recebimento inundou na longa noite. Os armazéns de grãos levaram duas semanas para secar, e o recebimento foi reconstruído em um nível mais alto no verão seguinte.',
-    m3: 'O piso dos moinhos de rolos ficou às escuras na longa noite. Os equipamentos de manobra elétrica foram reconstruídos depois do inverno, e a federação emprestou equipamentos de reserva até o fim das obras.',
+    m3: 'O setor de moagem ficou às escuras na longa noite. Os quadros elétricos foram reconstruídos depois do inverno, e a federação emprestou quadros de reserva até o fim das obras.',
     m4: 'A equipe de prontidão',
     m5: 'Os técnicos de prontidão no recebimento passaram a fazer parte de toda colheita, e os produtores programavam os caminhões de acordo com sua presença.',
     m6: 'A equipe de prontidão no pátio de expedição manteve os caminhões em movimento a cada pane.',
     m7: 'A equipe de prontidão continuou distribuída pelo moinho, e cada área aprendeu a esperar um pouco por ela.',
-    m8: 'Os técnicos de prontidão permaneceram no piso dos moinhos de rolos, e a sala elétrica nunca passou um turno sem eles.',
+    m8: 'Os técnicos de prontidão permaneceram no setor de moagem, e a sala elétrica nunca passou um turno sem eles.',
     m9: 'Os produtores',
     m10: 'A fazenda atingida pelo granizo quitou o adiantamento em duas colheitas e se tornou a produtora de sementes mais cuidadosa do vale. Seus lotes foram os primeiros que o laboratório aprovou sem repetir o teste.',
-    m11: 'O contrato encerrado foi assunto nas balanças rodoviárias durante uma década. As fazendas das colinas só vendiam ao moinho o que não conseguiam vender em outro lugar.',
+    m11: 'O contrato encerrado foi assunto em todas as balanças durante uma década. As fazendas das colinas só vendiam ao moinho o que não conseguiam vender em outro lugar.',
     m12: 'A cooperativa de produtores e o moinho passaram a planejar juntos cada colheita.',
     m13: 'A fazenda atingida pelo granizo manteve o contrato após o desconto no pagamento e nunca mais entregou um lote incompleto.',
     m14: 'Valley Haulage',
@@ -98,69 +122,97 @@ const catalog = defineMessages({
     m16: 'As coletas continuaram divididas entre a Valley Haulage e uma empresa maior, e nenhuma das duas chegou a conhecer bem o pátio.',
     m17: 'A Valley Haulage nunca mais transportou para o moinho, e os motoristas que conheciam o pátio foram embora com ela.',
     m18: 'A Valley Haulage reconstruiu seu depósito em terreno mais alto e pintou o nome do moinho nas portas dos caminhões.',
-    m19: 'A Valley Haulage cumpriu o aviso de encerramento de uma safra sem perder nenhuma viagem, e o aviso acabou retirado.',
+    m19: 'A Valley Haulage cumpriu o ano agrícola em observação sem perder nenhuma viagem, e a observação foi encerrada.',
     m20: 'O antigo celeiro',
     m21: 'A padaria da vila ficou com o antigo celeiro, e a cozinha de polenta recebeu o silo leste. Os dois ainda carregam as placas de locação do moinho.',
     m22: 'A padaria da vila ficou com o antigo celeiro. A cozinha de polenta disse à federação que a palavra do moinho não valia o papel em que foi escrita.',
     m23: 'A padaria da vila ficou com o antigo celeiro e, com o tempo, precisou de mais espaço.',
     m24: 'A cozinha de polenta encheu o antigo celeiro de fubá. A padaria da vila se mudou para um galpão e depois fechou.',
     m25: 'O aluguel pago pelo comerciante de sementes custeou um telhado novo para o antigo celeiro. A vila nunca mais pediu nada ao moinho.',
-    m26: 'A assembleia do vale',
-    m27: 'O vale se lembrou do abatimento como o ano em que o moinho retribuiu.',
-    m28: 'A ata da assembleia registra o moinho respondendo por sua própria trajetória, e o costume permaneceu.',
-    m29: 'A assembleia sem resposta virou uma história que o vale contava sobre o moinho.',
+    m26: 'A reunião do vale',
+    m27: 'O vale lembrou o ano da bonificação como aquele em que o moinho retribuiu.',
+    m28: 'A ata da reunião registra que o moinho respondeu pelo próprio histórico, e o costume permaneceu.',
+    m29: 'A reunião sem resposta virou uma história que o vale contava sobre o moinho.',
     m30: 'A aprovação do moinho ainda estava suspensa quando a crônica terminou. As cozinhas escolares compraram de outros fornecedores até o restabelecimento.',
     m31: 'A suspensão e a auditoria de restabelecimento ficaram no arquivo do condado, e todos os auditores seguintes as liam primeiro.',
     m32: 'A lacuna no registro de limpeza foi a última. Os auditores do condado passaram a dizer que o registro do moinho era o mais bem cuidado do distrito.',
     m33: 'O fornecedor de sacos',
-    m34: 'A contagem no portão se tornou a prática do moinho: toda entrega, todo fardo.',
+    m34: 'A contagem na portaria se tornou a prática do moinho: toda entrega, todo fardo.',
     m35: 'O fornecedor de sacos dispensado sem uma contagem nunca mais trabalhou para o moinho, e a falta de sacos nunca foi comprovada.',
     m36: 'Contratos',
     m37: 'O pátio do moinho ficou conhecido como o lugar onde uma empresa em dificuldade podia pedir mais tempo.',
-    m38: 'As empresas aprenderam que o moinho exigia o cumprimento dos contratos, com exceção da Valley Haulage, o que deu o que falar.',
+    m38: 'As empresas aprenderam que o moinho exigia o cumprimento dos contratos, menos o da Valley Haulage, e isso deu o que falar.',
     m39: 'O atacadista da cidade',
     m40: 'O atacadista da cidade manteve a prioridade. A Riverside Bakers’ Cooperative encontrou um segundo moinho e dividiu os pedidos entre os dois.',
-    m41: 'O atacadista da cidade passou a comprar em condições cooperativas e depois entrou na federação como cooperado.',
+    m41: 'O atacadista da cidade passou a comprar nas condições da cooperativa e depois entrou na federação como filiado.',
     m42: 'O plansifter alugado',
     m43: 'A peneira grossa do plansifter alugado continuou levando a culpa por uma temporada de farinha com pintas muito depois da devolução.',
     m44: 'O moinho',
     m45: 'O parceiro de IA',
-    m46: 'O vale passou a chamá-lo de {character}. {certifier} avaliou o moinho em {standing} de 9{suffix}.',
+    m46: 'O vale passou a conhecer o moinho como {character}. A {certifier} avaliou o moinho em {standing} de 9{suffix}.',
     m47: ', com aprovação suspensa',
     m48: 'O parceiro de IA tomou todas as {total} decisões do registro.',
     m49: 'O parceiro de IA tomou {partner} das {total} decisões do registro.',
     m50: 'O parceiro de IA tomou a única decisão do registro.',
-    m51: ' Trabalhou conforme a orientação {brief}.',
+    m51: ' Trabalhou conforme a orientação “{brief}”.',
     m52: 'A equipe',
     m53: 'Toda necessidade afetada pelas mudanças da assembleia foi atendida de outra forma. As atas daqueles anos parecem um acordo de trabalho, e as assembleias seguintes as copiaram.',
-    m54: 'Algumas necessidades foram atendidas de outra forma, e outras foram vencidas no voto. As duas ficaram nas atas, e a equipe sabia dizer qual era qual.',
+    m54: 'Algumas necessidades foram atendidas de outra forma, e outras foram vencidas no voto. Todas ficaram nas atas, e a equipe sabia dizer qual era qual.',
     m55: 'A assembleia aprovou suas mudanças passando por cima das necessidades dos cooperados, e as objeções ficaram nas atas. O primeiro ato da gestão seguinte foi lê-las em voz alta.',
     m56: 'O plano da federação',
-    m57: 'O moinho superou todas as cotas que a federação definiu, e cada uma foi elevada à mesma altura. Suas declarações viraram a referência do distrito, o que os outros moinhos não agradeceram.',
+    m57: 'O moinho superou todas as cotas que a federação definiu, e cada uma foi elevada ao nível alcançado. Suas declarações viraram a referência do distrito, o que os outros moinhos não agradeceram.',
     m58: 'O moinho superou algumas cotas e deixou de cumprir outras. Suas declarações mostraram as duas coisas, e a federação aprendeu a ler o ano de um moinho em vez do seu melhor turno.',
     m59: 'O moinho ficou aquém da cota da federação e disse isso nas suas declarações. A federação confiou nos números porque não vinham maquiados.',
-    m60: 'Alertas',
-    m61: 'A federação cumpriu o aviso sobre os pedidos avulsos, e seus contratos foram para os moinhos associados que os aceitaram.',
-    m62: 'A cooperativa de produtores cumpriu o aviso sobre a compra de qualquer lote e, por uma temporada, vendeu o melhor da sua colheita em outro lugar.',
-    m63: 'O comitê da vila cumpriu o aviso sobre o estoque enxuto, e a padaria passou a guardar a própria farinha nos invernos seguintes.',
+    m60: 'Avisos',
+    m61: 'A federação fez o que tinha avisado sobre os pedidos avulsos, e seus contratos foram para os moinhos filiados que os aceitaram.',
+    m62: 'A cooperativa de produtores fez o que tinha avisado sobre a compra de qualquer lote e, por uma temporada, vendeu o melhor da sua colheita em outro lugar.',
+    m63: 'O comitê da vila fez o que tinha avisado sobre o estoque enxuto, e a padaria passou a guardar a própria farinha nos invernos seguintes.',
     m64: 'O administrador',
     m65: 'Por alguns turnos, o administrador da federação comandou o moinho. O relatório que deixou elogiou a equipe e não disse nada sobre a gestão.',
     m66: 'A reserva da cooperativa',
-    m67: 'A reserva da cooperativa nunca foi tocada. Vinte anos depois, pagou o novo recebimento.',
-    m68: 'A reserva da cooperativa sustentou o moinho durante um déficit e foi recomposta antes do fim da crônica.',
-    m69: 'A reserva da cooperativa foi gasta para manter as instalações quando o fundo secou.',
+    m67: 'A reserva da cooperativa nunca foi tocada. Vinte anos depois, pagou a obra do novo recebimento.',
+    m68: 'A reserva da cooperativa sustentou o moinho durante um déficit, e ainda havia dinheiro nela quando a crônica terminou.',
+    m69: 'A reserva da cooperativa foi gasta para pagar a manutenção do moinho quando o fundo secou.',
     m70: 'A assembleia recusou o administrador da federação e conduziu o moinho sozinha em seu ano ruim. A federação não esqueceu, nem os cooperados.',
     m71: 'As temporadas da cooperativa',
-    m72: 'Toda temporada da cooperativa trabalhada no chão de fábrica cumpriu a entrega e o acordo. O acordo foi renovado a cada ano sem mudanças.',
-    m73: 'Algumas temporadas da cooperativa cumpriram a entrega e o acordo, e outras ficaram aquém. Os cooperados leram primeiro as que ficaram aquém na assembleia seguinte.',
-    m74: 'As temporadas da cooperativa trabalhadas no chão de fábrica ficaram aquém da entrega ou do acordo. O acordo foi reescrito antes da temporada seguinte.',
+    m72: 'Toda temporada da cooperativa trabalhada no moinho cumpriu a entrega e o acordo. O acordo foi renovado a cada ano sem mudanças.',
+    m73: 'Algumas temporadas da cooperativa cumpriram a entrega e o acordo, e outras ficaram aquém. Na assembleia seguinte, os cooperados leram primeiro as que ficaram aquém.',
+    m74: 'As temporadas da cooperativa trabalhadas no moinho ficaram aquém da entrega ou do acordo. O acordo foi reescrito antes da temporada seguinte.',
+    m75: 'Até onde o moinho cresceu',
+    m76: 'O moinho cresceu tudo o que o estatuto permitia e terminou a crônica como {era}. Gestores de outros moinhos vieram ver como ele funcionava.',
+    m77: 'O moinho assinou o estatuto como moinho da vila e terminou a crônica como {era}. Os projetos que não saíram do papel ficaram na gaveta.',
+    m78: 'O moinho era um moinho da vila quando assinou o estatuto e ainda era quando a crônica terminou. O vale sempre soube onde encontrá-lo.',
+    m79: 'As provas',
+    m80: '{trial} foi a prova que ainda se comentava anos depois. O moinho levou {medal}.',
+    m81: 'O moinho enfrentou as provas do vale e não levou nenhuma medalha. A farinha saiu mesmo assim.',
+    m82: 'As obras',
+    m83: 'O que o moinho construiu continuou em uso muito depois do fim da crônica. A última obra concluída: {plan}.',
+    m84: 'Nada foi construído sob este estatuto. A gestão seguinte recebeu o moinho como estava na assinatura.',
+    m85: 'ouro',
+    m86: 'prata',
+    m87: 'bronze',
   },
 });
-const keys = new Map<string, keyof typeof catalog.en>(
-  Object.entries(catalog.en).map(([key, value]) => [value, key as keyof typeof catalog.en])
+export type EpilogueKey = keyof typeof catalog.en;
+const keys = new Map<string, EpilogueKey>(
+  Object.entries(catalog.en).map(([key, value]) => [value, key as EpilogueKey])
 );
 /** Resolve authored copy when read; canonical definitions remain English. */
 export function copy(text: string, params?: MessageParams): string {
   const key = keys.get(text);
   return key === undefined ? text : translate(catalog, key, params);
+}
+
+/** The saved name of an authored line; `steward.test.ts` checks every slide has one. */
+export function epilogueKey(text: string): EpilogueKey | undefined {
+  return keys.get(text);
+}
+
+export function isEpilogueKey(value: unknown): value is EpilogueKey {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(catalog.en, value);
+}
+
+/** A line by its key, in a given language. */
+export function epilogueLine(key: EpilogueKey, locale: Locale, params?: MessageParams): string {
+  return createTranslator(catalog, locale)(key, params);
 }

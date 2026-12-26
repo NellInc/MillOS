@@ -111,13 +111,16 @@ export function workerContacts(capacity: number) {
     residents: readonly Resident[],
     eye: THREE.Vector3,
     segments: number,
-    strength: number
+    strength: number,
+    /** ART A25: everybody on foot is in `shade/MoverShade.tsx`. */
+    chairsOnly = false
   ) {
     end = 0;
     for (let i = 0; i < residents.length; i++) {
       const root = roots[i],
         motion = residents[i].motion;
       const chair = motion.mobility === 'wheelchair';
+      if (chairsOnly && !chair) continue;
       if (
         !root?.visible ||
         root.userData.aboard ||

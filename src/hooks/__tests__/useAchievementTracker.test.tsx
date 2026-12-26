@@ -6,6 +6,7 @@ import { useProductionStore } from '../../stores/productionStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useBreakdownStore } from '../../stores/breakdownStore';
 import { useUIStore } from '../../stores/uiStore';
+import { recordOperatorAction } from '../../stores/operationsCampaignStore';
 import type { AIDecision, AIDecisionDisposition, MachineData } from '../../types';
 
 const progress = (id: string) => useAchievementsStore.getState().getAchievement(id)?.progress;
@@ -77,8 +78,13 @@ describe('useAchievementTracker', () => {
     unmount();
   });
 
-  it('counts only preventive maintenance toward maintenance-master', () => {
+  it('counts only preventive maintenance the operator asked for toward maintenance-master', () => {
+    useProductionStore.setState({
+      machines: ['rm-101', 'rm-102', 'rm-103'].map((id) => machine(id, '2024-01-15')),
+    });
     const { unmount } = renderHook(() => useAchievementTracker());
+    recordOperatorAction({ kind: 'maintenance', machine: 'rm-101' });
+    recordOperatorAction({ kind: 'maintenance', machine: 'rm-102' });
     useBreakdownStore.setState({
       activeBreakdowns: [{ id: 'b-1', machineId: 'rm-102' }] as never,
     });
@@ -86,6 +92,8 @@ describe('useAchievementTracker', () => {
       machines: [
         machine('rm-101', '2026-09-24T10:00:00Z'),
         machine('rm-102', '2026-09-24T10:00:00Z'),
+        // Serviced by the partner: no entry in the log.
+        machine('rm-103', '2026-09-24T10:00:00Z'),
       ],
     });
     expect(progress('maintenance-master')).toBe(1);

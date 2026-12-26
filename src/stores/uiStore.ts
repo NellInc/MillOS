@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { deferPlantPublication } from '../systems/plantStep';
 import { persist } from 'zustand/middleware';
 import { safeJSONStorage } from './storage';
 import { AlertData } from '../types';
@@ -129,6 +130,11 @@ interface UIStore {
   uiScale: number;
   setUIScale: (scale: number) => void;
 
+  // A phone held upright plays the overview once the player has said so
+  // (RotateDeviceOverlay); remembered on this device.
+  playUpright: boolean;
+  setPlayUpright: (upright: boolean) => void;
+
   // Keyboard shortcuts modal
   showShortcuts: boolean;
   setShowShortcuts: (show: boolean) => void;
@@ -216,7 +222,10 @@ export const useUIStore = create<UIStore>()(
         ]),
       },
       alerts: [],
-      addAlert: (alert) =>
+      // In a plant step every change to a notice waits, in the order it was made: a card
+      // that rings and is settled in one step must not come back unread.
+      addAlert: (alert) => {
+        if (deferPlantPublication(() => get().addAlert(alert))) return;
         set((state) => {
           // One entry per id: the bell's rows, Acknowledge and Dismiss are all
           // keyed by it. An id raised again (a truck hold whose reason changed)
@@ -231,8 +240,10 @@ export const useUIStore = create<UIStore>()(
               alertsByPriority: rebuildAlertIndex(updatedAlerts),
             },
           };
-        }),
-      dismissAlert: (alertId) =>
+        });
+      },
+      dismissAlert: (alertId) => {
+        if (deferPlantPublication(() => get().dismissAlert(alertId))) return;
         set((state) => {
           if (!state.alerts.some((a) => a.id === alertId)) return {};
           const updatedAlerts = state.alerts.filter((a) => a.id !== alertId);
@@ -242,8 +253,10 @@ export const useUIStore = create<UIStore>()(
               alertsByPriority: rebuildAlertIndex(updatedAlerts),
             },
           };
-        }),
-      acknowledgeAlert: (alertId) =>
+        });
+      },
+      acknowledgeAlert: (alertId) => {
+        if (deferPlantPublication(() => get().acknowledgeAlert(alertId))) return;
         set((state) => {
           if (!state.alerts.some((a) => a.id === alertId && !a.acknowledged)) return {};
           const updatedAlerts = state.alerts.map((a) =>
@@ -255,8 +268,15 @@ export const useUIStore = create<UIStore>()(
               alertsByPriority: rebuildAlertIndex(updatedAlerts),
             },
           };
-        }),
-      setAlertReturnedToNormal: (alertId, returned, message, copy) =>
+        });
+      },
+      setAlertReturnedToNormal: (alertId, returned, message, copy) => {
+        if (
+          deferPlantPublication(() =>
+            get().setAlertReturnedToNormal(alertId, returned, message, copy)
+          )
+        )
+          return;
         set((state) => {
           if (!state.alerts.some((a) => a.id === alertId && !!a.returnedToNormal !== returned))
             return {};
@@ -286,8 +306,10 @@ export const useUIStore = create<UIStore>()(
               alertsByPriority: rebuildAlertIndex(updatedAlerts),
             },
           };
-        }),
-      removeAlert: (alertId) =>
+        });
+      },
+      removeAlert: (alertId) => {
+        if (deferPlantPublication(() => get().removeAlert(alertId))) return;
         set((state) => {
           if (!state.alerts.some((a) => a.id === alertId)) return {};
           const updatedAlerts = state.alerts.filter((a) => a.id !== alertId);
@@ -297,7 +319,8 @@ export const useUIStore = create<UIStore>()(
               alertsByPriority: rebuildAlertIndex(updatedAlerts),
             },
           };
-        }),
+        });
+      },
       getAlertsByPriority: (priority: 'info' | 'warning' | 'critical'): AlertData[] => {
         const state = get();
         return state._alertIndices.alertsByPriority.get(priority) || [];
@@ -318,6 +341,9 @@ export const useUIStore = create<UIStore>()(
       uiScale: 1,
       setUIScale: (scale: number) =>
         set({ uiScale: Math.min(1.5, Math.max(0.9, Number.isFinite(scale) ? scale : 1)) }),
+
+      playUpright: false,
+      setPlayUpright: (upright: boolean) => set({ playUpright: upright }),
 
       // Keyboard shortcuts modal
       showShortcuts: false,
@@ -416,6 +442,7 @@ export const useUIStore = create<UIStore>()(
         // theme is not saved: nothing offers a theme choice, so a saved light
         // theme could never be undone. Every load opens dark.
         uiScale: state.uiScale,
+        playUpright: state.playUpright,
         showMiniMap: state.showMiniMap,
         showFPSCounter: state.showFPSCounter,
       }),

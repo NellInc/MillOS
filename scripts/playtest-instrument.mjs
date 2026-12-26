@@ -12,7 +12,7 @@
  * plant: src/systems/__tests__/plantMeasure.playtest.test.ts. `--suite` picks
  *   the arm set whose output variable is set: measure (the default, ten
  *   shifts), levers, demand, packer, shipment, partner, grade, maintenance,
- *   ask. Default output test-results/playtest/plant-<suite>.json. `--shifts`
+ *   ask, contracts, size. Default output test-results/playtest/plant-<suite>.json. `--shifts`
  *   sets MILLOS_PLANT_MEASURE_SHIFTS; any other `--name=value` sets
  *   MILLOS_PLANT_<NAME> (for example --commit-policy=priced).
  * chronicle: src/systems/__tests__/chronicleProbe.playtest.test.ts. Default

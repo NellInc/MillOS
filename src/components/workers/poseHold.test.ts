@@ -56,6 +56,21 @@ describe('held transforms for a person standing still', () => {
     expect(hand.matrixWorld.equals(drawn)).toBe(true);
   });
 
+  it('holds a body that came since the last drawing where it stands, not at the origin', () => {
+    const { scene, root } = person();
+    const coat = new THREE.Group();
+    const sleeve = new THREE.Bone();
+    coat.position.y = 1.4;
+    sleeve.position.x = 0.4;
+    coat.add(sleeve);
+    root.add(coat);
+    holdPose(motionState(), root);
+    const held = sleeve.matrixWorld.clone();
+    expect(new THREE.Vector3().setFromMatrixPosition(held).y).toBeCloseTo(1.4);
+    scene.updateMatrixWorld(true);
+    expect(sleeve.matrixWorld.equals(held)).toBe(true);
+  });
+
   it('hands every held object back on release, and leaves self-managed ones alone', () => {
     const { scene, root, hips, hand, fixed } = person();
     const motion = motionState();

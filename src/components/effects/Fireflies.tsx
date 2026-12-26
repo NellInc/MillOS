@@ -1,6 +1,7 @@
 import React, { useRef, useMemo, useLayoutEffect, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { shownWeather } from '../../simulation/liveSky';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { shouldRunThisFrame } from '../../utils/frameThrottle';
@@ -67,12 +68,11 @@ const Fireflies: React.FC<FirefliesProps> = ({ count = 50, bounds, color = '#ccf
   const quality = useGraphicsStore((state) => state.graphics.quality);
 
   // Selector optimization: Only re-render when calm night visibility CHANGES
-  const isNight = useGameSimulationStore(
-    (state) =>
-      (state.gameTime >= 20 || state.gameTime < 6) &&
-      state.weather !== 'rain' &&
-      state.weather !== 'storm'
-  );
+  const isNight = useGameSimulationStore((state) => {
+    if (state.gameTime >= 6 && state.gameTime < 20) return false;
+    const sky = shownWeather(state.weather);
+    return sky !== 'rain' && sky !== 'storm';
+  });
   const reducedMotion = useReducedMotion();
 
   // Callers pass `bounds` as an inline literal, so everything below keys on its

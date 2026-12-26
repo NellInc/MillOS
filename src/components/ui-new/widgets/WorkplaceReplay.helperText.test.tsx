@@ -113,7 +113,7 @@ const COPY = {
     download: 'Download redacted replay report',
   },
   'pt-BR': {
-    noCheckpoint: 'Nenhum ponto de controle ainda.',
+    noCheckpoint: 'Nenhum ponto salvo ainda.',
     unequal: 'Horizontes desiguais: o tempo decorrido, o tempo de acordo ou os turnos diferem.',
     credits: 'Créditos do local de trabalho',
     downloaded: 'Relatório da execução com dados ocultados baixado localmente.',

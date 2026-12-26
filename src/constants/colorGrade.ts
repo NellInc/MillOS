@@ -458,9 +458,9 @@ export function vignetteDarknessFor(trebleLevel: number, audioReactive: boolean)
  * Saturated status emissives at 1.1-2.0 stay under it: their luminance is a
  * fraction of their brightest channel.
  *
- * `blendFunction` is SCREEN, not the ADD that the R3F wrapper substitutes for
- * `BloomEffect`'s own default. ADD stacks linearly onto already-bright pixels
- * and blows them out - the classic "bloom looks cheap" failure.
+ * How it is laid on the picture is in `sceneGlow.ts` (A1): added, a little weaker
+ * than this, and never past a small amount. It was SCREEN, which above a brightness
+ * of 1 takes from green and blue but not from red: sunlit stone came out pink.
  */
 export const BLOOM = {
   intensity: 0.88,

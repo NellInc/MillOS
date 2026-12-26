@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   COMMUNITY_ANCHORS as A,
+  COMMUNITY_OPENING_HOURS,
   getCommunityHours,
   getBakeryBoardDetail,
   getCommunityReopeningDetail,
@@ -10,13 +11,22 @@ import {
 } from '../../constants/communityLayout';
 import { SITE_LAYOUT, landmarkLocalToWorld, type Vec3Tuple } from '../../constants/siteLayout';
 import { FORKLIFT_CREW_SITES } from '../../constants/forkliftCrewLayout';
+import { shownWeather } from '../../simulation/liveSky';
+import { passagesAt } from '../../simulation/doorways';
+import { pubOn } from '../../constants/pubFinish';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
+import { LOAF_ON } from '../../constants/loafPlaces';
+import { SHOPS_KEEP_HOURS } from '../village/square/shopHours';
 import { applyWorldSurface, resolveBatchSurfaceProfile } from '../../utils/worldSurface';
 import { StaticMeshBatch } from '../performance/StaticMeshBatch';
 import { SceneText } from '../shared/SceneText';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { ExteriorPointLight, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
+import { PUB_MUG_ON } from './mugAtPub';
+import { PubMug } from './PubMug';
+import { TakenIn } from '../wetDay/TakenIn';
+import { WET_DAY } from '../wetDay/wetDayPlan';
 
 const OAK = '#92704c';
 const IRON = '#344944';
@@ -325,8 +335,8 @@ export function addPubTableLantern(b: PlotGeometry) {
   const local = new PlotGeometry();
   local.add(new THREE.CylinderGeometry(0.065, 0.065, 0.016, 8).translate(0, 0.008, 0), IRON);
   for (const x of [-0.05, 0.05])
-    for (const z of [-0.05, 0.05]) local.box([0.008, 0.258, 0.008], [x, 0.145, z], '#a4864b');
-  local.add(new THREE.CylinderGeometry(0.045, 0.067, 0.026, 8).translate(0, 0.27, 0), IRON);
+    for (const z of [-0.05, 0.05]) local.box([0.008, 0.246, 0.008], [x, 0.139, z], '#a4864b');
+  local.add(new THREE.CylinderGeometry(0.045, 0.082, 0.026, 8).translate(0, 0.27, 0), IRON);
   local.add(new THREE.CylinderGeometry(0.017, 0.017, 0.11, 8).translate(0, 0.071, 0), CREAM);
   local.add(new THREE.TorusGeometry(0.035, 0.004, 4, 8, Math.PI).translate(0, 0.274, 0), IRON);
   for (const part of local.parts) {
@@ -391,17 +401,28 @@ function buildVillageDetails() {
       const start = g.parts.length;
       table(g, 0.55, 0.55);
       g.parts.slice(start).forEach((part) => part.translate(0, 0, 1.1));
-      addCommunityCup(g, 0.12, 1.17, CREAM);
+      // C4: the south one is drunk from (PubMug). ART C4: it stands here till C4 is on for good.
+      if (!PUB_MUG_ON || anchor !== A.pubSeatSouth) addCommunityCup(g, 0.12, 1.17, CREAM);
       addPubTableLantern(g);
     });
   }
-  at(b, A.bakeryBoard, board);
-  at(b, A.shopBoard, board);
-  at(b, { position: villagePosition([-18.8, 0, -12]), rotation: Math.PI / 2 }, board);
+  // ART C11: goes when C11 is on for good; the boards stand on their own then, to be taken in.
+  if (!WET_DAY) {
+    at(b, A.bakeryBoard, board);
+    at(b, A.shopBoard, board);
+    at(b, { position: villagePosition([-18.8, 0, -12]), rotation: Math.PI / 2 }, board);
+  }
   // Watering can on the allotment's central aisle beside its existing beds.
   const can = villagePosition([-24.65, 0, 9.7]);
   at(b, { position: can, rotation: 0 }, addCommunityWateringCan);
   return b.finish();
+}
+
+/** The same cup by itself, its foot at the origin (C4). */
+function buildPubMug() {
+  const b = new PlotGeometry();
+  addCommunityCup(b, 0, 0, CREAM);
+  return b.finish().translate(0, -0.825, 0);
 }
 
 function buildBread() {
@@ -480,6 +501,15 @@ function buildDelivery() {
   return b.finish();
 }
 
+/** C11: a chalk board by itself, for the three that are taken in when it rains. */
+const LOOSE_BOARD = WET_DAY
+  ? (() => {
+      const b = new PlotGeometry();
+      board(b);
+      return b.finish();
+    })()
+  : null;
+
 export const COMMUNITY_GEOMETRY = Object.freeze({
   mill: buildMillDetails(),
   village: buildVillageDetails(),
@@ -500,8 +530,18 @@ function OpeningBoard({
   label: string;
   detail?: string;
 }) {
-  return (
+  const own = (
     <group position={position} rotation={[0, rotation, 0]} userData={{ noStaticBatch: true }}>
+      {LOOSE_BOARD && (
+        <mesh
+          name="chalk-board"
+          geometry={LOOSE_BOARD}
+          material={MATERIAL}
+          castShadow
+          receiveShadow
+          dispose={null}
+        />
+      )}
       <SceneText
         position={[0, 0.8, 0.035]}
         fontSize={detail ? 0.075 : 0.1}
@@ -527,7 +567,11 @@ function OpeningBoard({
       </mesh>
     </group>
   );
+  return LOOSE_BOARD ? <TakenIn at={position}>{own}</TakenIn> : own;
 }
+
+/** The shopkeeper comes out first and turns the board then: some five seconds of play, in hours. */
+const BOARD_TURNED = 0.04;
 
 /** Wet soil reflects actual weather, never a fictitious clock-only watering event.
  * Working if rain/storm wet the bed at any hour while clear/cloudy stay dry.
@@ -537,9 +581,16 @@ export function communityDetailsFlags(
   weather: 'clear' | 'cloudy' | 'rain' | 'storm'
 ) {
   const hours = getCommunityHours(hour);
+  // ART finShops: the switch goes when finShops is on for good.
+  // ART finPub: the inn is open until the door has shut behind the last of its people.
+  const letIn =
+    pubOn('door') &&
+    hour >= COMMUNITY_OPENING_HOURS.pub.close &&
+    passagesAt('pub').some(({ out, shut }) => !out && hour < shut);
+  const turned = !SHOPS_KEEP_HOURS || hour >= COMMUNITY_OPENING_HOURS.shops.open + BOARD_TURNED;
   return (
-    Number(hours.shopsOpen) |
-    (Number(hours.pubOpen) << 1) |
+    Number(hours.shopsOpen && turned) |
+    (Number(hours.pubOpen || letIn) << 1) |
     (Number(weather === 'rain' || weather === 'storm') << 2)
   );
 }
@@ -553,7 +604,9 @@ export const CommunityDetails = React.memo(
     deliveryVisible?: boolean;
     bakeryStocked?: boolean;
   }) => {
-    const state = useGameSimulationStore((s) => communityDetailsFlags(s.gameTime, s.weather));
+    const state = useGameSimulationStore((s) =>
+      communityDetailsFlags(s.gameTime, shownWeather(s.weather))
+    );
     const shopsOpen = Boolean(state & 1);
     const pubOpen = Boolean(state & 2);
     return (
@@ -571,14 +624,18 @@ export const CommunityDetails = React.memo(
           ))}
         </StaticMeshBatch>
         <PubTableLanternLighting />
+        {PUB_MUG_ON && <PubMug build={buildPubMug} material={MATERIAL} />}
         <group name="community-open-hours" userData={{ noStaticBatch: true }}>
-          <mesh
-            name="bakery-fresh-bread"
-            visible={shopsOpen && bakeryStocked}
-            geometry={COMMUNITY_GEOMETRY.bread}
-            material={MATERIAL}
-            receiveShadow
-          />
+          {/* ART C13: goes when C13 is on for good, with `buildBread`: its trays stand here. */}
+          {!LOAF_ON && (
+            <mesh
+              name="bakery-fresh-bread"
+              visible={shopsOpen && bakeryStocked}
+              geometry={COMMUNITY_GEOMETRY.bread}
+              material={MATERIAL}
+              receiveShadow
+            />
+          )}
           <mesh
             name="shop-arrived-delivery"
             visible={deliveryVisible}

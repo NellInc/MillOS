@@ -58,7 +58,7 @@ function TierBar({ value, label }: { value: number; label: string }) {
       </div>
       <div
         aria-hidden="true"
-        className="relative h-3 text-[10px] leading-3 tabular-nums text-slate-300"
+        className="relative h-3 text-[0.6875rem] leading-3 tabular-nums text-slate-300"
       >
         {TIER_LINES.map((line) => (
           <span key={line} className="absolute -translate-x-1/2" style={{ left: `${line}%` }}>
@@ -114,7 +114,7 @@ export function PartnersTab({ state }: { state: ChronicleState }) {
                   {tier === 'warm' && (
                     <span
                       data-testid={`customer-loyalty-${customer.id}`}
-                      className="ml-1.5 inline-block rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium normal-case text-amber-200"
+                      className="ml-1.5 inline-block rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[0.6875rem] font-medium normal-case text-amber-200"
                     >
                       {t('loyaltyActive')}
                     </span>

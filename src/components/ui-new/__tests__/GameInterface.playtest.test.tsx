@@ -20,7 +20,13 @@ const runtime = vi.hoisted(() => ({
 vi.mock('../../../hooks/useMobileDetection', () => ({
   useMobileDetection: () => ({ isCompactLayout: false, isMobile: runtime.mobile }),
 }));
-vi.mock('../../CameraController', () => ({ useCameraStore: { getState: () => runtime } }));
+// The store is read as a hook as well as through getState (the guide's view button).
+vi.mock('../../CameraController', () => ({
+  CAMERA_PRESETS: [],
+  useCameraStore: Object.assign((pick: (camera: typeof runtime) => unknown) => pick(runtime), {
+    getState: () => runtime,
+  }),
+}));
 vi.mock('../dock/Dock', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../dock/Dock')>();
   return {
@@ -152,7 +158,9 @@ describe('the last tour step', () => {
     openTour();
     fireEvent.click(screen.getByRole('button', { name: next }));
     fireEvent.click(screen.getByRole('button', { name: next }));
-    return screen.getByText(/^Keep packing on pace|^Mantenha o ensaque no ritmo/).textContent;
+    return screen.getByText(
+      /^Answer your AI partner's questions|^Responda às perguntas do seu parceiro/
+    ).textContent;
   };
 
   it('does not contradict itself about the pace', () => {

@@ -35,6 +35,8 @@ import * as THREE from 'three';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { createAtmosphereState, sampleAtmosphere } from '../../simulation/atmosphere';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { artOn } from '../../runtime/artSwitches';
+import { bindGust, GUST_GLSL, gustBendGlsl, stepGust } from '../../shaders/gustField';
 
 /** Wrap period. All shader frequencies are multiples of 0.1, so f*PERIOD is a
  *  whole number of cycles and the wrap is invisible. */
@@ -100,6 +102,7 @@ export const WindDriver: React.FC = () => {
       last.gameTime = gameTime;
       last.weather = weather;
     }
+    if (artOn('E6')) stepGust(last.wind, delta);
     // Clear 0.2 -> exactly 0.16, storm 0.92 -> ~0.33.
     const target = WIND_BASE_STRENGTH * (0.7 + 1.5 * last.wind);
     WIND_UNIFORMS.uWindStrength.value = THREE.MathUtils.damp(
@@ -123,7 +126,27 @@ export interface WindShaderOptions {
   strengthScale: number;
   /** CONSTANT literal cache key. Must be unique per injected variant. */
   cacheKey: string;
+  /** E6: a tree's head, which leans less than a stalk, and later, and shakes more. */
+  crown?: boolean;
 }
+
+/** ART E6: goes when E6 is on for good. Three fixed waves, one phase, no lull. */
+const steadySway = (h: string, s: string) => `
+  // Phase from WORLD position, so gusts travel across the site as a front
+  // instead of every plant flickering on its own timer.
+  float millosPhase = millosWindWorld.x * 0.35 + millosWindWorld.z * 0.27;
+  float millosGust =
+      sin( uWindTime * 0.9 + millosPhase ) * 0.65
+    + sin( uWindTime * 2.3 + millosPhase * 1.7 ) * 0.25
+    + sin( uWindTime * 5.1 + millosPhase * 3.1 ) * 0.10;
+
+  // Squared falloff pins the base of the plant so leaves never detach.
+  float millosStiff = clamp( position.y / ${h}, 0.0, 1.0 );
+  millosStiff *= millosStiff;
+
+  vec3 millosOffset = vec3( uWindDir.x, 0.0, uWindDir.y )
+    * ( millosGust * uWindStrength * ${s} * millosStiff );
+`;
 
 /**
  * Inject wind sway into a MeshStandardMaterial (or MeshDepthMaterial).
@@ -140,23 +163,25 @@ export interface WindShaderOptions {
  */
 export const applyWindShader = (
   material: THREE.Material,
-  { heightRef, strengthScale, cacheKey }: WindShaderOptions
+  { heightRef, strengthScale, cacheKey, crown = false }: WindShaderOptions
 ): void => {
   windDeformedMaterials.add(material);
   const h = heightRef.toFixed(4);
   const s = strengthScale.toFixed(4);
+  const gusts = artOn('E6');
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = WIND_UNIFORMS.uWindTime;
     shader.uniforms.uWindDir = WIND_UNIFORMS.uWindDir;
     shader.uniforms.uWindStrength = WIND_UNIFORMS.uWindStrength;
+    if (gusts) bindGust(shader);
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
       `#include <common>
 uniform float uWindTime;
 uniform vec2 uWindDir;
-uniform float uWindStrength;`
+uniform float uWindStrength;${gusts ? GUST_GLSL : ''}`
     );
 
     shader.vertexShader = shader.vertexShader.replace(
@@ -168,22 +193,7 @@ uniform float uWindStrength;`
     millosWindLocal = instanceMatrix * millosWindLocal;
   #endif
   vec3 millosWindWorld = ( modelMatrix * millosWindLocal ).xyz;
-
-  // Phase from WORLD position, so gusts travel across the site as a front
-  // instead of every plant flickering on its own timer.
-  float millosPhase = millosWindWorld.x * 0.35 + millosWindWorld.z * 0.27;
-  float millosGust =
-      sin( uWindTime * 0.9 + millosPhase ) * 0.65
-    + sin( uWindTime * 2.3 + millosPhase * 1.7 ) * 0.25
-    + sin( uWindTime * 5.1 + millosPhase * 3.1 ) * 0.10;
-
-  // Squared falloff pins the base of the plant so leaves never detach.
-  float millosStiff = clamp( position.y / ${h}, 0.0, 1.0 );
-  millosStiff *= millosStiff;
-
-  vec3 millosOffset = vec3( uWindDir.x, 0.0, uWindDir.y )
-    * ( millosGust * uWindStrength * ${s} * millosStiff );
-
+${gusts ? gustBendGlsl(h, s, crown) : steadySway(h, s)}
   // inverse( model * instance ) = inverse( instance ) * inverse( model ), so
   // undo the parent groups' yaw first, then the instance's own rotation.
   vec3 millosM0 = modelMatrix[ 0 ].xyz;

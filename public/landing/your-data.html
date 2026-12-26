@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#060d18" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <title>What leaves your computer | MillOS</title>
+    <meta
+      name="description"
+      content="What MillOS keeps in your browser, which outside addresses it contacts and when, and how to clear it."
+    />
+    <meta name="author" content="Nell Watson" />
+    <link rel="icon" type="image/png" href="./media/millos-mark.png" />
+    <link rel="alternate" hreflang="pt-BR" href="./your-data.pt-BR.html" />
+    <link rel="stylesheet" href="./landing.css" />
+    <link rel="stylesheet" href="./teachers.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header guide-header">
+      <div class="container header-inner">
+        <a class="brand" href="./" aria-label="MillOS home">
+          <img class="brand-mark" src="./media/millos-mark.png" alt="" width="34" height="34" />
+          <span class="brand-name">Mill<span class="brand-accent">OS</span></span>
+        </a>
+        <nav aria-label="Pages">
+          <a href="../">Open the mill</a>
+          <a href="./your-data.pt-BR.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a>
+        </nav>
+      </div>
+    </header>
+    <main class="guide" id="main-content">
+      <div class="container">
+        <h1>What leaves your computer</h1>
+        <p class="section-lead">
+          You can play MillOS without an account. It has no advertising, counts no visitors and sets
+          no cookies. Your mill is kept in your own browser.
+        </p>
+
+        <h2>Always</h2>
+        <p>
+          The game’s files come from <code data-address="self">www.millos.net</code>, which is
+          hosted by GitHub Pages. Like any web host, GitHub sees the internet address you connect
+          from. The front page, Mill School and this page contact nobody else.
+        </p>
+
+        <h2>Only when you use something that needs it</h2>
+        <ul>
+          <li>
+            <strong>The announcer’s voice.</strong> With the sound on, your browser downloads the
+            voice from Hugging Face, about 54 MB for each language: at the first machine warning, at
+            a stop or a drill, after five minutes of play, or when you play a sample in Settings. It
+            then speaks on your own device. With data saving on, or on a slow connection, only the
+            sample downloads it. The addresses are
+            <code data-address="https://huggingface.co">huggingface.co</code> and others ending in
+            <code data-address="https://*.huggingface.co">huggingface.co</code> or
+            <code data-address="https://*.hf.co">hf.co</code>. The voice can be switched off in
+            Settings.
+          </li>
+          <li>
+            <strong>An AI model that runs on your device.</strong> If you choose one in AI settings,
+            it comes from Hugging Face too, and the program that runs it from
+            <code data-address="https://raw.githubusercontent.com">raw.githubusercontent.com</code>.
+            What it reads and writes stays with you.
+          </li>
+          <li>
+            <strong>An AI service you connect with your own key.</strong> Your key and the mill’s
+            details go to that service: OpenRouter at
+            <code data-address="https://openrouter.ai">openrouter.ai</code>, or, for advice on an
+            incident, Google at
+            <code data-address="https://generativelanguage.googleapis.com"
+              >generativelanguage.googleapis.com</code
+            >. The game also allows
+            <code data-address="https://api.anthropic.com">api.anthropic.com</code> and
+            <code data-address="https://api.openai.com">api.openai.com</code>, for people who run
+            MillOS on their own computer. This website will not use a key for those two.
+          </li>
+          <li>
+            <strong>A letter our own fonts do not have.</strong> If a sign in the mill ever needs
+            one, it is fetched from
+            <code data-address="https://cdn.jsdelivr.net">cdn.jsdelivr.net</code>.
+          </li>
+          <li>
+            <strong>Equipment you connect yourself.</strong> The control room can listen to an
+            address you type in, starting <code data-address="ws:">ws:</code> or
+            <code data-address="wss:">wss:</code>. It contacts none until you do.
+          </li>
+        </ul>
+        <p>
+          Links to other sites open only when you press them. “Send a note” shows you the whole note
+          first. Pressing “Open a GitHub issue” takes the note to GitHub, where it is public once
+          you post it. A picture you make in the game goes only where you send it.
+        </p>
+
+        <h2>What a connected AI is sent</h2>
+        <ul>
+          <li>
+            While it is on, a description of your mill whenever something in it changes, at most
+            every 45 seconds, and every 15 minutes if nothing does: machine readings, production,
+            orders, the running programme, the partner’s open question, weather and the time of the
+            shift. In a cooperative season it also gets the crew’s totals, such as extra minutes
+            worked. The crew and the customers are invented.
+          </li>
+          <li>
+            If you ask it about an incident, the text in its box when you press send. Leave out
+            anything private.
+          </li>
+          <li>
+            Your key is sent to that service and nowhere else. It is held only while the page is
+            open, so a reload forgets it. What the service keeps is up to the service.
+          </li>
+        </ul>
+
+        <h2>What your browser keeps</h2>
+        <ul>
+          <li>Your mill, your Mill Chronicle and a day of its sensor readings.</li>
+          <li>Your settings, such as language, sound and graphics.</li>
+          <li>
+            A short log of how far each Chronicle got: shifts finished, decisions made and visits.
+            The game never sends it anywhere.
+          </li>
+          <li>Whether you have already been welcomed at the mill’s gate.</li>
+          <li>Copies of the game’s files, and any voices and AI models you have downloaded.</li>
+        </ul>
+
+        <h2>How to clear it</h2>
+        <p>
+          Reset Simulation, in Settings, starts a fresh mill and keeps your language, sound and
+          motion choices. To remove everything, voices and AI models included, delete the data for
+          www.millos.net in your browser’s own settings.
+        </p>
+
+        <h2>Older versions</h2>
+        <p>
+          Versions 0.10, 0.20 and 0.30 are kept as they were, and this page does not describe them.
+          Version 0.30 loads its fonts from Google and saves an AI key in the browser if you give it
+          one. Clearing the site’s data removes that too.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

@@ -4,7 +4,7 @@ import { isWorkplaceReplayActive } from '../simulation/workplaceReplayRuntime';
 import { isBenchmarkRuntime } from '../runtime/runtimeMode';
 import {
   buyers,
-  mandates,
+  offeredMandates,
   emptyBook,
   offer,
   requiresPlan,
@@ -20,7 +20,7 @@ export function canTrade() {
 }
 
 export function setMandate(mandate: Mandate) {
-  if (!canTrade() || !mandates.includes(mandate)) return false;
+  if (!canTrade() || !offeredMandates.includes(mandate)) return false;
   const { shiftMetrics } = campaign.getState();
   campaign.setState({
     shiftMetrics: { ...shiftMetrics, book: { ...(shiftMetrics.book ?? emptyBook()), mandate } },
@@ -99,6 +99,26 @@ export function signCapacity(buyer: Buyer, call = false, trialReportId?: string)
     shiftMetrics: {
       ...shiftMetrics,
       book: { ...book, active },
+    },
+  });
+  return true;
+}
+
+/**
+ * An offer turned down is measured over the time it would have run, by the
+ * meters a signed one reads, so the partner's record can say what signing
+ * would have paid. It moves no money (millTerms `watched`).
+ */
+export function watchCapacity(buyer: Buyer, call = false) {
+  const { shiftMetrics, elapsedMinutes } = campaign.getState();
+  if (!canTrade() || !buyers.includes(buyer)) return false;
+  const book = shiftMetrics.book ?? emptyBook();
+  const unsigned = offer(buyer, elapsedMinutes, book.invitations.includes(buyer));
+  if (call && unsigned.repeat) unsigned.variant = 'call';
+  campaign.setState({
+    shiftMetrics: {
+      ...shiftMetrics,
+      book: { ...book, watched: [...(book.watched ?? []), unsigned] },
     },
   });
   return true;

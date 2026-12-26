@@ -16,6 +16,7 @@ import {
 import * as hairShapes from './SharedWorkerGeometries';
 import * as workerPoses from './workerPose';
 import { COMMUNITY_ROSTER } from '../../simulation/communityLife';
+import { walkStyleOf } from '../../simulation/walkStyles';
 import { createWorkerBodyLod, WORKER_BODY_LOD } from './workerBodyLod';
 import { headFrame } from './workerPortrait';
 import { tailorWorkerShirt } from './workerOverShirt';
@@ -62,9 +63,32 @@ import {
 } from '../models/WorkerModel';
 import { createWorkerGarmentMotion } from './workerGarmentMotion';
 import { holdPose, isPoseHeld, isPoseSettled, notePoseSettled } from './poseHold';
+import { artTerm } from '../../runtime/artSwitches';
+
+/** The exported head, for the tests that hold its parts; the sculpted one has face/workerFace.test.tsx. */
+const sculpted = artTerm('C6').value;
+const oldHead = () => {
+  artTerm('C6').value = 0;
+};
+
+// C5: a life-size tool is steered every frame. Here its group is a plain DOM element, so
+// it is given a place and a turn of its own to write to.
+const placed = new WeakMap<object, THREE.Object3D>();
+for (const key of ['position', 'quaternion'] as const)
+  Object.defineProperty(HTMLElement.prototype, key, {
+    configurable: true,
+    get() {
+      if (!placed.has(this)) placed.set(this, new THREE.Object3D());
+      return placed.get(this)![key];
+    },
+    set(value) {
+      Object.defineProperty(this, key, { value, configurable: true, writable: true });
+    },
+  });
 
 afterEach(() => {
   cleanup();
+  artTerm('C6').value = sculpted;
   harness.clone = null;
   vi.restoreAllMocks();
 });
@@ -267,6 +291,37 @@ describe('animation scheduling and freezing', () => {
     motion.activity = 'working';
     harness.frame?.({}, 1 / 60);
     expect(update).toHaveBeenCalledExactlyOnceWith(0);
+  });
+  it('gives a walker too far off for motion the same interval, and shows their last step', () => {
+    const { motion } = mountAnimatedWorker('walking', 1.25);
+    const foot = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lift: 0, swing: 0, seat: 0 };
+    const steps = {
+      feet: [{ ...foot }, { ...foot }],
+      stride: 1,
+      even: 0,
+      walk: 1,
+      carried: 1,
+      lean: 0,
+      look: 0,
+      speed: 1.25,
+      grip: 1,
+      style: walkStyleOf('crew-engineer'),
+    } satisfies WorkerMotionState['steps'];
+    motion.steps = steps;
+    motion.enabled = false;
+    motion.animationInterval = 1 / 15;
+    harness.frame?.({}, 1 / 60);
+    const update = vi.spyOn(THREE.AnimationMixer.prototype, 'update');
+    for (let i = 0; i < 60; i++) {
+      steps.stride += 0.03;
+      harness.frame?.({}, 1 / 60);
+    }
+    expect(update).toHaveBeenCalledTimes(15);
+    // Stopped between two poses: the step they stopped in still gets drawn, once.
+    steps.stride += 0.03;
+    for (let i = 0; i < 60; i++) harness.frame?.({}, 1 / 60);
+    expect(update).toHaveBeenCalledTimes(16);
+    expect(isPoseSettled(motion)).toBe(true);
   });
   it('preserves a running stride when paused, instead of switching to idle or walk', () => {
     const { motion, body } = mountAnimatedWorker('walking', 4);
@@ -885,6 +940,9 @@ it('uses the declared glove flag, zero extra hand draws and two-draw far LOD, th
   for (const role of ['Operator', 'Engineer', 'Quality Control', 'Resident']) {
     const f = bodyFixture();
     f.bone.name = 'WristL';
+    // C7: a glove needs an arm to end on, so the wrist stands off the middle of the body.
+    f.bone.position.x = 0.5;
+    f.bone.updateMatrixWorld(true);
     const torso = new THREE.Bone();
     torso.name = 'Chest';
     f.model.add(torso);
@@ -2407,14 +2465,25 @@ it('gives Quality Control a private ivory coat on the existing rig and keeps unr
     expect(coat).toBeDefined();
     expect(asset.scene.getObjectByName(coat.name)).toBeUndefined();
     expect(coat.material.color.equals(new THREE.Color('#eef0e7'))).toBe(true);
-    expect(coat.geometry.userData.labCoatFit.sourceSupported).toBe(true);
+    // The knee-length coat of the cast (C8): sleeves first, then the skirt down to its hem.
+    const { hem, tailStart } = coat.geometry.userData.labCoatFit;
+    // C7: the coat in one piece ends 5 mm lower.
+    expect(hem).toBeGreaterThan(0.54);
+    expect(hem).toBeLessThan(0.62);
+    expect(tailStart).toBeGreaterThan(0);
+    expect(tailStart).toBeLessThan(coat.geometry.getAttribute('position').count);
     const privateGeometry = vi.spyOn(coat.geometry, 'dispose'),
       privateMaterial = vi.spyOn(coat.material, 'dispose');
     let far = 0;
     model.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (m.name === 'worker-distant-body' || m.name === 'worker-distant-feet') far++;
-      if (m.isSkinnedMesh && /^Worker_Vest-/.test((m.material as THREE.Material).name))
+      // C7: under the coat in one piece the vest shows at the neck only, in the shirt's own colour.
+      if (
+        !coat.geometry.userData.wholeCoat &&
+        m.isSkinnedMesh &&
+        /^Worker_Vest-/.test((m.material as THREE.Material).name)
+      )
         expect(
           (m.material as THREE.MeshStandardMaterial).color.equals(new THREE.Color('#eef0e7'))
         ).toBe(true);
@@ -2951,6 +3020,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   it.each(['masculine', 'feminine'] as const)(
     'fits both animated orbital folds to the real %s head',
     async (bodyType) => {
+      oldHead();
       const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
         'three/addons/utils/SkeletonUtils.js'
       );
@@ -2990,6 +3060,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   it.each(['masculine', 'feminine'] as const)(
     'binds one bounded console portrait to the %s Head',
     async (bodyType) => {
+      oldHead();
       const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
         'three/addons/utils/SkeletonUtils.js'
       );
@@ -3205,16 +3276,13 @@ describe('startup softening of the borrowed worker bodies', () => {
           phase: 0,
           enabled: true,
         };
+        // C5: the left hand of somebody with a tablet stays on it, so she walks without one.
         const view = render(
           <WorkerModel
-            appearance={getWorkerAppearance('Engineer', '#53637c', id)}
+            appearance={{ ...getWorkerAppearance('Engineer', '#53637c', id), tool: 'none' }}
             motion={motion}
           />
         );
-        Object.assign(view.container.querySelector('[name="worker-held-tool"]')!, {
-          position: new THREE.Vector3(),
-          rotation: new THREE.Euler(),
-        });
         const hands = model.getObjectByName(wrist)!,
           left = model.getObjectByName('FootL')!,
           right = model.getObjectByName('FootR')!;
@@ -3364,7 +3432,8 @@ describe('startup softening of the borrowed worker bodies', () => {
       let model!: THREE.Group;
       harness.clone = (s) => (model = clone(s) as THREE.Group);
       const appearance = {
-        ...getWorkerAppearance('Engineer', '#667742', 'mill-west-round'),
+        // Outside the cast (C8), whose figures bring neighbouring points within a millimetre.
+        ...getWorkerAppearance('Engineer', '#667742', 'engineer-unchanged'),
         bodyType,
       };
       const view = render(
@@ -3428,6 +3497,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   );
 
   it('anchors individual trims to the actual upper lip and omits a clean shave in both body draws', async () => {
+    oldHead();
     const asset = await loadWorker('masculine');
     harness.asset = asset;
     const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
@@ -3444,11 +3514,12 @@ describe('startup softening of the borrowed worker bodies', () => {
       cuts = new Set();
     let shaven = 0,
       full = 0;
+    // Outside the cast (C8), whose moustaches are chosen by hand: one of each cut.
     for (const id of [
-      'mill-operator-west',
-      'mill-operator-east',
-      'village-shopkeeper',
-      'village-gardener',
+      'mill-operator-north',
+      'mill-operator-south',
+      'visitor-station',
+      'visitor-mill',
     ]) {
       const appearance = getWorkerAppearance(
         id.startsWith('mill') ? 'Operator' : 'Resident',
@@ -3555,6 +3626,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   it.each(['masculine', 'feminine'] as const)(
     'seats the %s glasses on their pads with no temple passing through the head',
     async (bodyType) => {
+      oldHead();
       const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
         'three/addons/utils/SkeletonUtils.js'
       );
@@ -3628,6 +3700,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   it.each(['masculine', 'feminine'] as const)(
     'has one continuous %s skin from cheek to nose on the mounted worker',
     async (bodyType) => {
+      oldHead();
       const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
         'three/addons/utils/SkeletonUtils.js'
       );
@@ -3692,6 +3765,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   it.each(['masculine', 'feminine'] as const)(
     'keeps the %s ear against the temple, with a full turned-under bob',
     async (bodyType) => {
+      oldHead();
       const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
         'three/addons/utils/SkeletonUtils.js'
       );
@@ -3895,6 +3969,7 @@ describe('startup softening of the borrowed worker bodies', () => {
   );
 
   it('builds a second identical worker without re-reading the borrowed normals', async () => {
+    oldHead();
     const { clone } = await vi.importActual<typeof import('three/addons/utils/SkeletonUtils.js')>(
       'three/addons/utils/SkeletonUtils.js'
     );
@@ -4056,6 +4131,7 @@ it.each(['short', 'medium', 'curly', 'ponytail'] as const)(
 it.each(['masculine', 'feminine'] as const)(
   '%s closes private civilian heads before LOD and keeps helmet/fallback scalp ownership intact',
   async (bodyType) => {
+    oldHead();
     const { readFileSync } = await import('node:fs'),
       { NodeIO } = await import('@gltf-transform/core'),
       { ALL_EXTENSIONS } = await import('@gltf-transform/extensions'),
@@ -4106,7 +4182,8 @@ it.each(['masculine', 'feminine'] as const)(
       let found!: THREE.SkinnedMesh;
       model.traverse((o) => {
         const m = o as THREE.SkinnedMesh;
-        if (m.isSkinnedMesh && m.geometry.name === 'worker-closed-head-skin') found = m;
+        // A bald head has a crown and fringe of its own (A11, see workerBaldCrown.ts).
+        if (m.isSkinnedMesh && /^worker-(bare|closed)-head-skin$/.test(m.geometry.name)) found = m;
       });
       return found;
     };
@@ -4116,10 +4193,12 @@ it.each(['masculine', 'feminine'] as const)(
     expect(b).toBeDefined();
     expect(a.geometry).not.toBe(b.geometry);
     expect(a.skeleton).not.toBe(b.skeleton);
+    expect(a.geometry.name).toBe('worker-bare-head-skin');
     expect(a.geometry.userData.workerScalpClosure.triangles).toBe(
-      bodyType === 'masculine' ? 140 : 178
+      bodyType === 'masculine' ? 532 : 678
     );
-    expect(first.container.querySelector('[name="worker-authored-hair"]')).toBeNull();
+    // The fringe above the ears is hair, on its own mesh.
+    expect(first.container.querySelector('[name="worker-authored-hair"]')).not.toBeNull();
     const cuffs = (model: THREE.Group) => {
       const found: THREE.SkinnedMesh[] = [];
       model.traverse((object) => {

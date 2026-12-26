@@ -111,7 +111,7 @@ describe('factory AI agreed adjustments', () => {
       'Moved the air-line purge from 10:00 to 10:30'
     );
     expect(decisionCardText(card, 'pt-BR').action).toBe(
-      'Purga da linha de ar movida de 10:00 para 10:30'
+      'Purga da linha de ar movida das 10:00 para as 10:30'
     );
     expect(decisionCardText(card, 'en').reasoning).toMatch(/asked for it/);
   });

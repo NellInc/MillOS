@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { NodeIO } from '@gltf-transform/core';
 import * as THREE from 'three';
 import { createWorldRealm, FARM_REALM_GEOMETRY } from './WorldPublicRealm';
+import { gardenOf } from '../garden/gardenPlot';
+import { MARK_STRIDE, PLANT } from '../garden/plantMarks';
 import {
   CANAL_FOOTBRIDGE_ACCESS as B,
   CANAL_BRIDGE_STEPS,
@@ -13,23 +15,31 @@ vi.mock('../../utils/critterAudio', () => ({ playCritterSound: vi.fn() }));
 // The 0.36 m stair going frees 0.70 m on each towpath. Restoring 0.46 m
 // reproduced every pre-mount hash from 5c805723. Only world position,
 // normal and colour change; the original UVs, counts and farm buffers remain.
+// Since the narrowboat sails (E8) she carries her own ropes, and the still ones
+// that tied her to the wharf are gone: 840 vertices fewer, the rest as it was.
+// Leaves and flowers became plants beside the masonry (E3): 3,348 fewer in the world. The farm's
+// eight herb clusters are plants too, so its masonry is pinned whole. Its track is worn into the
+// ground now, and post and rail closes its fields where paving, three kerb walls and a drain
+// stood (finFields): pinned whole again.
+// The promenade's drain is a grating in the flags' own mesh (finStreets): the 504 vertices of its
+// frame and bars are gone from here, and put back at vertex 10,824 they give the old buffer.
 const retained = {
   world: {
-    count: 16428,
+    count: 11736,
     hashes: {
-      position: '554c269f26167a88b80d21d4479692325649903d0bf24652d27a59ed6857025f',
-      normal: 'a58a7be4632880f35d65432cc7f4edfab70752a6d7c1ef38ac24240becf50efb',
-      uv: '63e7b982bcab150c0d2cc407c6bb9c8c3f87124c81e9033b8ae6203bb6867820',
-      color: 'f40d69cc93cacd224cdb6c5e97266bcfa766fb84b19e8e70912a447475b3ae4a',
+      position: '513edad17d557a30b7231ca14a142bf775abf794b1885439a468b555a33877c3',
+      normal: 'ad91c1c2993285fc0aad014c8e37386a8f5bd887ee7f20e52ea3d4ce6e3f15a4',
+      uv: 'bb3d2af25e579d04d6363b150562e037b704c58b7e3b1b485f1a4f1ad68fed83',
+      color: '0135672900789c25d39951d8efdce9482a071cadd1c61a630315bede59588605',
     },
   },
   farm: {
-    count: 2376,
+    count: 4320,
     hashes: {
-      position: 'cc8676579d77118c869b5895edc335827aa16fa4e44f01b7710dca8f5e423dc5',
-      normal: 'c44c4311c603c6fed8c1efc5cfdb882e070099df9c837ea337a109e11de21251',
-      uv: '71b25f979e1c50bfb307cd2d108e3a22147d9694f88c15cac0377ad81402a652',
-      color: '5a4ecc70fbb9bbf58fe858cd1b3eac451a4ed2c207d1e5aad5c95d3a9cc92f31',
+      position: '95125e3677de9ee361f69b3ebaa6864c6eb7e1a5bb20d44d67d8dfc16d94dda7',
+      normal: '4ebd44dec66e70fc9be0d8a025b0e3fa0df1c7d56d1744e316b6b6634c088a98',
+      uv: '0c9c24a5bd1bd521a72e2ec9ddbd5d46c23444d4e9d5a3adf21062f750113bfe',
+      color: 'bf020553b44565a567709b0593f0b3c097d31cfcac9cd89c345bb6affed355f9',
     },
   },
 };
@@ -67,14 +77,14 @@ describe('current public-realm recovery', () => {
       }
       expect(g.groups).toHaveLength(0);
     }
-    // After the 60 mount boxes: one crossing and three flights plus two landings per bank.
+    // After the 60 mount boxes: one crossing and three flights plus two landings per bank,
+    // then the gates, stiles and benches of the walk round the valley (art entry E9),
+    // with two stakes and three rails (228) from the hedge to the stile.
     expect(CANAL_BYPASS_DECKS).toHaveLength(11);
     expect(world.solid.getAttribute('position').count - retained.world.count).toBe(
-      (60 + CANAL_BYPASS_DECKS.length) * 36
+      (60 + CANAL_BYPASS_DECKS.length) * 36 + 4632
     );
-    expect(FARM_REALM_GEOMETRY.solid.getAttribute('position').count - retained.farm.count).toBe(
-      8 * 60
-    );
+    expect(FARM_REALM_GEOMETRY.solid.getAttribute('position').count).toBe(retained.farm.count);
     world.paving.dispose();
     world.solid.dispose();
   });
@@ -155,16 +165,19 @@ describe('current public-realm recovery', () => {
     world.paving.dispose();
   });
   it('roots eight compact herb clusters inside the original soil and clear of the coping', () => {
-    const g = FARM_REALM_GEOMETRY.solid;
+    // Plants beside the masonry since E3 (`userData.garden`): what it is, where, and half its size.
+    const marks = gardenOf(FARM_REALM_GEOMETRY.solid)!;
     for (let i = 0; i < 8; i++) {
-      const b = bounds(g, retained.farm.count + i * 60, 60);
+      const at = marks.length - (8 - i) * MARK_STRIDE;
+      const [kind, , x, y, inRow, halfX, halfY, halfZ] = marks.subarray(at, at + MARK_STRIDE);
       const z = i < 4 ? 12 : 18;
-      expect(b.min.x).toBeGreaterThan(-19.9 - 0.465);
-      expect(b.max.x).toBeLessThan(-19.9 + 0.465);
-      expect(b.min.z).toBeGreaterThan(z - 1.715);
-      expect(b.max.z).toBeLessThan(z + 1.715);
-      expect(b.min.y).toBeCloseTo(0.262, 5); // ground=-.02, soil centre=.282
-      expect(b.max.y).toBeLessThan(0.72);
+      expect(kind).toBe(PLANT.leaf);
+      expect(x - halfX).toBeGreaterThan(-19.9 - 0.465);
+      expect(x + halfX).toBeLessThan(-19.9 + 0.465);
+      expect(inRow - halfZ).toBeGreaterThan(z - 1.715);
+      expect(inRow + halfZ).toBeLessThan(z + 1.715);
+      expect(y - halfY).toBeCloseTo(0.262, 5); // ground=-.02, soil centre=.282
+      expect(y + halfY).toBeLessThan(0.72);
     }
   });
 });

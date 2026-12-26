@@ -134,7 +134,7 @@ export const knowledgeStoreMessages = defineMessages({
       'Every decision carries observations, assumptions, alternatives, and expected effect.',
     autonomousEvidenceBrief:
       'Autonomy is trustworthy when you can ask it why. Every decision carries its evidence.',
-    autonomousEvidenceArticle: `## Legible Autonomy\n\nTrust requires transparency. Every autonomous decision captures its telemetry, timestamp, assumptions, alternatives, expected effect, and the equipment in scope. You can always ask why.\n\nThe replay ledger samples machine state, alerts, and vehicle positions without credentials or personal data. Commands are stored separately from frames, so a review can tell what happened from what requested it.\n\nConfidence always comes with its reasoning attached. When evidence does not justify intervention, the system holds steady rather than guessing.`,
+    autonomousEvidenceArticle: `## Legible Autonomy\n\nTrust requires transparency. Every autonomous decision captures its telemetry, timestamp, assumptions, alternatives, expected effect, and the equipment in scope. You can always ask why.\n\nThe replay ledger samples machine state, alerts, and vehicle positions without credentials or personal data. Commands are stored separately from frames, so a review can tell what happened from what requested it.\n\nEach card says whether a rule or a model wrote it, and gives its reasoning. When nothing is wrong on the floor, the rules leave the line as it is.`,
     autonomousEvidenceSeeInAction: 'AI Partner\nDecision replay',
     // How a flour mill works. Sources for every fact: millingSources.ts.
     categoryMilling: 'How Flour Is Milled',
@@ -158,7 +158,7 @@ export const knowledgeStoreMessages = defineMessages({
     millingPurifiersTooltip: 'Air and sieves take fine bran out of the middlings.',
     millingPurifiersBrief:
       'Between the break and reduction rolls, purifiers sift the middlings again while air currents draw off small, light bran, so cleaner endosperm goes on to be ground.',
-    millingPurifiersArticle: `## Cleaning the Middlings\n\nThe break rolls leave a mix. Coarse pieces of endosperm, called middlings, come out with small flakes of bran among them, some still attached. Sifters and purifiers sort this stock by particle size and density.\n\nIn a purifier the middlings are sifted while air currents draw off the small, light bran particles. The purified middlings go on to the smooth reduction rolls.\n\nIt matters because the bran carries most of the ash. Bran left in the middlings is ground into the flour, where it shows as higher ash and a darker colour.`,
+    millingPurifiersArticle: `## Cleaning the Middlings\n\nThe break rolls leave a mix. Coarse pieces of endosperm, called middlings, come out with small flakes of bran among them, some still attached. Sifters and purifiers sort this stock by particle size and density.\n\nIn a purifier the middlings are sifted while air currents draw off the small, light bran particles. The purified middlings go on to the smooth reduction rolls.\n\nIt matters because the bran carries most of the ash. Bran left in the middlings is ground into the flour, where it shows as higher ash and a darker colour.\n\nFeed merchants use the same word for something else: a by-product of the mill, sold as animal feed.`,
     millingPurifiersSeeInAction: 'Plansifter cutaway\nMilling floor',
     // milling-extraction-ash
     millingExtractionAshTitle: 'Extraction Rate and Ash',
@@ -201,7 +201,7 @@ export const knowledgeStoreMessages = defineMessages({
     millingDustExplosionsTooltip: 'Flour dust in a cloud, confined and lit, explodes.',
     millingDustExplosionsBrief:
       'Flour dust burns. Raised into a cloud in a vessel or a room and lit, it explodes, and the blast can lift settled dust into stronger explosions after it.',
-    millingDustExplosionsArticle: `## Why a Mill Keeps Itself Clean\n\nFlour is an explosible dust. Fine dust suspended in air at the right concentration, inside a vessel or a building, explodes violently when it is lit; in the open it can burn as a fireball. The spark can be as small as the static from pulling off a synthetic jumper.\n\nA dust explosion needs five things at once: fuel, an ignition source, oxygen, a dust cloud and confinement. A first explosion can lift the dust settled on floors and ledges into the air and light it, and a weak first blast can set off very powerful secondary ones. In the catastrophic incidents the Board studied, secondary explosions caused much of the damage and casualties. The US Chemical Safety Board quotes the NFPA's warning that more than 1/32 of an inch of dust over 5 percent of a room's surface is a significant explosion hazard.\n\nSo a mill seals its leaks, cleans with an earthed central vacuum rather than brushes or compressed air, keeps surfaces no hotter than 200 °C, earths its metalwork and the delivery tankers, and fits silos and bucket elevators with explosion relief. In the US, flour mills come under OSHA's 1987 Grain Handling Facilities Standard, which the Chemical Safety Board credits with reducing the number and severity of grain dust explosions.`,
+    millingDustExplosionsArticle: `## Why a Mill Keeps Itself Clean\n\nFlour is an explosible dust. Fine dust suspended in air at the right concentration, inside a vessel or a building, explodes violently when it is lit; in the open it can burn as a fireball. The spark can be as small as the static from pulling off a synthetic jumper.\n\nA dust explosion needs five things at once: fuel, an ignition source, oxygen, a dust cloud and confinement. A first explosion can lift the dust settled on floors and ledges into the air and light it, and a weak first blast can set off very powerful secondary ones. In the catastrophic incidents the US Chemical Safety Board studied, secondary explosions caused much of the damage and casualties. The Board quotes the NFPA's warning that more than 1/32 of an inch of dust over 5 percent of a room's surface is a significant explosion hazard.\n\nSo a mill seals its leaks, cleans with an earthed central vacuum rather than brushes or compressed air, keeps surfaces no hotter than 200 °C, earths its metalwork and the delivery tankers, and fits silos and bucket elevators with explosion relief. In the US, flour mills come under OSHA's 1987 Grain Handling Facilities Standard, which the Chemical Safety Board credits with reducing the number and severity of grain dust explosions.`,
     millingDustExplosionsSeeInAction: 'Safety panel\nPredictive maintenance',
   },
   'pt-BR': {
@@ -246,7 +246,13 @@ export const knowledgeStoreMessages = defineMessages({
       'Interior, pátio, vila, fazenda e água compartilham uma única simulação.',
     unifiedDigitalTwinBrief:
       'A fábrica e seus arredores compartilham um único sistema de coordenadas, um único relógio e uma única condição climática. Não há emenda entre o lado de dentro e o de fora.',
-    unifiedDigitalTwinArticle: `## Um local contínuo\n\nChão do moinho, pátio de carga, vila, fazenda, riacho e terreno distante fazem parte de um único mundo. Mover a câmera muda apenas o ponto de vista enquanto o local inteiro continua funcionando.\n\nIsso significa que os caminhões se aproximam das mesmas docas que você vê de dentro. A água corre pelo mesmo bueiro que você vê da estrada. Sol, lua, lâmpadas e relógios de processo derivam todos de uma única fonte de tempo. Sem emendas, sem estado duplicado, sem iluminação descontínua.\n\nIsso também facilita encontrar falhas. Posicionamento, oclusão, folga das rotas e políticas de camadas de profundidade podem ser medidos em um único sistema de coordenadas, em vez de convertidos entre cenas desconectadas.`,
+    unifiedDigitalTwinArticle: `## Um local contínuo
+
+Moinho, pátio de carregamento, vila, fazenda, riacho e terreno distante fazem parte de um único mundo. Mover a câmera muda apenas o ponto de vista enquanto o local inteiro continua funcionando.
+
+Isso significa que os caminhões se aproximam das mesmas docas que você vê de dentro. A água corre pelo mesmo bueiro que você vê da estrada. Sol, lua, lâmpadas e relógios de processo derivam todos de uma única fonte de tempo. Sem emendas, sem estado duplicado, sem iluminação descontínua.
+
+Isso também facilita encontrar falhas. Posicionamento, oclusão, folga das rotas e políticas de camadas de profundidade podem ser medidos em um único sistema de coordenadas, em vez de convertidos entre cenas desconectadas.`,
     unifiedDigitalTwinSeeInAction: 'Mundo 3D\nEspaço de trabalho da Visão geral',
     // autonomous-material-flow
     autonomousMaterialFlowTitle: 'Fluxo autônomo de material',
@@ -267,10 +273,16 @@ export const knowledgeStoreMessages = defineMessages({
     // predictive-maintenance
     predictiveMaintenanceTitle: 'Ciclo de manutenção preditiva',
     predictiveMaintenanceTooltip:
-      'O desgaste vira diagnóstico, demanda de peças, reparo, verificação e religamento.',
+      'O desgaste vira diagnóstico, demanda de peças, reparo, verificação e reinício.',
     predictiveMaintenanceBrief:
-      'Conserte as coisas antes que quebrem. E, quando quebrarem, conserte direito, com peças, evidências e um religamento controlado.',
-    predictiveMaintenanceArticle: `## Do sinal ao retorno à operação\n\nTemperatura, vibração, carga e desgaste podem gerar um alerta preditivo antes que algo realmente quebre. Quando algo quebra, abre-se uma ordem de serviço com a causa diagnosticada e as peças necessárias. Sem peças, sem reparo: o sistema não vai fingir.\n\nDespache uma unidade de serviço pelo painel Manutenção preditiva para levar a ordem até o reparo e a verificação. A máquina fica bloqueada até que o religamento controlado seja confirmado, o desgaste seja reduzido e ela informe que está pronta.\n\nCada transição de fase fica registrada. Uma barra de progresso não pode alegar recuperação enquanto o modelo de produção ainda considera a máquina crítica.`,
+      'Conserte as coisas antes que quebrem. E, quando quebrarem, conserte direito, com peças, evidências e um reinício controlado.',
+    predictiveMaintenanceArticle: `## Do sinal ao retorno à operação
+
+Temperatura, vibração, carga e desgaste podem gerar um alerta preditivo antes que algo realmente quebre. Quando algo quebra, abre-se uma ordem de serviço com a causa diagnosticada e as peças necessárias. Sem peças, sem reparo: o sistema não vai fingir.
+
+Envie uma unidade de serviço pelo painel Manutenção preditiva para conduzir a ordem pelo reparo e pela verificação. A máquina fica bloqueada até que o reinício controlado seja confirmado, o desgaste seja reduzido e ela informe que está pronta.
+
+Cada transição de fase fica registrada. Uma barra de progresso não pode alegar recuperação enquanto o modelo de produção ainda considera a máquina crítica.`,
     predictiveMaintenanceSeeInAction:
       'Manutenção preditiva\nRastreabilidade da manutenção no SCADA',
     // batch-quality
@@ -279,7 +291,13 @@ export const knowledgeStoreMessages = defineMessages({
       'A destinação de qualidade acompanha exatamente os lotes produzidos e os lotes de origem.',
     batchQualityBrief:
       'Retenções de lote isolam o material afetado. Certificação vencida, contaminação não resolvida ou resultado de laboratório reprovado também podem bloquear toda a expedição.',
-    batchQualityArticle: `## Decisões de qualidade delimitadas\n\nUm teste de qualidade identifica o lote, os lotes de origem, o equipamento, o tipo de teste, as medições e quem o solicitou. Uma retenção de lote interrompe a expedição do material suspeito enquanto o restante da linha continua funcionando. Um reteste aprovado libera o escopo investigado. Um recolhimento isola apenas o que precisa ser isolado.\n\nA certificação, a contaminação não resolvida e o resultado de laboratório mais recente são verificações separadas de expedição para toda a planta. Liberar um lote não resolve essas condições. Resolva-as pelos controles do CQ antes do carregamento.\n\nIsso informa mais do que uma única nota de qualidade que sobe ou desce. A nota continua útil para tendências, mas os registros de genealogia e de destinação trazem as evidências de que você realmente precisa para agir.`,
+    batchQualityArticle: `## Decisões de qualidade delimitadas
+
+Um teste de qualidade identifica o lote, os lotes de origem, o equipamento, o tipo de teste, as medições e quem o solicitou. Uma retenção de lote interrompe a expedição do material suspeito enquanto o restante da linha continua funcionando. Um reteste aprovado libera o escopo investigado. Um recolhimento isola apenas o que precisa ser isolado.
+
+A certificação, a contaminação não resolvida e o resultado de laboratório mais recente são verificações separadas de expedição para todo o moinho. Liberar um lote não resolve essas condições. Resolva-as pelos controles do CQ antes do carregamento.
+
+Isso informa mais do que uma única nota de qualidade que sobe ou desce. A nota continua útil para tendências, mas os registros de genealogia e de destinação trazem as evidências de que você realmente precisa para agir.`,
     batchQualitySeeInAction:
       'Genealogia dos lotes na Visão geral\nRastreabilidade da qualidade no SCADA',
     // autonomous-logistics
@@ -304,15 +322,29 @@ export const knowledgeStoreMessages = defineMessages({
       'Observe onde o material fica esperando antes de aumentar a velocidade da linha.',
     bottlenecksAndBuffersBrief:
       'Um moinho mais rápido só ajuda quando o plansifter, a ensacadeira e a doca de carga conseguem receber o que ele produz. Siga a fila para encontrar a etapa limitante.',
-    bottlenecksAndBuffersArticle: `## Siga o material que espera\n\nComece pelo pedido ativo na Visão geral. O bloqueio e a próxima ação dele indicam se a linha precisa de grão, de processamento, de uma destinação de qualidade, de carregamento ou de saída. O espaço de trabalho de processo do SCADA mostra o livro-razão de material e o estado da expedição.\n\nUm estoque intermediário dá à etapa seguinte tempo para alcançar o ritmo. Armazenamento cheio ou um lote retido podem parar o avanço mesmo quando o maquinário está saudável. Aumentar a velocidade antes de resolver essa restrição acrescenta trabalho sem concluir a entrega do cliente.\n\nMudar a receita seleciona novo grão nas válvulas dos silos. O grão e o produto em moagem que já estão dentro da linha terminam com o tipo de produto e os registros de rastreabilidade originais. Deixe esse trabalho escoar; uma mudança de receita não transforma farinha já produzida em fubá.\n\nTente mudar um controle de cada vez. Observe a etapa seguinte e os quilos liberados e depois verifique se a massa expedida do pedido realmente aumenta. Um transportador em movimento, sozinho, não é evidência suficiente de um pedido concluído.`,
+    bottlenecksAndBuffersArticle: `## Siga o material que espera
+
+Comece pelo pedido ativo na Visão geral. O bloqueio e a próxima ação dele indicam se a linha precisa de grão, de processamento, de uma destinação de qualidade, de carregamento ou de saída. A área de trabalho SCADA, em Processo, mostra o livro-razão de material e o estado da expedição.
+
+Um estoque intermediário dá à etapa seguinte tempo para alcançar o ritmo. Armazenamento cheio ou um lote retido podem parar o avanço mesmo quando o maquinário está saudável. Aumentar a velocidade antes de resolver essa restrição acrescenta trabalho sem concluir a entrega do cliente.
+
+Mudar a receita seleciona novo grão nas válvulas dos silos. O grão e o produto em moagem que já estão dentro da linha terminam com o tipo de produto e os registros de rastreabilidade originais. Deixe esse trabalho escoar; uma mudança de receita não transforma farinha já produzida em fubá.
+
+Tente mudar um controle de cada vez. Observe a etapa seguinte e os quilos liberados e depois verifique se a massa expedida do pedido realmente aumenta. Um transportador em movimento, sozinho, não é evidência suficiente de um pedido concluído.`,
     bottlenecksAndBuffersSeeInAction:
-      'Compromisso na Visão geral\nEspaço de trabalho de Processo do SCADA',
+      'Compromisso na Visão geral\nÁrea de trabalho SCADA: Processo',
     // resource-tradeoffs
     resourceTradeoffsTitle: 'Energia, desperdício e produção útil',
     resourceTradeoffsTooltip: 'Compare os custos de operação com os quilos liberados e entregues.',
     resourceTradeoffsBrief:
       'Velocidade tem custo. Compare energia, desperdício e atraso com a farinha útil que chega ao cliente.',
-    resourceTradeoffsArticle: `## Deixe o custo-benefício visível\n\nA campanha contabiliza energia, automação, desperdício, manutenção, atrasos na doca e entregas atrasadas. A receita vem das expedições creditadas aos clientes. O balanço do turno coloca esses custos ao lado dos quilos expedidos e dos riscos em aberto.\n\nUm setpoint de linha mais baixo pode dar folga para o equipamento restrito a jusante se recuperar. Esperar também põe em risco o prazo do pedido. Compare os dois efeitos em vez de tratar a velocidade máxima como objetivo.\n\nUse um desafio de recuperação para observar uma interrupção delimitada de energia, embalagem ou controle. Leia a consequência de cada resposta antes de escolhê-la. A qualidade e ocorrências graves não resolvidas limitam a nota do turno mesmo quando a margem financeira é positiva. Estas são contas do simulador, não a tarifa de um moinho real nem um certificado de segurança de alimentos.`,
+    resourceTradeoffsArticle: `## Deixe o custo-benefício visível
+
+A campanha contabiliza energia, automação, desperdício, manutenção, atrasos na doca e entregas atrasadas. O faturamento vem das expedições já contabilizadas para os clientes. O balanço do turno coloca esses custos ao lado dos quilos expedidos e dos riscos em aberto.
+
+Um setpoint de linha mais baixo pode dar folga para o gargalo a jusante se recuperar. Esperar também põe em risco o prazo do pedido. Compare os dois efeitos em vez de tratar a velocidade máxima como objetivo.
+
+Use um desafio de recuperação para observar uma interrupção delimitada de energia, embalagem ou controle. Leia a consequência de cada resposta antes de escolhê-la. A qualidade e ocorrências graves não resolvidas limitam a nota do turno mesmo quando a margem financeira é positiva. Estas são contas do simulador, não a tarifa de um moinho real nem um certificado de segurança de alimentos.`,
     resourceTradeoffsSeeInAction:
       'Desafios de recuperação na Visão geral\nBalanço do turno\nRitmo da linha no painel de energia',
     // community-commitments
@@ -337,7 +369,13 @@ export const knowledgeStoreMessages = defineMessages({
       'Cada decisão traz observações, premissas, alternativas e o efeito esperado.',
     autonomousEvidenceBrief:
       'A autonomia é confiável quando você pode perguntar o porquê. Cada decisão traz suas evidências.',
-    autonomousEvidenceArticle: `## Autonomia legível\n\nConfiança exige transparência. Cada decisão autônoma registra sua telemetria, o horário, as premissas, as alternativas, o efeito esperado e os equipamentos no escopo. Você sempre pode perguntar por quê.\n\nO registro de reprodução amostra o estado das máquinas, os alertas e as posições dos veículos sem credenciais nem dados pessoais. Os comandos ficam armazenados separados dos quadros, para que uma revisão consiga distinguir o que aconteceu daquilo que o solicitou.\n\nO nível de confiança vem sempre acompanhado do raciocínio. Quando as evidências não justificam uma intervenção, o sistema se mantém estável em vez de adivinhar.`,
+    autonomousEvidenceArticle: `## Autonomia legível
+
+Confiança exige transparência. Cada decisão autônoma registra sua telemetria, o horário, as premissas, as alternativas, o efeito esperado e os equipamentos no escopo. Você sempre pode perguntar por quê.
+
+O registro de reprodução amostra o estado das máquinas, os alertas e as posições dos veículos sem credenciais nem dados pessoais. Os comandos ficam armazenados separados dos quadros, para que uma revisão consiga distinguir o que aconteceu daquilo que o solicitou.
+
+Cada cartão diz se foi escrito por uma regra ou por um modelo e apresenta o raciocínio. Quando nada está errado no moinho, as regras deixam a linha como está.`,
     autonomousEvidenceSeeInAction: 'Parceiro de IA\nReprodução da decisão',
     categoryMilling: 'Como a farinha é moída',
     // milling-cleaning-tempering
@@ -348,7 +386,7 @@ export const knowledgeStoreMessages = defineMessages({
       'Antes da moagem, o trigo é limpo de metal, pedras e outras sementes e depois condicionado: recebe água e descansa, para que o farelo fique mais resistente e o endosperma, mais macio.',
     millingCleaningTemperingArticle: `## Antes da primeira quebra\n\nO trigo chega ao moinho trazendo coisas que não podem chegar aos rolos. A limpeza as retira por etapas: um separador magnético remove ferro e aço, peneiras removem pedras e gravetos, correntes de ar levam as impurezas mais leves, separadores de discos removem cevada, aveia e outras sementes, e uma despontadeira esfrega o que ainda resta no grão.\n\nDepois, o trigo limpo é condicionado. Adiciona-se água para elevar a umidade a aproximadamente 15%, e o grão descansa de 2 a 24 horas para que a água penetre no grão. Os trigos moles precisam de menos água e de menos tempo que os duros.\n\nO condicionamento torna o farelo mais resistente, de modo que ele se solta em flocos grandes em vez de se fragmentar na farinha, e amacia o endosperma, que então se reduz com mais facilidade nos rolos.\n\n## Neste moinho\n\nEste moinho condiciona cada lote a aproximadamente 15% a partir da leitura do recebimento e o deixa descansar por 2 horas, o descanso mais curto dessa faixa. Em um ano agrícola úmido, o trigo chega acima da meta, e uma vez por turno o parceiro de IA pergunta se deve secá-lo antes. O trigo seco é moído sem a perda de qualidade do ano úmido; a secagem é paga em energia, e o trigo seco chega aos rolos depois do descanso de 2 horas.`,
     millingCleaningTemperingSeeInAction:
-      'Corte do silo\nEspaço de trabalho de Processo do SCADA\nParceiro de IA, Decisões: Condicionamento (anos agrícolas úmidos)',
+      'Corte do silo\nÁrea de trabalho SCADA: Processo\nParceiro de IA, Decisões: Condicionamento (anos agrícolas úmidos)',
     // milling-break-reduction
     millingBreakReductionTitle: 'Quebra e redução',
     millingBreakReductionTooltip:
@@ -356,14 +394,14 @@ export const knowledgeStoreMessages = defineMessages({
     millingBreakReductionBrief:
       'Os rolos estriados de quebra cortam o grão e separam o endosperma do farelo. Depois, os rolos lisos de redução moem esse endosperma, etapa por etapa, até virar farinha.',
     millingBreakReductionArticle: `## Dois tipos de rolo\n\nNo sistema de quebra, pares de rolos estriados (corrugados) abrem o grão aos poucos por cisalhamento, em vez de pulverizá-lo. Depois de cada par, o produto é peneirado: o mais fino sai como farinha e o mais grosso segue para a quebra seguinte, de estrias mais finas e com a abertura entre os rolos mais fechada.\n\nOs dois rolos de um par giram a velocidades diferentes, e a razão entre a velocidade do rolo rápido e a do lento é o diferencial. A patente de um fabricante coloca os rolos de quebra tipicamente entre {breakLow} e {breakHigh} para 1, aponta {breakBest} para 1 como a melhor razão para seus rolos de quebra e coloca os rolos lisos entre {reductionLow} e {reductionHigh} para 1. O par estriado no corte do moinho de rolos gira a {breakBest} para 1.\n\nNo sistema de redução, as semolinas purificadas passam entre rolos lisos, cada par mais fechado que o anterior, e a farinha é peneirada depois de cada um. Algumas partículas passam por apenas um rolo de quebra e um de redução; as mais próximas do farelo e do gérmen passam por vários. Aumentar o diferencial nos rolos lisos aumenta o amido danificado, a absorção de água e a energia de moagem, e piora as cinzas e a cor da farinha.`,
-    millingBreakReductionSeeInAction: 'Corte do moinho de rolos\nAndar de moagem',
+    millingBreakReductionSeeInAction: 'Corte do moinho de rolos\nSetor de moagem',
     // milling-purifiers
     millingPurifiersTitle: 'Sassores (purificadores)',
     millingPurifiersTooltip: 'Ar e peneiras retiram o farelo fino das semolinas.',
     millingPurifiersBrief:
       'Entre os rolos de quebra e os de redução, os sassores peneiram de novo as semolinas enquanto correntes de ar levam o farelo pequeno e leve, e o endosperma mais limpo segue para ser moído.',
-    millingPurifiersArticle: `## Limpando as semolinas\n\nOs rolos de quebra deixam uma mistura. Pedaços grossos de endosperma, chamados semolinas, saem com pequenos flocos de farelo no meio, alguns ainda presos a eles. Plansifters e sassores separam esse produto por tamanho de partícula e densidade.\n\nNo sassor, as semolinas são peneiradas enquanto correntes de ar levam as partículas pequenas e leves de farelo. As semolinas purificadas seguem para os rolos lisos de redução.\n\nIsso importa porque o farelo concentra a maior parte das cinzas. O farelo que fica nas semolinas é moído junto com a farinha, onde aparece como mais cinzas e uma cor mais escura.`,
-    millingPurifiersSeeInAction: 'Corte do plansifter\nAndar de moagem',
+    millingPurifiersArticle: `## Limpando as semolinas\n\nOs rolos de quebra deixam uma mistura. Pedaços grossos de endosperma, chamados semolinas, saem com pequenos flocos de farelo no meio, alguns ainda presos a eles. Plansifters e sassores separam esse produto por tamanho de partícula e densidade.\n\nNo sassor, as semolinas são peneiradas enquanto correntes de ar levam as partículas pequenas e leves de farelo. As semolinas purificadas seguem para os rolos lisos de redução.\n\nIsso importa porque o farelo concentra a maior parte das cinzas. O farelo que fica nas semolinas é moído junto com a farinha, onde aparece como mais cinzas e uma cor mais escura.\n\nEm inglês, as semolinas se chamam middlings. O comércio de ração usa a mesma palavra para outra coisa: um subproduto do moinho, vendido para alimentação animal.`,
+    millingPurifiersSeeInAction: 'Corte do plansifter\nSetor de moagem',
     // milling-extraction-ash
     millingExtractionAshTitle: 'Taxa de extração e cinzas',
     millingExtractionAshTooltip: 'Quanta farinha o trigo rende e quanto farelo veio junto.',
@@ -407,8 +445,14 @@ export const knowledgeStoreMessages = defineMessages({
     millingDustExplosionsTitle: 'Explosões de poeira',
     millingDustExplosionsTooltip: 'Poeira de farinha em nuvem, confinada e inflamada, explode.',
     millingDustExplosionsBrief:
-      'A poeira de farinha queima. Levantada em nuvem dentro de um equipamento ou de uma sala e inflamada, ela explode, e a onda de choque pode levantar a poeira assentada em explosões mais fortes em seguida.',
-    millingDustExplosionsArticle: `## Por que um moinho se mantém limpo\n\nA farinha é uma poeira explosiva. Poeira fina suspensa no ar na concentração certa, dentro de um equipamento ou de um prédio, explode violentamente quando inflamada; ao ar livre, pode queimar como uma bola de fogo. A faísca pode ser tão pequena quanto a eletricidade estática de tirar uma blusa de fibra sintética.\n\nUma explosão de poeira precisa de cinco coisas ao mesmo tempo: combustível, uma fonte de ignição, oxigênio, uma nuvem de poeira e confinamento. Uma primeira explosão pode levantar a poeira assentada no chão e nas saliências e inflamá-la, e uma primeira explosão fraca pode desencadear explosões secundárias muito fortes. Nas ocorrências catastróficas estudadas pelo Board, as explosões secundárias causaram grande parte dos danos e das vítimas. O US Chemical Safety Board cita o alerta da NFPA de que mais de 1/32 de polegada de poeira sobre 5 por cento da superfície de uma sala é um risco significativo de explosão.\n\nPor isso, um moinho veda seus vazamentos, limpa com um aspirador central aterrado em vez de vassouras ou ar comprimido, mantém as superfícies a no máximo 200 °C, aterra suas partes metálicas e os caminhões-tanque de entrega, e equipa silos e elevadores de canecas com alívio de explosão. Nos EUA, os moinhos de farinha seguem a norma de instalações de manuseio de grãos da OSHA, de 1987, à qual o Chemical Safety Board atribui a redução do número e da gravidade das explosões de poeira de grãos.`,
+      'A poeira de farinha queima. Levantada em nuvem dentro de um equipamento ou de uma sala e inflamada, ela explode, e a onda de choque pode levantar a poeira assentada e causar explosões mais fortes em seguida.',
+    millingDustExplosionsArticle: `## Por que um moinho se mantém limpo
+
+A farinha é uma poeira explosiva. Poeira fina suspensa no ar na concentração certa, dentro de um equipamento ou de um prédio, explode violentamente quando inflamada; ao ar livre, pode queimar como uma bola de fogo. A faísca pode ser tão pequena quanto a eletricidade estática de tirar uma blusa de fibra sintética.
+
+Uma explosão de poeira precisa de cinco coisas ao mesmo tempo: combustível, uma fonte de ignição, oxigênio, uma nuvem de poeira e confinamento. Uma primeira explosão pode levantar a poeira assentada no chão e nas saliências e inflamá-la, e uma primeira explosão fraca pode desencadear explosões secundárias muito fortes. Nas ocorrências catastróficas estudadas pelo Conselho de Segurança Química dos EUA (CSB), as explosões secundárias causaram grande parte dos danos e das vítimas. O CSB cita o alerta da NFPA de que mais de 1/32 de polegada de poeira sobre 5 por cento da superfície de uma sala é um risco significativo de explosão.
+
+Por isso, um moinho veda seus vazamentos, limpa com um aspirador central aterrado em vez de vassouras ou ar comprimido, mantém as superfícies a no máximo 200 °C, aterra suas partes metálicas e os caminhões-tanque de entrega, e equipa silos e elevadores de canecas com alívio de explosão. Nos EUA, os moinhos de farinha seguem a norma de instalações de manuseio de grãos da OSHA, de 1987, à qual o CSB atribui a redução do número e da gravidade das explosões de poeira de grãos.`,
     millingDustExplosionsSeeInAction: 'Painel de segurança\nManutenção preditiva',
   },
 });

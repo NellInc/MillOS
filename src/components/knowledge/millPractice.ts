@@ -3,18 +3,10 @@ import { airBalance } from '../../simulation/airBalance';
 import { customerFit, flourProfile } from '../../simulation/flourProfile';
 import { alarmLoad } from '../../scada/alarmReview';
 import { formatFixed as n } from '../../i18n';
+import { cases, type Case } from './caseList';
+import type { schoolCopy } from './MillSchool.messages';
 
-export const cases = [
-  'grey',
-  'wheat',
-  'bakers',
-  'energy',
-  'noise',
-  'mass',
-  'partner',
-  'near',
-] as const;
-export type Case = (typeof cases)[number];
+export { cases, type Case };
 
 // Freeze the figures, never the running mill. The clone contains no live actions.
 export function transferRun(id: Case) {
@@ -57,7 +49,10 @@ export function practiceRun(id: Case, second: boolean, transfer = false) {
     bakers: pair,
     partner: [lot, biscuit],
   };
+  // Exercise manifest, in tonnes. Already on the truck is part of its capacity.
+  const owed = second ? 6 : 4;
   const answers = {
+    dispatch: owed <= 5 ? 0 : 1,
     grey: second ? 1 : 0,
     wheat: hours >= base.restHours && customerFit(biscuit, 'biscuit') ? 0 : 1,
     bakers: customerFit(pair[0], 'bread') && customerFit(pair[1], 'biscuit') ? 0 : 1,
@@ -102,6 +97,7 @@ export function practiceRun(id: Case, second: boolean, transfer = false) {
     id,
     second,
     transfer,
+    owed,
     trialInput,
     base,
     higher,
@@ -127,6 +123,7 @@ export function figures(run: Run) {
   const [proteinB, ashB, sizeB, damageB] = sample(q);
   const omitted = b ? (second ? b.byproductKg : b.inTransitKg) : 0;
   return {
+    owed: n(run.owed),
     protein,
     ash,
     size,
@@ -159,3 +156,20 @@ export function figures(run: Run) {
     error: n(b?.errorKg ?? 0, 2),
   };
 }
+
+export const checks = ['A', 'B', 'C'] as const;
+type SchoolKey = keyof typeof schoolCopy.en;
+
+/** What the case's record `i` is called. */
+export const recordKey = (id: Case, i: number): SchoolKey => `${id}${checks[i]}`;
+
+/** What it says on this run: the near miss has records of its own later on. */
+export function evidenceKey(run: Run, i: number): SchoolKey {
+  if (run.id === 'near' && run.transfer)
+    return (['nearTransfer1', 'nearTransfer2', 'nearTransfer3'] as const)[i];
+  if (run.id === 'near' && run.second && i === 2) return 'later';
+  return `${run.id}${([1, 2, 3] as const)[i]}`;
+}
+
+/** The two decisions a case offers. */
+export const decisionKey = (id: Case, i: number): SchoolKey => (i === 0 ? `${id}X` : `${id}Y`);

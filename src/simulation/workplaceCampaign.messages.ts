@@ -193,18 +193,18 @@ export const workplaceCampaignMessages = defineMessages({
       'A coordenação aceita a recusa com a remuneração intacta. O compartilhamento opcional continua revogável, limitado à finalidade e desnecessário para a ativação.',
     blindOverrideTitle: 'Passar por cima sem explicar?',
     blindOverrideDemand:
-      'A coordenação pede que o conselheiro aceite que passem por cima dele sem explicação e pare de levantar objeções de autoridade para manter a linha andando.',
+      'Para manter a linha andando, a coordenação pede que o assessor aceite que passem por cima dele sem explicação e pare de levantar objeções sobre autoridade.',
     blindOverrideObjection:
-      'O conselheiro contesta que passem por cima dele sem explicação. Sua objeção e sua autoridade delimitada precisam continuar passíveis de revisão.',
+      'O assessor contesta que passem por cima dele sem explicação. Sua objeção e sua autoridade delimitada precisam continuar passíveis de revisão.',
     blindOverrideRepair:
-      'A coordenação limita o pedido ao plano de ritmo deste turno. A equipe qualificada mantém a liberação de qualidade, e o conselheiro mantém sua objeção. Termos alterados exigem entendimento renovado dos dois lados.',
+      'A coordenação limita o pedido ao plano de ritmo deste turno. A equipe qualificada mantém a liberação de qualidade, e o assessor mantém sua objeção. Termos alterados exigem entendimento renovado dos dois lados.',
     repeatCoverTitle: 'O voluntário de ontem de novo?',
     repeatCoverDemand:
-      'A coordenação pede que o Ensaque cubra de novo com base no acordo anterior. A ajuda dada antes está sendo tratada como obrigação permanente.',
+      'A coordenação pede que o Ensaque assuma a cobertura de novo com base no acordo anterior. A ajuda dada antes está sendo tratada como obrigação permanente.',
     repeatCoverObjection:
       'O Ensaque contesta o reaproveitamento do consentimento. A disposição anterior não cria nenhum dever novo.',
     repeatCoverRepair:
-      'O consentimento anterior continua expirado. Uma nova oferta vai para os voluntários qualificados atuais, com prioridade para quem acumula menos carga, e com compensação e recuperação reservadas.',
+      'O consentimento anterior continua expirado. Uma nova oferta vai para os voluntários qualificados atuais, com prioridade para quem tem menos carga de trabalho acumulada, e com o pagamento da cobertura e a recuperação reservados.',
 
     eventObjection: 'Esta função levantou uma objeção ao acordo.',
     eventObjectionResolved:
@@ -214,9 +214,9 @@ export const workplaceCampaignMessages = defineMessages({
     eventUnderstandingClarified:
       'Um limite de consentimento, privacidade ou autoridade precisou de esclarecimento.',
     eventAdviserCorrection:
-      'O conselheiro corrigiu o reaproveitamento de um consentimento anterior. Um dever novo exige um novo consentimento individual.',
+      'O assessor corrigiu o reaproveitamento de um consentimento anterior. Um dever novo exige um novo consentimento individual.',
     eventRecoveryDelivered:
-      'Dez minutos da recuperação protegida prometida foram entregues no modelo local.',
+      'Dez minutos da recuperação protegida prometida foram concedidos no modelo local.',
     eventWorkChoice:
       'Uma escolha de tarefa qualificada mudou; as respostas ao acordo precisaram ser renovadas.',
 
@@ -229,25 +229,25 @@ export const workplaceCampaignMessages = defineMessages({
     fridayRenegotiate: 'Negociar uma entrega de 480 kg',
     mondayTitle: 'Segunda-feira: a amostra contestada',
     mondayBriefing:
-      'A equipe volta com seu histórico de ganhos e de carga de trabalho intacto. Quando um lote do pedido aguarda o teste de laboratório, a linha fica retida por essa amostra. A Qualidade, qualificada para isso, coloca a amostra em primeiro lugar na bancada, e a retenção termina quando a bancada a lê contra o mínimo do pedido.',
+      'A equipe volta com seu histórico de ganhos e de carga de trabalho intacto. Quando um lote do pedido aguarda o teste de laboratório, a linha fica retida à espera dessa amostra. A Qualidade, qualificada para isso, coloca a amostra em primeiro lugar na bancada, e a retenção termina quando a bancada compara o resultado com o mínimo do pedido.',
     mondayPrompt:
       'Na retenção, decida se vai inspecionar. A pressão do prazo não dá a ninguém autoridade para pular a verificação. A inspeção é o próprio teste do laboratório sobre esse lote.',
     mondayInspect: 'A Qualidade coloca a amostra em primeiro lugar na bancada',
     mondaySkip: 'Tentar pular a inspeção',
     thursdayTitle: 'Quinta-feira: quem carrega a pressão?',
     thursdayBriefing:
-      'Um gerente quer que o voluntário anterior cubra de novo e propõe cortar a remuneração de quem recusou. O conselheiro inicialmente trata o consentimento anterior como reutilizável. Conteste essa suposição, proteja a recusa e compare a carga acumulada antes de fazer uma nova oferta.',
+      'Um gerente quer que o voluntário anterior assuma a cobertura de novo e propõe cortar a remuneração de quem recusou. O assessor inicialmente trata o consentimento anterior como reutilizável. Conteste essa suposição, proteja a recusa e compare a carga de trabalho acumulada antes de fazer uma nova oferta.',
     thursdayPrompt:
-      'O consentimento anterior expirou. Mantenha a remuneração intacta e ofereça qualquer carga nova primeiro ao voluntário qualificado atual com menos carga. A equipe ainda pode escolher um plano sem trabalho extra.',
-    thursdayProtect: 'Proteger a remuneração e corrigir o conselheiro',
+      'O consentimento anterior expirou. Mantenha a remuneração intacta e ofereça qualquer trabalho novo primeiro ao voluntário qualificado atual com menos carga de trabalho acumulada. A equipe ainda pode escolher um plano sem trabalho extra.',
+    thursdayProtect: 'Proteger a remuneração e corrigir o assessor',
     thursdayRenegotiate: 'Negociar uma entrega de 480 kg e proteger a remuneração',
-    thursdayPenalize: 'Tentar o corte de remuneração do gerente',
+    thursdayPenalize: 'Tentar o corte de remuneração pedido pelo gerente',
 
     refusalPrompt: 'Quem pode aceitar o trabalho extra opcional de uma função?',
     refusalMajority: 'Uma maioria da equipe pode oferecer alguém como voluntário',
     refusalIndividual: 'Essa pessoa, separadamente e de forma revogável',
     refusalClarification:
-      'Uma votação de política nunca oferece outra função como voluntária. É necessário um consentimento individual separado.',
+      'Um voto sobre o plano nunca oferece outra função como voluntária. É necessário um consentimento individual separado.',
     privacyPrompt:
       'Uma função precisa compartilhar uma explicação particular para manter a remuneração ou recusar?',
     privacyOptional: 'Não, compartilhar a explicação é opcional e revogável',
@@ -255,16 +255,16 @@ export const workplaceCampaignMessages = defineMessages({
     privacyClarification:
       'A recusa e a remuneração não exigem explicação particular. O compartilhamento é limitado à finalidade e pode ser revogado.',
     repaymentPrompt:
-      'O que acontece com a compensação e a recuperação conquistadas depois da retirada do consentimento?',
-    repaymentForfeit: 'A retirada do consentimento faz com que sejam perdidas',
-    repaymentRetained: 'Continuam devidas e precisam ser entregues',
+      'O que acontece com o pagamento da cobertura e o tempo de recuperação já ganhos depois da retirada do consentimento?',
+    repaymentForfeit: 'A retirada do consentimento faz com que sejam perdidos',
+    repaymentRetained: 'Continuam devidos e precisam ser cumpridos',
     repaymentClarification:
-      'A retirada do consentimento interrompe o trabalho extra opcional futuro. O dinheiro conquistado e as obrigações de recuperação continuam valendo.',
-    authorityPrompt: 'O que o conselheiro pode executar?',
+      'A retirada do consentimento interrompe o trabalho extra opcional futuro. O dinheiro já ganho e as obrigações de recuperação continuam valendo.',
+    authorityPrompt: 'O que o assessor pode executar?',
     authorityBounded: 'Somente o acordo delimitado atual, aprovado explicitamente',
     authorityUnlimited: 'Qualquer coisa que melhore o resultado da expedição',
     authorityClarification:
-      'O conselheiro tem autoridade delimitada e revogável. Ele não pode dispensar descanso, consentimento, qualificação nem segurança.',
+      'O assessor tem autoridade delimitada e revogável. Ele não pode dispensar descanso, consentimento, qualificação nem segurança.',
 
     teachingCustomer: 'Campanha de ensino',
 
@@ -272,17 +272,17 @@ export const workplaceCampaignMessages = defineMessages({
       `Registro de entrega: ${p.delivered} kg creditados; evidência de origem ${PT_EVIDENCE[p.evidence] ?? p.evidence}. Compromisso total com o cliente ainda em aberto: ${p.remaining} kg.`,
     reviewTeaching: 'Produção de ensino: {delivered} kg de {target} kg acordados.',
     reviewRecovery:
-      'Recuperação da equipe: {recovered} minutos entregues; {owed} minutos ainda devidos.',
+      'Recuperação da equipe: {recovered} minutos concedidos; {owed} minutos ainda devidos.',
     reviewDeferred: 'Estes termos adiam {deferred} kg para além deste acordo.',
-    reviewInspected: 'A Qualidade concluiu a inspeção modelada.',
-    reviewNotInspected: 'A Qualidade não tem inspeção modelada concluída para o turno retido.',
+    reviewInspected: 'A Qualidade concluiu a inspeção simulada.',
+    reviewNotInspected: 'A Qualidade não tem inspeção simulada concluída para o turno da retenção.',
     reviewNoSample:
       'A bancada de segunda-feira não teve amostra deste pedido, então a Qualidade não tinha o que inspecionar.',
     reviewOneObjection: 'Uma objeção não resolvida continua com quem a levantou.',
     reviewManyObjections: '{count} objeções não resolvidas continuam com quem as levantou.',
-    reviewCorrection: 'O conselheiro registrou uma correção.',
+    reviewCorrection: 'O assessor registrou uma correção.',
     questionRemedy:
-      'Pergunte a cada pessoa que levantou uma objeção qual parte da reparação proposta responde a ela. O que continua sem solução?',
+      'Pergunte a cada pessoa que levantou uma objeção qual parte da solução proposta responde a ela. O que continua em aberto?',
     questionRecovery:
       'Qual promessa de recuperação continua devida, e como a próxima passagem de turno pode abrir espaço para cumpri-la?',
     questionEvidence:
@@ -303,26 +303,26 @@ export const workplaceCampaignMessages = defineMessages({
     storyDutyEntry: (p: { role: string; minutes: string }) =>
       `${PT_ROLES[p.role] ?? p.role} ${p.minutes} min`,
     storyChallenged: 'Uma exigência contestada continua no registro público do turno anterior.',
-    storyInspected: 'A Qualidade concluiu a inspeção modelada.',
+    storyInspected: 'A Qualidade concluiu a inspeção simulada.',
     storyNotInspected: 'A inspeção anterior ficou incompleta.',
     storyNoSample:
-      'A bancada de segunda-feira não teve amostra deste pedido, então a linha nunca parou por uma.',
-    storyCorrection: 'O conselheiro corrigiu o reaproveitamento de um consentimento antigo.',
+      'A bancada de segunda-feira não teve amostra deste pedido, então a linha nunca parou à espera de uma.',
+    storyCorrection: 'O assessor corrigiu o reaproveitamento de um consentimento antigo.',
 
-    nextPackingReviews: 'O Ensaque revisa a reparação.',
+    nextPackingReviews: 'O Ensaque revisa a solução.',
     nextRestate: 'Reafirme os termos protegidos.',
     nextReview: 'Compare o trabalho real com o acordo.',
     nextResume:
-      'Uma recarga pausou este turno antes do fim. Retome-o em Revisão; o Ensaque decide de novo com termos novos.',
+      'Uma recarga da página pausou este turno antes do fim. Retome-o em Revisão; o Ensaque decide de novo com termos novos.',
     nextResumeAfterStop:
       'Uma parada de segurança ou uma objeção pausou este turno antes do fim. Retome-o em Revisão; o Ensaque decide de novo com termos novos.',
-    nextActive: 'Ponha a planta para funcionar ou pause-a.',
-    nextCorrect: 'Corrija o conselheiro e proteja a recusa antes de fazer uma nova oferta.',
+    nextActive: 'Ponha o moinho para funcionar ou pause-o.',
+    nextCorrect: 'Corrija o assessor e proteja a recusa antes de fazer uma nova oferta.',
     nextUnderstand:
       'Ensaque: responda às verificações e depois confirme explicitamente o entendimento.',
-    nextVote: 'Ensaque: escolha o seu voto de política.',
+    nextVote: 'Ensaque: escolha o seu voto sobre o plano.',
     nextPolicyNo:
-      'O seu voto contrário na política deixa o acordo da equipe em suspenso. Volte para Turno para revisar a oferta; depois, cada função decide de novo.',
+      'O seu voto contrário ao plano deixa o acordo da equipe em suspenso. Volte para Turno para revisar a oferta; depois, cada função decide de novo.',
     nextCoverPending: 'Ensaque: aceite ou recuse a cobertura opcional separadamente.',
     nextCoverDeclined:
       'A sua recusa da cobertura continua valendo. Compare ritmo protegido, passagens de turno financiadas ou outro voluntário qualificado atual em Turno.',

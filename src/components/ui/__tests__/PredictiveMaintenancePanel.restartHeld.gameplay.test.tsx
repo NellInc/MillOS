@@ -48,8 +48,32 @@ describe('A requested restart held by a facility stop', () => {
     act(() => setLocale('pt-BR'));
     expect(
       screen.getByText(
-        'Reinício controlado na fila: ele ocorre assim que a parada da unidade for liberada'
+        'Reinício controlado na fila: ele ocorre assim que a parada do moinho for encerrada'
       )
     ).toBeVisible();
+  });
+
+  // A cleared stop still holds it until RESTART LINE (D13), and the card said only "queued".
+  it('names RESTART LINE once the stop is clear and the line still waits', () => {
+    const before = useGameSimulationStore.getState().preEmergencyMachineStatuses;
+    useGameSimulationStore.setState({
+      emergencyActive: false,
+      preEmergencyMachineStatuses: new Map([['rm-102', 'running']]),
+    });
+    try {
+      render(<PredictiveMaintenancePanel />);
+      expect(
+        screen.getByText('Controlled restart queued: it runs after RESTART LINE')
+      ).toBeVisible();
+      act(() => setLocale('pt-BR'));
+      expect(
+        screen.getByText('Reinício controlado na fila: ele ocorre depois de REINICIAR LINHA')
+      ).toBeVisible();
+      act(() => useGameSimulationStore.setState({ preEmergencyMachineStatuses: new Map() }));
+      act(() => setLocale('en'));
+      expect(screen.getByText('Controlled restart queued')).toBeVisible();
+    } finally {
+      act(() => useGameSimulationStore.setState({ preEmergencyMachineStatuses: before }));
+    }
   });
 });

@@ -6,9 +6,21 @@ import {
   getFlourPalletGeometry,
   getFlourSackMaterial,
   PALLET_PRINT_ALPHA_TEST,
-  PALLET_SACK_LAYOUT,
 } from '../../utils/flourSacks';
+import {
+  LOADED_PALLET_HEIGHT,
+  LOAD_SCALE,
+  PALLET_HEIGHT,
+  PALLET_LIFT,
+} from '../../constants/palletLoad';
+import {
+  getMillPalletSacks,
+  getMillSackMaterial,
+  type MillSackProduct,
+} from '../../utils/millSack';
 import { applyWorldSurface } from '../../utils/worldSurface';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { getClingFilmGeometry, getClingFilmMaterial } from './clingFilm';
 
 /**
  * WORKING LOAD-HANDLING PROPS.
@@ -24,45 +36,14 @@ import { applyWorldSurface } from '../../utils/worldSurface';
  * against vehicle paths without rendering.
  */
 
-/** The staged-pallet scale: 1.26 x 1.12 m pallets, as in the dispatch box. */
-export const LOAD_SCALE = 1.4;
-/**
- * The unit pallet runs y -0.06 to 0.06 (feet to deck), 0.9 x 0.8 in plan; the
- * sacks sit on its deck. Lifted 0.06 x scale, as in the dispatch box, its feet
- * stand on the floor.
- */
-const PALLET_LIFT = 0.06 * LOAD_SCALE;
-/** One empty pallet's height, and the deck top of a pallet on the floor. */
-export const PALLET_HEIGHT = 0.12 * LOAD_SCALE;
-/** Height of a full 12-sack load including its pallet. */
-export const LOADED_PALLET_HEIGHT =
-  PALLET_LIFT + (Math.max(...PALLET_SACK_LAYOUT.map((bag) => bag.position[1])) + 0.09) * LOAD_SCALE;
-
-/** Plan half-extents (x, z) of each prop in its own frame, metres. */
-export const LOADING_PROP_FOOTPRINT = {
-  pallet: [0.63, 0.56],
-  palletJack: [0.3, 0.95],
-  wheelChocks: [0.45, 0.2],
-  dockBoard: [0.8, 0.35],
-  spillKit: [0.4, 0.4],
-} as const;
-
-/**
- * Height of each prop's top above its own floor, metres, so a layout can be
- * checked as the camera sees it and not only in plan. The jack's is its tiller
- * grip (0.44 + 1.05 cos 0.38); the dock board's is its leaned top edge; a
- * stack's depends on its count (`palletStackHeight`).
- */
-export const LOADING_PROP_HEIGHT = {
-  load: LOADED_PALLET_HEIGHT,
-  palletJack: 1.42,
-  wheelChocks: 0.16,
-  dockBoard: 1.0,
-  spillKit: 0.975,
-} as const;
-
-/** Top of an `EmptyPalletStack` of `count` pallets. */
-export const palletStackHeight = (count: number) => PALLET_LIFT + (count - 0.5) * PALLET_HEIGHT;
+export {
+  LOADED_PALLET_HEIGHT,
+  LOADING_PROP_FOOTPRINT,
+  LOADING_PROP_HEIGHT,
+  LOAD_SCALE,
+  PALLET_HEIGHT,
+  palletStackHeight,
+} from '../../constants/palletLoad';
 
 const TIMBER = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -87,6 +68,8 @@ const TIMBER_WEATHERED = applyWorldSurface(
 );
 /** The weathered pallet timber, for instanced pallet stores elsewhere in the yard. */
 export const PALLET_TIMBER_WEATHERED = TIMBER_WEATHERED;
+/** The clean pallet timber, for the packing line's own store. */
+export const PALLET_TIMBER = TIMBER;
 const INK = FLOUR_STRIPE_MATERIAL.clone();
 INK.name = 'loading-prop-flour-ink';
 INK.color.set('#39352d');
@@ -502,28 +485,64 @@ interface PropProps {
   rotation?: number;
 }
 
+/** The film round a full load standing at `position`: B1's clings to its sacks. */
+export const LoadFilm: React.FC<{ position?: [number, number, number] }> = ({
+  position = [0, 0, 0],
+}) =>
+  useArtSwitch('B1') ? (
+    <group position={position}>
+      <mesh
+        geometry={getClingFilmGeometry()}
+        material={getClingFilmMaterial()}
+        position={[0, PALLET_LIFT, 0]}
+        scale={LOAD_SCALE}
+        renderOrder={2}
+        dispose={null}
+      />
+    </group>
+  ) : (
+    // ART B1: goes when B1 is on for good, with STRETCH_FILM_GEOMETRY and its material
+    <mesh
+      geometry={STRETCH_FILM_GEOMETRY}
+      material={STRETCH_FILM_MATERIAL}
+      position={position}
+      renderOrder={2}
+      dispose={null}
+    />
+  );
+
 /** A full 12-sack flour load on its pallet, optionally stretch-wrapped. */
-export const FlourLoad: React.FC<PropProps & { wrapped?: boolean }> = ({
-  position,
-  rotation = 0,
-  wrapped = true,
-}) => {
+export const FlourLoad: React.FC<
+  PropProps & { wrapped?: boolean; product?: MillSackProduct; sacks?: number }
+> = ({ position, rotation = 0, wrapped = true, product = 'strong', sacks = 12 }) => {
   const geometry = getFlourPalletGeometry();
+  const printed = useArtSwitch('B2');
   return (
     <group position={position} rotation={[0, rotation, 0]}>
       <group scale={LOAD_SCALE} position={[0, PALLET_LIFT, 0]}>
         <mesh geometry={geometry.pallet} material={TIMBER} castShadow receiveShadow />
-        <mesh
-          geometry={geometry.sacks}
-          material={getFlourSackMaterial()}
-          castShadow
-          receiveShadow
-        />
-        <mesh geometry={geometry.ink} material={INK} receiveShadow />
+        {printed ? (
+          <mesh
+            geometry={getMillPalletSacks(product, sacks)}
+            material={getMillSackMaterial()}
+            castShadow
+            receiveShadow
+            dispose={null}
+          />
+        ) : (
+          // ART B2: goes when B2 is on for good
+          <>
+            <mesh
+              geometry={geometry.sacks}
+              material={getFlourSackMaterial()}
+              castShadow
+              receiveShadow
+            />
+            <mesh geometry={geometry.ink} material={INK} receiveShadow />
+          </>
+        )}
       </group>
-      {wrapped && (
-        <mesh geometry={STRETCH_FILM_GEOMETRY} material={STRETCH_FILM_MATERIAL} renderOrder={2} />
-      )}
+      {wrapped && <LoadFilm />}
     </group>
   );
 };

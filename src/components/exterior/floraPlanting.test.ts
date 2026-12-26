@@ -74,7 +74,9 @@ describe('flora planting', () => {
       '68/87 2857595672'
     );
     expect(`${lakeConifers().length} ${trees(lakeConifers())}`).toBe('10 2824046726');
-    expect(`${MAIN_EXTERIOR_TREES.length} ${trees(MAIN_EXTERIOR_TREES)}`).toBe('421 1735362465');
+    // 421 trees until 2026-12-24; art entry D20 plants the yard's beds.
+    // One fewer: an oak stood in the shops of Meadow Row.
+    expect(`${MAIN_EXTERIOR_TREES.length} ${trees(MAIN_EXTERIOR_TREES)}`).toBe('442 3557563265');
     const cover = (segments: number) => {
       const p = groundCoverPlacements(segments);
       return GROUND_COVER_KINDS.map((k) => `${k}:${p[k].length}:${fnv(p[k])}`).join(' ');
@@ -95,12 +97,32 @@ describe('flora planting', () => {
     // moved with it. Values are the Linux ones CI computes; the hashes differ on
     // macOS.
     // Both grids lose clumps along the new step-free paths.
+    // Re-pinned 2026-12-24 (art entry A4): the clumps take the greener turf's
+    // tint. Every clump stands where it stood; the counts are the same.
+    // And again (art entry E7): no clump grows in the wheat or within 2 m of it,
+    // cell by cell. 2,028 of long grass, 673 of flowers and 69 of fern are gone;
+    // the others stand where they stood.
+    // And again (art entries E4 and A9): nothing grows in the road tunnels (the
+    // clumps gone at z 220 to 260), the lawn's own clumps grow where the flat mats
+    // lay, and every reed stands about 0.41 lower, with the sunk lake.
+    // And again: that oak no longer shades the ground round it.
+    // And again (finPaving): tufts stand against the back of the lorry yards' kerbs.
+    // And again (A15): 4 clumps of grass and 14 of flowers are gone from the petrol
+    // station's lay-by, where cars stand.
+    // And again (finWater): the canal's banks are grassed, and what grew on the towpath's
+    // edge stands on them.
+    // And again (finFields): each clump is weighed where it stands, so a drift thins out
+    // towards its edge, and none stands in the stubble or on a path.
+    // And the reeds alone (26 December, finWater): the west pond's stand nearer its bank and
+    // every root is just under the water. The same 377 clumps.
+    // And again (A15, 26 December): 19 clumps of grass and 32 of flowers are gone from the
+    // tarmac between the petrol station's access road and its lay-by. The rest stand where they stood.
     const high = cover(128);
     expect(cover(64), `64 segments (128: ${high})`).toBe(
-      'longGrass:263151:1539178249 wildflowers:78795:815414766 reeds:3393:1178333919 fern:87588:3282874824'
+      'longGrass:247761:165088560 wildflowers:75069:1515848601 reeds:3393:257496677 fern:75114:858198700'
     );
     expect(high).toBe(
-      'longGrass:263151:3994679049 wildflowers:78795:1343528011 reeds:3393:1178333919 fern:87588:3582490876'
+      'longGrass:247761:3179267032 wildflowers:75069:1176297263 reeds:3393:257496677 fern:75114:523159170'
     );
   });
 });

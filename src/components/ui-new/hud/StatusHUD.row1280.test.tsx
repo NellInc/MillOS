@@ -78,7 +78,19 @@ describe('the HUD row at 1280 px', () => {
     expect(text.closest('button')!.className).toMatch(/\bshrink-0\b/);
   });
 
-  it('gives way with safety first, then the programme to figures', () => {
+  it("gives way with the shift's net first of all", () => {
+    const restore = fakeRowOverflow(() => !!screen.queryByTestId('hud-shift-net'));
+    try {
+      render(<StatusHUD />);
+      expect(screen.queryByTestId('hud-shift-net')).toBeNull();
+      expect(screen.getByText(/% safety$/)).toBeInTheDocument();
+      expect(screen.getByText('Programme 0.0 / 18.0 t')).toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it('gives way with safety next, then the programme to figures', () => {
     // Overflowing while safety shows; fits once it is gone.
     const restore = fakeRowOverflow(() => document.body.textContent!.includes('% safety'));
     try {
@@ -176,16 +188,49 @@ describe('the HUD row at 1280 px', () => {
   });
 });
 
+// Under 1024 px the metrics wrap into a second row: the music player lay over
+// it, and an open panel over the clock. src/index.css starts what stands under
+// the bar lower by what the bar is taller than one row, so the bar says its
+// height. Working if at 800 px an open panel leaves the clock clear.
+describe('the height of the bar', () => {
+  const told = () => document.documentElement.style.getPropertyValue('--hud-bar');
+
+  it('is told to the page while it is a full-width bar, and only then', () => {
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get: () => 83,
+    });
+    try {
+      const view = render(<StatusHUD />);
+      expect(told()).toBe('83px');
+      view.rerender(<StatusHUD compact />);
+      expect(told()).toBe('');
+      view.rerender(<StatusHUD />);
+      expect(told()).toBe('83px');
+      view.unmount();
+      expect(told()).toBe('');
+    } finally {
+      if (height) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', height);
+      else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    }
+  });
+});
+
 describe('the phone held-clock chip', () => {
   // The chip sat under the bell, at the music player's height, and the player
   // (z-40) covered it. Working if it shares the bell's row, above the player.
+  // It is the clock button's face while the clock is held (IA3), so a press on
+  // the reason opens the pace.
   it('sits in the bell row, not under it', () => {
     useGameSimulationStore.getState().setGameSpeed(0);
     render(<StatusHUD compact />);
     const chip = screen.getByTestId('clock-hold-chip');
     const header = screen.getByRole('banner');
     expect(header.className).not.toMatch(/flex-col/);
-    expect(chip.parentElement).toBe(header);
+    const clock = screen.getByTestId('hud-clock');
+    expect(chip.parentElement).toBe(clock);
+    expect(clock.parentElement).toBe(header);
     const bell = screen.getByRole('button', { name: /notification/i });
     expect(bell.parentElement!.parentElement).toBe(header);
   });

@@ -29,6 +29,7 @@ vi.mock('../../stores/gameSimulationStore', () => ({
 vi.mock('../../stores/safetyStore', () => ({ useSafetyStore: vi.fn() }));
 vi.mock('../../stores/operationsCampaignStore', () => ({ useOperationsCampaignStore: vi.fn() }));
 vi.mock('../ui-new/panels/SafetyPanel', () => ({ SafetyPanel: () => null }));
+vi.mock('../PartnerProposalCards', () => ({ PartnerProposalCards: () => null }));
 vi.mock('../../utils/jevClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/jevClient')>()),
   requestJevAdvice: vi.fn(),

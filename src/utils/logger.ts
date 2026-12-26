@@ -9,6 +9,8 @@
  * - Enable/disable logging per namespace
  */
 
+import { rememberError } from './lastError';
+
 /** Log severity levels */
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -91,6 +93,7 @@ class Logger {
         break;
       case 'error':
         console.error(formattedMessage, ...args);
+        rememberError(message, args);
         break;
     }
   }

@@ -19,7 +19,7 @@ const PT_CAUSE: Record<string, string> = {
   late: 'uma entrega atrasada',
   lateMany: 'o atraso de entregas',
   risks: 'o risco transferido para o próximo turno',
-  margin: 'o custo acima da receita',
+  margin: 'o custo acima do faturamento',
   kg: 'a pouca expedição para o tempo com compromissos',
   no_dispatch: 'a falta de entregas',
 };
@@ -85,11 +85,11 @@ export const shiftReviewMessages = defineMessages({
         : `${p.countText} material or deadline risks carried into the next shift.`,
     qualityFailureReason:
       '{kg} kg failed the commitment quality threshold; quality failure caps the grade at F.',
-    unsafeReason: 'Unresolved high-severity controls cap the grade at D: {titles}.',
+    unsafeReason: 'Unresolved high-severity incidents cap the grade at D: {titles}.',
     shiftName: (p: { shift: string }) => p.shift.charAt(0).toUpperCase() + p.shift.slice(1),
     durationHours: '{hours}h {minutes}m',
     durationMinutes: '{minutes}m',
-    headlineGood: '{kg} kg shipped with a nonnegative contribution and carry-over risk in hand.',
+    headlineGood: '{kg} kg shipped without a loss, with the carried-over risk in hand.',
     headlineHeldBack: (p: { kg: string; cause: string }) =>
       `${p.kg} kg shipped; ${EN_CAUSE[p.cause] ?? EN_CAUSE.risks} held the grade back.`,
     gradeLabel: 'Grade {grade}',
@@ -168,13 +168,12 @@ export const shiftReviewMessages = defineMessages({
         ? `${p.countText} risco de material ou de prazo transferido para o próximo turno.`
         : `${p.countText} riscos de material ou de prazo transferidos para o próximo turno.`,
     qualityFailureReason:
-      '{kg} kg não atingiram o limite de qualidade do compromisso; a falha de qualidade limita a nota a F.',
-    unsafeReason: 'Controles de alta severidade não resolvidos limitam a nota a D: {titles}.',
+      '{kg} kg ficaram abaixo do limite de qualidade do compromisso; a falha de qualidade limita a nota a F.',
+    unsafeReason: 'Ocorrências graves não resolvidas limitam a nota a D: {titles}.',
     shiftName: (p: { shift: string }) => PT_SHIFT[p.shift] ?? p.shift,
     durationHours: '{hours}h {minutes}min',
     durationMinutes: '{minutes}min',
-    headlineGood:
-      '{kg} kg expedidos com contribuição não negativa e risco transferido sob controle.',
+    headlineGood: '{kg} kg expedidos sem prejuízo, com o risco transferido sob controle.',
     headlineHeldBack: (p: { kg: string; cause: string }) =>
       `${p.kg} kg expedidos; ${PT_CAUSE[p.cause] ?? PT_CAUSE.risks} ${p.cause === 'unsafeMany' ? 'impediram' : 'impediu'} uma nota melhor.`,
     gradeLabel: 'Nota {grade}',
@@ -188,7 +187,7 @@ export const shiftReviewMessages = defineMessages({
           : `${p.next} exige todas as entregas no prazo; ${p.countText} chegaram atrasadas.`
         : `${p.next} permite no máximo ${p.allowedText} ${p.allowed === 1 ? 'entrega atrasada' : 'entregas atrasadas'}; ${p.countText} ${p.count === 1 ? 'chegou atrasada' : 'chegaram atrasadas'}.`,
     gapMixedIssues: (p: MixedIssueGapParams) =>
-      `${p.next} permite ${p.allowedText} ${p.allowed === 1 ? 'ocorrência' : 'ocorrências'} no total entre riscos abertos e entregas atrasadas; este turno teve ${p.riskText} ${p.risks === 1 ? 'risco aberto' : 'riscos abertos'} (${p.labels}) e ${p.lateText} ${p.late === 1 ? 'entrega atrasada' : 'entregas atrasadas'}.`,
+      `${p.next} permite ${p.allowedText} ${p.allowed === 1 ? 'problema' : 'problemas'} no total entre riscos abertos e entregas atrasadas; este turno teve ${p.riskText} ${p.risks === 1 ? 'risco aberto' : 'riscos abertos'} (${p.labels}) e ${p.lateText} ${p.late === 1 ? 'entrega atrasada' : 'entregas atrasadas'}.`,
     gapRisks: (p: {
       next: string;
       allowed: number;
@@ -198,10 +197,10 @@ export const shiftReviewMessages = defineMessages({
       labels: string;
     }) =>
       p.allowed === 0
-        ? `${p.next} exige nenhum risco aberto quando o turno fecha; você levou ${p.countText}: ${p.labels}.`
-        : `${p.next} exige no máximo ${p.allowedText} ${p.allowed === 1 ? 'risco aberto' : 'riscos abertos'} quando o turno fecha; você levou ${p.countText}: ${p.labels}.`,
+        ? `${p.next} não permite nenhum risco aberto quando o turno fecha; você levou ${p.countText}: ${p.labels}.`
+        : `${p.next} permite no máximo ${p.allowedText} ${p.allowed === 1 ? 'risco aberto' : 'riscos abertos'} quando o turno fecha; você levou ${p.countText}: ${p.labels}.`,
     gapMargin:
-      '{next} exige contribuição líquida não negativa; os custos superaram a receita em {amount}.',
+      '{next} exige contribuição líquida não negativa; os custos superaram o faturamento em {amount}.',
     gapKg: '{next} exige {target} kg em {duration} com compromissos; faltaram {short} kg.',
     gapNoDispatch: '{next} exige pelo menos uma entrega para um compromisso.',
     tryNoCommitment:
@@ -213,12 +212,12 @@ export const shiftReviewMessages = defineMessages({
         ? `Tente a seguir: reconheça e mitigue ${p.titles} na Visão geral assim que cada uma surgir, e resolva todas antes de o turno fechar.`
         : `Tente a seguir: reconheça e mitigue ${p.titles} na Visão geral assim que surgir, e resolva antes de o turno fechar.`,
     tryLate:
-      'Tente a seguir: atenda primeiro o cliente com o prazo mais próximo; a linha começa o próximo pedido enquanto o caminhão carrega, então mantenha a alimentação da receita abastecida.',
+      'Tente a seguir: atenda primeiro o cliente com o prazo mais próximo; a linha começa o próximo pedido enquanto o caminhão carrega, então mantenha em estoque a matéria-prima da receita.',
     tryRisk: 'Tente a seguir: resolva "{risk}" antes de o turno fechar.',
     tryMargin:
-      'Tente a seguir: mantenha um pedido em andamento; linha parada, ordens de serviço abertas e caminhão retido na doca continuam custando dinheiro.',
+      'Tente a seguir: mantenha um pedido em andamento; linha ociosa, ordens de serviço abertas e caminhão retido na doca continuam custando dinheiro.',
     tryKg:
-      'Tente a seguir: mantenha a alimentação da receita abastecida e um caminhão de expedição carregando, para que os produtos acabados saiam enquanto o pedido está aberto.',
+      'Tente a seguir: mantenha a matéria-prima da receita em estoque e um caminhão de expedição carregando, para que os produtos acabados saiam enquanto o pedido está aberto.',
     outcomeOnTime: '{customer}: {shipped} de {required} kg, entregue no prazo.',
     outcomeLate: '{customer}: {shipped} de {required} kg, entregue com {duration} de atraso.',
     outcomeOverdue: '{customer}: {shipped} de {required} kg até agora, atrasado em {duration}.',

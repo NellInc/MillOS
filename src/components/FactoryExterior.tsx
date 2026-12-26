@@ -1,5 +1,5 @@
 import { InstancedTreeField } from './scenery/InstancedFoliage';
-import { tide, disturbance, updateTide, WeirSpray, sprayLight } from './exterior/WaterDisturbance';
+import { BIRD_WAKE, tide, disturbance, WeirSpray } from './exterior/WaterDisturbance';
 import { getRiverbankHedgePosition } from './exterior/riverbankHedgeGrounding';
 import {
   createWestRiverLampGrounding,
@@ -30,17 +30,29 @@ import {
 } from './exterior/WaterSceneReflection';
 import { Bicycle as CanalBicycle, Trolley as CanalTrolley } from './scenery/CanalFinds';
 import { EXTERIOR_LAMP_LEVEL, getExteriorLampLevel } from './exterior/ExteriorLighting';
+import { addGatehouse } from './exterior/gatehouse';
+import { GatehouseRoom } from './exterior/GatehouseRoom';
 import { WorldPublicRealm } from './scenery/WorldPublicRealm';
 import { BusinessBrandMark, HeritagePoster, TransitServiceBoard } from './scenery/HeritageSignage';
 import { waysideFlowers } from './scenery/waysideFlowers';
 import { bridgeBaskets, towpathBed, towpathLantern, towpathSeat } from './scenery/canalGardens';
 import { RIVER_ENAMEL, QUAY_ENAMEL } from './scenery/riverEnamel';
+import { drawFrontClock } from './scenery/stationClockCase';
 import React, { useMemo, useRef, useEffect, useLayoutEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { SceneText as Text } from './shared/SceneText';
-import { useFrame, useThree, ThreeEvent } from '@react-three/fiber';
+import { useFrame, ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { applyWorldSurface, markSurfaceSubstrate, pinSurfaceProfile } from '../utils/worldSurface';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  applyWorldSurface,
+  markSurfaceSubstrate,
+  markWetGround,
+  pinSurfaceProfile,
+  PINNED_PROFILE_KEY,
+  WET_GROUND_KEY,
+  soakGround,
+} from '../utils/worldSurface';
 import { ApartmentFacade } from './exterior/ApartmentFacade';
 import {
   WATER_FRESNEL_EXPONENT,
@@ -54,9 +66,6 @@ import {
   WATER_BANK_PROFILE,
   WATER_NATURAL_PROFILE,
   WATER_NIGHT_PROFILE,
-  WATER_PRECIPITATION,
-  WATER_VISUAL_TIME,
-  WATER_WIND,
   WATER_BODY,
   WATER_OPTICS,
   WATER_GLINT,
@@ -78,11 +87,25 @@ import {
   WATER_SHELF_STRENGTH,
   WATER_NIGHT_MIRROR_STRENGTH,
   WATER_CLOUD_TRUE_STRENGTH,
+  WATER_PRECIPITATION,
+  WATER_WIND,
   applyShoreWetness,
   type WaterKind,
 } from '../utils/waterAppearance';
 import { RAIN_FAR, RAIN_RING_STRENGTH, RAIN_RINGS_GLSL } from '../shaders/rainRings';
 import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
+import { useArtSwitch } from '../runtime/useArtSwitch';
+import { bindShoreReeds, lakeFieldGLSL, lakeUniforms } from './exterior/lakeDistance';
+import {
+  LAKE_SHORE_GLSL,
+  LAKE_SHORE_RAY,
+  LAKE_SHORE_STRENGTH,
+  WINDMILL_TURN,
+} from '../shaders/lakeShore';
+import { WATER_SHADE, WATER_SHADE_GLSL } from '../shaders/waterShade';
+import { WEIR_FROTH_GLSL } from '../shaders/weirFroth';
+import { FALLING_WHITE_GLSL } from '../shaders/fallingWhite';
+import { RIVER_MIRROR_GLSL } from '../shaders/riverMirror';
 import { weatherGeometry, wornBox, type WornPaint } from './props/wornPaint';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
@@ -104,6 +127,7 @@ import {
   RIVER_FOOTBRIDGE_DECK,
   RIVER_FOOTBRIDGE_LANDINGS,
   SITE_LAYOUT,
+  STATION_LAYBY,
   STATION_ROAD_EDGE_SEGMENTS,
 } from '../constants/siteLayout';
 import { RIVER_LOOKOUT, RIVER_WALK } from '../constants/stepFreePaths';
@@ -118,10 +142,13 @@ import {
   railwayRoadCrossing,
   type StraightPath,
 } from './exterior/railwayRoadGeometry';
+import { STATION_BAYS } from '../constants/valleyTrafficLayout';
+import { STATION_MOUTH_WALK, VALLEY_ZEBRA } from '../constants/valleyWalk';
+import { withValleyZebra } from './scenery/valleyWalk/walkFurniture';
 import { RAILWAY_ROAD_VALLEY_EDGE_SEGMENTS } from '../constants/railwayRoadLayout';
 import { createDisplacedGeometry } from './terrain/TerrainGround';
 import { getTerrainGridSegments, TERRAIN_BOUNDS } from './terrain/terrainTypes';
-import { LAKE_BASIN } from './terrain/lakeBasin';
+import { LAKE_BANK_Y, LAKE_BASIN, LAKE_DECK_LEVEL, settleAtLakeShore } from './terrain/lakeBasin';
 import {
   getRiverCenterZ,
   getRiverHeightfield,
@@ -164,6 +191,11 @@ import {
   VESSEL_SADDLE,
 } from './exterior/utilityVesselDetails';
 import { TankFarmManifold, YardIntake } from './exterior/ServiceYardDressing';
+import {
+  BucketElevatorBody,
+  CoveredGalleries,
+  IntakeTroughs,
+} from './exterior/grainElevator/BucketElevator';
 import { SiloApronWear } from './exterior/SiloApronWear';
 import type { ManifoldTank } from './exterior/serviceYardDressingLayout';
 import {
@@ -185,16 +217,11 @@ export {
   vesselProfile,
   vesselSeamOffset,
 };
-import {
-  createAtmosphereState,
-  createCelestialState,
-  getOvercastDeck,
-  sampleAtmosphere,
-  sampleCelestial,
-} from '../simulation/atmosphere';
 import { positionRegistry } from '../utils/positionRegistry';
 import { createLinearDataTexture } from '../utils/textureGenerator';
-import { PROCEDURAL_TEXTURES, TREE_MATERIALS } from '../utils/sharedMaterials';
+import { PROCEDURAL_TEXTURES } from '../utils/sharedMaterials';
+import { OAK_BARK } from './scenery/farTreeJoin';
+import { BedBirch, bedBirchParts } from './scenery/valleyTrees/BedBirch';
 import { generateConcrete } from '../textures/concrete';
 import {
   generateGravelPathColor,
@@ -211,7 +238,7 @@ import {
   generateCanalMasonryNormal,
   generateCanalMasonryRoughness,
 } from '../textures/canalMasonry';
-import { generateTarmacNormal } from '../textures/tarmacNormal';
+import { TARMAC_NORMAL_PER_TILE, generateTarmacNormal } from '../textures/tarmacNormal';
 import {
   generateSleeperWoodColor,
   generateSleeperWoodNormal,
@@ -237,9 +264,13 @@ import {
 import { addParkedCycles } from './scenery/commuterBicycle';
 import { generateMachineORM } from '../textures';
 import { createCheckpointGateState, stepCheckpointGate } from './exterior/checkpointLogic';
-import { PlotGeometry } from '../utils/authoredPlotGeometry';
+// endWater: a garden plot whose faceted boulders are field stones.
+import { StonyPlot as PlotGeometry } from './exterior/shoreStones';
+import { PlantedBeds } from './garden/PlantedBeds';
+import { plantTunnelVerge } from './exterior/tunnelVerge';
 import {
   EXTERIOR_LAMP_LENS_MATERIAL,
+  NO_LAMP_GLOW,
   ExteriorLampDriver,
   ExteriorDownlight,
   ExteriorPointLight,
@@ -261,7 +292,24 @@ import { GeneratedLampModel } from './models/GeneratedLampModel';
 import { GeneratedPaintedModel } from './models/GeneratedPaintedModel';
 import { GeneratedOfficeModel } from './models/GeneratedOfficeModel';
 import { BOAT_INTERIOR_STRENGTH, GeneratedBoatModel } from './models/GeneratedBoatModel';
+import { CANAL_BOAT_BUILT } from '../constants/canalBoatShape';
+import { CanalCargo } from './exterior/CanalCargo';
+import { CanalCrew } from './exterior/CanalCrew';
+import { WorkingNarrowboat } from './exterior/WorkingNarrowboat';
 import { canalMirrorGLSL } from '../shaders/canalMirror';
+import { SUN_GLINTS_GLSL } from '../shaders/sunGlints';
+import { LAKE_LAMPS, LAMP_TRAIL_GLSL, lampTrails } from '../shaders/lampTrail';
+import { CANAL_BANKS_STRENGTH, canalBanksPicture, canalQuayGLSL } from '../shaders/canalQuay';
+import { CANAL_SAIL, CANAL_SAIL_GLSL } from '../shaders/canalSail';
+import { CANAL_COPING_RISE, CANAL_LOCK_ON } from '../constants/canalLockLayout';
+import { CanalLockBanks, CanalLockWorks } from './exterior/CanalLockWorks';
+import {
+  LOCKSIDE_CRAFT_RULES,
+  LOCK_DEPTH_BOARD_SHIFT,
+  TOWPATH_CRAFT_RULES,
+  WHARF_CRAFT_RULES,
+  fitCraft,
+} from './exterior/canalLockCraft';
 import {
   GeneratedBoxSurface,
   GeneratedGeometrySurface,
@@ -270,6 +318,7 @@ import {
 import {
   createVictorianTunnelPortalGeometry,
   createVictorianTunnelSideGeometry,
+  FOOTED_EARTH_MATERIAL,
   ROAD_TUNNEL_EARTH_MATERIAL,
   ROAD_TUNNEL_HILL,
   RoadTunnel,
@@ -281,13 +330,19 @@ import {
   RAILWAY_PORTALS,
   RAILWAY_STATION,
   RAILWAY_STATIONS_S,
+  railwayStationWalkingHeight,
   sampleOffset,
 } from '../constants/railwayLayout';
+import { linesideSites } from './scenery/linesideSites';
 import { RailwayTrack } from './scenery/RailwayTrack';
 import { RAILWAY_LAMPS, RailwayStation } from './scenery/RailwayStation';
 import { RailwayTrain } from './scenery/RailwayTrain';
+import { VillageChimneySmoke } from './scenery/VillageChimneySmoke';
+import { DawnMist } from './exterior/DawnMist';
+import { HourFlocks } from './exterior/HourFlocks';
 import {
   SimpleTreeInstances,
+  BranchingTreeInstances,
   ParkBenchInstances,
   MAIN_EXTERIOR_TREES,
   MAIN_EXTERIOR_BENCHES,
@@ -306,7 +361,17 @@ import {
 import { createTreeMatrix } from './scenery/treeForms';
 import { HedgeFoliage } from './exterior/HedgeFoliage';
 import { LandscapeDressing } from './exterior/LandscapeDressing';
+import { RailPortalWings } from './exterior/RailPortalWings';
+import { joinRailRidge, ridgePlanting } from './exterior/railRidge';
+import { RAIL_RIDGE_ON } from '../constants/railRidge';
+import { RAIL_WING } from './exterior/earthFoot';
+import { useRiverBank, useTunnelHill } from './exterior/useEarthFoot';
 import { PerimeterKerb } from './exterior/PerimeterKerb';
+import { PerimeterFence } from './exterior/EstateRailings';
+import { yardBlue } from '../utils/yardLivery';
+import { BarrierLivery, MillSign, Painted } from './truckbay/MillSign';
+import { BARRIER_SIGNAL, barrierHousingGeometry } from './exterior/barrierHousing';
+import { GATE_SIGN, GATE_SIGN_RAISE } from './truckbay/millSignList';
 import {
   FoodTruckRearHardware,
   LockGateJoinery,
@@ -330,14 +395,88 @@ import {
   createOutletStoneGeometry,
 } from './exterior/canalOutletGeometry';
 import { createLakeShoreDetails } from './exterior/lakeShoreDetails';
+import { createRowingBoat, deckBoards } from './exterior/lakeBoats';
+import { stainWaterline } from './exterior/waterlineStain';
+import { slackLine } from './exterior/mooringRope';
+import { stopBed } from './exterior/stopBeds';
+import { crossedCulvert, roadBridgePiers } from './exterior/riverCrossing';
+import { bedFlag, lakeEdgeClump, lakeEdgeRow, lily } from './exterior/lakeEdgePlants';
+import { levelLakeLip, matteLakeLip } from './exterior/lakeLip';
 import { LakeAquaticLife } from './exterior/LakeAquaticLife';
 import { Waterfowl } from './exterior/Waterfowl';
-import { LakeDragonflies } from './exterior/LakeDragonflies';
+import { Fowl } from './exterior/fowl/Fowl';
+import {
+  FOWL_MIRROR_GLSL,
+  FOWL_TILES_GLSL,
+  FOWL_WATER,
+  FOWL_WATER_UNIFORMS_GLSL,
+} from './exterior/fowl/fowlWater';
+import { SwanHonkTargets } from './exterior/SwanHonkTargets';
+import { flagBloom, lilyBloom, lilyLeaf } from './riverLife/waterFlowers';
+import { WATER_STIR, WATER_STIR_LIGHT, waterStirGlsl, waterStirSlope } from './riverLife/waterStir';
+import { createLakeDragonflyPerches, LakeDragonflies } from './exterior/LakeDragonflies';
 import { MineralFinish } from './scenery/MineralFinish';
 import { PondFrogModel } from './scenery/PondFrogModel';
 import { TacoTruckSign } from './exterior/TacoTruckSign';
+import { KioskRoom } from './exterior/KioskRoom';
+import { TacoTruck } from './exterior/TacoTruck';
+import { FORECOURT_FINISH } from './exterior/forecourtFinish';
+import { addNapkins, addPaperFlags, addRoundTop, addSauce, addTacos } from './exterior/streetFood';
+import { addAgave } from './exterior/agave';
+import { LAYBY_CARS, lotCars, ParkedCars } from './exterior/ParkedCars';
+import { createLaybyKerb, laybyKerbMaterial } from './exterior/laybyKerb';
+import { addGritBin } from './exterior/gritBin';
+import {
+  addCopingLantern,
+  addLifebuoyBack,
+  copingLanternPanes,
+  litterBin,
+  waysideSign,
+} from './exterior/waysideThings';
+import { YARD_GOODS } from './yardLife/valleyMaterials';
+import {
+  createArchSoot,
+  createSootedArch,
+  darkBore,
+  RAIL_TUNNEL_WOOD,
+} from './scenery/railTunnelDark';
+import { TreeStand } from './scenery/valleyTrees/TreeStand';
+import { addFingerPost, FINGER_POST_ARMS } from './exterior/fingerPost';
+import { headingQuad, mergeQuads, sheetQuad, stationSheetMaterial } from './exterior/stationSheet';
+import { addChurn, addLuggage, type AddPart } from './scenery/stationLuggage';
+import { TACO_SIGN_RAISE } from './exterior/tacoTruckBody';
 import { POND_LILY_GEOMETRIES, POND_LILY_MATERIAL } from './scenery/PondLilies';
 import { BROADLEAF_DEPTH } from './scenery/InstancedFoliage';
+import { addAerationDucts, addSiloOutlet } from './machines/siloServiceCraft';
+import { addServiceBoardBack, boardBackLamp } from './exterior/serviceBoardBack';
+import { OfficeWindowLight } from './exterior/OfficeWindowLight';
+import { addBlowerDuct, addSiloBlower } from './exterior/siloBlower';
+import { addPipeBridge } from './exterior/pipeBridge';
+import { addSecurityOfficeWalls, addSmallOfficeWalls } from './exterior/outbuildingWalls';
+import { addHutWindows } from './truckbay/hutWindowCraft';
+import { addHutFront } from './truckbay/hutFront';
+import { buildDockCanopyIron } from './truckbay/dockCanopyIron';
+import { DOCK_PAINT_MATERIAL } from './truckbay/dockPaint';
+import { BranTractorYard } from './yardLife/BranTractor';
+import { FIELD_GATE } from '../constants/branLayout';
+import { FeedTankerYard } from './yardLife/FeedTanker';
+import { feedTankerAtGate } from './yardLife/feedTankerNow';
+import { createGateArms } from './exterior/gateArms';
+import { YardLife } from './yardLife/YardLife';
+import { AtTheirWork } from './market/AtTheirWork';
+import { Welcomer } from './welcome/Welcomer';
+import { artOn } from '../runtime/artSwitches';
+import {
+  registerWaterMaterial,
+  useWaterAnimation,
+  WATER_HORIZON_DAY,
+  WATER_RIPPLE_DETAIL,
+  WATER_SKY_RADIANCE,
+  WATER_SUN_TINT,
+  WATER_ZENITH_DAY,
+} from './exterior/WaterAnimationManager';
+import { WET_FLAGS } from '../shaders/wetGround';
+import { clearGlassMaterial, shelterBackGlass } from './exterior/clearGlass';
 import {
   PondMarginCraft,
   POND_FROG_REST_Y,
@@ -348,7 +487,10 @@ import {
   createOrganicLakeBankGeometry,
   createOrganicLakeBedGeometry,
   createOrganicLakeSurfaceGeometry,
+  LAKE_SUNK,
+  submergedLakeBank,
 } from './exterior/organicLakeGeometry';
+import { LIT_MAST_HEAD } from './exterior/ValleyLamps';
 
 /** The shipping dock line (TruckBay's dock group); receiving is its half turn. */
 const SHIPPING_DOCK_Z = 50;
@@ -393,7 +535,7 @@ const UTILITY_CONCRETE_MATERIAL = applyWorldSurface(
     metalness: 0,
   }),
   'masonry',
-  { lichen: 0, weatherWet: true }
+  { lichen: 0, weatherWet: true, wetPools: 0.9 }
 );
 /**
  * The tank farm's bund slab. It was `UTILITY_CONCRETE_MATERIAL`, one flat
@@ -409,7 +551,7 @@ const UTILITY_CONCRETE_MATERIAL = applyWorldSurface(
 const TANK_FARM_PAD_COLOR_MAP = (() => {
   const texture = generateContainmentPad(TANK_FARM_PAD_LAYOUT).clone();
   texture.anisotropy = Math.max(texture.anisotropy, 8);
-  return markSurfaceSubstrate(texture, 'paving');
+  return markWetGround(markSurfaceSubstrate(texture, 'paving'), 0.9);
 })();
 const TANK_FARM_PAD_ROUGHNESS_MAP = (() => {
   const texture = generateContainmentPadRoughness(TANK_FARM_PAD_LAYOUT).clone();
@@ -470,7 +612,11 @@ const cloneTiledTexture = (source: THREE.Texture, x: number, y: number): THREE.T
 const TARMAC_NORMAL_BASE = generateTarmacNormal(512);
 const TARMAC_PATH_MAP = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacColor, 4, 4);
 const TARMAC_PATH_ROUGHNESS = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 4, 4);
-const TARMAC_PATH_NORMAL = cloneTiledTexture(TARMAC_NORMAL_BASE, 4, 4);
+const TARMAC_PATH_NORMAL = cloneTiledTexture(
+  TARMAC_NORMAL_BASE,
+  4 * TARMAC_NORMAL_PER_TILE,
+  4 * TARMAC_NORMAL_PER_TILE
+);
 const TARMAC_PATH_NORMAL_SCALE = new THREE.Vector2(0.38, 0.38);
 /** Crushed Cotswold-limestone gravel for parkland footpaths & pond/lake loops (2 m tile). */
 const GRAVEL_PATH_MAP = cloneTiledTexture(generateGravelPathColor(512), 4, 4);
@@ -488,12 +634,20 @@ const PAVED_PATH_NORMAL_SCALE = new THREE.Vector2(0.44, 0.44);
 /** Carriageways - access roads, connecting roads, bridge decks. */
 const TARMAC_ROAD_MAP = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacColor, 12, 12);
 const TARMAC_ROAD_ROUGHNESS = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 12, 12);
-const TARMAC_ROAD_NORMAL = cloneTiledTexture(TARMAC_NORMAL_BASE, 12, 12);
+const TARMAC_ROAD_NORMAL = cloneTiledTexture(
+  TARMAC_NORMAL_BASE,
+  12 * TARMAC_NORMAL_PER_TILE,
+  12 * TARMAC_NORMAL_PER_TILE
+);
 const TARMAC_ROAD_NORMAL_SCALE = new THREE.Vector2(0.42, 0.42);
 /** Large open pours - car parks, station forecourts. */
 const TARMAC_LOT_MAP = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacColor, 25, 25);
 const TARMAC_LOT_ROUGHNESS = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 25, 25);
-const TARMAC_LOT_NORMAL = cloneTiledTexture(TARMAC_NORMAL_BASE, 25, 25);
+const TARMAC_LOT_NORMAL = cloneTiledTexture(
+  TARMAC_NORMAL_BASE,
+  25 * TARMAC_NORMAL_PER_TILE,
+  25 * TARMAC_NORMAL_PER_TILE
+);
 const TARMAC_LOT_NORMAL_SCALE = new THREE.Vector2(0.4, 0.4);
 
 // ---------------------------------------------------------------------------
@@ -513,6 +667,13 @@ const TOWPATH_MAP = cloneTiledTexture(generateGravelPathColor(512), 2, 110);
 const TOWPATH_NORMAL = cloneTiledTexture(generateGravelPathNormal(512), 2, 110);
 const TOWPATH_ROUGHNESS = cloneTiledTexture(generateGravelPathRoughness(512), 2, 110);
 const TOWPATH_NORMAL_SCALE = new THREE.Vector2(0.72, 0.72);
+// ART A8: which of these grounds rain soaks, and how well each keeps a puddle.
+// The roads match the terrain channel they are laid on; flags sink and tip.
+markWetGround(PAVED_PATH_MAP, 0.9);
+for (const map of [GRAVEL_PATH_MAP, TOWPATH_MAP]) markWetGround(map, 0.8);
+for (const map of [TARMAC_PATH_MAP, TARMAC_ROAD_MAP]) markWetGround(map, 0.62);
+/** A path's flat edging takes the rain with the path. */
+const PATH_EDGE_GROUND = artOn('A8') ? { userData: { [WET_GROUND_KEY]: 0 } } : null;
 /** Canal walls: 1.5 m high x 220 m of weathered Cotswold/Yorkstone ashlar masonry; ~2 m per tile. */
 const CANAL_MASONRY_COLOR_BASE = generateCanalMasonryColor(512);
 const CANAL_MASONRY_NORMAL_BASE = generateCanalMasonryNormal(512);
@@ -573,6 +734,17 @@ const ROAD_PAINT_WHITE = {
   emissiveIntensity: 0.2,
   depthWrite: false,
 } as const;
+
+/**
+ * The roads' white centre lines (D16). Pinned to the paint finish: unpinned, they
+ * share the edge lines' emissive, join their merge group and tip it over the
+ * size at which rougher markings merge in, whose dusty masonry finish then
+ * greyed the edge lines and the dashes alike.
+ */
+const ROAD_PAINT_WHITE_CENTRE = {
+  ...ROAD_PAINT_WHITE,
+  userData: { [PINNED_PROFILE_KEY]: 'painted' },
+};
 
 const ROAD_PAINT_YELLOW = {
   ...ROAD_PAINT_WHITE,
@@ -781,7 +953,8 @@ GroundBlob.displayName = 'GroundBlob';
 
 // The same grounded rest transform and card crowns as the instanced parkland.
 // Three shared meshes per individual tree: trunk, scaffold branches and canopy.
-const SimpleTree: React.FC<{ position: [number, number, number]; scale?: number }> = React.memo(
+// ART E2: goes when E2 is on for good.
+const RoundTree: React.FC<{ position: [number, number, number]; scale?: number }> = React.memo(
   ({ position, scale = 1 }) => {
     // Deterministic per-tree variant, rotation and scale jitter from position hash
     const { variant, colorVariant, rotY, jitter } = useMemo(
@@ -806,15 +979,10 @@ const SimpleTree: React.FC<{ position: [number, number, number]; scale?: number 
         <GeneratedSurfaceMesh
           asset="parkTrunkUnit"
           geometry={SHARED_TREE_TRUNK}
-          material={TREE_MATERIALS.trunk}
+          material={OAK_BARK}
           castShadow
         />
-        <mesh
-          geometry={TREE_BRANCH_GEOMETRY}
-          material={TREE_MATERIALS.trunk}
-          castShadow
-          receiveShadow
-        />
+        <mesh geometry={TREE_BRANCH_GEOMETRY} material={OAK_BARK} castShadow receiveShadow />
         {/* Retained alpha-cut crown and atlas, single draw call */}
         <GeneratedSurfaceMesh
           asset={
@@ -837,6 +1005,17 @@ const SimpleTree: React.FC<{ position: [number, number, number]; scale?: number 
     );
   }
 );
+
+const SimpleTree: React.FC<{ position: [number, number, number]; scale?: number }> = (props) => {
+  const branching = useArtSwitch('E2');
+  const [x, y, z] = props.position;
+  const { scale } = props;
+  const trees = useMemo(
+    () => [{ position: [x, y, z] as [number, number, number], scale }],
+    [x, y, z, scale]
+  );
+  return branching ? <BranchingTreeInstances trees={trees} /> : <RoundTree {...props} />;
+};
 
 // Simple park bench
 const PARK_BENCH_MATERIALS = {
@@ -1069,6 +1248,8 @@ function createSmallOfficeCraftGeometry(): THREE.BufferGeometry {
       );
     }
   }
+
+  if (artOn('finYard')) addSmallOfficeWalls(g);
 
   // Blank east side wall (x = +7.01): twin corner galvanized rainwater downpipes
   for (const dz of [-4.62, 4.62]) {
@@ -1675,14 +1856,15 @@ function createSmallOfficeCraftGeometry(): THREE.BufferGeometry {
   // Multi-stemmed silver birch sapling rising from north-center of the bed (`[11.5, 0.35, 3.85]`)
   const trX = 11.5;
   const trZ = 3.85;
+  const birch = bedBirchParts('small-office', g, [trX, 0.35, trZ], 4);
   // Two gracefully diverging chalk-white trunks with charcoal lenticel bands
-  g.beam([trX - 0.06, 0.35, trZ - 0.04], [trX - 0.24, 2.35, trZ - 0.16], 0.062, birchBark);
-  g.beam([trX - 0.24, 2.35, trZ - 0.16], [trX - 0.42, 3.42, trZ - 0.28], 0.036, birchBark);
-  g.beam([trX + 0.08, 0.35, trZ + 0.06], [trX + 0.32, 2.15, trZ + 0.18], 0.055, birchBark);
-  g.beam([trX + 0.32, 2.15, trZ + 0.18], [trX + 0.5, 3.12, trZ + 0.32], 0.032, birchBark);
+  birch.beam([trX - 0.06, 0.35, trZ - 0.04], [trX - 0.24, 2.35, trZ - 0.16], 0.062, birchBark);
+  birch.beam([trX - 0.24, 2.35, trZ - 0.16], [trX - 0.42, 3.42, trZ - 0.28], 0.036, birchBark);
+  birch.beam([trX + 0.08, 0.35, trZ + 0.06], [trX + 0.32, 2.15, trZ + 0.18], 0.055, birchBark);
+  birch.beam([trX + 0.32, 2.15, trZ + 0.18], [trX + 0.5, 3.12, trZ + 0.32], 0.032, birchBark);
   // Secondary spreading twigs
-  g.beam([trX - 0.16, 1.75, trZ - 0.1], [trX - 0.68, 2.45, trZ + 0.26], 0.026, birchBark);
-  g.beam([trX + 0.22, 1.62, trZ + 0.12], [trX + 0.72, 2.32, trZ - 0.28], 0.024, birchBark);
+  birch.beam([trX - 0.16, 1.75, trZ - 0.1], [trX - 0.68, 2.45, trZ + 0.26], 0.026, birchBark);
+  birch.beam([trX + 0.22, 1.62, trZ + 0.12], [trX + 0.72, 2.32, trZ - 0.28], 0.024, birchBark);
   // Subtle dark lenticel bark rings on lower trunks
   for (const [lx2, ly2, lz2, rad] of [
     [trX - 0.11, 0.92, trZ - 0.07, 0.064],
@@ -1690,7 +1872,10 @@ function createSmallOfficeCraftGeometry(): THREE.BufferGeometry {
     [trX + 0.15, 0.88, trZ + 0.1, 0.057],
     [trX + 0.24, 1.48, trZ + 0.14, 0.05],
   ] as const) {
-    g.add(new THREE.CylinderGeometry(rad, rad, 0.055, 8).translate(lx2, ly2, lz2), birchLenticel);
+    birch.add(
+      new THREE.CylinderGeometry(rad, rad, 0.055, 8).translate(lx2, ly2, lz2),
+      birchLenticel
+    );
   }
   // Airy multi-cluster faceted birch foliage canopy (DodecahedronGeometry only, zero smooth spheres)
   const birchClusters: readonly [number, number, number, number, string][] = [
@@ -1705,7 +1890,7 @@ function createSmallOfficeCraftGeometry(): THREE.BufferGeometry {
     [trX + 0.32, 3.44, trZ - 0.18, 0.36, birchLeafA],
   ];
   for (const [ci, [cx3, cy3, cz3, rad, col]] of birchClusters.entries()) {
-    g.add(
+    birch.add(
       new THREE.DodecahedronGeometry(rad, 0)
         .scale(1.18, 0.82, 1.12)
         .rotateY(ci * 0.92)
@@ -1969,7 +2154,8 @@ function createOfficeApartmentCraftGeometry(floors: 3 | 4): THREE.BufferGeometry
   // Balcony parapet flowerboxes clipped along the outer `+X` gallery rails (x = 9.54)
   const railYs = floors === 4 ? [4.85, 8.35, 11.75] : [4.85, 8.25];
   railYs.forEach((ry, fi) => {
-    for (const [bi, gz] of [-0.49, 2.99, 6.46].entries()) {
+    // A14flats: the galleries end at the front wall, z 6.51.
+    for (const [bi, gz] of [-0.49, 2.99, artOn('A14flats') ? 5.72 : 6.46].entries()) {
       g.box([0.26, 0.2, 1.35], [9.62, ry - 0.06, gz], trough);
       g.box([0.22, 0.05, 1.28], [9.62, ry + 0.045, gz], soil);
       for (let i = 0; i < 4; i += 1) {
@@ -2015,6 +2201,8 @@ function createOfficeApartmentCraftGeometry(floors: 3 | 4): THREE.BufferGeometry
 
   // 2. Moulded dark-slate architectural plinth shoes seating all 4 concrete gallery columns (`x = 9.05`)
   for (const cz of [-2.22, 1.25, 4.72, 8.0] as const) {
+    // ART A14flats: goes, with the 8.0, when A14flats is on for good. No column stands there now.
+    if (cz === 8.0 && artOn('A14flats')) continue;
     g.box([0.46, 0.22, 0.46], [9.05, 0.13, cz], darkSlate);
     g.box([0.38, 0.08, 0.38], [9.05, 0.28, cz], slateCap);
   }
@@ -2519,7 +2707,7 @@ const OFFICE_APARTMENT_ARCADE_LENS_GEOMETRY = (() => {
     lens.box([0.08, 0.12, 0.08], [sx, 2.04, 6.53], '#ffe6ba');
   }
   // Three ground-floor arcade soffit bulkhead downlights under gallery deck (`y = 3.55`)
-  for (const gz of [-0.49, 2.99, 6.46] as const) {
+  for (const gz of [-0.49, 2.99, artOn('A14flats') ? 5.72 : 6.46]) {
     lens.box([0.36, 0.04, 0.56], [8.85, 3.6, gz], '#ffe6ba');
   }
   const g = lens.finish();
@@ -2908,6 +3096,7 @@ const SmallOffice: React.FC<{
       >
         <group scale={[size[0] / 14, size[1] / 7, size[2] / 10]}>
           <GeneratedOfficeModel />
+          <BedBirch bed="small-office" />
           <mesh
             name="small-office-craft"
             geometry={SMALL_OFFICE_CRAFT_GEOMETRY}
@@ -4670,53 +4859,19 @@ const trackCanalRoof = registerCanalGlass(false);
 // exactly the failure the `Lake` comment below records as already fixed by
 // deleting its own equivalent disc.
 
-const waterMaterials = new Set<THREE.ShaderMaterial>();
-/** One paired control for the real sky palette and single-count reflection radiance. */
-export const WATER_SKY_RADIANCE = { value: 1 };
-/** Metre-scale ripple normal: 1 everywhere but Low, where the term compiles in but never runs. */
-export const WATER_RIPPLE_DETAIL = { value: 1 };
+export { WATER_RIPPLE_DETAIL, WATER_SKY_RADIANCE };
+export { waterBodyTint } from './exterior/WaterAnimationManager';
+
+// The exterior's pond and fountain share the river's weather sample.
+export const WaterAnimationManager: React.FC = () => {
+  useWaterAnimation((atmosphere) => {
+    WATER_WIND.value = atmosphere.wind;
+    WATER_PRECIPITATION.value = atmosphere.precipitation;
+  });
+  return null;
+};
+
 const DEFAULT_WATER_FLOW = [0.25, 1] as const;
-
-// Sky palette for the water's analytic reflection. Two stops plus a twilight
-// push is enough: the reflection is a broad, low-frequency term and a real
-// probe is reserved for the bounded High/Ultra junction capture, not every water body.
-const WATER_ZENITH_DAY = new THREE.Color('#3f7fd0');
-const WATER_ZENITH_NIGHT = new THREE.Color('#0a1024');
-const WATER_HORIZON_DAY = new THREE.Color('#cfe3f2');
-const WATER_HORIZON_NIGHT = new THREE.Color('#141c2e');
-const WATER_HORIZON_TWILIGHT = new THREE.Color('#e6a488');
-const WATER_OVERCAST = new THREE.Color('#9aa7b0');
-const WATER_SUN_TINT = new THREE.Color('#fff2d5');
-/**
- * Colour of the light the water body scatters back, relative to noon.
- *
- * The body term (deep/shallow) carried a fixed noon cyan at every hour and was
- * only scaled in brightness, so at a steep view - where Fresnel leaves the sky
- * reflection at a few percent - the dawn pond stayed the same cyan as noon under
- * an orange sky (base-med-06). The body is lit by that sky: tint it by the
- * horizon's chromaticity through golden hour. Exactly white at noon and night.
- */
-export function waterBodyTint(
-  target: THREE.Color,
-  horizon: THREE.Color,
-  goldenHour: number
-): THREE.Color {
-  target.setRGB(1, 1, 1);
-  const weight = Number.isFinite(goldenHour) ? THREE.MathUtils.clamp(goldenHour, 0, 1) * 0.65 : 0;
-  if (weight <= 0) return target;
-  const luminance = Math.max(1e-4, 0.2126 * horizon.r + 0.7152 * horizon.g + 0.0722 * horizon.b);
-  const channel = (value: number) => THREE.MathUtils.clamp(value / luminance, 0.35, 1.6);
-  return target.lerp(
-    _waterTintScratch.setRGB(channel(horizon.r), channel(horizon.g), channel(horizon.b)),
-    weight
-  );
-}
-const _waterTintScratch = new THREE.Color();
-
-// useFrame scratch - never allocate per frame.
-const WATER_SUN_GOLDEN = new THREE.Color('#ffbe6b');
-const WATER_STORM_DECK = new THREE.Color('#3d4650');
-const WATER_MOON_TINT = new THREE.Color(WATER_GLINT.moonTint);
 /** The canal's water height in its own group (StillCanalWater, wall stain). */
 export const CANAL_WATER_Y = 0.15;
 /** An sRGB hex as a linear GLSL vec3 body, e.g. `0.0123, 0.0456, 0.0789`. */
@@ -4724,155 +4879,9 @@ const glslLinearColour = (hex: string) => {
   const c = new THREE.Color(hex);
   return `${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}`;
 };
-const _waterZenith = new THREE.Color();
-const _waterHorizon = new THREE.Color();
-const _waterSun = new THREE.Color();
-const _waterStormDeck = new THREE.Color();
-const _waterCelestial = createCelestialState();
-const _waterAtmosphere = createAtmosphereState();
 
-export const WaterAnimationManager: React.FC = () => {
-  const reducedMotion = useReducedMotion();
-  const { scene } = useThree();
-  const skyRef = useRef<THREE.Mesh | null>(null);
-  const phase = useRef({ time: 0 });
-  useFrame((_state, delta) => {
-    const { gameDay, gameTime, gameSpeed, weather, isTabVisible } =
-      useGameSimulationStore.getState();
-    if (!isTabVisible) return;
-    // The water phase is render seconds, the convention NaturalDuckPond and the
-    // fountain already follow. It was game minutes x 0.38, a factor authored
-    // at the old 180x default pace (pace.ts); at today's 30x it ran at 0.19 s
-    // per second, so the lake bed's caustics took four minutes per cycle and
-    // read as a still print (2026-11-07, Nell: "Can we animate water please").
-    // It holds, keeping its phase, while the world is paused (benchmarks pause
-    // it unless `motion=1`), under reduced motion and in a hidden tab, and a
-    // `holdFrame` advances with delta 0. Clamping a long frame stops a jump.
-    // Working if water moves at one pace at every game pace and stands still
-    // under all four holds.
-    if (!reducedMotion && gameSpeed > 0 && delta > 0) {
-      phase.current.time += Math.min(delta, 0.1);
-    }
-    WATER_VISUAL_TIME.value = phase.current.time;
-    WATER_RIPPLE_DETAIL.value = useGraphicsStore.getState().graphics.quality === 'low' ? 0 : 1;
-    if (waterMaterials.size === 0) return;
-    if (WATER_RIPPLE_DETAIL.value) updateTide(phase.current.time, _state?.camera?.position);
-    const atmosphere = sampleAtmosphere(gameDay, gameTime, weather, _waterAtmosphere);
-    const celestial = sampleCelestial(atmosphere, _waterCelestial);
-    const daylight = atmosphere.daylight * atmosphere.lightMultiplier;
-    sprayLight.value = daylight;
-
-    _waterZenith.copy(WATER_ZENITH_NIGHT).lerp(WATER_ZENITH_DAY, daylight);
-    _waterHorizon.copy(WATER_HORIZON_NIGHT).lerp(WATER_HORIZON_DAY, daylight);
-    _waterHorizon.lerp(WATER_HORIZON_TWILIGHT, Math.min(1, atmosphere.twilight) * 0.55);
-    // Cloud cover flattens both stops toward a grey overcast dome.
-    const overcast = atmosphere.cloudCoverage * 0.7 * daylight;
-    _waterZenith.lerp(WATER_OVERCAST, overcast);
-    _waterHorizon.lerp(WATER_OVERCAST, overcast);
-
-    // Reuse the sky's settled palette, including its cool blue-hour horizon.
-    // The retained analytic fallback covers staged loading and isolated tests.
-    // No render target, texture lookup, new light or per-frame allocation.
-    // Working if dusk/night water reflects the displayed sky instead of an
-    // independent amber palette, with the existing single-pass material.
-    if (!skyRef.current?.parent) {
-      const dome = scene.getObjectByName('analytic-sky-dome');
-      skyRef.current = dome instanceof THREE.Mesh ? dome : null;
-    }
-    const sky = skyRef.current?.material;
-    if (sky instanceof THREE.ShaderMaterial) {
-      const top = sky.uniforms.topColor?.value;
-      const horizon = sky.uniforms.horizonColor?.value;
-      if (top instanceof THREE.Color) _waterZenith.lerp(top, WATER_SKY_RADIANCE.value);
-      if (horizon instanceof THREE.Color) _waterHorizon.lerp(horizon, WATER_SKY_RADIANCE.value);
-    }
-    // The mirrored deck takes the displayed sky's cover and lit cloud colour.
-    const cloudAmount =
-      sky instanceof THREE.ShaderMaterial ? sky.uniforms.cloudAmount?.value : null;
-    WATER_CLOUD_COVER.value =
-      typeof cloudAmount === 'number' ? cloudAmount : atmosphere.cloudCoverage;
-    const cloudLit = sky instanceof THREE.ShaderMaterial ? sky.uniforms.uCloudLit?.value : null;
-    if (cloudLit instanceof THREE.Color) WATER_CLOUD_TONE.value.copy(cloudLit);
-    else WATER_CLOUD_TONE.value.copy(_waterHorizon);
-
-    // Under a closed rain/storm cloud deck (overcastDeck > 0), sky topColor/horizonColor
-    // still hold the clear-sky gradient before the storm deck composites on top. Blend
-    // the reflected zenith, horizon, and cloud tone down to the moody storm deck and
-    // suppress direct sun glitter (strictly 0 in clear and cloudy weather).
-    const overcastDeck = getOvercastDeck(atmosphere.cloudCoverage);
-    if (overcastDeck > 0 && atmosphere.daylight > 0) {
-      const deckWeight = overcastDeck * 0.82 * atmosphere.daylight;
-      _waterStormDeck.copy(WATER_STORM_DECK).multiplyScalar(0.25 + 0.75 * daylight);
-      _waterZenith.lerp(_waterStormDeck, deckWeight);
-      _waterHorizon.lerp(_waterStormDeck, deckWeight * 0.88);
-      WATER_CLOUD_TONE.value.lerp(_waterStormDeck, deckWeight);
-    }
-    const goldenWarmth = celestial.goldenHour * (1 - atmosphere.cloudCoverage * 0.8);
-    const twilightSheen =
-      goldenWarmth *
-      Math.min(1, atmosphere.twilight) *
-      (1 - overcastDeck) *
-      0.36 *
-      WATER_SKY_RADIANCE.value;
-    const goldenZenithSheen = goldenWarmth * (1 - overcastDeck) * 0.18 * WATER_SKY_RADIANCE.value;
-    const waterZenithWarmth = Math.max(twilightSheen, goldenZenithSheen);
-    if (waterZenithWarmth > 0) {
-      _waterZenith.lerp(_waterHorizon, waterZenithWarmth);
-    }
-    _waterSun
-      .copy(WATER_SUN_TINT)
-      .lerp(WATER_SUN_GOLDEN, goldenWarmth * 0.65)
-      .multiplyScalar(celestial.sunOpacity * (1 - overcastDeck) * (0.35 + daylight * 0.65));
-    // The glitter path mirrors the sun while it is up and the moon after dark;
-    // the two are both faint where they cross, so the hand-over does not pop.
-    const moonGlint = celestial.moonOpacity * (1 - overcastDeck) * WATER_GLINT.moon;
-    if (celestial.sunOpacity * (1 - overcastDeck) * daylight >= moonGlint) {
-      WATER_GLINT_DIRECTION.value.fromArray(celestial.sunDirection);
-      WATER_GLINT_COLOUR.value.copy(_waterSun).multiplyScalar(daylight);
-    } else {
-      WATER_GLINT_DIRECTION.value.fromArray(celestial.moonDirection);
-      WATER_GLINT_COLOUR.value.copy(WATER_MOON_TINT).multiplyScalar(moonGlint);
-    }
-
-    WATER_WIND.value = atmosphere.wind;
-    WATER_PRECIPITATION.value = atmosphere.precipitation;
-    for (const material of waterMaterials) {
-      const uniforms = material.uniforms;
-      const transparent =
-        material.userData.actualWaterBed === true && WATER_RIPPLE_DETAIL.value > 0;
-      if (material.transparent !== transparent) {
-        material.transparent = transparent;
-        material.depthWrite = !transparent;
-        material.needsUpdate = true;
-      }
-      uniforms.uTime.value = phase.current.time;
-      uniforms.uWetness.value = atmosphere.wetness;
-      uniforms.uPrecipitation.value = atmosphere.precipitation;
-      uniforms.uWind.value = atmosphere.wind;
-      uniforms.uDaylight.value = daylight;
-      uniforms.uSkyZenith.value.copy(_waterZenith);
-      uniforms.uSkyHorizon.value.copy(_waterHorizon);
-      uniforms.uAfterglow.value =
-        sky instanceof THREE.ShaderMaterial
-          ? (sky.uniforms.uAfterglow?.value ?? 0) *
-            (sky.uniforms.uSkyAfterglowStrength?.value ?? 1) *
-            WATER_SKY_RADIANCE.value
-          : 0;
-      const afterglowColour =
-        sky instanceof THREE.ShaderMaterial ? sky.uniforms.uAfterglowColor?.value : null;
-      if (afterglowColour instanceof THREE.Color)
-        uniforms.uAfterglowColour.value.copy(afterglowColour);
-      uniforms.uSunColour.value.copy(_waterSun);
-      waterBodyTint(uniforms.uBodyTint.value, _waterHorizon, celestial.goldenHour);
-      uniforms.uSunDirection.value.set(
-        celestial.sunDirection[0],
-        celestial.sunDirection[1],
-        celestial.sunDirection[2]
-      );
-    }
-  });
-  return null;
-};
+/** Sparkle cells per metre of the glitter path; with endWater points, not pale blots. */
+const sparkleScale = (artOn('endWater') ? 7.5 : WATER_GLINT.sparkleScale).toFixed(2);
 
 interface UnifiedWaterSurfaceMaterialProps {
   kind?: WaterKind;
@@ -4885,6 +4894,8 @@ interface UnifiedWaterSurfaceMaterialProps {
    * there is measured to the bank ends, not to a bank that is not there.
    */
   canalMouth?: boolean;
+  /** The canal with a working lock and a boat under way (ART E8, shaders/canalSail.ts). */
+  canalSail?: boolean;
   deep?: string;
   shallow?: string;
   reflection?: string;
@@ -4923,6 +4934,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
   bedDepth = 0,
   outletApron = false,
   canalMouth = false,
+  canalSail = false,
   body = false,
   deep = body ? WATER_BODY[kind].deep : '#153747',
   shallow = body ? WATER_BODY[kind].shallow : '#3f7f8c',
@@ -4958,6 +4970,20 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     // Counter-cross the weaker trains so calm water avoids parallel bands.
     const rippleB = crossFlow.clone().multiplyScalar(-0.85).add(direction).normalize();
     const rippleC = crossFlow.clone().multiplyScalar(1.35).add(direction).normalize();
+    const lakeField =
+      kind === 'lake' && radial && bankX === LAKE_BASIN.radiusX && bankZ === LAKE_BASIN.radiusZ;
+    // ART E5: the lake mirrors its own shore, and all water knows where the sun reaches it.
+    const shade = artOn('E5');
+    const shore = shade && lakeField;
+    // ART A17: the crests of a swimming bird's V take the light of the sky.
+    const birdWake = artOn('A17') && !weirImpact && !falling;
+    // ART G5: the birds' squares go with them, and the birds stand in the water's mirror.
+    const fowl = artOn('G5') && birdWake;
+    // ART G5: the main canal mirrors its quays and what stands on them.
+    const banks = fowl && canalMouth;
+    const tornFall = falling && artOn('finWater');
+    // ART G6: rings where fish rise and frogs go in, and the otter's V in the river.
+    const stirred = artOn('G6') && (weirImpact || (radial && kind !== 'canal'));
     const value = new THREE.ShaderMaterial({
       name: 'MillOS Unified Water Surface',
       // These are authored, immutable material properties. Compile out work
@@ -4973,8 +4999,18 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         ...(weirImpact ? { MILLOS_WEIR_IMPACT: 1 } : {}),
         ...(outletApron ? { MILLOS_OUTLET_APRON: 1 } : {}),
         ...(canalMouth ? { MILLOS_CANAL_MOUTH: 1 } : {}),
+        ...(lakeField ? { MILLOS_LAKE_DISTANCE: 1 } : {}),
       },
       uniforms: {
+        ...(lakeField ? lakeUniforms : {}),
+        ...(shade ? WATER_SHADE : {}),
+        ...(birdWake ? { uBirdWake: BIRD_WAKE } : {}),
+        ...(fowl ? FOWL_WATER : {}),
+        ...(stirred ? WATER_STIR : {}),
+        ...(banks
+          ? { uBanksPicture: { value: canalBanksPicture() }, uBanksMirror: CANAL_BANKS_STRENGTH }
+          : {}),
+        ...(shore ? { uShoreMirror: LAKE_SHORE_STRENGTH, uShoreTurn: WINDMILL_TURN } : {}),
         ...(canalMouth
           ? {
               uCanalLamps: EXTERIOR_LAMP_LEVEL,
@@ -4983,6 +5019,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               uCanalCabin: BOAT_INTERIOR_STRENGTH,
             }
           : {}),
+        ...(canalSail ? CANAL_SAIL : {}),
         uWaterFinish: WATER_POLISH_GAIN,
         uWaterCraft: WATER_CRAFT_GAIN,
         uTide: tide,
@@ -5104,7 +5141,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float edge = mix(mix(boxEdge, crossEdge, uCrossOnly), 1.0 - length(uv * 2.0 - 1.0), uRadial);
           // Hold the shoreline at its authored datum. Only the interior swell
           // moves, so a lower, uneven bank never exposes a flashing gap.
-          float waveEnvelope = smoothstep(0.0, 0.12, edge);
+          float waveEnvelope = ${canalSail ? '0.0' : 'smoothstep(0.0, 0.12, edge)'};
           #ifdef MILLOS_OUTLET_APRON
           // Shape XY maps to world X,-Z here. Hold the mouth at the same
           // datum as the curved film, avoiding a waving gap at the crest.
@@ -5136,6 +5173,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         uniform float uWaterCraft;
         uniform float uTide;
         uniform sampler2D uWakeTile;
+        ${lakeFieldGLSL}
         uniform float uBedDepth;
         uniform float uTransmission;
         uniform vec3 uAbsorption;
@@ -5204,7 +5242,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
         varying float vWave;
         varying vec3 vWorldPosition;
         varying vec3 vWorldNormal;
-        ${canalMouth ? canalMirrorGLSL(CANAL_COPING_TOP) : ''}
+        ${artOn('endWater') && !falling ? LAMP_TRAIL_GLSL : ''}${canalMouth ? canalMirrorGLSL(CANAL_COPING_TOP, canalSail, shade, artOn('endWater')) : ''}
         float millosWaterHash(vec2 p) {
           vec3 q = fract(vec3(p.xyx) * 0.1031);
           q += dot(q, q.yzx + 33.33);
@@ -5217,8 +5255,8 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           return mix(mix(millosWaterHash(cell), millosWaterHash(cell + vec2(1.0, 0.0)), f.x),
             mix(millosWaterHash(cell + vec2(0.0, 1.0)), millosWaterHash(cell + vec2(1.0)), f.x), f.y);
         }
-        ${JUNCTION_FROTH_GLSL}
-        ${RAIN_RINGS_GLSL}
+        ${banks ? canalQuayGLSL(CANAL_COPING_TOP) : ''}${JUNCTION_FROTH_GLSL}
+        ${birdWake ? 'uniform float uBirdWake;\n        ' : ''}${fowl ? FOWL_WATER_UNIFORMS_GLSL : ''}${stirred ? waterStirGlsl(weirImpact) : ''}${RAIN_RINGS_GLSL}${shade ? WATER_SHADE_GLSL : ''}${shade && weirImpact ? WEIR_FROTH_GLSL : ''}${weirImpact && artOn('endWater') ? RIVER_MIRROR_GLSL : ''}${shore ? LAKE_SHORE_GLSL : ''}${artOn('endWater') ? SUN_GLINTS_GLSL : ''}
         // Natural body (WATER_NATURAL_PROFILE): the authored cyan read as a
         // saturated swimming-pool tone (final4-med-12 rubric). Same luminance,
         // toward a muted blue-green.
@@ -5253,7 +5291,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           float rise = (r.y - l.y * lInv) * ${(1 / WATER_LAMP_STREAK.rise).toFixed(3)};
           return step(0.0, dot(f.xz, l.xz)) * exp(-rise * rise
             - side * side * ${(1 / (WATER_LAMP_STREAK.side * WATER_LAMP_STREAK.side)).toFixed(1)});
-        }
+        }${canalSail ? CANAL_SAIL_GLSL : ''}
         void main() {
           // Shade the water body once, before adding incident sky radiance.
           // Previously a final daylight multiplier also darkened the already
@@ -5274,13 +5312,21 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             float across = vWorldPosition.x - uWeirImpact.x;
             float drop = clamp(1.0 - vUv.y, 0.0, 1.0);
             float travel = uTime * uFlowSpeed;
-            float filamentPhase = across * 23.0
+            float filamentPhase = ${
+              // Ropes of uneven width with clear water between, where there was a comb.
+              // ART finWater: the comb goes when finWater is on for good.
+              tornFall
+                ? `across * 8.5
+              + millosWaterNoise(vec2(across * 1.3, 2.7)) * 17.0
+              + millosWaterNoise(vec2(across * 4.7, 6.1)) * 6.0`
+                : `across * 23.0
               + millosWaterNoise(vec2(across * 0.8, 2.7)) * 14.0
-              + sin(across * 2.1) * 1.4
+              + sin(across * 2.1) * 1.4`
+            }
               + sin(vWorldPosition.y * 4.0 + travel * 5.1) * drop * 0.40;
             float filamentFilter = 1.0 - smoothstep(0.70, 2.40, fwidth(filamentPhase));
             float filament = smoothstep(0.64, 0.96, 0.5 + 0.5 * cos(filamentPhase))
-              * filamentFilter * (0.25 + 0.75 * millosWaterNoise(vec2(across * 2.7, 9.4)));
+              * filamentFilter * (0.25 + 0.75 * millosWaterNoise(vec2(across * 2.7, 9.4)))${tornFall ? ' * smoothstep(.3, .66, millosWaterNoise(vec2(across * 1.1 + 4.0, drop * 1.3 - travel * .4)))' : ''};
             float airDetail = 1.0 - smoothstep(0.055, 0.16,
               max(fwidth(across), fwidth(vWorldPosition.y)));
             float air = mix(0.5, millosWaterNoise(vec2(across * 3.5,
@@ -5314,16 +5360,19 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             // stretch into longer streaks towards the tail of the sheet.
             if(uTide>0.){
               float fallTime=sqrt(drop+.018)-travel*1.62;
-              vec2 sheetUV=vec2(across*11.+sin(fallTime*14.+across*3.)*.23,fallTime*4.);
+              vec2 sheetUV=vec2(${tornFall ? 'across*4.6+millosWaterNoise(vec2(across*2.3,5.2))*3.4+' : 'across*11.+'}sin(fallTime*14.+across*3.)*.23,fallTime*4.);
               float jet=millosWaterNoise(sheetUV);
               float bubbles=millosWaterNoise(sheetUV*vec2(3.1,2.4)+jet);
               float lace=smoothstep(.44,.79,jet*.6+bubbles*.4);
-              float roller=smoothstep(.71,.99,drop+.096*(bubbles-.5));
+              float roller=smoothstep(.71,.99,drop+${tornFall ? '.34*(bubbles-.5)+.2*(jet-.5)' : '.096*(bubbles-.5)'});
               float froth=clamp(roller*.85+lace*(.16+.64*drop)+bubbles*drop*.18,0.,1.)*uTide*airDetail;
               colour=mix(colour,vec3(.65,.78,.76),froth);
               opticalFoam=max(opticalFoam,froth);
             }
-            colour *= bodyLight;
+            ${
+              // ART endWater: the sheet above goes when endWater is on for good.
+              artOn('endWater') ? FALLING_WHITE_GLSL : ''
+            }colour *= bodyLight;
             // A rounded crest catches the real sky/sun using its actual normal.
             // No emissive stripe; the sun term disappears with daylight.
             vec3 filmNormal = normalize(vWorldNormal);
@@ -5359,7 +5408,21 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             colour = mix(uDeep, uShallow, 0.22 + 0.45 * stream);
             colour = mix(colour, uReflection,
               brokenFoam * 0.7 + landing * (0.12 + pulse * 0.12));
-            colour *= bodyLight;
+            ${
+              // Low draws the same strands; its sheet is opaque, so the wet wall is painted into a tear.
+              // ART endWater: the ribbons above go when endWater is on for good.
+              artOn('endWater')
+                ? `float across = vWorldPosition.x - uWeirImpact.x;
+            float drop = clamp(1.0 - vUv.y, 0.0, 1.0);
+            float travel = uTime * uFlowSpeed;
+            float airDetail = 1.0 - smoothstep(0.055, 0.16,
+              max(fwidth(across), fwidth(vWorldPosition.y)));
+            ${FALLING_WHITE_GLSL}
+            colour = mix(vec3(0.10, 0.085, 0.065), colour, filmCoverage);
+            filmCoverage = 1.0;
+            `
+                : ''
+            }colour *= bodyLight;
           }
           #else
           vec2 centred = vUv * 2.0 - 1.0;
@@ -5602,7 +5665,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           #ifdef MILLOS_WEIR_IMPACT
           if (uRippleDetail > 0.0 && uWaterFinish > 0.0) {
             float gathered = millosJunctionFroth(waterCoord,uWeirImpact,uTime,uFlowSpeed,uWaterCraft);
-            weirFoam = mix(weirFoam,max(weirFoam,gathered),uWaterFinish);
+            weirFoam = mix(weirFoam,max(weirFoam,gathered),uWaterFinish);${shade ? '\n            weirFoam = millosWeirAir(waterCoord) * uWaterFinish;' : ''}
             // Restrained spreading wake, bounded to the actual receiving pool.
             // Filter derivatives outside the spatial branch above, never from
             // fragments which may have returned before their neighbours.
@@ -5619,6 +5682,16 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                   * .012*wakeMask*wakeFilter*uWaterCraft*uWaterFinish;
               }
             }
+          }${
+            // Low: the same air on the water in flat white curds, with clear water between them.
+            shade && artOn('endWater')
+              ? ` else if (uWaterFinish > 0.0) {
+            float air = millosWeirAir(waterCoord);
+            vec2 afloat = vec2(waterCoord.x, -waterCoord.y - uTime * (0.6 + uFlowSpeed) * 0.85);
+            float curd = millosWaterNoise(afloat * 2.6) * 0.6 + millosWaterNoise(afloat * 6.7 + 2.0) * 0.4;
+            weirFoam = smoothstep(0.36, 0.66, air * (0.35 + 1.15 * curd)) * 0.9;
+          }`
+              : ''
           }
           #endif
           // Wind lanes and calm patches (WATER_LANES): a field a few metres
@@ -5636,18 +5709,22 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           }
           // World-space ripples modulate both the reflected banks and the
           // highlight. Blend out before the wavelength falls below two pixels.
-          float birdShade=0.;
+          float birdShade=0.;${birdWake ? '\n          float birdCrest=0.;' : ''}
           float tideFootprint = max(fwidth(waterCoord.x),fwidth(waterCoord.y));
           float tideGain = uTide*uRippleDetail*(1.-smoothstep(32.,54.,distance(cameraPosition,vWorldPosition)));
           if(tideGain>0.){
-            vec2 site;
+            ${
+              // ART G5: the still squares go when G5 is on for good.
+              fowl
+                ? FOWL_TILES_GLSL
+                : `vec2 site;
             vec2 quadrant;
             #ifdef MILLOS_WEIR_IMPACT
               site=uWeirImpact.xy-vec2(0.,4.);
               quadrant=vec2(1.);
             #else
               if(waterCoord.x>0.){ site=vec2(128.,125.); quadrant=vec2(0.,1.); }
-              else if(waterCoord.y>0.){ site=vec2(-144.,58.); quadrant=vec2(1.,0.); }
+              else if(${canalSail ? 'waterCoord.y>-30.' : 'waterCoord.y>0.'}){ site=${canalSail ? 'vec2(-144.,-12.)' : 'vec2(-144.,58.)'}; quadrant=vec2(1.,0.); }
               else { site=vec2(-144.,-45.); quadrant=vec2(0.); }
             #endif
             vec2 patchUV=(waterCoord-site)/12.;
@@ -5656,18 +5733,53 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               vec4 wakeSample=textureLod(uWakeTile,(patchUV+.5+quadrant)*.5,0.);
               float spread=tideGain*(1.-smoothstep(.40,.49,reach))*(1.-smoothstep(.08,.24,tideFootprint));
               slope+=(wakeSample.rg-128./255.)*.44*spread;
-              birdShade=wakeSample.a*spread;
+              birdShade=wakeSample.a*spread;${birdWake ? '\n              birdCrest=wakeSample.b*spread;' : ''}
               #ifdef MILLOS_WEIR_IMPACT
                 weirFoam=mix(weirFoam,1.,wakeSample.b*spread*.85);
               #endif
+            }`
             }
             float grain=tideGain*(1.-smoothstep(.015,.085,tideFootprint));
             vec2 wind=waterCoord*vec2(24.,37.);
             slope+=grain*(.009+.013*uWind)*vec2(sin(wind.x+wind.y*.38+uTime*4.3+rippleB*2.),cos(wind.y-wind.x*.3-uTime*5.2+rippleA*2.));
           }
-          vec3 normal = normalize(vWorldNormal + vec3(slope.x + rainSlope.x, 0.0, slope.y + rainSlope.y));
+          #ifdef MILLOS_LAKE_DISTANCE
+            float shoreLens = 0.;
+            if (uLakeField > 0. && uRippleDetail > 0.) {
+              vec2 p = vWorldPosition.xz;
+              float bankDistance = lakeDistance(p);
+              float shelter = smoothstep(.04, 1.2, bankDistance);
+              // Integer tile travel per ten seconds, on the existing water clock.
+              float phase = fract(uTime*.1);
+              vec2 a = texture2D(uLakeSlopes, p*.5 - vec2(2.,1.)*phase).rg - .5;
+              mat2 crossWind = mat2(.8,.6,-.6,.8);
+              vec2 b = texture2D(uLakeSlopes, crossWind*p*.5 - vec2(3.,-1.)*phase).ba - .5;
+              slope *= mix(.45, 1., shelter);
+              slope += (a + .68*b*crossWind) * (.055+.07*uWind)*shelter;
+              // The bank arrests normal motion and sends a weak ripple back
+              // across the shallow shelf. Preserve along-shore movement.
+              if (uLakeEdge > 0. && bankDistance < 1.5) {
+                vec2 grad=vec2(lakeDistance(p+vec2(.22,0.))-lakeDistance(p-vec2(.22,0.)),
+                               lakeDistance(p+vec2(0.,.22))-lakeDistance(p-vec2(0.,.22)));
+                vec2 inward=grad/max(.001,length(grad));
+                float edge=uLakeEdge*(1.-smoothstep(.03,1.5,bankDistance));
+                float phaseBack=19.*bankDistance-uTime*4.4+dot(p,vec2(.39,.52));
+                float backwash=edge*smoothstep(.02,.35,bankDistance)*(1.-smoothstep(.04,.15,tideFootprint));
+                slope+=inward*(backwash*.032*sin(phaseBack)-edge*.82*dot(slope,inward));
+                // Convergence of the refracted rays changes the visible bed
+                // in quadrature with the surface slope.
+                shoreLens=.19*backwash*cos(phaseBack);
+              }
+            }
+          #endif
+          ${canalSail ? 'vec3 boatSail = millosSail(vWorldPosition, tideFootprint); slope += boatSail.xy;\n          ' : ''}${stirred ? waterStirSlope(weirImpact) : ''}${weirImpact && artOn('endWater') ? 'if (uRippleDetail > 0.0) slope += millosRiverRun(waterCoord, tideFootprint);\n          ' : ''}vec3 normal =normalize(vWorldNormal + vec3(slope.x + rainSlope.x, 0.0, slope.y + rainSlope.y));
 
-          vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
+          vec3 viewDirection = normalize(cameraPosition - vWorldPosition);${
+            shade
+              ? `
+          float sunlit = uRippleDetail > 0.0 ? millosWaterSun(vWorldPosition, slope) : 1.0;`
+              : ''
+          }
           // Cubic where the metre-scale ripple is drawn, Schlick's fifth power
           // on Low's unbroken mirror: see WATER_FRESNEL_EXPONENT(_FLAT).
           float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0),
@@ -5744,7 +5856,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           // (final5-med-06, 18:30, 22:00 water). The bank wanders along the
           // shore, a finer reed term breaks its line, and the ramp is wide.
           float bankHit = 0.0;
-          float watBankRise = 1e4;
+          float watBankRise = 1e4;${shore ? '\n          vec4 shoreRun = vec4(0.0, 0.0, 1e4, 0.0);' : ''}
           if (uRippleDetail > 0.0 && uBankDetail > 0.0 && uBankRadii.x > 0.0) {
             float runLength = max(length(reflected.xz), 0.0001);
             vec2 heading = reflected.xz / runLength;
@@ -5761,6 +5873,10 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               float stepC = dot(centred, centred) - 1.0;
               toShore = max((-stepB + sqrt(max(stepB * stepB - stepA * stepC, 0.0))) / stepA, 0.0);
             }
+            #ifdef MILLOS_LAKE_DISTANCE
+              if (uLakeField > 0. && reflected.y * toShore < 2.5 * runLength)
+                toShore = lakeRay(vWorldPosition.xz, heading, toShore);
+            #endif
             vec2 shorePoint = centred + shoreStep * toShore;
             // A masonry wall keeps a near-level top; a natural bank wanders.
             float bankWander = mix(1.0, 0.25, uCrossOnly);
@@ -5769,7 +5885,13 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                 * ${(WATER_BANK_PROFILE.bankVariation * 2).toFixed(2)}
                 + (millosWaterNoise(shorePoint * ${WATER_BANK_PROFILE.reedScale.toFixed(1)} + vec2(5.9, 1.3)) - 0.5)
                 * ${(WATER_BANK_PROFILE.reedVariation * 2).toFixed(2)}) * bankWander);
-            float rise = reflected.y / runLength * toShore;
+            float rise = reflected.y / runLength * toShore;${
+              shore
+                ? `
+            shoreRun = vec4(shorePoint, rise, toShore);
+            bankHeight = mix(bankHeight, 0.62, min(uShoreMirror, 1.0));`
+                : ''
+            }
             watBankRise = rise / max(bankHeight, 1e-3);
             bankHit = (1.0 - smoothstep(bankHeight * ${WATER_BANK_PROFILE.ramp[0].toFixed(2)},
               bankHeight * ${WATER_BANK_PROFILE.ramp[1].toFixed(2)}, rise)) * uBankDetail;
@@ -5811,7 +5933,9 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               * ${WATER_SKY_DETAIL_PROFILE.pawReflectance.toFixed(3)} * (0.5 + uWind) * uSkyDetail;
             skyColour = mix(skyColour, uSkyHorizon, pawSky * 3.0);
           }
-          float bankShade = mix(1.0, ${WATER_BANK_PROFILE.shade.toFixed(2)}, bankHit);
+          float bankShade = mix(1.0, ${WATER_BANK_PROFILE.shade.toFixed(2)}, bankHit);${
+            shore ? '\n          float shoreJitter = length(fwidth(reflected));' : ''
+          }
           float shoreReflectDark = uRippleDetail > 0.0
             ? (uBankRadii.x > 0.0
                 ? mix(0.46, 1.0, smoothstep(0.0, 0.38, edge))
@@ -5846,7 +5970,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               watBankRise / ${WATER_BANK_ECHO.heightScale.toFixed(2)})) * uBankDetail * watEchoWeight;
             vec3 watEchoColour = vec3(${glslLinearColour(WATER_BANK_ECHO.tint)})
               * (${WATER_BANK_ECHO.fill.toFixed(2)} * illumination + ${WATER_BANK_ECHO.key.toFixed(2)} * uSunColour);
-            reflectionColour = mix(reflectionColour, watEchoColour, watEcho);
+            ${shore ? 'watEcho *= 1.0 - min(uShoreMirror, 1.0);\n            ' : ''}reflectionColour = mix(reflectionColour, watEchoColour, watEcho);
             bankShade = mix(bankShade, 1.0, watEchoWeight);
             // Land behind a lake or pond at a low sun (WATER_BANK_ECHO.landRise).
             if (uRadial > 0.5 && watLowSun > 0.0) {
@@ -5856,7 +5980,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                 * mix(1.0, ${WATER_SKY_MIRROR.landReach.toFixed(2)}, watDome);
               float watLand = (1.0 - smoothstep(watLandTop * mix(0.6, ${WATER_SKY_MIRROR.landRamp.toFixed(2)}, watDome), watLandTop, reflected.y))
                 * watLowSun * watEchoWeight * ${WATER_BANK_ECHO.landWeight.toFixed(2)}
-                * mix(1.0, ${WATER_SKY_MIRROR.landShare.toFixed(2)}, watDome);
+                * mix(1.0, ${WATER_SKY_MIRROR.landShare.toFixed(2)}, watDome)${shore ? ' * (1.0 - min(uShoreMirror, 1.0))' : ''};
               reflectionColour = mix(reflectionColour, watEchoColour, watLand);
             }
           }
@@ -5913,7 +6037,16 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             // so it streaks toward the viewer. Replaces a 14 m ribbon across the
             // whole canal that lit pale bands no lamp stood over.
             float lampOn = uMillLampLevel * min(max(uWatGlint, 0.0), 1.0);
-            if (lampOn > 0.001 && uWatLampStreak > 0.5) {
+            ${
+              // ART endWater: the cones below go when endWater is on for good.
+              artOn('endWater') && radial
+                ? `if (lampOn > 0.001) {
+              vec2 trailRows = millosTrailRows(vWorldPosition);
+              canalLanternGlow = vec3(1.26, 0.72, 0.26) * lampOn * uWaterCraft * 1.9
+                * (0.0${lampTrails(LAKE_LAMPS, 45, 75)});
+            } else `
+                : ''
+            }if (lampOn > 0.001 && uWatLampStreak > 0.5) {
               vec3 watFlat = reflect(-viewDirection, normalize(vWorldNormal));
               float watLamps = 0.0${WATER_GLINT.lamps
                 .map(
@@ -5939,13 +6072,27 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                 * ${WATER_GLINT.lampGain.toFixed(2)} * (0.25 + 0.75 * reflectance);
             }
           }
-          #ifdef MILLOS_WEIR_IMPACT
+          ${
+            weirImpact && artOn('endWater')
+              ? `if (uRippleDetail > 0.0 && uWaterFinish > 0.0) {
+            vec3 calm = normalize(mix(reflect(-viewDirection, normalize(vWorldNormal)), reflected, 0.55));
+            vec4 stands = millosRiverMirror(vWorldPosition, calm, 0.02 + 0.5 * length(fwidth(slope)), illumination);
+            reflectionColour = mix(reflectionColour, stands.rgb, stands.a * 0.88);
+          }
+          `
+              : ''
+          }#ifdef MILLOS_WEIR_IMPACT
           if (uRippleDetail > 0.0 && uSceneReflectionReady > 0.0 && uSceneReflectionGain > 0.0 && uWaterFinish > 0.0) {
             vec4 projected = uSceneProjector * vec4(vWorldPosition,1.0);
             vec2 uv = projected.xy / max(projected.w,.001) + normal.xz * .025;
-            float region = 1.0-smoothstep(48.0,70.0,distance(waterCoord,uWeirImpact.xy));
+            float region = ${
+              shade
+                ? `(1.0-smoothstep(84.0,118.0,distance(cameraPosition,vWorldPosition)))
+              * smoothstep(0.004,0.13,min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y)))`
+                : '1.0-smoothstep(48.0,70.0,distance(waterCoord,uWeirImpact.xy))'
+            };
             if(projected.w>0.0 && all(greaterThan(uv,vec2(.005))) && all(lessThan(uv,vec2(.995))) && region>0.0) {
-              vec2 tap = vec2(1.0/512.0,1.0/256.0)*(0.5+uRoughness*3.0);
+              vec2 tap = ${shade ? 'vec2(1.0/768.0,1.0/384.0)' : 'vec2(1.0/512.0,1.0/256.0)'}*(0.5+uRoughness*3.0);
               vec4 reflectedScene = texture2D(uSceneReflection,uv)*.5
                 + texture2D(uSceneReflection,uv+tap)*.25 + texture2D(uSceneReflection,uv-tap)*.25;
               vec3 incident = reflectedScene.rgb / max(reflectedScene.a,.001);
@@ -5956,9 +6103,13 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           opticalFacing = abs(dot(normal,viewDirection));
           #ifdef MILLOS_WEIR_IMPACT
           vec2 landing=waterCoord-uWeirImpact.xy;
-          if(tideGain>0. && abs(landing.x)<uWeirImpact.z && abs(landing.y)<1.6){
+          if(tideGain>0. && abs(landing.x)<uWeirImpact.z${shade ? '+.6' : ''} && abs(landing.y)<1.6){
             float turbulence=millosWaterNoise(landing*vec2(5.,8.)+vec2(0.,uTime*5.));
-            float bed=(1.-smoothstep(.06,.64+turbulence*.81,abs(landing.y)))*tideGain;
+            float bed=(1.-smoothstep(.06,.64+turbulence*.81,abs(landing.y)))*tideGain;${
+              shade
+                ? '\n            bed*=1.-smoothstep(uWeirImpact.z-.7,uWeirImpact.z+.55,abs(landing.x)+turbulence*.5);'
+                : ''
+            }
             weirFoam=max(weirFoam,bed*(.56+turbulence*.44));
           }
           opticalFoam = weirFoam;
@@ -5975,46 +6126,104 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
             1.0 - smoothstep(${WATER_SKY_MIRROR.grazing[0].toFixed(2)}, ${WATER_SKY_MIRROR.grazing[1].toFixed(2)},
               abs(dot(normalize(vWorldNormal), viewDirection)))), watLowSun * watDome);
           #ifdef MILLOS_CANAL_MOUTH
-          vec3 canalBody = colour;
+          vec3 canalBody = colour;${
+            artOn('endWater')
+              ? `
+          // At a low sun the canal takes the warm sky, most where the eye skims it.
+          if (watLowSun > 0.0) {
+            float skim = 1.0 - max(dot(normal, viewDirection), 0.0);
+            float toSun = dot(normalize(reflected.xz + vec2(0.0001)),
+              normalize(uSunDirection.xz + vec2(0.0001))) * 0.5 + 0.5;
+            vec3 sunHue = uSunColour / max(dot(uSunColour, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+            vec3 evening = mix(uSkyHorizon, sunHue * dot(uSkyHorizon, vec3(0.2126, 0.7152, 0.0722)),
+              0.45 + 0.45 * toSun) * mix(1.25, 0.95, smoothstep(0.1, 0.5, reflected.y));
+            evening = mix(evening, uSkyZenith, 0.6 * smoothstep(0.12, 0.70, reflected.y));
+            reflectionColour = mix(reflectionColour, evening, watLowSun * 0.8 * (1.0 - bankHit));
+            reflectance = max(reflectance, watLowSun * (0.24 + 0.62 * skim * skim));
+          }`
+              : ''
+          }
           #endif
-          colour = mix(colour, reflectionColour * bankShade, reflectance);
+          ${
+            shore
+              ? `if (uRippleDetail > 0.0 && uShoreMirror > 0.0) {
+            // Small ripples blur a far shape more than they move it: the shape is read
+            // along a calmer ray, and its edge is as soft as the ripples in this pixel.
+            vec3 calm = normalize(mix(reflect(-viewDirection, normalize(vWorldNormal)), reflected, ${LAKE_SHORE_RAY.ripple}));
+            float shoreSoft = ${LAKE_SHORE_RAY.soft} + 0.45 * shoreJitter + 0.03 * rainFar;
+            vec4 far = millosLakeShore(vWorldPosition, calm, shoreSoft, illumination);
+            millosLakeBank(far, ${artOn('endWater') ? 'calm.y / max(length(calm.xz), 1e-4) * shoreRun.w' : 'shoreRun.z'}, normalize(reflected.xz + 1e-5), shoreRun.xy * uBankRadii,
+              shoreRun.w * shoreSoft, illumination);
+            far *= min(uShoreMirror, 1.0) * (1.0 - 0.6 * rainFar);
+            reflectionColour = reflectionColour * bankShade * (1.0 - far.a) + far.rgb;
+            bankShade = 1.0;
+          }
+          `
+              : ''
+          }colour = mix(colour, reflectionColour * bankShade, reflectance);
 
           // Specular sun: a tight glitter lobe plus a broad sheen. Both are
           // tone-mapped with the rest of the frame (this shader runs
           // <tonemapping_fragment>), so they roll off on the no-composer path
           // instead of clipping to a flat white blob.
-          float sunAlignment = max(dot(reflected, uSunDirection), 0.0);
+          ${
+            // ART endWater: the sun's own facets (sunGlints.ts); the ripples' straight
+            // trains crossed its patch with hatching.
+            artOn('endWater')
+              ? `vec3 sunRay = reflected;
+          vec3 glowRay = reflected;
+          float glintDull = 0.0;
+          if (uRippleDetail > 0.0 && max(dot(reflected, uSunDirection), dot(reflected, uWatGlintDirection)) > 0.6) {
+            sunRay = millosGlintRay(waterCoord, slope, viewDirection, tideFootprint, uWind, uTime, glintDull);
+            glowRay = reflect(-viewDirection, normalize(vWorldNormal));
+          }
+          float sunAlignment = max(dot(sunRay, uSunDirection), 0.0);
+          float glowAlignment = max(dot(glowRay, uSunDirection), 0.0);`
+              : `float sunAlignment = max(dot(reflected, uSunDirection), 0.0);`
+          }
           // Broaden unresolved highlights instead of flashing sub-pixel glitter.
           // The same sky/sun radiance still passes through scene tone mapping.
           float roughness = clamp(uRoughness + length(fwidth(slope)) * 0.5
-            + ${RAIN_FAR.roughness.toFixed(2)} * rainFar, 0.045, 0.45);
+            + ${RAIN_FAR.roughness.toFixed(2)} * rainFar${artOn('endWater') ? ' + glintDull' : ''}, 0.045, 0.45);
           float sunPower = min(1024.0, 2.0 / (roughness * roughness) - 2.0);
           float lowSunBoost = 1.0 + (1.0 - smoothstep(0.08, 0.42, uSunDirection.y)) * 1.78;
-          float glitter = (pow(sunAlignment, sunPower) * 1.55 + pow(sunAlignment, 22.0) * 0.098) * lowSunBoost;
-          colour += uSunColour * glitter * uDaylight;
-          ${canalMouth ? 'colour = millosCanalScene(colour, canalBody, reflected, viewDirection, reflectance, bodyLight);' : 'colour += canalLanternGlow;'}
-          // The glitter path (WATER_GLINT): facets inside the sun's (the
+          float glitter = (pow(sunAlignment, sunPower) * 1.55${artOn('endWater') ? ' / (1.0 + 260.0 * glintDull * glintDull)' : ''} + pow(${artOn('endWater') ? 'glowAlignment' : 'sunAlignment'}, 22.0) * 0.098) * lowSunBoost;
+          colour += uSunColour * glitter * uDaylight${shade ? ' * sunlit' : ''};
+          ${
+            banks
+              ? `colour = millosCanalBanks(colour, canalBody, vWorldPosition,
+            normalize(mix(reflect(-viewDirection, normalize(vWorldNormal)), reflected, 0.62)),
+            length(fwidth(waterCoord)), length(fwidth(slope)), reflectance, bodyLight);
+          `
+              : ''
+          }${canalMouth ? 'colour = millosCanalScene(colour, canalBody, reflected, viewDirection, reflectance, bodyLight);' : 'colour += canalLanternGlow;'}
+${fowl ? FOWL_MIRROR_GLSL : ''}          // The glitter path (WATER_GLINT): facets inside the sun's (the
           // moon's) path lobe twinkle as points; where a pixel covers a sparkle
           // cell they relax to their mean, a soft sheen. The derivative is
           // taken before the branch.
           float watFootprint = max(fwidth(waterCoord.x), fwidth(waterCoord.y));
           if (uRippleDetail > 0.0 && uWatGlint > 0.0) {
-            float watPath = pow(max(dot(reflected, uWatGlintDirection), 0.0),
+            float watPath = pow(max(dot(${artOn('endWater') ? 'glowRay' : 'reflected'}, uWatGlintDirection), 0.0),
               mix(${WATER_GLINT.pathExponent[0].toFixed(1)}, ${WATER_GLINT.pathExponent[1].toFixed(1)},
                 clamp(uWind, 0.0, 1.0)));
             if (watPath > 0.002) {
-              vec2 watCell = waterCoord * ${WATER_GLINT.sparkleScale.toFixed(2)};
+              vec2 watCell = waterCoord * ${sparkleScale};
               float watTwinkle = millosWaterNoise(watCell + vec2(uTime * 0.9, -uTime * 0.55))
                 * millosWaterNoise(watCell * 1.37 + vec2(5.3 - uTime * 0.7, uTime * 0.8));
               float watSparkle = mix(${WATER_GLINT.meanSparkle.toFixed(3)},
                 smoothstep(${WATER_GLINT.sparkle[0].toFixed(2)}, ${WATER_GLINT.sparkle[1].toFixed(2)}, watTwinkle),
-                1.0 - smoothstep(0.25, 0.8, watFootprint * ${WATER_GLINT.sparkleScale.toFixed(2)}));
+                1.0 - smoothstep(0.25, 0.8, watFootprint * ${sparkleScale}));
               colour += uWatGlintColour * watPath * watSparkle * ${WATER_GLINT.gain.toFixed(2)}
-                * lowSunBoost * min(uWatGlint, 1.0);
+                * lowSunBoost * min(uWatGlint, 1.0)${shade ? ' * sunlit' : ''};
             }
           }
 
-          float crestSignal = rippleA * 0.7 + rippleB * 0.22 + rippleC * 0.08;
+          ${
+            birdWake
+              ? `colour = mix(colour, mix(skyColour, uSkyHorizon, 0.6), min(birdCrest * 0.95, 0.9) * min(uBirdWake, 1.0));
+          `
+              : ''
+          }${stirred ? WATER_STIR_LIGHT : ''}float crestSignal =rippleA * 0.7 + rippleB * 0.22 + rippleC * 0.08;
           float crest = smoothstep(0.78, 1.0, crestSignal);
           colour = mix(colour, uReflection * bodyLight, crest * uRippleStrength * (0.010 + 0.015 * uDaylight));
 
@@ -6036,27 +6245,47 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
           // inherits the shared night/day body light, tint and distance fog.
           vec3 weirFoamColour = mix(uShallow, uReflection, 0.72);
           weirFoamColour = mix(weirFoamColour,vec3(.72,.78,.72),uWaterFinish*.65);
-          colour = mix(colour, weirFoamColour * bodyLight * uBodyTint, weirFoam);
+          ${
+            shade
+              ? `if (uRippleDetail > 0.0) {
+            vec3 stirred = vec3(0.115, 0.215, 0.180) * bodyLight * uBodyTint;
+            colour = mix(colour, stirred, smoothstep(0.0, 0.7, weirFoam) * 0.62);
+            vec4 broken = millosWeirFroth(waterCoord, weirFoam, max(hydraulicFootprint.x, hydraulicFootprint.y),
+              bodyLight, sunlit * uDaylight);
+            colour = mix(colour, broken.rgb, broken.a);
+          } else `
+              : ''
+          }colour = mix(colour, ${
+            // With endWater on this half is Low's alone.
+            shade && artOn('endWater') ? 'vec3(0.80, 0.86, 0.84)' : 'weirFoamColour'
+          } * bodyLight * uBodyTint, weirFoam);
           #endif
 
-          // Damp margin so the bank mesh and the water meet on a wet
+          ${canalSail ? 'colour = mix(colour, vec3(0.70, 0.76, 0.72) * bodyLight * uBodyTint, boatSail.z * 0.86);\n          ' : ''}// Damp margin so the bank mesh and the water meet on a wet
           // transition rather than a cut edge.
           float shore = smoothstep(0.0, 0.012, edge);
           vec3 margin = vec3(0.16, 0.26, 0.26) * bodyLight;
           if (uRippleDetail > 0.0 && uNaturalBody > 0.0) {
             margin = millosNaturalWater(margin);
           }
-          margin = mix(margin, colour, watShelfW * ${WATER_SHELF.lipLift.toFixed(2)});
+          ${shade && canalMouth ? 'margin = colour * 0.62;\n          ' : ''}margin = mix(margin, colour, watShelfW * ${WATER_SHELF.lipLift.toFixed(2)});
           // Warm silt and refracted light at the wet edge. Do not put a
           // second bed over geometry visible through transmissive surfaces.
           if(tideGain>0. && edge<.14 && uTransmission==0.){
             vec2 grit=waterCoord+normal.xz*.22;
             float sand=millosWaterNoise(grit*3.3);
             float gravel=millosWaterNoise(grit*18.);
-            float sunNet=abs(sin(grit.x*6.+uTime*.74)+cos(grit.y*7.+uTime*.9+sand));
+            ${
+              shade
+                ? `float direct=clamp(dot(uSunColour,vec3(.2126,.7152,.0722))*1.15,0.,1.)*uDaylight*sunlit;
+            float caustic=direct>.01 ? millosSunNet(grit,uTime)*(1.-smoothstep(.02,.09,tideFootprint)) : 0.;
+            vec3 shallows=mix(vec3(.082,.098,.065),vec3(.25,.205,.122),sand*.76+gravel*.24);
+            shallows*=bodyLight*(mix(.46,.80,direct)+caustic*direct*.62);`
+                : `float sunNet=abs(sin(grit.x*6.+uTime*.74)+cos(grit.y*7.+uTime*.9+sand));
             float caustic=(1.-smoothstep(.02,.21,sunNet))*(1.-smoothstep(.025,.12,tideFootprint));
             vec3 shallows=mix(vec3(.082,.098,.065),vec3(.34,.25,.129),sand*.76+gravel*.24);
-            shallows*=bodyLight*(.85+caustic*uDaylight*.88);
+            shallows*=bodyLight*(.85+caustic*uDaylight*.88);`
+            }
             colour=mix(colour,shallows,(1.-smoothstep(.0,.14,edge))*(1.-fresnel)*tideGain*.69);
           }
           colour = mix(margin, colour, shore)*(1.-.69*birdShade);
@@ -6115,6 +6344,9 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
               transmitted = mix(transmitted,
                 ${WATER_OPTICS.edgeClear.toFixed(2)} * (1.0-opticalFoam) * (1.0-opticalReflectance),
                 (1.0 - smoothstep(0.0, ${WATER_OPTICS.edgeBand.toFixed(3)}, edge)) * min(uWatOptics, 1.0));
+              #ifdef MILLOS_LAKE_DISTANCE
+                transmitted=clamp(transmitted*(1.+shoreLens),0.,1.);
+              #endif
               #ifdef MILLOS_OUTLET_APRON
                 // The main canal is opaque. Where the bywash meets it the apron
                 // fades in over 3 m, rather than ending on the water's seam as a
@@ -6123,7 +6355,18 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
                   ${(CANAL_OUTLET.west + 3).toFixed(3)}, vWorldPosition.x);
               #endif
             #endif
-            surfaceAlpha = 1.0-transmitted*uWaterFinish;
+            surfaceAlpha = 1.0-transmitted*uWaterFinish;${
+              artOn('endWater')
+                ? `
+            #ifdef MILLOS_WEIR_IMPACT
+              // The river's last hand's breadth thins to nothing along a wandering line,
+              // where it ended on the straight cuts of the ground's triangles.
+              float lapping = millosWaterNoise(vWorldPosition.xz * 1.3) * 0.6
+                + millosWaterNoise(vWorldPosition.xz * 5.1 + 3.0) * 0.4;
+              surfaceAlpha *= smoothstep(0.0, 0.05 + 0.20 * lapping, vUv.x * 2.0 * uBedDepth);
+            #endif`
+                : ''
+            }
           }
           gl_FragColor = vec4(colour, surfaceAlpha * filmCoverage);
           #include <tonemapping_fragment>
@@ -6158,6 +6401,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     actualBedDepth,
     outletApron,
     canalMouth,
+    canalSail,
     bankX,
     bankZ,
     crossOnly,
@@ -6177,13 +6421,7 @@ export const UnifiedWaterSurfaceMaterial: React.FC<UnifiedWaterSurfaceMaterialPr
     mirror,
   ]);
 
-  useEffect(() => {
-    waterMaterials.add(material);
-    return () => {
-      waterMaterials.delete(material);
-      material.dispose();
-    };
-  }, [material]);
+  useEffect(() => registerWaterMaterial(material), [material]);
 
   return <primitive object={material} attach="material" />;
 };
@@ -6360,43 +6598,57 @@ const Canal: React.FC<{
 
   return (
     <group position={[position[0], position[1], position[2]]} rotation={[0, rotation, 0]}>
-      {/* Still shiny water surface for canal, wall face to wall face */}
-      <StillCanalWater
-        width={safeWidth - 1}
-        length={heads.south - heads.north}
-        position={[0, -0.15, (heads.north + heads.south) / 2]}
-      />
-      {/* No bed or depth-wash planes: the canal water is opaque and meets the
-          wall faces edge to edge, so from above anything below it was overdrawn
-          every frame. */}
-      {/* Left canal wall */}
-      <mesh
-        position={[-safeWidth / 2, 0.3, (heads.north + heads.south) / 2]}
-        geometry={westGeometry}
-        castShadow
-        receiveShadow
-        material={CANAL_HELPER_MATERIALS.wall}
-        dispose={null}
-      />
-      <mesh
-        name="canal-wall-waterline-stain"
-        geometry={stainGeometry}
-        material={CANAL_STAIN_MATERIAL}
-        receiveShadow
-      />
-      {/* Open the east bank into the overflow instead of drawing a wall
-          through the connection. */}
-      {eastSections.map(([start, end], index) => (
-        <mesh
-          key={start}
-          position={[safeWidth / 2, 0.3, (start + end) / 2]}
-          geometry={eastGeometries[index]}
-          castShadow
-          receiveShadow
-          material={CANAL_HELPER_MATERIALS.wall}
-          dispose={null}
-        />
-      ))}
+      {/* ART E8: the one straight water and its straight walls go when E8 is on for good
+          (with StillCanalWater, the closed head below and their geometries above). */}
+      {CANAL_LOCK_ON ? (
+        <group position={[-position[0], -position[1], -position[2]]}>
+          <CanalLockBanks
+            wall={CANAL_HELPER_MATERIALS.wall}
+            stain={CANAL_STAIN_MATERIAL}
+            tint={CANAL_STAIN_TINT}
+          />
+        </group>
+      ) : (
+        <>
+          {/* Still shiny water surface for canal, wall face to wall face */}
+          <StillCanalWater
+            width={safeWidth - 1}
+            length={heads.south - heads.north}
+            position={[0, -0.15, (heads.north + heads.south) / 2]}
+          />
+          {/* No bed or depth-wash planes: the canal water is opaque and meets the
+              wall faces edge to edge, so from above anything below it was overdrawn
+              every frame. */}
+          {/* Left canal wall */}
+          <mesh
+            position={[-safeWidth / 2, 0.3, (heads.north + heads.south) / 2]}
+            geometry={westGeometry}
+            castShadow
+            receiveShadow
+            material={CANAL_HELPER_MATERIALS.wall}
+            dispose={null}
+          />
+          <mesh
+            name="canal-wall-waterline-stain"
+            geometry={stainGeometry}
+            material={CANAL_STAIN_MATERIAL}
+            receiveShadow
+          />
+          {/* Open the east bank into the overflow instead of drawing a wall
+              through the connection. */}
+          {eastSections.map(([start, end], index) => (
+            <mesh
+              key={start}
+              position={[safeWidth / 2, 0.3, (start + end) / 2]}
+              geometry={eastGeometries[index]}
+              castShadow
+              receiveShadow
+              material={CANAL_HELPER_MATERIALS.wall}
+              dispose={null}
+            />
+          ))}
+        </>
+      )}
       {/* Towpath along the left bank, and the gravel mowing strip along the
           east bank's and the head's feet (canalFootingRects), one mesh draped
           on the rendered terrain of this quality's grid, as the footpaths are.
@@ -6425,20 +6677,26 @@ const Canal: React.FC<{
         />
       </mesh>
       {/* Close the head opposite the retained river overflow. */}
-      <mesh
-        name="canal-closed-headwall"
-        position={closedEnd.position}
-        geometry={closedEndGeometry}
-        castShadow
-        receiveShadow
-        material={CANAL_HELPER_MATERIALS.wall}
-        dispose={null}
-      />
+      {!CANAL_LOCK_ON && (
+        <mesh
+          name="canal-closed-headwall"
+          position={closedEnd.position}
+          geometry={closedEndGeometry}
+          castShadow
+          receiveShadow
+          material={CANAL_HELPER_MATERIALS.wall}
+          dispose={null}
+        />
+      )}
       {/* Mooring posts */}
       {[-safeLength / 3, 0, safeLength / 3].map((z, i) => (
         <mesh
           key={`mooring-${i}`}
-          position={[-safeWidth / 2 - 0.3, 0.8, z]}
+          position={[
+            -safeWidth / 2 - 0.3,
+            CANAL_LOCK_ON && i === 2 ? 0.8 + CANAL_COPING_RISE : 0.8,
+            z,
+          ]}
           castShadow
           material={CANAL_HELPER_MATERIALS.mooringPost}
           dispose={null}
@@ -6487,18 +6745,15 @@ function OutletStone({
   coping?: boolean;
 }) {
   const [width, height, depth] = size;
-  const geometry = useMemo(
-    () =>
-      createOutletStoneGeometry(
-        width,
-        height,
-        depth,
-        position,
-        coping,
-        !coping && Math.min(width, depth) < 1
-      ),
-    [width, height, depth, position, coping]
-  );
+  const geometry = useMemo(() => {
+    const wall = !coping && Math.min(width, depth) < 1;
+    const stone = createOutletStoneGeometry(width, height, depth, position, coping, wall);
+    // Only the walls that run north stand in the river.
+    // ART endWater: the switch goes when endWater is on for good.
+    return wall && depth > width && artOn('endWater')
+      ? stainWaterline(stone, CANAL_OUTLET.lowerLevel - position[1], position)
+      : stone;
+  }, [width, height, depth, position, coping]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh
@@ -6955,7 +7210,10 @@ function createCanalOutletWeirCraftGeometry(): {
       }
     }
     // Swaying cattail reeds & yellow-flag iris stalks rooted deep (-0.32 m) into the bank
-    const stalkCount = seed < 4 ? 8 : 5;
+    // ART finWater: the rods go when finWater is on for good.
+    const grown = artOn('finWater');
+    if (grown) g.parts.push(...lakeEdgeClump(cx, (x, z) => bankMinY(x, z) - 0.06, cz, seed));
+    const stalkCount = grown ? 0 : seed < 4 ? 8 : 5;
     for (let s = 0; s < stalkCount; s += 1) {
       const a = seed * 0.7 + (s * Math.PI * 2) / stalkCount;
       const dist = (0.35 + (s % 3) * 0.24) * scale;
@@ -6984,11 +7242,7 @@ function createCanalOutletWeirCraftGeometry(): {
       } else if (s % 3 === 1) {
         // Faceted yellow-flag iris bloom
         g.add(
-          new THREE.DodecahedronGeometry(0.058, 0).translate(
-            rx + tiltZ * 0.22,
-            ry + h - 0.34,
-            rz + tiltX * 0.22
-          ),
+          flagBloom(0.058).translate(rx + tiltZ * 0.22, ry + h - 0.34, rz + tiltX * 0.22),
           s % 2 === 0 ? irisGold : irisPale
         );
       }
@@ -7724,6 +7978,7 @@ const LAKE_BANK_MATERIAL = applyShoreWetness(
   }),
   { attribute: true }
 );
+if (artOn('E5')) matteLakeLip(LAKE_BANK_MATERIAL);
 const RIVER_SHORE_MATERIAL = applyShoreWetness(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -7778,15 +8033,30 @@ const Lake: React.FC<{
     () => createOrganicLakeSurfaceGeometry(mainRadiusX, mainRadiusZ),
     [mainRadiusX, mainRadiusZ]
   );
-  const bankGeometry = useMemo(
-    () => createOrganicLakeBankGeometry(mainRadiusX, mainRadiusZ, shoreRadiusX, shoreRadiusZ),
-    [mainRadiusX, mainRadiusZ, shoreRadiusX, shoreRadiusZ]
-  );
+  const bankGeometry = useMemo(() => {
+    const bank = createOrganicLakeBankGeometry(
+      mainRadiusX,
+      mainRadiusZ,
+      shoreRadiusX,
+      shoreRadiusZ
+    );
+    return artOn('E5') ? levelLakeLip(bank) : bank;
+  }, [mainRadiusX, mainRadiusZ, shoreRadiusX, shoreRadiusZ]);
   const bedGeometry = useMemo(
     () => createOrganicLakeBedGeometry(mainRadiusX, mainRadiusZ, LAKE_BASIN.depth),
     [mainRadiusX, mainRadiusZ]
   );
   const shoreDetails = useMemo(() => createLakeShoreDetails(bankGeometry), [bankGeometry]);
+  // ART E4: the sunk lake's bank over the water is terrain (lakeShoreRing.ts).
+  const drawnBank = useMemo(
+    () => (LAKE_SUNK ? submergedLakeBank(bankGeometry) : bankGeometry),
+    [bankGeometry]
+  );
+  useEffect(() => () => drawnBank.dispose(), [drawnBank]);
+  useEffect(() => {
+    const reeds = shoreDetails.vegetation;
+    return bindShoreReeds(reeds, createLakeDragonflyPerches(reeds));
+  }, [shoreDetails]);
   useEffect(
     () => () => {
       waterGeometry.dispose();
@@ -7808,12 +8078,12 @@ const Lake: React.FC<{
       {/* Grass around lake - REMOVED: now handled by TerrainGround system */}
       {/* One organic bank mesh replaces the exposed concentric shoreline disc. */}
       <mesh
-        position={[0, 0.08, 0]}
+        position={[0, LAKE_BANK_Y, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
         material={LAKE_BANK_MATERIAL}
       >
-        <primitive object={bankGeometry} attach="geometry" />
+        <primitive object={drawnBank} attach="geometry" />
       </mesh>
       {/* Real excavated basin, at least12cm below the surface, safely beyond
           the lake's5.8mm maximum wave trough. Terrain is cut to its rim. */}
@@ -7845,8 +8115,10 @@ const Lake: React.FC<{
       {/* Rooted on the actual bank triangles, with most of the shore left open. */}
       <mesh
         name="lake-shore-reeds"
+        userData={{ noStaticBatch: true }}
         geometry={shoreDetails.vegetation}
-        material={LAKE_REED_MATERIAL}
+        // endWater: its leaves have two faces of their own, so they want no second side.
+        material={artOn('endWater') ? PARKLAND_LAKE_NORTH_SHORE_MATERIAL : LAKE_REED_MATERIAL}
         castShadow
         receiveShadow
       />
@@ -7885,8 +8157,13 @@ const Lake: React.FC<{
       <SimpleTree position={[-safeW / 2 - 5, 0, 6]} scale={1.3} />
       <SimpleTree position={[safeW / 3, 0, safeH / 2 + 6]} scale={1.1} />
       {/* Park bench & paired litter bin overlooking lake (06-farm-parkland-water.png) */}
-      <ParkBench position={[safeW / 2 + 4, 0, 0]} rotation={-Math.PI / 2} />
-      <WasteBin position={[safeW / 2 + 4, 0, 2.25]} />
+      {/* endHills: both stood in the middle of the lake loop's gravel; now on the grass at
+          its edge, between the path and the water, clear of the lamp at (142, 120). */}
+      <ParkBench
+        position={RAIL_RIDGE_ON ? [safeW / 2 + 2.1, 0, -2.4] : [safeW / 2 + 4, 0, 0]}
+        rotation={-Math.PI / 2}
+      />
+      <WasteBin position={RAIL_RIDGE_ON ? [safeW / 2 + 2.2, 0, -4] : [safeW / 2 + 4, 0, 2.25]} />
     </group>
   );
 };
@@ -7939,7 +8216,17 @@ const BRIDGE_ABUTMENT_MATERIAL = applyWorldSurface(
   'masonry',
   { lichen: 0.15, grime: 0.34, grimeHeight: 0.65, datum: 0.08, weatherWet: true }
 );
-const RIVER_CULVERT_GEOMETRIES = createRiverCulvertGeometries();
+// ART finWater: the plain arch goes when finWater is on for good.
+const RIVER_CULVERT_GEOMETRIES = artOn('finWater')
+  ? crossedCulvert(createRiverCulvertGeometries())
+  : createRiverCulvertGeometries();
+// ART endWater: the test goes when endWater is on for good.
+if (artOn('endWater'))
+  for (const part of ['face', 'ring'] as const)
+    RIVER_CULVERT_GEOMETRIES[part] = stainWaterline(
+      RIVER_CULVERT_GEOMETRIES[part],
+      MILLOS_RIVER_CONFIG.waterLevel
+    );
 const RIVER_CULVERT_STONE = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     color: '#dedad0',
@@ -7949,6 +8236,7 @@ const RIVER_CULVERT_STONE = applyWorldSurface(
     roughnessMap: CANAL_MASONRY_ROUGHNESS_BASE,
     roughness: 0.8,
     metalness: 0,
+    vertexColors: artOn('endWater'),
   }),
   'masonry',
   { lichen: 0.1, grime: 0.34, grimeHeight: 0.65, datum: 0.08, weatherWet: true }
@@ -7970,19 +8258,16 @@ const RiverTunnel: React.FC<{
   const quality = useGraphicsStore((state) => state.graphics.quality);
   const yaw = rotation + (flowDirection === 'in' ? Math.PI : 0);
   const [x, , z] = position;
-  const bank = useMemo(
-    () =>
-      fitRiverCulvertBank(
-        RIVER_CULVERT_GEOMETRIES.earth,
-        x + MILLOS_RIVER_CONFIG.position[0],
-        z + MILLOS_RIVER_CONFIG.position[1],
-        yaw,
-        getTerrainGridSegments(quality),
-        SITE_LAYOUT.datum.terrain
-      ),
-    [x, z, yaw, quality]
+  const mounded = useArtSwitch('E1');
+  const bank = useRiverBank(
+    // ART E1: the old slab goes when E1 is on for good.
+    (...place) => fitRiverCulvertBank(RIVER_CULVERT_GEOMETRIES.earth, ...place),
+    x + MILLOS_RIVER_CONFIG.position[0],
+    z + MILLOS_RIVER_CONFIG.position[1],
+    yaw,
+    getTerrainGridSegments(quality),
+    SITE_LAYOUT.datum.terrain
   );
-  useEffect(() => () => bank.dispose(), [bank]);
   return (
     <group name="river-culvert" position={position} rotation={[0, yaw, 0]} scale={width / 20}>
       <mesh
@@ -8002,7 +8287,7 @@ const RiverTunnel: React.FC<{
       <mesh
         name="river-culvert-bank"
         geometry={bank}
-        material={ROAD_TUNNEL_EARTH_MATERIAL}
+        material={mounded ? FOOTED_EARTH_MATERIAL : ROAD_TUNNEL_EARTH_MATERIAL}
         castShadow
         receiveShadow
       />
@@ -8088,6 +8373,8 @@ function createRoadRiverBridgeCraftGeometry(): THREE.BufferGeometry {
     }
   }
 
+  if (artOn('finWater'))
+    roadBridgePiers(g, -0.58, MILLOS_RIVER_CONFIG.waterLevel + ROAD_RIVER_BRIDGE_DROP);
   const geometry = g.finish();
   geometry.name = 'road-river-bridge-craft';
   return geometry;
@@ -8500,7 +8787,7 @@ function createRiverFootbridgeCraftGeometry(): {
   const westBed = RIVER_WALK[0].x - RIVER_WALK[0].halfWidth - 1.15 - baseX;
   addCotswoldRiverBed(westBed, 41.2, 1.68, 0.88, 0.05, 2);
   addCotswoldRiverBed(5.15, 41.2, 1.68, 0.88, -0.05, 5);
-  flowers.finish(g);
+  flowers.finish(g, [baseX, baseZ]);
 
   // 2. A level flagstone terrace, flush with the oak gallery. The footbridge
   // craft uses bridge-local coordinates; navigation and Rapier are in world metres.
@@ -8694,7 +8981,10 @@ function createRiverFootbridgeCraftGeometry(): {
       }
     });
     // Arching cattail reed clumps rooted along the damp waterline fringe
-    for (let r = 0; r < 7; r += 1) {
+    // ART finWater: the rods go when finWater is on for good.
+    const grown = artOn('finWater');
+    if (grown) g.parts.push(...lakeEdgeClump(wx, (x, z) => bankMinY(x, z) - 0.06, clz, idx));
+    for (let r = 0; r < (grown ? 0 : 7); r += 1) {
       const ang = (r / 7) * Math.PI * 2 + idx * 0.6;
       const dist = 0.22 + (r % 3) * 0.28;
       const rx = wx + Math.cos(ang) * dist;
@@ -8730,7 +9020,7 @@ function createRiverFootbridgeCraftGeometry(): {
       }
     }
     // Faceted golden yellow-flag iris tufts nestled upslope behind the mossy stones
-    for (let ir = 0; ir < 3; ir += 1) {
+    for (let ir = 0; ir < (grown ? 0 : 3); ir += 1) {
       const ix = wx - 0.42 + ir * 0.44 + ((idx % 2) * 0.1 - 0.05);
       const iz = clz + 0.56 + (ir % 2) * 0.22;
       const iy = bankMinY(ix, iz) - 0.1;
@@ -8744,7 +9034,7 @@ function createRiverFootbridgeCraftGeometry(): {
         );
       }
       g.add(
-        new THREE.DodecahedronGeometry(0.068, 0)
+        flagBloom(0.068)
           .scale(1.15, 0.88, 1.15)
           .rotateY(idx + ir * 0.8)
           .translate(ix, iy + 0.56, iz),
@@ -8895,24 +9185,35 @@ function createMillServicePortalCraftGeometry(): {
   const readerFace = '#cbd5e1';
 
   // Local frame: portal wall at x = 0, exterior projects toward +X, opening spans z in [-2, +2].
+  // With the slim lining (`serviceDoorway.ts`) the glass of the wall stands at x = 0.31, so
+  // the canopy starts in front of it and its struts land on the lining's outer flange.
+  // ART endFloor: the old numbers go when endFloor is on for good.
+  const slim = artOn('endFloor');
   // 1. Cantilevered steel weather canopy frame above the 3.0 m doorway (y = 3.16..3.32).
-  g.box([0.14, 0.22, 5.44], [0.07, 3.24, 0], tealSteel);
+  g.box([0.14, 0.22, 5.44], [slim ? 0.45 : 0.07, 3.24, 0], tealSteel);
   g.box([0.14, 0.2, 5.44], [1.84, 3.24, 0], tealSteel);
   g.box([0.04, 0.045, 5.48], [1.91, 3.33, 0], fasciaLip);
   // Side & intermediate steel cantilever outrigger beams.
   for (const bz of [-2.65, -0.9, 0.9, 2.65] as const) {
     g.box(
-      [1.72, 0.16, 0.12],
-      [0.95, 3.24, bz],
+      [slim ? 1.4 : 1.72, 0.16, 0.12],
+      [slim ? 1.11 : 0.95, 3.24, bz],
       bz === -2.65 || bz === 2.65 ? tealSteel : slateTrim
     );
   }
+  // Feet that carry the near beam off the wall: over brick in the west, on the glazing's
+  // sill bar in the east.
+  if (slim)
+    for (const bz of [-2.4, -0.9, 0.9, 2.4])
+      g.box([0.16, 0.06, 0.14], [0.33, 3.205, bz], slateTrim);
   // Twin diagonal steel knee-brace struts anchored cleanly down into the solid
   // steel portal jambs (clear of the glass curtain wall panes above the header).
-  for (const tz of [-2.48, 2.48] as const) {
-    g.box([0.1, 0.22, 0.18], [0.06, 2.38, tz], tealSteel);
-    g.beam([0.08, 2.38, tz], [1.46, 3.18, tz], 0.055, slateTrim);
-    g.box([0.14, 0.08, 0.14], [1.46, 3.16, tz], tealSteel);
+  const strutZ = slim ? 2.065 : 2.48;
+  for (const tz of [-strutZ, strutZ]) {
+    g.box([0.1, 0.22, slim ? 0.13 : 0.18], [slim ? 0.42 : 0.06, 2.38, tz], tealSteel);
+    // The struts stand within the outriggers now, so they carry the outer beam itself.
+    g.beam([slim ? 0.44 : 0.08, 2.38, tz], [slim ? 1.8 : 1.46, 3.18, tz], 0.055, slateTrim);
+    g.box([0.14, 0.08, 0.14], [slim ? 1.8 : 1.46, 3.16, tz], tealSteel);
   }
   // Enamel fascia sign backing plate & safety-green accent bar on outer canopy edge.
   g.box([0.05, 0.42, 3.06], [1.93, 3.25, 0], charcoal);
@@ -8920,10 +9221,13 @@ function createMillServicePortalCraftGeometry(): {
   g.box([0.03, 0.36, 0.14], [1.96, 3.25, 1.42], exitGreen);
 
   // 2. Twin hooded industrial wall bulkhead lamps flanking the doorway header.
-  for (const lz of [-2.28, 2.28] as const) {
-    g.box([0.14, 0.26, 0.2], [0.08, 2.86, lz], charcoal);
-    g.box([0.2, 0.05, 0.24], [0.11, 2.98, lz], tealSteel);
-    lens.box([0.06, 0.16, 0.14], [0.16, 2.84, lz], '#ffe8bc');
+  const lampX = slim ? 0.36 : 0;
+  for (const lz of slim ? [-2.27, 2.27] : [-2.28, 2.28]) {
+    // Beside the lining there is glass, so each lamp hangs on a plate from the lining.
+    if (slim) g.box([0.02, 0.12, 0.34], [0.4, 2.86, Math.sign(lz) * 2.2], tealSteel);
+    g.box([0.14, 0.26, 0.2], [lampX + 0.08, 2.86, lz], charcoal);
+    g.box([0.2, 0.05, 0.24], [lampX + 0.11, 2.98, lz], tealSteel);
+    lens.box([0.06, 0.16, 0.14], [lampX + 0.16, 2.84, lz], '#ffe8bc');
   }
 
   // 3. Recessed galvanized steel drainage threshold grate & ribbed entry strip (y = 0..0.022).
@@ -8975,7 +9279,10 @@ const MILL_SERVICE_PORTAL_MATERIAL = applyWorldSurface(
   'masonry',
   { lichen: 0, weatherWet: true }
 );
-const MILL_SERVICE_CANOPY_GLASS_GEOMETRY = new THREE.BoxGeometry(1.66, 0.04, 5.24);
+// ART endFloor: the full depth goes when endFloor is on for good; it ran through the wall's glass.
+const MILL_SERVICE_CANOPY_GLASS_GEOMETRY = artOn('endFloor')
+  ? new THREE.BoxGeometry(1.36, 0.04, 5.24).translate(0.17, 0, 0)
+  : new THREE.BoxGeometry(1.66, 0.04, 5.24);
 const MILL_SERVICE_CANOPY_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#9fb8c7',
   roughness: 0.18,
@@ -9570,6 +9877,7 @@ function createMillWestServiceApronCraftGeometry(): {
   // Cantilevered dark-slate dusk sign-wash hood projecting west (`-X`) with warm wash lens
   g.box([0.36, 0.05, 0.88], [mx - 0.26, 2.51, mz], darkSlate);
   lens.box([0.12, 0.026, 0.76], [mx - 0.32, 2.475, mz], '#ffe8be');
+  if (artOn('endYard')) addServiceBoardBack(g, lens, mx, mz);
 
   // 5. Twin slim dark-slate architectural dusk bollard lamps grounding the north (`-33.65`)
   // and south (`-1.35`) ends of the west service apron (`x = -42.45`).
@@ -9662,6 +9970,9 @@ const MillWestServiceApronCraft: React.FC = React.memo(() => (
     <group position={[-43.65, 0.04, -16.85]}>
       <ExteriorLampPool radius={2.8} />
     </group>
+    {artOn('endYard') && (
+      <object3D position={boardBackLamp(-43.35, -16.85)} userData={{ lampBurner: 0.2 }} />
+    )}
     <group position={[-42.45, 0.04, -33.65]}>
       <ExteriorLampPool radius={3.2} />
     </group>
@@ -10230,6 +10541,7 @@ function createMillEastServiceApronCraftGeometry(): {
   // Cantilevered dark-slate dusk sign-wash hood projecting east (`+X`) with warm wash lens
   g.box([0.36, 0.05, 0.88], [mx + 0.26, 2.51, mz], darkSlate);
   lens.box([0.12, 0.026, 0.76], [mx + 0.32, 2.475, mz], '#ffe8be');
+  if (artOn('endYard')) addServiceBoardBack(g, lens, mx, mz);
 
   // 4. Slatted oak-and-steel staff break bench & hooded recycling bin on a dressed apron pad
   // south of the directory monolith (`[41.32, 0, -9.50]`, clear of fire stand & south planter).
@@ -10370,6 +10682,9 @@ const MillEastServiceApronCraft: React.FC = React.memo(() => (
     <group position={[43.65, 0.04, -14.2]}>
       <ExteriorLampPool radius={2.8} />
     </group>
+    {artOn('endYard') && (
+      <object3D position={boardBackLamp(43.35, -14.2)} userData={{ lampBurner: 0.2 }} />
+    )}
     <group position={[42.45, 0.04, -35.55]}>
       <ExteriorLampPool radius={3.2} />
     </group>
@@ -10938,6 +11253,18 @@ function getPondLimestoneCopingGeometry(radius: number): THREE.LatheGeometry {
   ];
   cached = new THREE.LatheGeometry(profile, 48);
   cached.computeVertexNormals();
+  if (artOn('finWater')) {
+    // Stone by the metre: the sheet is 2 m by 1.5 m (`textures/canalMasonry.ts`), and it was
+    // drawn out to twice its length and six times its width over the seat, which blurred it.
+    const sheets = Math.round((Math.PI * 2 * radius) / 2) / 16;
+    const run = [0];
+    for (let i = 1; i < profile.length; i += 1)
+      run.push(run[i - 1] + profile[i].distanceTo(profile[i - 1]));
+    const uv = cached.getAttribute('uv');
+    for (let i = 0; i < uv.count; i += 1)
+      // A joint runs along the outer edge of the seat, none across it.
+      uv.setXY(i, uv.getX(i) * sheets, (run[i % profile.length] - run[8]) / 1.5);
+  }
   pondCopingCache.set(radius, cached);
   return cached;
 }
@@ -10973,6 +11300,7 @@ const Pond: React.FC<{
       >
         <ringGeometry args={[radius - 0.3, radius + 0.5, 48]} />
         <meshStandardMaterial
+          ref={soakGround}
           color="#ded8ca"
           map={PAVED_PATH_MAP}
           normalMap={PAVED_PATH_NORMAL}
@@ -11035,12 +11363,14 @@ const Pond: React.FC<{
             dispose={null}
             renderOrder={RENDER_ORDER.waterFloating}
           />
-          {/* Frog on the lily pad */}
-          <AnimatedFrog
-            position={[pad.x, POND_FROG_REST_Y, pad.z]}
-            rotation={pad.frogRot}
-            hopOffset={pad.hopOffset}
-          />
+          {/* Frog on the lily pad. ART G6: goes when G6 is on for good (`RiverLife` has them). */}
+          {!artOn('G6') && (
+            <AnimatedFrog
+              position={[pad.x, POND_FROG_REST_Y, pad.z]}
+              rotation={pad.frogRot}
+              hopOffset={pad.hopOffset}
+            />
+          )}
         </group>
       ))}
       {/* Cupid/Eros statue in center, its foot 2 cm under the water surface
@@ -12271,12 +12601,19 @@ const KIOSK_CAFE_GEOS = {
   cylinder23: new THREE.CylinderGeometry(0.15, 0.18, 0.04, 12),
 };
 
+/** Up on the eaves (art entry C10), where it leaves whoever serves to be seen: y and z. */
+const KIOSK_EAVES_SIGN: readonly [number, number] = [2.99, 2.62];
+
 const KioskCafe: React.FC<{
   position: [number, number, number];
   rotation?: number;
 }> = ({ position, rotation = 0 }) => {
+  // ART C10: the sign across the hatch goes when C10 is on for good.
+  const open = useArtSwitch('C10');
+  const [signY, signZ] = open ? KIOSK_EAVES_SIGN : [1.74, 2.95];
   return (
     <group position={position} rotation={[0, rotation, 0]}>
+      {open && <KioskRoom />}
       <GeneratedBoundary
         fallback={
           <group>
@@ -12747,7 +13084,7 @@ const KioskCafe: React.FC<{
 
       {/* A small fascia gives the painted lettering a real surface. */}
       <mesh
-        position={[0, 1.74, 2.95]}
+        position={[0, signY, signZ]}
         material={KIOSK_FALLBACK_TRIM_MATERIAL}
         castShadow
         dispose={null}
@@ -12758,7 +13095,7 @@ const KioskCafe: React.FC<{
         brand="cafe"
         width={1.64}
         height={0.38}
-        position={[0, 1.74, 2.981]}
+        position={[0, signY, signZ + 0.031]}
         backlit={false}
       />
       {/* Wave U terrace craft: A-frame chalkboard easel, second bistro set, herb tubs & dusk awning pool */}
@@ -14351,10 +14688,16 @@ const Caravan: React.FC<{
  * over one shared 1 m tile, the lot's own scale, so every pad keeps square
  * grain whatever its shape.
  */
-const HARDSTANDING_MAP = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacColor, 1, 1);
+const HARDSTANDING_MAP = markWetGround(
+  cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacColor, 1, 1),
+  0.62
+);
 const HARDSTANDING_ROUGHNESS = cloneTiledTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 1, 1);
 const HARDSTANDING_NORMAL = cloneTiledTexture(TARMAC_NORMAL_BASE, 1, 1);
 const HARDSTANDING_NORMAL_SCALE = new THREE.Vector2(0.42, 0.42);
+let laybyKerbMade: THREE.BufferGeometry | undefined;
+const laybyKerb = () => (laybyKerbMade ??= createLaybyKerb());
+
 const Hardstanding: React.FC<{
   position: [number, number, number];
   size: [number, number];
@@ -14419,6 +14762,8 @@ function createFoodTruckDiningCraftGeometry(): THREE.BufferGeometry {
       new THREE.TorusGeometry(0.22, 0.016, 6, 16).rotateX(Math.PI / 2).translate(tx, 0.34, tz),
       iron
     );
+    // ART finForecourt: the old top and its food go when finForecourt is on for good.
+    const kept = g.parts.length;
     g.add(new THREE.CylinderGeometry(0.44, 0.42, 0.048, 18).translate(tx, 1.03, tz), oak);
     g.add(new THREE.CylinderGeometry(0.38, 0.38, 0.028, 18).translate(tx, 0.992, tz), oakDark);
     // Wooden salsa condiment caddy with red/green hot sauce bottles & chrome napkin dispenser.
@@ -14439,6 +14784,16 @@ function createFoodTruckDiningCraftGeometry(): THREE.BufferGeometry {
     );
     g.add(new THREE.SphereGeometry(0.032, 8, 6).translate(tx - 0.12, 1.084, tz - 0.14), '#d9a441');
     g.add(new THREE.SphereGeometry(0.022, 6, 6).translate(tx - 0.06, 1.08, tz - 0.12), lime);
+    if (FORECOURT_FINISH.food) {
+      g.parts.length = kept;
+      const add: AddPart = (part, colour) => g.add(part, colour);
+      addRoundTop(add, [tx, 1.054, tz], 0.44);
+      addTacos(add, [tx - 0.17, 1.056, tz - 0.15], 1.35, tz);
+      if (tz < 0) addTacos(add, [tx + 0.05, 1.056, tz + 0.22], -0.35, 2.2);
+      addSauce(add, [tx + 0.12, 1.056, tz - 0.1], salsaRed);
+      addSauce(add, [tx + 0.19, 1.056, tz - 0.05], salsaGreen);
+      addNapkins(add, [tx + 0.27, 1.054, tz + 0.06], 0.5);
+    }
     // Two forged-iron & round oak fiesta bar stools paired cleanly around each high-top table
     for (const [sxOff, szOff] of [
       [-0.56, -0.22],
@@ -14464,6 +14819,11 @@ function createFoodTruckDiningCraftGeometry(): THREE.BufferGeometry {
     g.add(new THREE.CylinderGeometry(0.32, 0.24, 0.44, 12).translate(px, 0.22, pz), terracotta);
     g.add(new THREE.CylinderGeometry(0.36, 0.34, 0.07, 12).translate(px, 0.44, pz), terracottaRim);
     g.add(new THREE.CylinderGeometry(0.29, 0.29, 0.03, 12).translate(px, 0.455, pz), soil);
+    // ART finForecourt: the cones go when finForecourt is on for good.
+    if (FORECOURT_FINISH.planting) {
+      addAgave((part, colour) => g.add(part, colour), [px, 0.46, pz], 0.46);
+      continue;
+    }
     // Sculpted rosette agave leaves fanning upward.
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
@@ -14588,6 +14948,8 @@ function createStationFoodPlazaCraftGeometry(): {
     }
     // Fiesta woven runner, salsa condiment caddy & ceramic taco plates
     g.box([0.74, 0.015, 0.36], [tx, 0.795, tz], runnerCol);
+    // ART finForecourt: the bare plates go when finForecourt is on for good.
+    const kept = g.parts.length;
     g.box([0.16, 0.06, 0.14], [tx, 0.83, tz], oakDark);
     g.add(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 6).translate(tx - 0.03, 0.88, tz), salvia);
     g.add(
@@ -14602,6 +14964,15 @@ function createStationFoodPlazaCraftGeometry(): {
       new THREE.CylinderGeometry(0.11, 0.09, 0.018, 10).translate(tx + 0.14, 0.805, tz - 0.44),
       cream
     );
+    if (FORECOURT_FINISH.food) {
+      g.parts.length = kept;
+      const add: AddPart = (part, colour) => g.add(part, colour);
+      addTacos(add, [tx - 0.13, 0.786, tz + 0.46], 0.2 + tx, tx);
+      addTacos(add, [tx + 0.13, 0.786, tz - 0.46], 1.9 + tx, tx + 1);
+      addSauce(add, [tx - 0.05, 0.803, tz + 0.02], '#c63527');
+      addSauce(add, [tx + 0.03, 0.803, tz - 0.03], '#4e8a38');
+      addSauce(add, [tx + 0.1, 0.803, tz + 0.03], '#dba12e');
+    }
   }
 
   // 3. Low brick-and-limestone west-edge fiesta border planter beds along the plaza curb (`x = 132.45`)
@@ -14624,7 +14995,10 @@ function createStationFoodPlazaCraftGeometry(): {
           (i + (ox > 0 ? 1 : 0)) % 2 === 0 ? marigold : salvia
         );
       }
-      if (i % 2 === 0) {
+      if (i % 2 === 0 && FORECOURT_FINISH.planting)
+        addAgave((part, colour) => g.add(part, colour), [132.45, 0.6, fz], 0.34);
+      else if (i % 2 === 0) {
+        // ART finForecourt: the cones go when finForecourt is on for good.
         for (let k = 0; k < 5; k += 1) {
           const a = (k * Math.PI * 2) / 5;
           g.add(
@@ -14653,6 +15027,12 @@ function createStationFoodPlazaCraftGeometry(): {
   const terracottaRim = '#c96f4a';
   const fiestaCols = [salvia, marigold, runnerTeal, leafGreen, cream] as const;
   const addPapelPicado = (x1: number, z1: number, x2: number, z2: number, count: number) => {
+    // ART finForecourt: the thick squares go when finForecourt is on for good.
+    if (FORECOURT_FINISH.food) {
+      const add: AddPart = (part, colour) => g.add(part, colour);
+      addPaperFlags(add, [x1, 2.96, z1], [x2, 2.96, z2], 0.26, fiestaCols, iron);
+      return;
+    }
     const segs = count + 1;
     let prev: [number, number, number] = [x1, 2.96, z1];
     const yaw = Math.atan2(x2 - x1, z2 - z1);
@@ -14678,7 +15058,8 @@ function createStationFoodPlazaCraftGeometry(): {
 
   // 5b. Timber & Iron Fiesta Condiment & Soda Service Cart (`[133.55, 0, 22.85]`)
   const ccx = 133.55;
-  const ccz = 22.85;
+  // Clear of the round table by the truck's hatch, whose stool stood in the old place.
+  const ccz = FORECOURT_FINISH.food ? 21.9 : 22.85;
   for (const dx of [-0.42, 0.42] as const) {
     for (const dz of [-0.26, 0.26] as const) {
       g.box([0.055, 0.88, 0.055], [ccx + dx, 0.44, ccz + dz], iron);
@@ -14700,11 +15081,22 @@ function createStationFoodPlazaCraftGeometry(): {
     [0, 0.05],
   ] as const) {
     g.add(
-      new THREE.SphereGeometry(0.036, 7, 6).translate(ccx - 0.26 + dx, 1.0, ccz - 0.06 + dz),
-      leafGreen
+      new THREE.SphereGeometry(
+        0.036,
+        FORECOURT_FINISH.food ? 14 : 7,
+        FORECOURT_FINISH.food ? 10 : 6
+      ).translate(ccx - 0.26 + dx, 1.0, ccz - 0.06 + dz),
+      FORECOURT_FINISH.food ? '#6f9a35' : leafGreen
     );
   }
   for (let b = 0; b < 4; b += 1) {
+    // ART finForecourt: the plain cylinders go when finForecourt is on for good.
+    if (FORECOURT_FINISH.food) {
+      const sauce = ['#c63527', '#dba12e', '#4e8a38', '#c63527'][b];
+      const add: AddPart = (part, colour) => g.add(part, colour);
+      addSauce(add, [ccx + 0.12 + b * 0.09, 0.907, ccz + 0.08 - (b % 2) * 0.03], sauce);
+      continue;
+    }
     g.add(
       new THREE.CylinderGeometry(0.028, 0.032, 0.2, 8).translate(
         ccx + 0.12 + b * 0.09,
@@ -14714,13 +15106,22 @@ function createStationFoodPlazaCraftGeometry(): {
       b % 2 === 0 ? salvia : marigold
     );
   }
-  g.box([0.16, 0.12, 0.1], [ccx + 0.16, 0.96, ccz - 0.14], '#a8b2b8');
+  if (FORECOURT_FINISH.food)
+    addNapkins((part, colour) => g.add(part, colour), [ccx + 0.16, 0.9075, ccz - 0.14], 0.12);
+  // ART finForecourt: the plain box goes when finForecourt is on for good.
+  else g.box([0.16, 0.12, 0.1], [ccx + 0.16, 0.96, ccz - 0.14], '#a8b2b8');
 
   // 5c. Tall terracotta agave & prickly-pear urns flanking the Brick Carport front piers (`z = 14.55`)
   for (const ux of [133.25, 139.65] as const) {
     const uz = 14.55;
     g.add(new THREE.CylinderGeometry(0.32, 0.24, 0.46, 12).translate(ux, 0.23, uz), terracotta);
     g.add(new THREE.CylinderGeometry(0.36, 0.34, 0.07, 12).translate(ux, 0.46, uz), terracottaRim);
+    // ART finForecourt: the cones go when finForecourt is on for good.
+    if (FORECOURT_FINISH.planting) {
+      g.add(new THREE.CylinderGeometry(0.3, 0.3, 0.012, 12).translate(ux, 0.498, uz), soil);
+      addAgave((part, colour) => g.add(part, colour), [ux, 0.49, uz], 0.5);
+      continue;
+    }
     for (let i = 0; i < 6; i += 1) {
       const a = (i * Math.PI) / 3;
       g.add(
@@ -14886,7 +15287,10 @@ function createStationFoodPlazaCraftGeometry(): {
             .translate(fx, 0.46, fz),
           (i + seed) % 2 === 0 ? leafGreen : agave
         );
-        if (i % 3 === 1) {
+        if (i % 3 === 1 && FORECOURT_FINISH.planting) {
+          addAgave((part, colour) => g.add(part, colour), [fx, 0.54, fz], 0.38);
+        } else if (i % 3 === 1) {
+          // ART finForecourt: the cones go when finForecourt is on for good.
           for (let k = 0; k < 6; k += 1) {
             const a = (k * Math.PI) / 3 + seed * 0.25;
             g.add(
@@ -15237,6 +15641,9 @@ const FOOD_TRUCK_GEOS = {
   sphere: new THREE.SphereGeometry(0.06, 8, 8),
 };
 
+/** A lamp of the valley's own field, with no glass or halo of its own to show. */
+const HATCH_BURNER = { lampBurner: 0.3, [NO_LAMP_GLOW]: true };
+
 const FoodTruck: React.FC<{
   position: [number, number, number];
   rotation?: number;
@@ -15244,6 +15651,11 @@ const FoodTruck: React.FC<{
   name?: string;
 }> = ({ position, rotation = 0, color = '#ff6b6b', name = 'TACOS' }) => {
   const bodyMat = getFoodTruckBodyMaterial(color);
+  // ART D17: the generated truck goes when D17 is on for good.
+  const built = useArtSwitch('D17');
+  // C10's cook needs the kitchen D17 gave it.
+  const staffed = useArtSwitch('C10');
+  const rebuilt = built || staffed;
 
   return (
     <group position={position} rotation={[0, rotation, 0]}>
@@ -15481,15 +15893,19 @@ const FoodTruck: React.FC<{
           </group>
         }
       >
-        <group position={[-0.3991, 0, 0.4375]}>
-          <GeneratedModel asset="foodTruck" />
-        </group>
+        {rebuilt ? (
+          <TacoTruck />
+        ) : (
+          <group position={[-0.3991, 0, 0.4375]}>
+            <GeneratedModel asset="foodTruck" />
+          </group>
+        )}
         {/* "La Molinita": roof board, awning valance (on the measured outer
             awning edge, clear of the generated service window), festoon
             bulbs and A-frame menu, painted from one atlas. Its own Suspense, so the truck shows
             while the sign texture loads. */}
         <React.Suspense fallback={null}>
-          <TacoTruckSign />
+          <TacoTruckSign raise={rebuilt ? TACO_SIGN_RAISE : 0} />
         </React.Suspense>
 
         {/* Chassis-bolted rear generator rack, muffler, step bumper & multi-chamber tail lamps */}
@@ -15507,6 +15923,11 @@ const FoodTruck: React.FC<{
       <group position={[-2.75, 0, -0.5]}>
         <ExteriorLampPool radius={3.2} />
       </group>
+      {/* The kitchen's light through the hatch, on the counter, the tables and the ground (E11). */}
+      {FORECOURT_FINISH.food &&
+        [-1.2, 0.2].map((z) => (
+          <object3D key={z} position={[-2.35, 2.15, z]} userData={HATCH_BURNER} />
+        ))}
     </group>
   );
 };
@@ -15779,7 +16200,7 @@ const BRICK_CARPORT_MATERIALS = {
       normalMap: PROCEDURAL_TEXTURES.cobblestoneNormal,
     }),
     'masonry',
-    { lichen: 0, weatherWet: true }
+    { lichen: 0, weatherWet: true, wetPools: 0.8 }
   ),
   tableTop: applyWorldSurface(
     new THREE.MeshStandardMaterial({ color: '#8b6914', roughness: 0.66 }),
@@ -16031,25 +16452,48 @@ export function createGroundPathGeometry(
   return geometry;
 }
 
+interface GroundPathStrip {
+  width: number;
+  originX: number;
+  originZ: number;
+  yaw: number;
+}
+
 function GroundPathGeometry({
   width,
   length,
   originX,
   originZ,
   yaw,
-}: {
-  width: number;
+  next,
+}: GroundPathStrip & {
   length: number;
-  originX: number;
-  originZ: number;
-  yaw: number;
+  /** A second strip of the same path, joined to the first. */
+  next?: GroundPathStrip;
 }) {
   const quality = useGraphicsStore((s) => s.graphics.quality);
   const segments = getTerrainGridSegments(quality);
-  const geometry = useMemo(
-    () => createGroundPathGeometry(width, length, originX, originZ, yaw, segments),
-    [width, length, originX, originZ, yaw, segments]
-  );
+  // Plain numbers, so that a parent drawing again builds nothing anew.
+  const { width: width2 = 0, originX: x2 = 0, originZ: z2 = 0, yaw: yaw2 = 0 } = next ?? {};
+  const geometry = useMemo(() => {
+    const first = createGroundPathGeometry(width, length, originX, originZ, yaw, segments);
+    if (!width2) return first;
+    const second = createGroundPathGeometry(width2, length, x2, z2, yaw2, segments);
+    // From the second strip's frame (laid down, then turned) into the first's.
+    const frame = (x: number, z: number, turn: number) =>
+      new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, turn, 0, 'YXZ'))
+        .setPosition(x, 0, z);
+    second.applyMatrix4(
+      frame(originX, originZ, yaw)
+        .invert()
+        .multiply(frame(x2, z2, yaw2))
+    );
+    const joined = mergeGeometries([first, second])!;
+    first.dispose();
+    second.dispose();
+    return joined;
+  }, [width, length, originX, originZ, yaw, segments, width2, x2, z2, yaw2]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <primitive object={geometry} attach="geometry" />;
 }
@@ -16267,6 +16711,8 @@ export const GravelPath: React.FC<{
             yaw={angle}
           />
           <meshStandardMaterial
+            // ART A8: taken at mount, or the lamp shadows' hook gets here first and shuts the rain out.
+            ref={isPaved ? soakGround : undefined}
             color={colors[type]}
             roughness={isGravel ? 0.94 : 0.95}
             metalness={0}
@@ -16311,6 +16757,7 @@ export const GravelPath: React.FC<{
             />
           ) : (
             <meshStandardMaterial
+              {...PATH_EDGE_GROUND}
               color={edgeColor}
               roughness={0.92}
               metalness={0}
@@ -16325,6 +16772,21 @@ export const GravelPath: React.FC<{
     </group>
   );
 };
+
+/** No edge line runs over the valley zebra (E9): it stops 15 cm before the bars and goes on after. */
+function brokenAtZebra(line: EdgeLineSegment): EdgeLineSegment[] {
+  const { minX, maxX, z, halfWidth } = VALLEY_ZEBRA;
+  const [[x, z0], [x1, z1]] = [line.start, line.end];
+  const [from, to] = [z - halfWidth - 0.15, z + halfWidth + 0.15];
+  const crosses =
+    x === x1 && x > minX && x < maxX && Math.min(z0, z1) < from && Math.max(z0, z1) > to;
+  if (!artOn('E9') || !crosses) return [line];
+  const [near, far] = z0 < z1 ? [from, to] : [to, from];
+  return [
+    { start: line.start, end: [x, near] },
+    { start: [x, far], end: line.end },
+  ];
+}
 
 /**
  * The valley roads' white edge lines, in world X/Z. Each road's runs are its
@@ -16344,7 +16806,7 @@ const VALLEY_ROAD_EDGE_LINES: readonly EdgeLineSegment[] = [
   ),
   ...approachEdgeLines(SITE_LAYOUT.roadTunnels.north, -APPROACH_EDGE_OFFSET, [[-280, -110]]),
   ...approachEdgeLines(SITE_LAYOUT.roadTunnels.north, APPROACH_EDGE_OFFSET, [[-280, -110]]),
-];
+].flatMap(brokenAtZebra);
 
 /** One white edge-line strip on the ground-overlay datum. */
 const ApproachEdgeLine: React.FC<{ segment: EdgeLineSegment }> = ({ segment }) => {
@@ -16368,6 +16830,9 @@ const ApproachEdgeLine: React.FC<{ segment: EdgeLineSegment }> = ({ segment }) =
   );
 };
 
+/** Pieces joined in one mesh, so a finer curve is no more meshes for the still batcher. */
+const CURVED_PATH_PIECES = artOn('E4') ? 2 : 1;
+
 /**
  * The straight pieces `CurvedPath` draws, centre-relative: each is a rectangle
  * on the chord between two samples of the arc, `length` along the chord plus a
@@ -16380,7 +16845,11 @@ export function curvedPathSegments(
   startAngle: number,
   endAngle: number
 ): { midX: number; midZ: number; length: number; angle: number }[] {
-  const segments = Math.max(8, Math.ceil(Math.abs(endAngle - startAngle) / (Math.PI / 16)));
+  // Its corners stood out on the lawn, so with E4 each piece is two.
+  // ART E4: the 1 of CURVED_PATH_PIECES goes when E4 is on for good.
+  const step = Math.PI / 16;
+  const segments =
+    CURVED_PATH_PIECES * Math.max(8, Math.ceil(Math.abs(endAngle - startAngle) / step));
   const angleStep = (endAngle - startAngle) / segments;
   return Array.from({ length: segments }, (_, i) => {
     const angle1 = startAngle + i * angleStep;
@@ -16429,6 +16898,14 @@ export const CurvedPath: React.FC<{
   const safeRadius = Number.isFinite(radius) && radius > 0 ? radius : 1;
   const safeRadiusZ = Number.isFinite(radiusZ) && (radiusZ ?? 0) > 0 ? (radiusZ ?? 1) : safeRadius;
 
+  const pieces = curvedPathSegments(safeRadius, safeRadiusZ, startAngle, endAngle);
+  const strip = ({ midX, midZ, length, angle }: (typeof pieces)[number]) => ({
+    width: length + 0.25,
+    originX: position[0] + midX,
+    originZ: position[2] + midZ,
+    yaw: -angle,
+  });
+
   // Match GravelPath's Cotswold crushed-limestone gravel and Yorkstone paved
   // flagstones on curved parkland loops so straight and curved paths blend cleanly.
   const isGravel = type === 'gravel';
@@ -16472,19 +16949,19 @@ export const CurvedPath: React.FC<{
 
   return (
     <group position={[position[0], pathY, position[2]]}>
-      {curvedPathSegments(safeRadius, safeRadiusZ, startAngle, endAngle).map((segment, i) => {
-        const { midX, midZ, length: safeSegLength, angle: segAngle } = segment;
+      {pieces.map((piece, i) => {
+        if (i % CURVED_PATH_PIECES) return null;
+        const { midX, midZ, angle: segAngle } = piece;
         return (
           <group key={i} position={[midX, 0, midZ]} rotation={[0, -segAngle, 0]}>
             <mesh name="footpath-curve-surface" rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
               <GroundPathGeometry
-                width={safeSegLength + 0.25}
+                {...strip(piece)}
                 length={safeWidth}
-                originX={position[0] + midX}
-                originZ={position[2] + midZ}
-                yaw={-segAngle}
+                next={CURVED_PATH_PIECES > 1 ? strip(pieces[i + 1]) : undefined}
               />
               <meshStandardMaterial
+                ref={isPaved ? soakGround : undefined}
                 color={colors[type]}
                 roughness={isGravel ? 0.94 : 0.95}
                 metalness={0}
@@ -16899,6 +17376,8 @@ const INFO_SIGN_MATERIALS = {
 
 const INFO_SIGN_GEOS = {
   box: new THREE.BoxGeometry(1, 1, 1),
+  // E16: two posts and a finished back
+  built: artOn('E16') ? waysideSign() : null,
 };
 
 const InfoSign: React.FC<{
@@ -16907,32 +17386,44 @@ const InfoSign: React.FC<{
   rotation?: number;
 }> = ({ position, text, rotation = 0 }) => (
   <group position={position} rotation={[0, rotation, 0]}>
-    <GeneratedBoundary
-      fallback={
-        <group>
-          {/* Post */}
-          <mesh
-            position={[0, 0.6, 0]}
-            castShadow
-            material={INFO_SIGN_MATERIALS.post}
-            dispose={null}
-            scale={[0.1, 1.2, 0.1]}
-            geometry={INFO_SIGN_GEOS.box}
-          />
-          {/* Sign board */}
-          <mesh
-            position={[0, 1.3, 0.08]}
-            castShadow
-            material={INFO_SIGN_MATERIALS.board}
-            dispose={null}
-            scale={[0.8, 0.5, 0.05]}
-            geometry={INFO_SIGN_GEOS.box}
-          />
-        </group>
-      }
-    >
-      <GeneratedModel asset="infoSign" />
-    </GeneratedBoundary>
+    {INFO_SIGN_GEOS.built ? (
+      <mesh
+        name="wayside-sign"
+        geometry={INFO_SIGN_GEOS.built}
+        material={YARD_GOODS}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+    ) : (
+      // ART E16: goes when E16 is on for good
+      <GeneratedBoundary
+        fallback={
+          <group>
+            {/* Post */}
+            <mesh
+              position={[0, 0.6, 0]}
+              castShadow
+              material={INFO_SIGN_MATERIALS.post}
+              dispose={null}
+              scale={[0.1, 1.2, 0.1]}
+              geometry={INFO_SIGN_GEOS.box}
+            />
+            {/* Sign board */}
+            <mesh
+              position={[0, 1.3, 0.08]}
+              castShadow
+              material={INFO_SIGN_MATERIALS.board}
+              dispose={null}
+              scale={[0.8, 0.5, 0.05]}
+              geometry={INFO_SIGN_GEOS.box}
+            />
+          </group>
+        }
+      >
+        <GeneratedModel asset="infoSign" />
+      </GeneratedBoundary>
+    )}
     {/* Text */}
     <Text
       position={[0, 1.3, 0.12]}
@@ -17066,13 +17557,26 @@ const PicnicTable: React.FC<{
 );
 
 // Waste bin
+const LITTER_BIN = artOn('E16') ? litterBin() : null;
 const WasteBin: React.FC<{
   position: [number, number, number];
 }> = ({ position }) => (
   <group position={position}>
-    <GeneratedBoundary fallback={<WasteBinFallback />}>
-      <GeneratedModel asset="wasteBin" />
-    </GeneratedBoundary>
+    {LITTER_BIN ? (
+      <mesh
+        name="litter-bin"
+        geometry={LITTER_BIN}
+        material={YARD_GOODS}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+    ) : (
+      // ART E16: goes when E16 is on for good
+      <GeneratedBoundary fallback={<WasteBinFallback />}>
+        <GeneratedModel asset="wasteBin" />
+      </GeneratedBoundary>
+    )}
   </group>
 );
 
@@ -17460,13 +17964,25 @@ const BusStop: React.FC<{
       </group>
 
       {/* Back panel - glass */}
-      <mesh
-        position={[0, shelterHeight / 2, -shelterDepth / 2 - 0.02]}
-        material={BUS_SHELTER_BACK_GLASS_MATERIAL}
-        dispose={null}
-        scale={[shelterWidth - 0.1, shelterHeight - 0.3, 0.04]}
-        geometry={BUS_STOP_GEOS.box}
-      />
+      {artOn('F11') ? (
+        <mesh
+          name="bus-shelter-back-glass"
+          position={[0, 0.15, -shelterDepth / 2 - 0.02]}
+          geometry={shelterBackGlass(shelterWidth - 0.1, shelterHeight - 0.3)}
+          material={clearGlassMaterial()}
+          userData={{ noStaticBatch: true }}
+          dispose={null}
+        />
+      ) : (
+        // ART F11: goes, with its material, when F11 is on for good.
+        <mesh
+          position={[0, shelterHeight / 2, -shelterDepth / 2 - 0.02]}
+          material={BUS_SHELTER_BACK_GLASS_MATERIAL}
+          dispose={null}
+          scale={[shelterWidth - 0.1, shelterHeight - 0.3, 0.04]}
+          geometry={BUS_STOP_GEOS.box}
+        />
+      )}
 
       {/* Outward and inward faces stay outside the measured cabinet skins. */}
       {([-1, 1] as const).map((end) => (
@@ -18291,9 +18807,169 @@ const GRAIN_ELEVATOR_BASE_CRAFT_MATERIAL = applyWorldSurface(
   { lichen: 0 }
 );
 
+/** The tower's plain legs, head house and roof. ART B12: goes when B12 is on for good. */
+const PlainElevatorBody: React.FC = () => (
+  <>
+    {[-1.2, 1.2].map((x) => (
+      <GeneratedBoxSurface
+        key={x}
+        asset="bridgeHousingUnit"
+        position={[x, 22.5, 0]}
+        size={[1.35, 44, 1.35]}
+        material={ELEVATOR_STEEL}
+        castShadow
+        receiveShadow
+      />
+    ))}
+    <GeneratedBoxSurface
+      asset="bridgeHousingUnit"
+      position={[0, 46.5, 0]}
+      size={[9, 7, 7]}
+      material={ELEVATOR_HEAD}
+      castShadow
+      receiveShadow
+    />
+    <ElevatorFittingInstances
+      size={ELEVATOR_SLAT_SIZE}
+      fittings={GRAIN_ELEVATOR_HEAD_SLATS}
+      material={ELEVATOR_HEAD}
+      receiveShadow={false}
+    />
+    {/* Headhouse corner flashing angles & louvered side exhaust vents */}
+    {[-1, 1].map((sx) =>
+      [-1, 1].map((sz) => (
+        <mesh
+          key={`head-corner-${sx}-${sz}`}
+          geometry={ELEVATOR_CORNER_FLASH}
+          material={ELEVATOR_TRIM_DARK}
+          position={[sx * 4.52, 46.5, sz * 3.52]}
+          castShadow
+        />
+      ))
+    )}
+    {[-1, 1].map((sx) => (
+      <group key={`head-louver-${sx}`} position={[sx * 4.52, 46.4, 0]}>
+        <mesh geometry={ELEVATOR_LOUVER_FRAME} material={ELEVATOR_TRIM_DARK} castShadow />
+        {[-0.48, -0.24, 0, 0.24, 0.48].map((dy) => (
+          <mesh
+            key={dy}
+            geometry={ELEVATOR_LOUVER_SLAT}
+            material={ELEVATOR_VENT_GALV}
+            position={[sx * 0.02, dy, 0]}
+          />
+        ))}
+      </group>
+    ))}
+    <GeneratedBoxSurface
+      asset="factorySteelUnit"
+      position={[0, 50.2, 0]}
+      size={[9.8, 0.4, 7.8]}
+      material={ELEVATOR_STEEL}
+      castShadow
+      receiveShadow
+    />
+    {/* Rooftop maintenance safety handrail, twin cyclone dust extractors & aviation beacon */}
+    <group name="grain-elevator-roof-crown">
+      {ELEVATOR_RAIL_POSTS.map(([px, pz], idx) => (
+        <mesh
+          key={`rail-post-${idx}`}
+          geometry={ELEVATOR_RAIL_POST}
+          material={ELEVATOR_RAIL_YELLOW}
+          position={[px, 50.975, pz]}
+          castShadow
+        />
+      ))}
+      {[-3.6, 3.6].map((rz) => (
+        <React.Fragment key={`rail-x-${rz}`}>
+          <mesh
+            geometry={ELEVATOR_RAIL_X}
+            material={ELEVATOR_RAIL_YELLOW}
+            position={[0, 51.52, rz]}
+          />
+          <mesh
+            geometry={ELEVATOR_RAIL_X}
+            material={ELEVATOR_RAIL_YELLOW}
+            position={[0, 50.98, rz]}
+          />
+          <mesh
+            geometry={ELEVATOR_KICK_X}
+            material={ELEVATOR_TRIM_DARK}
+            position={[0, 50.47, rz]}
+          />
+        </React.Fragment>
+      ))}
+      {[-4.6, 4.6].map((rx) => (
+        <React.Fragment key={`rail-z-${rx}`}>
+          <mesh
+            geometry={ELEVATOR_RAIL_Z}
+            material={ELEVATOR_RAIL_YELLOW}
+            position={[rx, 51.52, 0]}
+          />
+          <mesh
+            geometry={ELEVATOR_RAIL_Z}
+            material={ELEVATOR_RAIL_YELLOW}
+            position={[rx, 50.98, 0]}
+          />
+          <mesh
+            geometry={ELEVATOR_KICK_Z}
+            material={ELEVATOR_TRIM_DARK}
+            position={[rx, 50.47, 0]}
+          />
+        </React.Fragment>
+      ))}
+      {[-2.45, 2.45].map((vx) => (
+        <group key={`roof-vent-${vx}`} position={[vx, 50.4, -1.15]}>
+          <mesh
+            geometry={ELEVATOR_VENT_CURB}
+            material={ELEVATOR_TRIM_DARK}
+            position={[0, 0.16, 0]}
+            castShadow
+            receiveShadow
+          />
+          <mesh
+            geometry={ELEVATOR_VENT_STACK}
+            material={ELEVATOR_VENT_GALV}
+            position={[0, 0.78, 0]}
+            castShadow
+          />
+          <mesh
+            geometry={ELEVATOR_VENT_CAP}
+            material={ELEVATOR_TRIM_DARK}
+            position={[0, 1.38, 0]}
+            castShadow
+          />
+        </group>
+      ))}
+      {/* Central 50 m aviation obstruction warning mast */}
+      <group position={[0, 50.4, 0.6]}>
+        <mesh
+          geometry={ELEVATOR_MAST_BASE}
+          material={ELEVATOR_TRIM_DARK}
+          position={[0, 0.11, 0]}
+          castShadow
+        />
+        <mesh
+          geometry={ELEVATOR_MAST_POLE}
+          material={ELEVATOR_VENT_GALV}
+          position={[0, 1.45, 0]}
+          castShadow
+        />
+        <mesh geometry={ELEVATOR_MAST_ARM} material={ELEVATOR_TRIM_DARK} position={[0, 2.48, 0]} />
+        <mesh
+          geometry={ELEVATOR_BEACON_GLOBE}
+          material={ELEVATOR_BEACON_RED}
+          position={[0, 2.86, 0]}
+          userData={ELEVATOR_UNBATCHED}
+        />
+      </group>
+    </group>
+  </>
+);
+
 export const GrainElevator: React.FC<{
   position: [number, number, number];
 }> = ({ position }) => {
+  const cased = useArtSwitch('B12');
   useFrame(() => {
     const level = THREE.MathUtils.clamp(EXTERIOR_LAMP_LEVEL.value, 0, 1);
     const target = 0.35 + level * 1.45;
@@ -18312,163 +18988,19 @@ export const GrainElevator: React.FC<{
           material={ELEVATOR_STEEL}
         />
       ))}
-      {[-1.2, 1.2].map((x) => (
-        <GeneratedBoxSurface
-          key={x}
-          asset="bridgeHousingUnit"
-          position={[x, 22.5, 0]}
-          size={[1.35, 44, 1.35]}
-          material={ELEVATOR_STEEL}
-          castShadow
-          receiveShadow
-        />
-      ))}
-      <GeneratedBoxSurface
-        asset="bridgeHousingUnit"
-        position={[0, 46.5, 0]}
-        size={[9, 7, 7]}
-        material={ELEVATOR_HEAD}
-        castShadow
-        receiveShadow
-      />
-      <ElevatorFittingInstances
-        size={ELEVATOR_SLAT_SIZE}
-        fittings={GRAIN_ELEVATOR_HEAD_SLATS}
-        material={ELEVATOR_HEAD}
-        receiveShadow={false}
-      />
-      {/* Headhouse corner flashing angles & louvered side exhaust vents */}
-      {[-1, 1].map((sx) =>
-        [-1, 1].map((sz) => (
-          <mesh
-            key={`head-corner-${sx}-${sz}`}
-            geometry={ELEVATOR_CORNER_FLASH}
-            material={ELEVATOR_TRIM_DARK}
-            position={[sx * 4.52, 46.5, sz * 3.52]}
-            castShadow
-          />
-        ))
-      )}
-      {[-1, 1].map((sx) => (
-        <group key={`head-louver-${sx}`} position={[sx * 4.52, 46.4, 0]}>
-          <mesh geometry={ELEVATOR_LOUVER_FRAME} material={ELEVATOR_TRIM_DARK} castShadow />
-          {[-0.48, -0.24, 0, 0.24, 0.48].map((dy) => (
-            <mesh
-              key={dy}
-              geometry={ELEVATOR_LOUVER_SLAT}
-              material={ELEVATOR_VENT_GALV}
-              position={[sx * 0.02, dy, 0]}
-            />
-          ))}
-        </group>
-      ))}
-      <GeneratedBoxSurface
-        asset="factorySteelUnit"
-        position={[0, 50.2, 0]}
-        size={[9.8, 0.4, 7.8]}
-        material={ELEVATOR_STEEL}
-        castShadow
-        receiveShadow
-      />
-      {/* Rooftop maintenance safety handrail, twin cyclone dust extractors & aviation beacon */}
-      <group name="grain-elevator-roof-crown">
-        {ELEVATOR_RAIL_POSTS.map(([px, pz], idx) => (
-          <mesh
-            key={`rail-post-${idx}`}
-            geometry={ELEVATOR_RAIL_POST}
-            material={ELEVATOR_RAIL_YELLOW}
-            position={[px, 50.975, pz]}
-            castShadow
-          />
-        ))}
-        {[-3.6, 3.6].map((rz) => (
-          <React.Fragment key={`rail-x-${rz}`}>
-            <mesh
-              geometry={ELEVATOR_RAIL_X}
-              material={ELEVATOR_RAIL_YELLOW}
-              position={[0, 51.52, rz]}
-            />
-            <mesh
-              geometry={ELEVATOR_RAIL_X}
-              material={ELEVATOR_RAIL_YELLOW}
-              position={[0, 50.98, rz]}
-            />
-            <mesh
-              geometry={ELEVATOR_KICK_X}
-              material={ELEVATOR_TRIM_DARK}
-              position={[0, 50.47, rz]}
-            />
-          </React.Fragment>
-        ))}
-        {[-4.6, 4.6].map((rx) => (
-          <React.Fragment key={`rail-z-${rx}`}>
-            <mesh
-              geometry={ELEVATOR_RAIL_Z}
-              material={ELEVATOR_RAIL_YELLOW}
-              position={[rx, 51.52, 0]}
-            />
-            <mesh
-              geometry={ELEVATOR_RAIL_Z}
-              material={ELEVATOR_RAIL_YELLOW}
-              position={[rx, 50.98, 0]}
-            />
-            <mesh
-              geometry={ELEVATOR_KICK_Z}
-              material={ELEVATOR_TRIM_DARK}
-              position={[rx, 50.47, 0]}
-            />
-          </React.Fragment>
-        ))}
-        {[-2.45, 2.45].map((vx) => (
-          <group key={`roof-vent-${vx}`} position={[vx, 50.4, -1.15]}>
-            <mesh
-              geometry={ELEVATOR_VENT_CURB}
-              material={ELEVATOR_TRIM_DARK}
-              position={[0, 0.16, 0]}
-              castShadow
-              receiveShadow
-            />
-            <mesh
-              geometry={ELEVATOR_VENT_STACK}
-              material={ELEVATOR_VENT_GALV}
-              position={[0, 0.78, 0]}
-              castShadow
-            />
-            <mesh
-              geometry={ELEVATOR_VENT_CAP}
-              material={ELEVATOR_TRIM_DARK}
-              position={[0, 1.38, 0]}
-              castShadow
-            />
-          </group>
-        ))}
-        {/* Central 50 m aviation obstruction warning mast */}
-        <group position={[0, 50.4, 0.6]}>
-          <mesh
-            geometry={ELEVATOR_MAST_BASE}
-            material={ELEVATOR_TRIM_DARK}
-            position={[0, 0.11, 0]}
-            castShadow
-          />
-          <mesh
-            geometry={ELEVATOR_MAST_POLE}
-            material={ELEVATOR_VENT_GALV}
-            position={[0, 1.45, 0]}
-            castShadow
-          />
-          <mesh
-            geometry={ELEVATOR_MAST_ARM}
-            material={ELEVATOR_TRIM_DARK}
-            position={[0, 2.48, 0]}
-          />
+      {cased ? (
+        <>
+          <BucketElevatorBody />
           <mesh
             geometry={ELEVATOR_BEACON_GLOBE}
             material={ELEVATOR_BEACON_RED}
-            position={[0, 2.86, 0]}
+            position={[0, 53.26, 0.6]}
             userData={ELEVATOR_UNBATCHED}
           />
-        </group>
-      </group>
+        </>
+      ) : (
+        <PlainElevatorBody />
+      )}
       <GeneratedBoxSurface
         asset="factoryConcreteUnit"
         position={[0, 0.5, 0]}
@@ -18615,6 +19147,27 @@ export const ConveyorBridge: React.FC<{
   );
 };
 
+/** What the elevator feeds the silos by, and (ART B12) what feeds the elevator. */
+const BulkGalleries: React.FC = () =>
+  useArtSwitch('B12') ? (
+    <>
+      <CoveredGalleries />
+      <IntakeTroughs />
+    </>
+  ) : (
+    // ART B12: goes when B12 is on for good
+    <>
+      <ConveyorBridge
+        start={[...BULK_STORAGE_GALLERY.head]}
+        end={[...BULK_STORAGE_GALLERY.nearBin]}
+      />
+      <ConveyorBridge
+        start={[...BULK_STORAGE_GALLERY.nearBin]}
+        end={[...BULK_STORAGE_GALLERY.farBin]}
+      />
+    </>
+  );
+
 /**
  * The two yard canopies over the dock approaches. Exported so the rain field
  * can keep the ground under them dry (`Precipitation.tsx` RAIN_SHELTERS).
@@ -18670,6 +19223,9 @@ const LOADING_DOCK_CANOPY_GEOS = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cylinder: new THREE.CylinderGeometry(0.2, 0.25, 6, 8),
 };
+
+// Both docks draw one geometry. The model's file is not fetched with finBrick on.
+const ironCanopy = artOn('finBrick') ? buildDockCanopyIron([-20 / 3, 0, 20 / 3]) : null;
 
 const LoadingDockCanopy: React.FC<{
   position: [number, number, number];
@@ -18751,9 +19307,21 @@ const LoadingDockCanopy: React.FC<{
         </>
       }
     >
-      <group position={[0, 0, DOCK_CANOPY.modelOffsetU]}>
-        <GeneratedModel asset="dockCanopyStructure" />
-      </group>
+      {ironCanopy ? (
+        <mesh
+          name="dock-canopy-iron"
+          geometry={ironCanopy}
+          material={DOCK_PAINT_MATERIAL}
+          castShadow
+          receiveShadow
+          dispose={null}
+        />
+      ) : (
+        // ART finBrick: goes when finBrick is on for good, with its file and its script.
+        <group position={[0, 0, DOCK_CANOPY.modelOffsetU]}>
+          <GeneratedModel asset="dockCanopyStructure" />
+        </group>
+      )}
       {[-width / 3, 0, width / 3].map((x, i) => (
         <mesh
           key={`light-face-${i}`}
@@ -19487,6 +20055,10 @@ function createFleetTelemetryCraftGeometry(): {
   g.box([8.46, 0.13, 6.46], [0, 0.065, 0], concrete);
   g.box([8.12, 0.1, 6.12], [0, 0.18, 0], darkSteel);
 
+  // Art B10: lighter ribbed walls and a window either side of the screen (`TruckBay` hangs the glass).
+  if (artOn('B10')) addHutWindows(g);
+  if (artOn('finYard')) addHutFront(g, lens);
+
   // Front face (z = +3.0, facing -X toward yard): LED rack surround pilasters & sign weather hood
   for (const px of [-1.48, 1.48]) {
     g.box([0.12, 2.8, 0.14], [px, 1.54, 3.04], darkSteel);
@@ -19963,7 +20535,7 @@ function createTrailerDropYardCraftGeometry(): {
   const darkSteel = '#222b30';
   const galv = '#8f99a1';
   const yellow = '#d4a017';
-  const signNavy = '#1e3a5f';
+  const signNavy = yardBlue('#1e3a5f');
   const signFace = '#f0ede4';
 
   // Perimeter precast concrete kerbs along North (z=-14.88), West (x=-9.88), East (x=+9.88)
@@ -20131,7 +20703,10 @@ function createTrailerDropYardCraftGeometry(): {
   // 5. Milestone Round 80 West-Kerb Staging Safety Craft, Wheeled Trailer-Inspection Cart,
   // Bay 1 Steel Entry Wheel-Guide Curbs, East CO2 Fire Station & Twin West Yard Floodlight Masts:
   // 5a. Bay 1 heavy yellow-and-charcoal steel entry wheel-guide curbs (`x = -7.65` & `-4.35`, `z = 8.4..12.2`)
-  for (const gx of [-7.65, -4.35] as const) {
+  // ART D5: goes when D5 is on for good. 3.3 m between the kerbs left a 3.2 m trailer
+  // five centimetres a side; 3.8 m lets the yard tractor back one in.
+  const guideKerbs = artOn('D5') ? ([-7.9, -4.1] as const) : ([-7.65, -4.35] as const);
+  for (const gx of guideKerbs) {
     g.box([0.22, 0.18, 3.6], [gx, 0.09, 10.3], darkSteel);
     for (let s = 0; s < 5; s += 1) {
       g.box([0.24, 0.19, 0.56], [gx, 0.095, 8.8 + s * 0.75], s % 2 === 0 ? yellow : darkSteel);
@@ -20516,14 +21091,16 @@ function createTrailerDropYardCraftGeometry(): {
 }
 
 const FLEET_TELEMETRY_CRAFT = createFleetTelemetryCraftGeometry();
-const FLEET_TELEMETRY_CRAFT_MATERIAL = applyWorldSurface(
+const fleetTelemetryCraftPaint = () =>
   new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.78,
     metalness: 0,
-  }),
-  'painted'
-);
+  });
+// Art B10: sheltered cabinet paint. Run-off marks on the pale panels read as scratches.
+const FLEET_TELEMETRY_CRAFT_MATERIAL = artOn('B10')
+  ? applyWorldSurface(pinSurfaceProfile(fleetTelemetryCraftPaint(), 'signage'), 'signage')
+  : applyWorldSurface(fleetTelemetryCraftPaint(), 'painted');
 const TRAILER_DROP_YARD_CRAFT = createTrailerDropYardCraftGeometry();
 const TRAILER_DROP_YARD_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -20722,13 +21299,13 @@ const TrailerDropYardCraft: React.FC = React.memo(() => {
       <Text
         position={[12.8, 1.98, 14.66]}
         fontSize={0.12}
-        color="#1e3a5f"
+        color={yardBlue('#1e3a5f')}
         anchorX="center"
         anchorY="middle"
         fontWeight="bold"
         surface="painted"
       >
-        MAX SPEED 5 MPH
+        MAX SPEED 10 MPH
       </Text>
       <Text
         position={[15.206, 1.95, 7.35]}
@@ -20746,7 +21323,7 @@ const TrailerDropYardCraft: React.FC = React.memo(() => {
         position={[15.204, 1.62, 7.35]}
         rotation={[0, Math.PI / 2, 0]}
         fontSize={0.12}
-        color="#1e3a5f"
+        color={yardBlue('#1e3a5f')}
         anchorX="center"
         anchorY="middle"
         fontWeight="bold"
@@ -20784,7 +21361,7 @@ const TrailerDropYardCraft: React.FC = React.memo(() => {
           key={label as string}
           position={[bx as number, 2.18, -14.805]}
           fontSize={0.28}
-          color="#1e3a5f"
+          color={yardBlue('#1e3a5f')}
           anchorX="center"
           anchorY="middle"
           fontWeight="bold"
@@ -20835,6 +21412,7 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
       .translate(lx + 0.12, wallY + 1.38, lz),
     galv
   );
+  if (artOn('E16')) addLifebuoyBack(g, lx, wallY, lz);
 
   // 4 cast-iron marine mooring bollards seated flush on east & west coping walls
   for (const bx of [-139.0, -151.0]) {
@@ -20858,7 +21436,12 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
   }
 
   // Twin wrought-iron coping approach bollard lanterns flanking the south side of the bridge
-  for (const [ax, , az] of CANAL_COPING_LAMPS) {
+  for (const [ax, ay, az] of CANAL_COPING_LAMPS) {
+    if (artOn('E16')) {
+      addCopingLantern(g, ax, ay, az, wallY);
+      continue;
+    }
+    // ART E16: goes when E16 is on for good
     g.add(new THREE.CylinderGeometry(0.14, 0.18, 0.08, 10).translate(ax, wallY + 0.04, az), iron);
     g.add(new THREE.CylinderGeometry(0.055, 0.075, 0.88, 10).translate(ax, wallY + 0.52, az), iron);
     g.add(new THREE.ConeGeometry(0.18, 0.14, 6).translate(ax, wallY + 1.24, az), iron);
@@ -20890,7 +21473,7 @@ function createCanalHeritageCraftGeometry(): THREE.BufferGeometry {
   towpathBed(g, flowers, CANAL_VERGE.stepBed, 3);
   towpathBed(g, flowers, CANAL_VERGE.shoulderBed, 7);
   bridgeBaskets(g, flowers);
-  flowers.finish(g);
+  flowers.finish(g, [0, 0]);
 
   // 5g. Natural Waterline Reed & Yellow-Flag Iris Tufts along east & west canal walls (clear of ducks)
   for (const [wx, wzs] of [
@@ -20986,9 +21569,12 @@ const CANAL_FOOTBRIDGE_CRAFT_GEOS = {
   box: new THREE.BoxGeometry(1, 1, 1),
 };
 
+const COPING_LANTERN_PANES = artOn('E16') ? copingLanternPanes() : undefined;
+
 const CanalFootbridgeCraft: React.FC = React.memo(() => (
   <group name="canal-heritage-craft">
-    <Waterfowl reach="bridge" />
+    {/* ART G5: goes when G5 is on for good; `Fowl` has its birds. */}
+    {artOn('G5') ? null : <Waterfowl reach="bridge" />}
     <group
       position={[CANAL_VERGE.reading.x, SITE_LAYOUT.datum.terrain + 0.97, CANAL_VERGE.reading.z]}
       rotation={[0, 0, 0.52]}
@@ -21015,7 +21601,7 @@ const CanalFootbridgeCraft: React.FC = React.memo(() => (
         key={`canal-bridge-lantern-${position[0]}`}
         position={position}
         material={EXTERIOR_LAMP_LENS_MATERIAL}
-        geometry={CANAL_FOOTBRIDGE_CRAFT_GEOS.cylinder}
+        geometry={COPING_LANTERN_PANES ?? CANAL_FOOTBRIDGE_CRAFT_GEOS.cylinder}
         dispose={null}
       />
     ))}
@@ -21313,6 +21899,9 @@ function createCanalTowpathCraftGeometry(): {
             ox < 0 ? lavender : lavenderHi
           );
         }
+      } else if (i % 3 === 1 && artOn('endWater')) {
+        // ART endWater: the cones and rods go when endWater is on for good.
+        g.parts.push(bedFlag(fx, soilTop, fz, i, 0.5));
       } else if (i % 3 === 1) {
         // Sword-like yellow-flag iris stalks & golden blooms
         for (const s of [-1, 0, 1] as const) {
@@ -21323,7 +21912,7 @@ function createCanalTowpathCraftGeometry(): {
             leafDeep
           );
         }
-        g.add(new THREE.DodecahedronGeometry(0.062, 0).translate(fx, soilTop + 0.46, fz), irisGold);
+        g.add(flagBloom(0.062).translate(fx, soilTop + 0.46, fz), irisGold);
       } else {
         // Crimson & cream meadow wildflower blooms
         g.add(
@@ -21408,6 +21997,8 @@ function createCanalTowpathCraftGeometry(): {
 }
 
 const CANAL_TOWPATH_CRAFT = createCanalTowpathCraftGeometry();
+if (CANAL_LOCK_ON)
+  CANAL_TOWPATH_CRAFT.body = fitCraft(CANAL_TOWPATH_CRAFT.body, TOWPATH_CRAFT_RULES);
 
 const CanalTowpathCraft: React.FC = React.memo(() => (
   <group name="canal-towpath-finds-craft">
@@ -21528,7 +22119,9 @@ function createCanalWharfBerthCraftGeometry(): {
   );
   // Framed WATER POINT enamel header plaque on standpipe.
   g.box([0.04, 0.24, 0.44], [wx - 0.06, groundY + 1.44, wz], navyEnamel);
-  g.box([0.046, 0.19, 0.39], [wx - 0.06, groundY + 1.44, wz], creamEnamel);
+  // finWater: the pale plate is on the side with the word; the back is a plain back.
+  if (artOn('finWater')) g.box([0.008, 0.19, 0.39], [wx - 0.038, 1.44, wz], creamEnamel);
+  else g.box([0.046, 0.19, 0.39], [wx - 0.06, groundY + 1.44, wz], creamEnamel); // ART finWater: goes when finWater is on for good
 
   // 3. Traditional Boatman's Painted Buckby Water Can & Wicker Stove-Log Basket grounded on promenade (y = 0, z = 18.6).
   const kx = -151.98;
@@ -21569,7 +22162,11 @@ function createCanalWharfBerthCraftGeometry(): {
   );
   g.add(new THREE.SphereGeometry(0.06, 8, 6).translate(sx, groundY + 1.59, sz), brass);
   g.box([0.05, 0.42, 0.62], [sx + 0.02, groundY + 1.32, sz], navyEnamel);
-  g.box([0.056, 0.34, 0.54], [sx + 0.02, groundY + 1.32, sz], creamEnamel);
+  if (artOn('finWater')) {
+    // As above: a plate for the words, and on the back the two straps that hold the board.
+    g.box([0.008, 0.34, 0.54], [sx + 0.047, 1.32, sz], creamEnamel);
+    for (const y of [1.2, 1.44]) g.box([0.012, 0.045, 0.5], [sx - 0.011, y, sz], ironDark);
+  } else g.box([0.056, 0.34, 0.54], [sx + 0.02, groundY + 1.32, sz], creamEnamel); // ART finWater: goes when finWater is on for good
 
   // 5. Three horizontal weathered oak rubbing strake fenders along the canal quay face.
   for (const fz of [11.4, 15.0, 18.6] as const) {
@@ -22032,6 +22629,8 @@ function createCanalWharfBerthCraftGeometry(): {
 }
 
 const CANAL_WHARF_BERTH_CRAFT = createCanalWharfBerthCraftGeometry();
+if (CANAL_LOCK_ON)
+  CANAL_WHARF_BERTH_CRAFT.body = fitCraft(CANAL_WHARF_BERTH_CRAFT.body, WHARF_CRAFT_RULES);
 const CANAL_WHARF_BERTH_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -22067,9 +22666,10 @@ const CanalWharfBerthCraft: React.FC = React.memo(() => (
       <ExteriorLampPool radius={4.2} />
     </group>
     <Text
-      position={[-151.91, 1.32, 10.6]}
+      // ART E8boat: clear of its own panel, which hid the words.
+      position={[CANAL_BOAT_BUILT || artOn('finWater') ? -151.9 : -151.91, 1.32, 10.6]}
       rotation={[0, Math.PI / 2, 0]}
-      fontSize={0.072}
+      fontSize={artOn('finWater') ? 0.094 : 0.072}
       color="#1b3146"
       anchorX="center"
       anchorY="middle"
@@ -22080,7 +22680,7 @@ const CanalWharfBerthCraft: React.FC = React.memo(() => (
     <Text
       position={[-152.08, 1.44, 15.0]}
       rotation={[0, Math.PI / 2, 0]}
-      fontSize={0.056}
+      fontSize={artOn('finWater') ? 0.085 : 0.056}
       color="#1b3146"
       anchorX="center"
       anchorY="middle"
@@ -23114,6 +23714,8 @@ function createSecurityGatehouseCraftGeometry(): {
   }
   lens.box([0.17, 0.25, 0.17], [sLanX, 3.07, slZ], '#ffe6ba');
 
+  if (artOn('finYard')) addSecurityOfficeWalls(g, lens);
+
   const body = g.finish();
   body.name = 'security-gatehouse-craft';
   const lensGeometry = lens.finish();
@@ -23232,6 +23834,7 @@ function createSiloEastApronCraftGeometry(): {
   // open niches between adjacent hero silos (clear of all silo floodlights & anchor chairs).
   for (const bz of [52.5, 39.5, 26.5, 13.5] as const) {
     const bx = 71.55;
+    const fan = g.parts.length;
     // Raised concrete equipment pad flush on the silo plinth apron
     g.box([1.68, 0.16, 2.24], [bx, 0.08, bz], concrete);
     // Bolted steel blower skid & spiral volute scroll casing
@@ -23257,20 +23860,37 @@ function createSiloEastApronCraftGeometry(): {
       '#2e4d54'
     );
     g.box([0.16, 0.34, 0.42], [bx + 0.34, 0.64, bz + 0.1], safetyYellow);
+    // ART finYard: the disc of a fan above goes when finYard is on for good.
+    if (artOn('finYard')) {
+      g.parts.length = fan;
+      addSiloBlower(g, bx, bz);
+    }
     // Galvanized discharge riser & twin Y-branch aeration ducts seated solidly into both silo skirts
-    g.box([0.36, 0.52, 0.36], [bx - 0.22, 1.24, bz - 0.18], galv);
-    g.add(
-      new THREE.CylinderGeometry(0.16, 0.16, 1.48, 12)
-        .rotateX(Math.PI / 2)
-        .translate(bx - 0.28, 1.48, bz),
-      galv
-    );
-    for (const dz of [-0.66, 0.66] as const) {
-      g.beam([bx - 0.28, 1.48, bz + dz], [68.55, 1.48, bz + Math.sign(dz) * 2.25], 0.15, galv);
+    if (artOn('B10')) {
+      addAerationDucts(g, bx, bz);
+    } else {
+      // ART B10: goes when B10 is on for good
+      g.box([0.36, 0.52, 0.36], [bx - 0.22, 1.24, bz - 0.18], galv);
+      g.add(
+        new THREE.CylinderGeometry(0.16, 0.16, 1.48, 12)
+          .rotateX(Math.PI / 2)
+          .translate(bx - 0.28, 1.48, bz),
+        galv
+      );
+      for (const dz of [-0.66, 0.66] as const) {
+        g.beam([bx - 0.28, 1.48, bz + dz], [68.55, 1.48, bz + Math.sign(dz) * 2.25], 0.15, galv);
+      }
     }
     // Weatherproof local isolator switch & stanchion
     g.box([0.26, 0.38, 0.16], [bx + 0.56, 1.08, bz + 0.62], safetyYellow);
     g.box([0.07, 1.05, 0.07], [bx + 0.56, 0.54, bz + 0.68], steelDark);
+  }
+
+  // Art B10: the outlet each silo empties through, beside its cabinet.
+  if (artOn('B10')) {
+    for (const { position } of SITE_LAYOUT.machines.silos) {
+      addSiloOutlet(g, position[0], position[2]);
+    }
   }
 
   // 2. Grain Moisture-Sampling & Aeration Telemetry Kiosk ([79.8, 0, 49.5], clear of slot drains)
@@ -23389,7 +24009,8 @@ function createSiloEastApronCraftGeometry(): {
   }
 
   // 5b. Bolted Cream NEMA Grain-Bin Temperature & Level Telemetry Cabinets beside Silos Gamma & Delta
-  for (const tz of [33.0, 20.0] as const) {
+  // ART finYard: 1.6 m along, clear of the floodlight each stood in.
+  for (const tz of artOn('finYard') ? [31.4, 18.4] : [33.0, 20.0]) {
     const tx = 72.18;
     g.box([0.44, 0.08, 0.44], [tx, 0.04, tz], steelDark);
     g.box([0.14, 0.78, 0.14], [tx, 0.45, tz], steelDark);
@@ -23515,7 +24136,7 @@ SiloEastApronCraft.displayName = 'SiloEastApronCraft';
  * site entrance signboard, red-and-white shoulder delineator posts, and a dark-steel
  * approach streetlamp with live dusk lens and `<ExteriorLampPool>`.
  */
-function createGatehouseVergeCraftGeometry(): {
+export function createGatehouseVergeCraftGeometry(clearOfCoach = artOn('A21')): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
 } {
@@ -23538,8 +24159,11 @@ function createGatehouseVergeCraftGeometry(): {
 
   // 1. Curved precast concrete edge kerb & raised stone-kerbed Mill Entry Flowerbed along SW outer arc
   // (r = 11.4..12.2 m, angle in [2.16..2.84 rad] -> distance > 11.2 m from turnaround center [17.5, 125]).
+  // The first tub and the first post stood under the coach's front corner as it
+  // swings out of the stop, so with A21 both rows begin one place further on.
+  // ART A21: the old start goes when A21 is on for good.
   for (let i = 0; i < 6; i += 1) {
-    const a = 2.18 + i * 0.125;
+    const a = 2.18 + (i + (clearOfCoach ? 1 : 0)) * 0.125;
     const r = 11.65;
     const px = cx + Math.cos(a) * r;
     const pz = cz + Math.sin(a) * r;
@@ -23576,7 +24200,7 @@ function createGatehouseVergeCraftGeometry(): {
   }
 
   // 2. Five red-and-white highway verge delineator posts framing the SW turnaround edge on the grass shoulder
-  for (const a of [2.1, 2.3, 2.5, 2.7, 2.9] as const) {
+  for (const a of clearOfCoach ? [2.3, 2.5, 2.7, 2.9, 3.1] : [2.1, 2.3, 2.5, 2.7, 2.9]) {
     const dx = cx + Math.cos(a) * 11.05;
     const dz = cz + Math.sin(a) * 11.05;
     g.add(new THREE.CylinderGeometry(0.055, 0.065, 0.82, 8).translate(dx, 0.41, dz), postWhite);
@@ -25040,7 +25664,9 @@ function createCanalLocksideCraftGeometry(): {
 
   // 6f. Pair of white domestic geese on calm canal water downstream of the lock gate
   // (gooseGeometry.ts; clicked, they honk through <GooseHonkTargets>)
-  for (const goose of CANAL_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
+  // ART A17: these two and the lake's two, with their targets, go when A17 is on for good.
+  if (!artOn('A17'))
+    for (const goose of CANAL_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
 
   // 7. Wave CH Upper Lock-Gate East Promenade & Waterside Heritage Craft (`z in [37.0, 59.5]`,
   // strictly clear of SHA-pinned lock-gate structure, west bank, and existing lockside fixtures):
@@ -25053,7 +25679,7 @@ function createCanalLocksideCraftGeometry(): {
   const border = waysideFlowers();
   towpathBed(g, border, CANAL_VERGE.lockBedA, 5);
   towpathBed(g, border, CANAL_VERGE.lockBedB, 2);
-  border.finish(g);
+  border.finish(g, [0, 0]);
   towpathSeat(g, CANAL_VERGE.lockSeat);
 
   // 7c. Traditional Canal Lock-Chamber Vertical Depth-Gauge Board mounted flush on inner east lock wall (`x = -139.46, z = 56.6`)
@@ -25542,6 +26168,10 @@ const GooseHonkTargets = React.memo<{ geese: readonly GoosePlacement[]; name: st
 GooseHonkTargets.displayName = 'GooseHonkTargets';
 
 export const CANAL_LOCKSIDE_CRAFT = createCanalLocksideCraftGeometry();
+if (CANAL_LOCK_ON) {
+  CANAL_LOCKSIDE_CRAFT.body = fitCraft(CANAL_LOCKSIDE_CRAFT.body, LOCKSIDE_CRAFT_RULES);
+  CANAL_LOCKSIDE_CRAFT.lens = fitCraft(CANAL_LOCKSIDE_CRAFT.lens, LOCKSIDE_CRAFT_RULES);
+}
 const CANAL_LOCKSIDE_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -25551,10 +26181,38 @@ const CANAL_LOCKSIDE_CRAFT_MATERIAL = applyWorldSurface(
   'masonry',
   { lichen: 0 }
 );
+/**
+ * endGround: the lock's flags, coping and steps shine in rain and hold water as the canal
+ * path beside them does, each flag by its own lie (`canalLockCraft.ts`). Its own material,
+ * and its mesh stays out of the static batch (`CanalLockWorks.tsx`): a batch finishes
+ * afresh by roughness, so at the lockside's 0.78 it came out as `painted`, which holds no water,
+ * and one finish serves every mesh merged with it.
+ * ART endGround: the lockside furniture's material is no longer the lock's when it is on for good.
+ */
+const CANAL_LOCK_STONE_MATERIAL = artOn('endGround')
+  ? applyWorldSurface(
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0 }),
+      'masonry',
+      {
+        macroPeriod: 5,
+        macro: 0.2,
+        mesoPeriod: 0.3,
+        meso: 0.2,
+        reliefMetres: 0.012,
+        grime: 0,
+        dust: 0,
+        edge: 0,
+        lichen: 0,
+        weatherWet: true,
+        wetPools: artOn('finSky') ? WET_FLAGS.hold : 0.9,
+      }
+    )
+  : CANAL_LOCKSIDE_CRAFT_MATERIAL;
 
 const CanalLocksideCraft: React.FC = React.memo(() => (
   <group name="canal-lockside-craft">
-    <Waterfowl reach="lock" />
+    {/* ART G5: goes when G5 is on for good; `Fowl` has its birds. */}
+    {artOn('G5') ? null : <Waterfowl reach="lock" />}
     <mesh
       geometry={CANAL_LOCKSIDE_CRAFT.body}
       material={CANAL_LOCKSIDE_CRAFT_MATERIAL}
@@ -25568,7 +26226,12 @@ const CanalLocksideCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
-    <GooseHonkTargets geese={CANAL_GEESE} name="canal-goose-honk-targets" />
+    {/* ART G5: goes when G5 is on for good; every bird of `Fowl` answers for itself. */}
+    {artOn('G5') ? null : artOn('A17') ? (
+      <SwanHonkTargets reach="lock" />
+    ) : (
+      <GooseHonkTargets geese={CANAL_GEESE} name="canal-goose-honk-targets" />
+    )}
     <Text
       position={[-137.34, 1.48, 56.8]}
       rotation={[0, Math.PI / 2, 0]}
@@ -25581,7 +26244,7 @@ const CanalLocksideCraft: React.FC = React.memo(() => (
       {'MILL LOCK NO. 4\nCAUTION DEEP WATER'}
     </Text>
     <Text
-      position={[-150.435, 0.66, 55.7]}
+      position={[-150.435, 0.66, CANAL_LOCK_ON ? 55.7 + LOCK_DEPTH_BOARD_SHIFT : 55.7]}
       rotation={[0, Math.PI / 2, 0]}
       fontSize={0.088}
       color="#152536"
@@ -25683,7 +26346,9 @@ function createParklandLakePierCraftGeometry(): {
   const buoyOrange = '#e0531c';
   const plaqueCream = '#efeadd';
   const waterY = LAKE_BASIN.waterLevel;
-  const deckY = waterY + 0.24; // 0.39 m
+  // ART finWater: the old way goes when finWater is on for good.
+  const laid = artOn('finWater');
+  const deckY = LAKE_DECK_LEVEL; // 0.39 m
 
   // Pier local frame anchored on NW shore at [104.2, 0, 108.4] pointing SE toward [120, 0, 120].
   const originX = 104.2;
@@ -25761,7 +26426,11 @@ function createParklandLakePierCraftGeometry(): {
     addPierPart(new THREE.BoxGeometry(0.12, 0.12, 7.5).translate(sx, deckY - 0.05, 3.6), cedarDark);
   }
   // Individually gapped weathered cedar deck planks (approach ramp + main pier + wide T-head)
-  for (let p = 0; p < 22; p += 1) {
+  if (laid) {
+    deckBoards(addPierPart, -0.455, 5.665, deckY + 0.031, 2.18);
+    deckBoards(addPierPart, 5.665, 7.415, deckY + 0.031, 3.55);
+  }
+  for (let p = 0; p < (laid ? 0 : 22); p += 1) {
     const pz = -0.3 + p * 0.36;
     const isTHead = pz > 5.8;
     const plankW = isTHead ? 3.55 : 2.18;
@@ -25833,11 +26502,28 @@ function createParklandLakePierCraftGeometry(): {
   const boatZ = 4.95;
   const boatYaw = 0.02;
   const addBoatPart = (geom: THREE.BufferGeometry, colour: string) => {
+    if (laid) return;
     geom.translate(0, 0, 1.31).scale(1.08, 1, 1.25).translate(0, 0, -1.31);
     geom.rotateY(boatYaw);
     geom.translate(boatX, waterY + 0.02, boatZ);
     addPierPart(geom, colour);
   };
+  if (laid) {
+    const boat = createRowingBoat({
+      length: 4,
+      beam: 1.34,
+      depth: 0.46,
+      hull: boatCream,
+      rail: boatSage,
+      wood: '#a97c4c',
+      floor: 0.16,
+    });
+    boat
+      .translate(0, 0, -1.31)
+      .rotateY(boatYaw)
+      .translate(boatX, waterY - 0.11, boatZ);
+    g.parts.push(boat.rotateY(yaw).translate(originX, 0, originZ));
+  }
   // Tapered hull sides, floor, bow/stern transoms & sage-green gunwale trim
   addBoatPart(new THREE.BoxGeometry(1.16, 0.1, 2.55).translate(0, 0.05, 0), cedarDark);
   for (const sx of [-0.6, 0.6] as const) {
@@ -25959,6 +26645,11 @@ function createParklandLakePierCraftGeometry(): {
     [-2.95, 4.45, 0.34, true],
     [-2.25, 5.15, 0.25, false],
   ] as const) {
+    if (laid) {
+      for (const part of lily(lx2, waterY, lz2, r, hasBloom ? lotusPink : null, lz2 * 3))
+        g.parts.push(part.rotateY(yaw).translate(originX, 0, originZ));
+      continue;
+    }
     addPierPart(
       new THREE.CylinderGeometry(r, r, 0.02, 12).translate(lx2, waterY + 0.015, lz2),
       lilyPad
@@ -26113,7 +26804,8 @@ function createParklandLakePierCraftGeometry(): {
   for (const sx of [-1.18, 0, 1.18] as const) {
     addSePart(new THREE.BoxGeometry(0.11, 0.11, 3.4).translate(sx, deckY - 0.04, 1.7), cedarDark);
   }
-  for (let p = 0; p < 10; p += 1) {
+  if (laid) deckBoards(addSePart, -0.1, 3.35, deckY + 0.031, 3.16);
+  for (let p = 0; p < (laid ? 0 : 10); p += 1) {
     const pz = 0.05 + p * 0.35;
     addSePart(
       new THREE.BoxGeometry(3.16, 0.055, 0.3).translate(0, deckY + 0.028, pz),
@@ -26211,18 +26903,45 @@ function createParklandLakePierCraftGeometry(): {
   // and read as beached (judge #8). The bed is dark silt at this reach
   // (lakeMarginAt); GroundCover's LAKE_MOORINGS keeps reeds off it.
   const addSkiffPart = (geom: THREE.BufferGeometry, colour: string) => {
+    if (laid) return;
     geom.rotateY(0.28);
     geom.translate(-2.4, waterY - 0.06, 4.3);
     addSePart(geom, colour);
   };
   // Hemp mooring painter rope linking the SE deck corner piling bollard to the skiff gunwale
-  addSePart(
-    new THREE.CylinderGeometry(0.018, 0.018, 1.02, 6)
-      .rotateZ(Math.PI / 2)
-      .rotateY(0.18)
-      .translate(-1.88, deckY + 0.24, 3.22),
-    hemp
-  );
+  if (laid && artOn('endWater')) {
+    // endWater: slack from the post to the ring in the stem, where a stiff rod stuck out.
+    const painter = slackLine(
+      [-1.44, deckY + 0.42, 3.31],
+      [-1.88, waterY + 0.37, 6.1],
+      0.27,
+      0.011
+    );
+    g.parts.push(painter.rotateY(seYaw).translate(seX, 0, seZ));
+  } else
+    addSePart(
+      new THREE.CylinderGeometry(0.018, 0.018, 1.02, 6)
+        .rotateZ(Math.PI / 2)
+        .rotateY(0.18)
+        .translate(-1.88, deckY + 0.24, 3.22),
+      hemp
+    );
+  if (laid) {
+    const skiff = createRowingBoat({
+      length: 3.2,
+      beam: 1.22,
+      depth: 0.42,
+      hull: boatCream,
+      rail: boatBlue,
+      wood: '#9b7146',
+      floor: 0.15,
+    });
+    skiff
+      .translate(0, 0, -1.25)
+      .rotateY(0.28)
+      .translate(-2.4, waterY - 0.1, 4.3);
+    g.parts.push(skiff.rotateY(seYaw).translate(seX, 0, seZ));
+  }
   addSkiffPart(new THREE.BoxGeometry(1.12, 0.09, 2.42).translate(0, 0.045, 0), cedarDark);
   for (const sx of [-0.57, 0.57] as const) {
     addSkiffPart(new THREE.BoxGeometry(0.075, 0.36, 2.42).translate(sx, 0.21, 0), boatCream);
@@ -26373,6 +27092,7 @@ function createParklandLakePierCraftGeometry(): {
   ];
   for (let ci = 0; ci < wetlandClusters.length; ci += 1) {
     const [wx, wz, bSc] = wetlandClusters[ci];
+    const bed = g.parts.length;
     // Faceted mossy river boulders
     g.add(
       new THREE.DodecahedronGeometry(bSc, 0)
@@ -26388,7 +27108,8 @@ function createParklandLakePierCraftGeometry(): {
       flagStone
     );
     // Cattail reeds & yellow flag iris spikes
-    for (let r = 0; r < 6; r += 1) {
+    if (laid) g.parts.push(...lakeEdgeClump(wx, 0.04, wz, ci));
+    for (let r = 0; r < (laid ? 0 : 6); r += 1) {
       const ang = r * 1.05 + ci * 0.7;
       const rx = wx + Math.cos(ang) * (0.42 + (r % 3) * 0.24);
       const rz = wz + Math.sin(ang) * (0.38 + (r % 2) * 0.22);
@@ -26405,18 +27126,21 @@ function createParklandLakePierCraftGeometry(): {
           cattailBrown
         );
       } else if (r === 4) {
-        g.add(
-          new THREE.DodecahedronGeometry(0.075, 0).translate(rx, 0.08 + h + 0.02, rz),
-          irisGold
-        );
+        g.add(flagBloom(0.075).translate(rx, 0.08 + h + 0.02, rz), irisGold);
       }
     }
+    settleAtLakeShore(g.parts, bed);
     // Floating water-lily pads & blooms tucked gently inside the water edge
     const inDx = (120 - wx) * 0.14;
     const inDz = (120 - wz) * 0.14;
     for (let l = 0; l < 4; l += 1) {
       const lx = wx + inDx + (l - 1.5) * 0.42;
       const lz = wz + inDz + (l % 2 === 0 ? -0.25 : 0.28);
+      if (laid) {
+        const flower = l % 2 ? null : ci % 2 ? plaqueCream : lilyPink;
+        g.parts.push(...lily(lx, waterY, lz, 0.24, flower, ci * 9 + l));
+        continue;
+      }
       g.add(
         new THREE.CylinderGeometry(0.22, 0.22, 0.018, 10).translate(lx, waterY + 0.015, lz),
         lilyGreen
@@ -26434,7 +27158,8 @@ function createParklandLakePierCraftGeometry(): {
 
   // 8g. Pair of white domestic geese & three mallard ducks on the foreground lake water
   // (gooseGeometry.ts; clicked, the geese honk through <GooseHonkTargets>)
-  for (const goose of LAKE_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
+  if (!artOn('A17'))
+    for (const goose of LAKE_GEESE) addWhiteGoose(goose, (geom, col) => g.add(geom, col));
 
   // 9. Wave CJ North-West Pierhead Approach, Lakeside Viewing Bench, Shoreline Wetland Cattails
   // & Forged Victorian Pierhead Dusk Lantern Post (strictly clear of gravel path, pier planks & bin `[100.4, 113.4]`):
@@ -26501,6 +27226,7 @@ function createParklandLakePierCraftGeometry(): {
   }
 
   // 9c. Foreground South-West Shoreline Wetland Boulders, Cattails & Yellow-Flag Irises hugging the curved mud-to-water bank
+  const westBeds = g.parts.length;
   for (const [wx2, wz2, bSc2] of [
     [103.15, 112.85, 0.42],
     [102.35, 115.35, 0.44],
@@ -26510,7 +27236,8 @@ function createParklandLakePierCraftGeometry(): {
       new THREE.DodecahedronGeometry(bSc2, 0).scale(1.28, 0.6, 1.05).translate(wx2, 0.08, wz2),
       flagDark
     );
-    for (let r = 0; r < 6; r += 1) {
+    if (laid) g.parts.push(...lakeEdgeClump(wx2, 0.04, wz2, Math.round(wz2)));
+    for (let r = 0; r < (laid ? 0 : 6); r += 1) {
       const ang = r * 1.05 + wx2;
       const rx = wx2 + Math.cos(ang) * (0.36 + (r % 3) * 0.18);
       const rz = wz2 + Math.sin(ang) * (0.32 + (r % 2) * 0.18);
@@ -26527,10 +27254,12 @@ function createParklandLakePierCraftGeometry(): {
           cattailBrown
         );
       } else if (r === 4) {
-        g.add(new THREE.DodecahedronGeometry(0.07, 0).translate(rx, 0.04 + h + 0.02, rz), irisGold);
+        g.add(flagBloom(0.07).translate(rx, 0.04 + h + 0.02, rz), irisGold);
       }
     }
   }
+
+  settleAtLakeShore(g.parts, westBeds);
 
   // 9d. Forged Victorian Lakeside Pierhead Dusk Lantern Post (`[101.6, 0, 111.35]`, illuminating stepping stones & bench)
   const plx = 101.6;
@@ -26706,6 +27435,7 @@ function createParklandLakePierCraftGeometry(): {
     [139.35, 115.32, 0.44],
     [138.18, 112.82, 0.45],
   ];
+  const eastBeds = g.parts.length;
   for (let ei = 0; ei < eastWetlands.length; ei += 1) {
     const [ex, ez, bSc] = eastWetlands[ei];
     g.add(
@@ -26728,7 +27458,8 @@ function createParklandLakePierCraftGeometry(): {
         .translate(ex + 0.42, 0.11, ez - 0.26),
       flagStone
     );
-    for (let r = 0; r < 7; r += 1) {
+    if (laid) g.parts.push(...lakeEdgeClump(ex, 0.04, ez, ei + 7));
+    for (let r = 0; r < (laid ? 0 : 7); r += 1) {
       const ang = r * 0.92 + ei * 0.85;
       const rx = ex + Math.cos(ang) * (0.36 + (r % 3) * 0.2);
       const rz = ez + Math.sin(ang) * (0.34 + (r % 2) * 0.2);
@@ -26746,7 +27477,7 @@ function createParklandLakePierCraftGeometry(): {
         );
       } else if (r === 4 || r === 6) {
         g.add(
-          new THREE.DodecahedronGeometry(0.074, 0)
+          flagBloom(0.074)
             .scale(1.05, 1.25, 1.05)
             .translate(rx, 0.06 + h + 0.02, rz),
           irisGold
@@ -26754,6 +27485,7 @@ function createParklandLakePierCraftGeometry(): {
       }
     }
   }
+  settleAtLakeShore(g.parts, eastBeds);
   // Two floating pink/cream lotus water-lily pad clusters tucked cleanly inside the shallow east rim
   for (const [ci, [lcx, lcz]] of (
     [
@@ -26768,6 +27500,10 @@ function createParklandLakePierCraftGeometry(): {
       [-0.18, 0.36, 0.26, ci === 0 ? plaqueCream : lilyPink],
       [0.52, -0.18, 0.21, null],
     ] as const) {
+      if (laid) {
+        g.parts.push(...lily(lcx + ox, waterY, lcz + oz, rad, bloomCol, ci * 7 + rad * 50));
+        continue;
+      }
       g.add(
         new THREE.CylinderGeometry(rad, rad, 0.018, 12).translate(
           lcx + ox,
@@ -26938,7 +27674,8 @@ const PARKLAND_ANGLER_LECTERN_YAW = Math.atan2(120 - 132.0, 120 - 134.3);
 
 const ParklandLakePierCraft: React.FC = React.memo(() => (
   <group name="parkland-lake-pier-craft">
-    <Waterfowl reach="lake" />
+    {/* ART G5: goes when G5 is on for good; `Fowl` has its birds. */}
+    {artOn('G5') ? null : <Waterfowl reach="lake" />}
     <mesh
       geometry={PARKLAND_LAKE_PIER_CRAFT.body}
       material={PARKLAND_LAKE_PIER_MATERIAL}
@@ -26952,7 +27689,12 @@ const ParklandLakePierCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
-    <GooseHonkTargets geese={LAKE_GEESE} name="lake-goose-honk-targets" />
+    {/* ART G5: goes when G5 is on for good; every bird of `Fowl` answers for itself. */}
+    {artOn('G5') ? null : artOn('A17') ? (
+      <SwanHonkTargets reach="lake" />
+    ) : (
+      <GooseHonkTargets geese={LAKE_GEESE} name="lake-goose-honk-targets" />
+    )}
     <group position={[108.9, 0.42, 113.8]}>
       <ExteriorLampPool radius={2.4} />
     </group>
@@ -27273,6 +28015,7 @@ function createParklandLakeNorthShoreCraftGeometry(): {
     const bSc = 0.44 + (ci % 3) * 0.045;
 
     // Primary & companion weathered mossy shoreline boulders sunk solidly into bank rim
+    const bed = g.parts.length;
     g.add(
       new THREE.DodecahedronGeometry(bSc, 0)
         .scale(1.34, 0.64, 1.08)
@@ -27295,7 +28038,8 @@ function createParklandLakeNorthShoreCraftGeometry(): {
     );
 
     // Tall cattail reeds & yellow-flag marsh irises hugging the wet bank edge
-    for (let r = 0; r < 7; r += 1) {
+    if (artOn('finWater')) g.parts.push(...lakeEdgeClump(wx, 0.04, wz, ci + 4));
+    for (let r = 0; r < (artOn('finWater') ? 0 : 7); r += 1) {
       const ang = r * 0.92 + ci * 0.75;
       const rx = wx + Math.cos(ang) * (0.34 + (r % 3) * 0.22);
       const rz = wz + Math.sin(ang) * (0.3 + (r % 2) * 0.2);
@@ -27312,13 +28056,11 @@ function createParklandLakeNorthShoreCraftGeometry(): {
           cattailBrown
         );
       } else if (r === 4 || r === 6) {
-        g.add(
-          new THREE.DodecahedronGeometry(0.072, 0).translate(rx, 0.06 + h + 0.02, rz),
-          irisGold
-        );
+        g.add(flagBloom(0.072).translate(rx, 0.06 + h + 0.02, rz), irisGold);
       }
     }
 
+    settleAtLakeShore(g.parts, bed);
     // Floating water-lily pads & soft pink/cream lotus blooms strictly INSIDE open water (inset 0.87..0.91)
     for (let l = 0; l < 4; l += 1) {
       const lAng = a + (l - 1.5) * 0.036;
@@ -27326,18 +28068,18 @@ function createParklandLakeNorthShoreCraftGeometry(): {
       const inset = 0.875 + (l % 2) * 0.035;
       const lx = 120 + Math.cos(lAng) * lakeRx * lf * inset;
       const lz = 120 - Math.sin(lAng) * lakeRz * lf * inset;
+      if (artOn('finWater')) {
+        const flower = l % 2 ? null : (ci + l) % 4 ? cream : lilyPink;
+        g.parts.push(...lily(lx, waterY, lz, 0.24, flower, ci * 9 + l));
+        continue;
+      }
       g.add(
-        new THREE.CylinderGeometry(
-          0.21 + (l % 2) * 0.035,
-          0.21 + (l % 2) * 0.035,
-          0.018,
-          10
-        ).translate(lx, waterY + 0.015, lz),
+        lilyLeaf(0.21 + (l % 2) * 0.035, 0.018, 10, l * 2.1).translate(lx, waterY + 0.015, lz),
         lilyGreen
       );
       if (l % 2 === 0) {
         g.add(
-          new THREE.DodecahedronGeometry(0.064, 0)
+          lilyBloom(0.064)
             .scale(1.12, 0.65, 1.12)
             .translate(lx, waterY + 0.048, lz),
           (ci + l) % 4 === 0 ? lilyPink : cream
@@ -27757,6 +28499,9 @@ function createCanalSouthTowpathCraftGeometry(): {
               k % 4 === 0 ? hollyRose : h % 2 === 0 ? hollyCoral : cream
             );
           }
+        } else if (k % 3 === 1 && artOn('endWater')) {
+          // ART endWater: the cones and rods go when endWater is on for good.
+          g.parts.push(bedFlag(fx, soilTopY + 0.04, fz, idx, 0.6));
         } else if (k % 3 === 1) {
           // Yellow-flag iris upright sword blades + golden faceted bloom
           for (const [bxOff, tilt] of [
@@ -27772,7 +28517,7 @@ function createCanalSouthTowpathCraftGeometry(): {
             );
           }
           g.add(
-            new THREE.DodecahedronGeometry(0.072, 0)
+            flagBloom(0.072)
               .scale(1.1, 1.25, 1.1)
               .translate(fx, soilTopY + 0.62, fz),
             irisGold
@@ -28234,10 +28979,7 @@ function createCanalNorthTowpathCraftGeometry(): {
       new THREE.DodecahedronGeometry(0.064, 0).translate(bx3 - 0.11, padTopY + 0.67, bz3 + 0.08),
       geranium
     );
-    g.add(
-      new THREE.DodecahedronGeometry(0.062, 0).translate(bx3 + 0.12, padTopY + 0.66, bz3 - 0.08),
-      irisGold
-    );
+    g.add(flagBloom(0.062).translate(bx3 + 0.12, padTopY + 0.66, bz3 - 0.08), irisGold);
   }
 
   // 4. Carved oak `NORTH TOWPATH · FOOTBRIDGE` fingerpost (`[-133.5, y, -70.5]`)
@@ -28404,6 +29146,9 @@ function createCanalNorthTowpathCraftGeometry(): {
           f % 2 === 0 ? foxgloveRose : seed % 2 === 0 ? foxgloveSoft : cream
         );
       }
+    } else if (seed % 3 === 1 && artOn('endWater')) {
+      // ART endWater: the cones and rods go when endWater is on for good.
+      g.parts.push(bedFlag(px, bedSoilY + 0.04, pz, seed, 0.6));
     } else if (seed % 3 === 1) {
       // Yellow-flag iris upright blades + golden faceted bloom
       for (const [bxOff, tilt] of [
@@ -28419,7 +29164,7 @@ function createCanalNorthTowpathCraftGeometry(): {
         );
       }
       g.add(
-        new THREE.DodecahedronGeometry(0.072, 0)
+        flagBloom(0.072)
           .scale(1.1, 1.25, 1.1)
           .translate(px, bedSoilY + 0.62, pz),
         irisGold
@@ -28688,28 +29433,44 @@ function createParklandLakeSEShoreCraftGeometry(): {
   const bedSoilY = bedBase.topY + 0.075;
   g.box([bedW - 0.2, 0.06, bedD - 0.2], [bbx, bedSoilY - 0.02, bbz], soil, bbYaw);
 
+  const birch = bedBirchParts('lake-shore', g, bbPt(0, bedSoilY, 0), 4.4);
   // Three gracefully diverging weeping silver-birch stems & faceted DodecahedronGeometry crown
-  g.beam(bbPt(-0.06, bedSoilY, -0.04), bbPt(-0.26, bedSoilY + 1.92, -0.14), 0.058, birchBark);
-  g.beam(
+  birch.beam(bbPt(-0.06, bedSoilY, -0.04), bbPt(-0.26, bedSoilY + 1.92, -0.14), 0.058, birchBark);
+  birch.beam(
     bbPt(-0.26, bedSoilY + 1.92, -0.14),
     bbPt(-0.46, bedSoilY + 3.05, -0.26),
     0.034,
     birchBark
   );
-  g.beam(bbPt(0.08, bedSoilY, 0.05), bbPt(0.32, bedSoilY + 1.78, 0.18), 0.052, birchBark);
-  g.beam(bbPt(0.32, bedSoilY + 1.78, 0.18), bbPt(0.54, bedSoilY + 2.82, 0.3), 0.03, birchBark);
-  g.beam(bbPt(-0.01, bedSoilY, 0.07), bbPt(-0.1, bedSoilY + 1.56, 0.38), 0.042, birchBark);
-  g.beam(bbPt(-0.1, bedSoilY + 1.56, 0.38), bbPt(-0.22, bedSoilY + 2.42, 0.62), 0.024, birchBark);
+  birch.beam(bbPt(0.08, bedSoilY, 0.05), bbPt(0.32, bedSoilY + 1.78, 0.18), 0.052, birchBark);
+  birch.beam(bbPt(0.32, bedSoilY + 1.78, 0.18), bbPt(0.54, bedSoilY + 2.82, 0.3), 0.03, birchBark);
+  birch.beam(bbPt(-0.01, bedSoilY, 0.07), bbPt(-0.1, bedSoilY + 1.56, 0.38), 0.042, birchBark);
+  birch.beam(
+    bbPt(-0.1, bedSoilY + 1.56, 0.38),
+    bbPt(-0.22, bedSoilY + 2.42, 0.62),
+    0.024,
+    birchBark
+  );
   // Gracefully weeping outer branch tips
-  g.beam(bbPt(-0.22, bedSoilY + 1.78, -0.1), bbPt(-0.74, bedSoilY + 2.15, 0.22), 0.024, birchBark);
-  g.beam(bbPt(0.24, bedSoilY + 1.65, 0.12), bbPt(0.76, bedSoilY + 1.98, -0.22), 0.022, birchBark);
+  birch.beam(
+    bbPt(-0.22, bedSoilY + 1.78, -0.1),
+    bbPt(-0.74, bedSoilY + 2.15, 0.22),
+    0.024,
+    birchBark
+  );
+  birch.beam(
+    bbPt(0.24, bedSoilY + 1.65, 0.12),
+    bbPt(0.76, bedSoilY + 1.98, -0.22),
+    0.022,
+    birchBark
+  );
   for (const [lx2, ly2, lz2, rad] of [
     [-0.13, bedSoilY + 0.64, -0.07, 0.06],
     [-0.2, bedSoilY + 1.26, -0.11, 0.052],
     [0.16, bedSoilY + 0.6, 0.09, 0.054],
     [0.24, bedSoilY + 1.18, 0.14, 0.046],
   ] as const) {
-    g.add(
+    birch.add(
       new THREE.CylinderGeometry(rad, rad, 0.052, 8).translate(...bbPt(lx2, ly2, lz2)),
       birchLenticel
     );
@@ -28728,7 +29489,7 @@ function createParklandLakeSEShoreCraftGeometry(): {
     [-0.74, bedSoilY + 1.84, 0.26, 0.3, birchLeafC],
   ];
   seBirchCrown.forEach(([lx3, ly3, lz3, rad, col], ci) => {
-    g.add(
+    birch.add(
       new THREE.DodecahedronGeometry(rad, 0)
         .scale(1.16, 0.84, 1.1)
         .rotateY(ci * 0.9)
@@ -28782,6 +29543,9 @@ function createParklandLakeSEShoreCraftGeometry(): {
             ox < 0 ? lavender : lavenderDeep
           );
         }
+      } else if (idx % 3 === 2 && artOn('endWater')) {
+        // ART endWater: the cones and rods go when endWater is on for good.
+        g.parts.push(bedFlag(px, bedSoilY + 0.04, pz, idx, 0.55));
       } else if (idx % 3 === 2) {
         // Golden yellow-flag iris
         for (const tilt of [-0.14, 0, 0.14] as const) {
@@ -28793,7 +29557,7 @@ function createParklandLakeSEShoreCraftGeometry(): {
           );
         }
         g.add(
-          new THREE.DodecahedronGeometry(0.068, 0)
+          flagBloom(0.068)
             .scale(1.1, 1.2, 1.1)
             .translate(px, bedSoilY + 0.56, pz),
           irisGold
@@ -28931,6 +29695,7 @@ function createParklandLakeSEShoreCraftGeometry(): {
     const bSc = ci === 0 ? 0.48 : 0.45;
 
     // Faceted mossy bank boulders seated solidly into the shore slope
+    const bed = g.parts.length;
     g.add(
       new THREE.DodecahedronGeometry(bSc, 0)
         .scale(1.34, 0.64, 1.08)
@@ -28953,7 +29718,8 @@ function createParklandLakeSEShoreCraftGeometry(): {
     );
 
     // Tall cattail reeds & golden flag irises hugging the wet rim
-    for (let r = 0; r < 7; r += 1) {
+    if (artOn('finWater')) g.parts.push(...lakeEdgeClump(wx, 0.04, wz, ci + 3));
+    for (let r = 0; r < (artOn('finWater') ? 0 : 7); r += 1) {
       const ang = r * 0.92 + ci * 0.8;
       const rx = wx + Math.cos(ang) * (0.34 + (r % 3) * 0.22);
       const rz = wz + Math.sin(ang) * (0.3 + (r % 2) * 0.2);
@@ -28971,7 +29737,7 @@ function createParklandLakeSEShoreCraftGeometry(): {
         );
       } else if (r === 4 || r === 6) {
         g.add(
-          new THREE.DodecahedronGeometry(0.074, 0)
+          flagBloom(0.074)
             .scale(1.05, 1.22, 1.05)
             .translate(rx, 0.06 + h + 0.02, rz),
           irisGold
@@ -28979,6 +29745,7 @@ function createParklandLakeSEShoreCraftGeometry(): {
       }
     }
 
+    settleAtLakeShore(g.parts, bed);
     // Floating water-lily pads & pink/cream faceted lotus blooms strictly inside open water
     for (let l = 0; l < 5; l += 1) {
       const lAng = a + (l - 2) * 0.032;
@@ -28986,18 +29753,18 @@ function createParklandLakeSEShoreCraftGeometry(): {
       const inset = 0.87 + (l % 2) * 0.036;
       const lx = 120 + Math.cos(lAng) * lakeRx * lf * inset;
       const lz = 120 - Math.sin(lAng) * lakeRz * lf * inset;
+      if (artOn('finWater')) {
+        const flower = l % 2 ? null : (ci + l) % 4 ? cream : lilyPink;
+        g.parts.push(...lily(lx, waterY, lz, 0.24, flower, ci * 9 + l));
+        continue;
+      }
       g.add(
-        new THREE.CylinderGeometry(
-          0.21 + (l % 2) * 0.04,
-          0.21 + (l % 2) * 0.04,
-          0.018,
-          10
-        ).translate(lx, waterY + 0.015, lz),
+        lilyLeaf(0.21 + (l % 2) * 0.04, 0.018, 10, l * 2.1).translate(lx, waterY + 0.015, lz),
         lilyGreen
       );
       if (l % 2 === 0) {
         g.add(
-          new THREE.DodecahedronGeometry(0.066, 0)
+          lilyBloom(0.066)
             .scale(1.12, 0.65, 1.12)
             .translate(lx, waterY + 0.048, lz),
           (ci + l) % 4 === 0 ? lilyPink : cream
@@ -29051,6 +29818,7 @@ const ParklandLakeSEShoreCraft: React.FC = React.memo(() => {
   const PARKLAND_LAKE_SE_SHORE_CRAFT = get_PARKLAND_LAKE_SE_SHORE_CRAFT();
   return (
     <group name="parkland-lake-se-shore-craft">
+      <BedBirch bed="lake-shore" />
       <mesh
         geometry={PARKLAND_LAKE_SE_SHORE_CRAFT.body}
         material={PARKLAND_LAKE_NORTH_SHORE_MATERIAL}
@@ -29258,6 +30026,9 @@ function createCanalWestBankPromenadeCraftGeometry(): {
               k % 4 === 0 ? hollyRose : h % 2 === 0 ? hollyCoral : cream
             );
           }
+        } else if (k % 3 === 1 && artOn('endWater')) {
+          // ART endWater: the cones and rods go when endWater is on for good.
+          g.parts.push(bedFlag(fx, soilTopY + 0.04, fz, k + fz, 0.6));
         } else if (k % 3 === 1) {
           // Yellow-flag iris upright sword blades + golden faceted bloom
           for (const [ozOff, tilt] of [
@@ -29273,7 +30044,7 @@ function createCanalWestBankPromenadeCraftGeometry(): {
             );
           }
           g.add(
-            new THREE.DodecahedronGeometry(0.072, 0)
+            flagBloom(0.072)
               .scale(1.1, 1.25, 1.1)
               .translate(fx, soilTopY + 0.62, fz),
             irisGold
@@ -29382,6 +30153,9 @@ function createCanalWestBankPromenadeCraftGeometry(): {
             ox < 0 ? gorseAmber : gorseGold
           );
         }
+      } else if (k % 3 === 1 && artOn('endWater')) {
+        // ART endWater: the cones and rods go when endWater is on for good.
+        g.parts.push(bedFlag(fx, eSoilY + 0.04, fz, k + fz, 0.62));
       } else if (k % 3 === 1) {
         // Yellow-flag iris upright sword blades + golden faceted bloom
         for (const [ozOff, tilt] of [
@@ -29397,7 +30171,7 @@ function createCanalWestBankPromenadeCraftGeometry(): {
           );
         }
         g.add(
-          new THREE.DodecahedronGeometry(0.076, 0)
+          flagBloom(0.076)
             .scale(1.12, 1.24, 1.12)
             .translate(fx, eSoilY + 0.65, fz),
           irisGold
@@ -29890,46 +30664,47 @@ function createEastCarparkStationGatewayCraftGeometry(): {
   const bedSoilY = bedBase.topY + 0.075;
   g.box([bw - 0.18, 0.06, bd - 0.18], [bx, bedSoilY - 0.02, bz], soil);
 
+  const birch = bedBirchParts('station-gateway', g, [bx, bedSoilY, bz], 4.2);
   // Three diverging silver-birch stems with lenticel bands & faceted DodecahedronGeometry crown
-  g.beam(
+  birch.beam(
     [bx - 0.06, bedSoilY, bz - 0.04],
     [bx - 0.28, bedSoilY + 1.88, bz - 0.12],
     0.056,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [bx - 0.28, bedSoilY + 1.88, bz - 0.12],
     [bx - 0.48, bedSoilY + 2.98, bz - 0.22],
     0.032,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [bx + 0.08, bedSoilY, bz + 0.04],
     [bx + 0.34, bedSoilY + 1.74, bz + 0.14],
     0.05,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [bx + 0.34, bedSoilY + 1.74, bz + 0.14],
     [bx + 0.56, bedSoilY + 2.76, bz + 0.24],
     0.028,
     birchBark
   );
-  g.beam([bx, bedSoilY, bz + 0.06], [bx - 0.08, bedSoilY + 1.54, bz + 0.32], 0.042, birchBark);
-  g.beam(
+  birch.beam([bx, bedSoilY, bz + 0.06], [bx - 0.08, bedSoilY + 1.54, bz + 0.32], 0.042, birchBark);
+  birch.beam(
     [bx - 0.08, bedSoilY + 1.54, bz + 0.32],
     [bx - 0.18, bedSoilY + 2.38, bz + 0.5],
     0.024,
     birchBark
   );
   // Slender outer branches
-  g.beam(
+  birch.beam(
     [bx - 0.24, bedSoilY + 1.74, bz - 0.08],
     [bx - 0.72, bedSoilY + 2.1, bz + 0.18],
     0.022,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [bx + 0.26, bedSoilY + 1.62, bz + 0.1],
     [bx + 0.74, bedSoilY + 1.96, bz - 0.18],
     0.02,
@@ -29942,7 +30717,7 @@ function createEastCarparkStationGatewayCraftGeometry(): {
     [0.26, bedSoilY + 1.16, 0.11, 0.044],
     [-0.04, bedSoilY + 0.82, 0.19, 0.044],
   ] as const) {
-    g.add(
+    birch.add(
       new THREE.CylinderGeometry(rad, rad, 0.052, 8).translate(bx + lx, ly, bz + lz),
       birchLenticel
     );
@@ -29961,7 +30736,7 @@ function createEastCarparkStationGatewayCraftGeometry(): {
     [-0.68, bedSoilY + 1.82, 0.22, 0.28, birchLeafC],
   ];
   gatewayBirchCrown.forEach(([cxOff, cyOff, czOff, rad, col], ci) => {
-    g.add(
+    birch.add(
       new THREE.DodecahedronGeometry(rad, 0)
         .scale(1.15, 0.84, 1.1)
         .rotateY(ci * 0.92)
@@ -30156,6 +30931,7 @@ const EAST_CARPARK_STATION_GATEWAY_CRAFT = createEastCarparkStationGatewayCraftG
 
 const EastCarparkStationGatewayCraft: React.FC = React.memo(() => (
   <group name="east-carpark-station-gateway-craft">
+    <BedBirch bed="station-gateway" />
     <mesh
       geometry={EAST_CARPARK_STATION_GATEWAY_CRAFT.body}
       material={WAVE_DF_CRAFT_MATERIAL}
@@ -30308,7 +31084,7 @@ const SOUTH_ACCESS_SIGN_TEXTURE = createWaveDgSignTexture({
   headline: 'SHIPPING & WEIGHBRIDGE',
   subline: 'ALL HEAVY VEHICLES REPORT TO SCALE',
   footer: 'SITE SPEED LIMIT · 10 MPH',
-  headerBg: '#18444b',
+  headerBg: yardBlue('#18444b'),
   bodyBg: '#f2ede0',
   accentBar: '#c89b32',
   headlineColor: '#19353c',
@@ -30328,7 +31104,7 @@ const WEST_YARD_SIGN_TEXTURE = createWaveDgSignTexture({
   headline: 'MAX 10 MPH · PEDESTRIAN CARE',
   subline: 'HIGH-VIS & WHEEL CHOCKS REQUIRED',
   footer: 'SPILL KIT & FIRE POINT AT BAY FENCE',
-  headerBg: '#222d35',
+  headerBg: yardBlue('#222d35'),
   bodyBg: '#f2efe6',
   accentBar: '#d9a41e',
   headlineColor: '#b32822',
@@ -31871,7 +32647,13 @@ function createEastPondRiverfrontMeadowCraftGeometry(): {
       leafMid
     );
     // Twelve staggered cattail reeds, yellow-flag irises & cream meadowsweet plumes
-    for (let k = 0; k < 12; k += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown) {
+      const foot = (x: number, z: number) => sampleCraftGroundSpan(x, z, 0.15, 0.15).minY - 0.06;
+      g.parts.push(...lakeEdgeClump(rx, foot, rz, seed));
+    }
+    for (let k = 0; k < (grown ? 0 : 12); k += 1) {
       const ox = -0.92 + k * 0.168 + ((seed + k) % 2 === 0 ? 0.03 : -0.03);
       const oz = (((k * 3 + seed) % 5) - 2) * 0.13;
       const h = 0.86 + ((k + seed) % 4) * 0.18;
@@ -31902,7 +32684,7 @@ function createEastPondRiverfrontMeadowCraftGeometry(): {
       } else if (k % 3 === 1) {
         // Bright golden yellow-flag iris blossom
         g.add(
-          new THREE.DodecahedronGeometry(0.068, 0)
+          flagBloom(0.068)
             .scale(1.15, 0.82, 1.0)
             .translate(sx, rgy - 0.16 + h + 0.02, sz),
           irisGold
@@ -31996,10 +32778,10 @@ const TRAILER_YARD_NORTH_SIGN_TEXTURE = createWaveDgSignTexture({
   headline: 'MAX 10 MPH · CHOCK ALL AXLES',
   subline: 'REPORT TO WEIGHBRIDGE ON ENTRY',
   footer: 'HIGH-VIS & WHEEL CHOCKS REQUIRED',
-  headerBg: '#1b3854',
+  headerBg: yardBlue('#1b3854'),
   bodyBg: '#f2efe6',
   accentBar: '#dfa922',
-  headlineColor: '#1b3854',
+  headlineColor: yardBlue('#1b3854'),
   footerBg: '#232e35',
   footerColor: '#f3d478',
 });
@@ -32746,7 +33528,7 @@ function createTrailerYardNorthPerimeterCraftGeometry(): {
   const galv = '#949ea4';
   const galvShade = '#747f86';
   const safetyYellow = '#dfa922';
-  const signNavy = '#1b3854';
+  const signNavy = yardBlue('#1b3854');
   const fireRed = '#c42923';
   const airBlue = '#25609e';
   const rubber = '#1f2428';
@@ -33438,6 +34220,9 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
               f % 2 === 0 ? foxglovePurple : foxgloveSoft
             );
           }
+        } else if (idx % 4 === 1 && artOn('endWater')) {
+          // ART endWater: the cones and rods go when endWater is on for good.
+          g.parts.push(bedFlag(fx, soilY + 0.04, fz, idx, 0.62));
         } else if (idx % 4 === 1) {
           // Yellow-flag iris upright blades + golden faceted bloom
           for (const [oxOff, tilt] of [
@@ -33453,7 +34238,7 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
             );
           }
           g.add(
-            new THREE.DodecahedronGeometry(0.072, 0)
+            flagBloom(0.072)
               .scale(1.1, 1.24, 1.1)
               .translate(fx, soilY + 0.64, fz),
             irisGold
@@ -33570,50 +34355,51 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
     mulch
   );
 
+  const birch = bedBirchParts('canal-junction', g, [brX, birchSoilY, brZ], 5);
   // Multi-stemmed gracefully weeping silver-birch trunks with dark lenticels & faceted foliage crown
-  g.beam(
+  birch.beam(
     [brX - 0.06, birchSoilY, brZ - 0.04],
     [brX - 0.28, birchSoilY + 2.15, brZ - 0.2],
     0.064,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX - 0.28, birchSoilY + 2.15, brZ - 0.2],
     [brX - 0.5, birchSoilY + 3.45, brZ - 0.34],
     0.036,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX + 0.08, birchSoilY, brZ + 0.05],
     [brX + 0.36, birchSoilY + 2.0, brZ + 0.24],
     0.056,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX + 0.36, birchSoilY + 2.0, brZ + 0.24],
     [brX + 0.58, birchSoilY + 3.15, brZ + 0.42],
     0.032,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX - 0.02, birchSoilY, brZ + 0.08],
     [brX - 0.16, birchSoilY + 1.72, brZ + 0.5],
     0.046,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX - 0.16, birchSoilY + 1.72, brZ + 0.5],
     [brX - 0.32, birchSoilY + 2.68, brZ + 0.82],
     0.026,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX - 0.2, birchSoilY + 1.6, brZ - 0.12],
     [brX - 0.78, birchSoilY + 2.38, brZ + 0.22],
     0.024,
     birchBark
   );
-  g.beam(
+  birch.beam(
     [brX + 0.24, birchSoilY + 1.48, brZ + 0.14],
     [brX + 0.78, birchSoilY + 2.22, brZ - 0.28],
     0.024,
@@ -33626,7 +34412,10 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
     [brX + 0.28, birchSoilY + 1.32, brZ + 0.18, 0.048],
     [brX - 0.07, birchSoilY + 0.76, brZ + 0.24, 0.046],
   ] as const) {
-    g.add(new THREE.CylinderGeometry(rad, rad, 0.055, 8).translate(lx2, ly2, lz2), birchLenticel);
+    birch.add(
+      new THREE.CylinderGeometry(rad, rad, 0.055, 8).translate(lx2, ly2, lz2),
+      birchLenticel
+    );
   }
   const birchCrown: readonly [number, number, number, number, string][] = [
     [brX - 0.48, birchSoilY + 3.35, brZ - 0.3, 0.58, birchLeafA],
@@ -33643,7 +34432,7 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
     [brX + 0.62, birchSoilY + 2.02, brZ + 0.18, 0.34, birchLeafB],
   ];
   birchCrown.forEach(([cx3, cy3, cz3, rad, col], ci) => {
-    g.add(
+    birch.add(
       new THREE.DodecahedronGeometry(rad, 0)
         .scale(1.14, 0.88, 1.12)
         .rotateY(ci * 0.86)
@@ -33666,7 +34455,7 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
     if (w % 2 === 0) {
       g.add(new THREE.ConeGeometry(0.036, 0.32, 5).translate(wx, birchSoilY + 0.36, wz), lavender);
     } else {
-      g.add(new THREE.DodecahedronGeometry(0.06, 0).translate(wx, birchSoilY + 0.28, wz), irisGold);
+      g.add(flagBloom(0.06).translate(wx, birchSoilY + 0.28, wz), irisGold);
     }
   }
 
@@ -33720,7 +34509,10 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
       }
     }
     // Cattail reeds & yellow-flag iris stalks rooted deep into sloped embankment
-    for (let s = 0; s < 8; s += 1) {
+    // ART finWater: the rods go when finWater is on for good.
+    const grown = artOn('finWater');
+    if (grown) g.parts.push(...lakeEdgeClump(cx, (x, z) => bankMinY(x, z) - 0.06, cz, seed + 4));
+    for (let s = 0; s < (grown ? 0 : 8); s += 1) {
       const a = seed * 0.7 + (s * Math.PI * 2) / 8;
       const dist = (0.35 + (s % 3) * 0.24) * scale;
       const rx = cx + Math.cos(a) * dist;
@@ -33746,11 +34538,7 @@ function createNorthCanalRiverJunctionCraftGeometry(): {
         );
       } else if (s % 3 === 1) {
         g.add(
-          new THREE.DodecahedronGeometry(0.058, 0).translate(
-            rx + tiltZ * 0.22,
-            ry + h - 0.34,
-            rz + tiltX * 0.22
-          ),
+          flagBloom(0.058).translate(rx + tiltZ * 0.22, ry + h - 0.34, rz + tiltX * 0.22),
           s % 2 === 0 ? irisGold : irisPale
         );
       }
@@ -33811,6 +34599,7 @@ const NORTH_CANAL_RIVER_GEOS = {
 
 const NorthCanalRiverJunctionCraft: React.FC = React.memo(() => (
   <group name="north-canal-river-junction-craft">
+    <BedBirch bed="canal-junction" />
     <mesh
       geometry={NORTH_CANAL_RIVER_JUNCTION_CRAFT.body}
       material={WAVE_DH_CRAFT_MATERIAL}
@@ -34278,10 +35067,7 @@ function createCanalSouthBasinTerminusCraftGeometry(): {
       }
     } else {
       g.add(new THREE.DodecahedronGeometry(0.068, 0).translate(wx, birchSoilY + 0.3, wz), marigold);
-      g.add(
-        new THREE.DodecahedronGeometry(0.052, 0).translate(wx + 0.08, birchSoilY + 0.26, wz - 0.06),
-        irisGold
-      );
+      g.add(flagBloom(0.052).translate(wx + 0.08, birchSoilY + 0.26, wz - 0.06), irisGold);
     }
   }
 
@@ -34411,6 +35197,9 @@ function createCanalSouthBasinTerminusCraftGeometry(): {
               k % 4 === 0 ? hollyRose : h % 2 === 0 ? hollyCoral : cream
             );
           }
+        } else if (idx % 4 === 1 && artOn('endWater')) {
+          // ART endWater: the cones and rods go when endWater is on for good.
+          g.parts.push(bedFlag(fx, soilY + 0.04, fz, idx, 0.62));
         } else if (idx % 4 === 1) {
           for (const [oxOff, tilt] of [
             [-0.048, 0.14],
@@ -34425,7 +35214,7 @@ function createCanalSouthBasinTerminusCraftGeometry(): {
             );
           }
           g.add(
-            new THREE.DodecahedronGeometry(0.072, 0)
+            flagBloom(0.072)
               .scale(1.1, 1.24, 1.1)
               .translate(fx, soilY + 0.64, fz),
             irisGold
@@ -35642,9 +36431,12 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
         new THREE.DodecahedronGeometry(0.06, 0).translate(wx + 0.06, grSoilY + 0.3, wz - 0.05),
         foxgloveRose
       );
+    } else if (artOn('endWater')) {
+      // ART endWater: the cone goes when endWater is on for good.
+      g.parts.push(bedFlag(wx, grSoilY + 0.04, wz, w, 0.58));
     } else {
       g.add(new THREE.ConeGeometry(0.028, 0.54, 5).translate(wx, grSoilY + 0.32, wz), leafHi);
-      g.add(new THREE.DodecahedronGeometry(0.068, 0).translate(wx, grSoilY + 0.6, wz), irisGold);
+      g.add(flagBloom(0.068).translate(wx, grSoilY + 0.6, wz), irisGold);
     }
   }
 
@@ -35672,6 +36464,7 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
     const bSc = 0.45 + (ci % 2) * 0.05;
 
     // Mossy faceted shoreline boulders sunk solidly into the damp bank
+    const bed = g.parts.length;
     g.add(
       new THREE.DodecahedronGeometry(bSc, 0)
         .scale(1.36, 0.64, 1.1)
@@ -35694,7 +36487,7 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
     );
 
     // Dark-green faceted sedge tussocks
-    for (let t = 0; t < 3; t += 1) {
+    for (let t = 0; t < (artOn('finWater') ? 0 : 3); t += 1) {
       const ta = ci * 0.8 + t * 2.05;
       g.add(
         new THREE.DodecahedronGeometry(0.2 + (t % 2) * 0.04, 0)
@@ -35706,7 +36499,8 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
     }
 
     // Tall brown cattails, golden yellow-flag irises & purple loosestrife spikes
-    for (let r = 0; r < 9; r += 1) {
+    if (artOn('finWater')) g.parts.push(...lakeEdgeClump(wx, 0.04, wz, ci + 2));
+    for (let r = 0; r < (artOn('finWater') ? 0 : 9); r += 1) {
       const ang = r * 0.72 + ci * 0.65;
       const rx = wx + Math.cos(ang) * (0.34 + (r % 3) * 0.24);
       const rz = wz + Math.sin(ang) * (0.3 + (r % 2) * 0.22);
@@ -35724,7 +36518,7 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
         );
       } else if (r === 4 || r === 6) {
         g.add(
-          new THREE.DodecahedronGeometry(0.074, 0)
+          flagBloom(0.074)
             .scale(1.06, 1.22, 1.06)
             .translate(rx, 0.06 + h + 0.02, rz),
           irisGold
@@ -35739,6 +36533,7 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
       }
     }
 
+    settleAtLakeShore(g.parts, bed);
     // Floating green water-lily pads with cream & pink faceted lotus blooms strictly inside open water
     for (let l = 0; l < 5; l += 1) {
       const lAng = a + (l - 2) * 0.032;
@@ -35746,18 +36541,18 @@ function createParklandLakeSouthWestRimCraftGeometry(): {
       const inset = 0.865 + (l % 2) * 0.038;
       const lx = 120 + Math.cos(lAng) * lakeRx * lf * inset;
       const lz = 120 - Math.sin(lAng) * lakeRz * lf * inset;
+      if (artOn('finWater')) {
+        const flower = l % 2 ? null : (ci + l) % 4 ? cream : lilyPink;
+        g.parts.push(...lily(lx, waterY, lz, 0.24, flower, ci * 9 + l));
+        continue;
+      }
       g.add(
-        new THREE.CylinderGeometry(
-          0.21 + (l % 2) * 0.04,
-          0.21 + (l % 2) * 0.04,
-          0.018,
-          10
-        ).translate(lx, waterY + 0.015, lz),
+        lilyLeaf(0.21 + (l % 2) * 0.04, 0.018, 10, l * 2.1).translate(lx, waterY + 0.015, lz),
         lilyGreen
       );
       if (l % 2 === 0) {
         g.add(
-          new THREE.DodecahedronGeometry(0.066, 0)
+          lilyBloom(0.066)
             .scale(1.12, 0.65, 1.12)
             .translate(lx, waterY + 0.048, lz),
           (ci + l) % 4 === 0 ? lilyPink : cream
@@ -36010,46 +36805,60 @@ function createStationForecourtCraftGeometry(): {
 
   // 4a. Ornamental double-sided projecting cast-iron & brass railway station clock on cross-gable north corner
   // (`[139.42, 4.55, 52.35]`, clear of the `Riverside Station` nameboard lettering)
-  const clkX = 139.42;
-  const clkY = 4.55;
-  const clkZ = 52.35;
-  g.box([0.08, 0.48, 0.14], [139.96, clkY, clkZ], heritageGreen);
-  g.box([0.62, 0.075, 0.075], [139.68, clkY + 0.18, clkZ], heritageGreen);
-  g.beam([139.96, clkY - 0.16, clkZ], [139.58, clkY + 0.18, clkZ], 0.04, heritageGreen);
-  g.add(
-    new THREE.CylinderGeometry(0.42, 0.42, 0.18, 20)
-      .rotateX(Math.PI / 2)
-      .translate(clkX, clkY - 0.12, clkZ),
-    heritageGreen
-  );
-  g.add(
-    new THREE.TorusGeometry(0.39, 0.025, 8, 20).translate(clkX, clkY - 0.12, clkZ + 0.095),
-    brass
-  );
-  g.add(
-    new THREE.TorusGeometry(0.39, 0.025, 8, 20).translate(clkX, clkY - 0.12, clkZ - 0.095),
-    brass
-  );
-  g.add(
-    new THREE.CylinderGeometry(0.36, 0.36, 0.2, 18)
-      .rotateX(Math.PI / 2)
-      .translate(clkX, clkY - 0.12, clkZ),
-    creamSign
-  );
-  for (const szSide of [-1, 1] as const) {
-    g.box([0.032, 0.22, 0.012], [clkX, clkY - 0.04, clkZ + szSide * 0.106], charcoal);
-    g.box([0.16, 0.028, 0.012], [clkX + 0.07, clkY - 0.12, clkZ + szSide * 0.106], charcoal);
+  if (artOn('A18')) drawFrontClock((shape, colour) => g.add(shape, colour));
+  else {
+    // ART A18: the clock stopped at nine goes when A18 is on for good.
+    const clkX = 139.42;
+    const clkY = 4.55;
+    const clkZ = 52.35;
+    g.box([0.08, 0.48, 0.14], [139.96, clkY, clkZ], heritageGreen);
+    g.box([0.62, 0.075, 0.075], [139.68, clkY + 0.18, clkZ], heritageGreen);
+    g.beam([139.96, clkY - 0.16, clkZ], [139.58, clkY + 0.18, clkZ], 0.04, heritageGreen);
+    g.add(
+      new THREE.CylinderGeometry(0.42, 0.42, 0.18, 20)
+        .rotateX(Math.PI / 2)
+        .translate(clkX, clkY - 0.12, clkZ),
+      heritageGreen
+    );
+    g.add(
+      new THREE.TorusGeometry(0.39, 0.025, 8, 20).translate(clkX, clkY - 0.12, clkZ + 0.095),
+      brass
+    );
+    g.add(
+      new THREE.TorusGeometry(0.39, 0.025, 8, 20).translate(clkX, clkY - 0.12, clkZ - 0.095),
+      brass
+    );
+    g.add(
+      new THREE.CylinderGeometry(0.36, 0.36, 0.2, 18)
+        .rotateX(Math.PI / 2)
+        .translate(clkX, clkY - 0.12, clkZ),
+      creamSign
+    );
+    for (const szSide of [-1, 1] as const) {
+      g.box([0.032, 0.22, 0.012], [clkX, clkY - 0.04, clkZ + szSide * 0.106], charcoal);
+      g.box([0.16, 0.028, 0.012], [clkX + 0.07, clkY - 0.12, clkZ + szSide * 0.106], charcoal);
+    }
   }
 
   // 4b. Five ornate Victorian cast-iron wall-mounted station bracket lanterns with dusk glazing
   // Mounted strictly on solid brickwork piers clear of window flowerboxes (`z = 36.4` & `46.8`)
-  for (const [lx, ly, lz] of [
-    [139.92, 2.75, 52.35],
-    [139.92, 2.75, 60.15],
-    [140.92, 2.75, 44.5],
-    [140.92, 2.45, 46.8],
-    [140.8, 2.45, 36.4],
-  ] as const) {
+  // ART endStation: on a blind panel or bare brick, over a tall man's head, with nothing beside them.
+  const wallLanterns = artOn('endStation')
+    ? ([
+        [139.95, 3.36, 52.6],
+        [139.95, 3.36, 59.9],
+        [140.95, 3.36, 45.6],
+        [140.95, 3.36, 48.5],
+        [140.85, 3.36, 37],
+      ] as const)
+    : ([
+        [139.92, 2.75, 52.35],
+        [139.92, 2.75, 60.15],
+        [140.92, 2.75, 44.5],
+        [140.92, 2.45, 46.8],
+        [140.8, 2.45, 36.4],
+      ] as const);
+  for (const [lx, ly, lz] of wallLanterns) {
     g.box([0.08, 0.34, 0.12], [lx, ly, lz], charcoal);
     g.box([0.34, 0.045, 0.045], [lx - 0.17, ly + 0.11, lz], charcoal);
     g.beam([lx - 0.02, ly - 0.15, lz], [lx - 0.28, ly + 0.11, lz], 0.03, charcoal);
@@ -36084,6 +36893,8 @@ function createStationForecourtCraftGeometry(): {
   ] as const) {
     g.box([0.09, 0.88, 1.24], [nx, 1.62, nz], heritageGreen);
     g.box([0.105, 0.74, 1.1], [nx - 0.01, 1.62, nz], creamSign);
+    // ART finForecourt: these grey columns go when finForecourt is on for good.
+    if (FORECOURT_FINISH.boards) continue;
     g.box([0.112, 0.12, 1.1], [nx - 0.015, 1.93, nz], heritageGreen);
     for (const tz of [nz - 0.34, nz, nz + 0.34] as const) {
       g.box([0.114, 0.42, 0.24], [nx - 0.016, 1.56, tz], whiteTrim);
@@ -36109,12 +36920,15 @@ function createStationForecourtCraftGeometry(): {
   g.beam([ptx - 0.22, 0.38, ptz + 0.68], [ptx - 0.22, 0.84, ptz + 1.12], 0.035, charcoal);
   g.beam([ptx + 0.22, 0.38, ptz + 0.68], [ptx + 0.22, 0.84, ptz + 1.12], 0.035, charcoal);
   // Brass-strapped steamer trunk & tan leather suitcase stacked on barrow
+  // ART finForecourt: this load goes when finForecourt is on for good; the barrow waits empty.
+  let kept = g.parts.length;
   g.box([0.56, 0.42, 0.72], [ptx, 0.64, ptz - 0.14], oakDark);
   for (const dz of [-0.36, 0.08] as const) {
     g.box([0.58, 0.44, 0.045], [ptx, 0.64, ptz + dz], brass);
   }
   g.box([0.44, 0.26, 0.52], [ptx + 0.02, 0.98, ptz - 0.1], leatherTan, 0.18);
   g.box([0.38, 0.22, 0.42], [ptx - 0.02, 0.55, ptz + 0.38], heritageGreen, -0.14);
+  if (FORECOURT_FINISH.boards) g.parts.length = kept;
 
   // 4f. Four iron-hooped oak floral half-barrel planters flanking north piers & brick wing (`z = 36.2, 40.2, 42.6, 51.1`),
   // layered with faceted boxwood, upright violet lavender spikes & trailing rim ivy, plus twin station litter bins
@@ -36179,10 +36993,23 @@ function createStationForecourtCraftGeometry(): {
     g.add(new THREE.SphereGeometry(0.045, 8, 6).translate(lx, 0.98, lz), brass);
   }
   // Heritage TAXI & DROP-OFF kerbside signpost (`[135.5, 0, 50.8]`)
-  g.add(
-    new THREE.CylinderGeometry(0.042, 0.052, 2.18, 10).translate(135.5, 1.09, 50.8),
-    heritageGreen
-  );
+  // ART finStation: the post in one piece goes when it is on for good; it stood through the
+  // board's faces and split their lettering. It ends in the board, and a stub carries the ball.
+  for (const [foot, head] of artOn('finStation')
+    ? [
+        [0, 1.51],
+        [2.05, 2.18],
+      ]
+    : [[0, 2.18]])
+    g.add(
+      new THREE.CylinderGeometry(
+        foot ? 0.026 : 0.042,
+        foot ? 0.03 : 0.052,
+        head - foot,
+        10
+      ).translate(135.5, (foot + head) / 2, 50.8),
+      heritageGreen
+    );
   g.add(new THREE.SphereGeometry(0.065, 8, 6).translate(135.5, 2.21, 50.8), brass);
   g.box([0.06, 0.56, 0.78], [135.5, 1.78, 50.8], heritageGreen);
   g.box([0.072, 0.44, 0.66], [135.5, 1.78, 50.8], creamSign);
@@ -36260,6 +37087,8 @@ function createStationForecourtCraftGeometry(): {
     oak
   );
   // Stacked brass-strapped steamer trunk, tan leather suitcase, burgundy valise, cylindrical hatbox & canvas mail sack
+  // ART finForecourt: this load goes when finForecourt is on for good.
+  kept = g.parts.length;
   g.box([0.58, 0.4, 0.72], [ltx, 0.64, ltz - 0.2], oakDark);
   for (const dz of [-0.42, 0.02] as const) {
     g.box([0.6, 0.42, 0.045], [ltx, 0.64, ltz + dz], brass);
@@ -36278,6 +37107,10 @@ function createStationForecourtCraftGeometry(): {
     navy
   );
   g.box([0.32, 0.15, 0.36], [ltx - 0.04, 1.175, ltz - 0.16], '#dfd5bc', -0.22);
+  if (FORECOURT_FINISH.boards) {
+    g.parts.length = kept;
+    addLuggage((part, colour) => g.add(part, colour), 'cases', [ltx, 0.44, ltz]);
+  }
 
   // 4i. Twin Cotswold Limestone Floral Border Troughs with Faceted Lavender Spikes, Scarlet Geraniums & Marigolds:
   // Trough A hugging south cross-gable wall (`[139.32, 0, 59.35]`) & Trough B framing picnic/steps gateway (`[135.75, 0, 60.25]`)
@@ -36519,6 +37352,20 @@ const STATION_WALL_TIMETABLE_CASES: readonly [number, number][] = [
   [140.82, 46.8],
   [140.72, 38.2],
 ];
+// ART finForecourt: the small sheets, and a heading printed twice in one place, go when it is on for good.
+const STATION_WALL_TIMETABLES = FORECOURT_FINISH.boards
+  ? mergeQuads(
+      [
+        ...STATION_WALL_TIMETABLE_CASES.map(([nx, nz]) =>
+          sheetQuad('timetable', [nx - 0.066, 1.62, nz], -Math.PI / 2)
+        ),
+        // The notice on posts before the station.
+        headingQuad([136.789, 1.79, 52.3], -Math.PI / 2),
+        sheetQuad('trains', [136.789, 1.43, 52.3], -Math.PI / 2),
+      ],
+      'station-wall-timetables'
+    )
+  : null;
 
 const StationForecourtCraft: React.FC = React.memo(() => (
   <group name="station-forecourt-craft">
@@ -36535,7 +37382,15 @@ const StationForecourtCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
-    {STATION_WALL_TIMETABLE_CASES.map(([nx, nz]) => (
+    {STATION_WALL_TIMETABLES && (
+      <mesh
+        geometry={STATION_WALL_TIMETABLES}
+        material={stationSheetMaterial()}
+        receiveShadow
+        dispose={null}
+      />
+    )}
+    {(STATION_WALL_TIMETABLES ? [] : STATION_WALL_TIMETABLE_CASES).map(([nx, nz]) => (
       <React.Fragment key={`station-wall-timetable-${nz}`}>
         <mesh
           position={[nx - 0.079, 1.56, nz]}
@@ -36581,31 +37436,35 @@ const StationForecourtCraft: React.FC = React.memo(() => (
     >
       {'RIVERSIDE STATION\nPLATFORMS 1 & 2'}
     </Text>
-    <Text
-      position={[136.79, 1.79, 52.3]}
-      rotation={[0, -Math.PI / 2, 0]}
-      fontSize={0.072}
-      color="#efeadd"
-      anchorX="center"
-      anchorY="middle"
-      fontWeight="bold"
-      surface="painted"
-    >
-      RIVERSIDE DEPARTURES
-    </Text>
-    <Text
-      position={[136.79, 1.4, 52.3]}
-      rotation={[0, -Math.PI / 2, 0]}
-      fontSize={0.058}
-      color="#1b2e26"
-      anchorX="center"
-      anchorY="middle"
-      surface="painted"
-    >
-      {
-        'PLAT 1 · MILLFORD · 08:15\nPLAT 2 · VALLEY JCT · 09:00\nPLAT 1 · HIGHCREST · 10:30\nBOOKING HALL AHEAD'
-      }
-    </Text>
+    {!STATION_WALL_TIMETABLES && (
+      <>
+        <Text
+          position={[136.79, 1.79, 52.3]}
+          rotation={[0, -Math.PI / 2, 0]}
+          fontSize={0.072}
+          color="#efeadd"
+          anchorX="center"
+          anchorY="middle"
+          fontWeight="bold"
+          surface="painted"
+        >
+          RIVERSIDE DEPARTURES
+        </Text>
+        <Text
+          position={[136.79, 1.4, 52.3]}
+          rotation={[0, -Math.PI / 2, 0]}
+          fontSize={0.058}
+          color="#1b2e26"
+          anchorX="center"
+          anchorY="middle"
+          surface="painted"
+        >
+          {
+            'PLAT 1 · MILLFORD · 08:15\nPLAT 2 · VALLEY JCT · 09:00\nPLAT 1 · HIGHCREST · 10:30\nBOOKING HALL AHEAD'
+          }
+        </Text>
+      </>
+    )}
     <Text
       position={[135.454, 1.94, 50.8]}
       rotation={[0, -Math.PI / 2, 0]}
@@ -36654,30 +37513,34 @@ const StationForecourtCraft: React.FC = React.memo(() => (
     >
       {'RIVERSIDE\nSTATION'}
     </Text>
-    <Text
-      position={[140.745, 1.93, 46.8]}
-      rotation={[0, -Math.PI / 2, 0]}
-      fontSize={0.068}
-      color="#efeadd"
-      anchorX="center"
-      anchorY="middle"
-      fontWeight="bold"
-      surface="painted"
-    >
-      TIMETABLES & FARES
-    </Text>
-    <Text
-      position={[140.645, 1.93, 38.2]}
-      rotation={[0, -Math.PI / 2, 0]}
-      fontSize={0.068}
-      color="#efeadd"
-      anchorX="center"
-      anchorY="middle"
-      fontWeight="bold"
-      surface="painted"
-    >
-      TIMETABLES & FARES
-    </Text>
+    {!STATION_WALL_TIMETABLES && (
+      <>
+        <Text
+          position={[140.745, 1.93, 46.8]}
+          rotation={[0, -Math.PI / 2, 0]}
+          fontSize={0.068}
+          color="#efeadd"
+          anchorX="center"
+          anchorY="middle"
+          fontWeight="bold"
+          surface="painted"
+        >
+          TIMETABLES & FARES
+        </Text>
+        <Text
+          position={[140.645, 1.93, 38.2]}
+          rotation={[0, -Math.PI / 2, 0]}
+          fontSize={0.068}
+          color="#efeadd"
+          anchorX="center"
+          anchorY="middle"
+          fontWeight="bold"
+          surface="painted"
+        >
+          TIMETABLES & FARES
+        </Text>
+      </>
+    )}
     <group position={[RAILWAY_STATION.kiosk.x, 0.04, RAILWAY_STATION.kiosk.z]}>
       <ExteriorLampPool radius={2.2} />
     </group>
@@ -37228,6 +38091,8 @@ function createStationPlatformCraftGeometry(): {
   );
   // Leather-strapped brass-cornered steamer trunk, vintage suitcase & tied cream MillOS flour sample parcel
   const deckTop = P + 0.41;
+  // ART finForecourt: this load goes when finForecourt is on for good.
+  let kept = g.parts.length;
   g.box([0.56, 0.38, 0.68], [ptx, deckTop + 0.19, ptz + 0.22], trunkWood);
   for (const dz of [0.02, 0.42] as const) {
     g.box([0.585, 0.4, 0.042], [ptx, deckTop + 0.19, ptz + dz], '#2f1c11');
@@ -37251,6 +38116,10 @@ function createStationPlatformCraftGeometry(): {
     ),
     crimson
   );
+  if (FORECOURT_FINISH.boards) {
+    g.parts.length = kept;
+    addLuggage((part, colour) => g.add(part, colour), 'parcels', [ptx, deckTop, ptz]);
+  }
 
   // 2. Two Cast-Iron & Oak Victorian Platform Planter Troughs between Platform 1 canopy columns
   // Strictly behind column centerline (`153.4`) and yellow safety line (`153.72`)
@@ -37276,7 +38145,8 @@ function createStationPlatformCraftGeometry(): {
   const mcx = 149.56;
   const mcz = 56.75;
   // Wall-mounted dark-iron parcel rail & scrolled brackets on the brick wall (`x = 149.04`)
-  g.box([0.05, 0.06, 1.32], [149.06, P + 1.06, mcz], iron);
+  // endStation: the rail lies on its brackets; at x 149.06 it was inside the brick.
+  g.box([0.05, 0.06, 1.32], [artOn('endStation') ? 149.28 : 149.06, P + 1.06, mcz], iron);
   for (const dz of [-0.54, 0.54] as const) {
     g.box([0.26, 0.04, 0.04], [149.17, P + 1.06, mcz + dz], iron);
     g.beam([149.06, P + 0.86, mcz + dz], [149.26, P + 1.06, mcz + dz], 0.024, iron);
@@ -37287,6 +38157,11 @@ function createStationPlatformCraftGeometry(): {
     [mcx + 0.16, mcz - 0.24],
     [mcx - 0.14, mcz + 0.02],
   ] as const) {
+    // ART finForecourt: the cylinders go when finForecourt is on for good.
+    if (FORECOURT_FINISH.boards) {
+      addChurn((part, colour) => g.add(part, colour), [cx2, P, cz2], cz2 * 7);
+      continue;
+    }
     g.add(
       new THREE.CylinderGeometry(0.145, 0.16, 0.44, 12).translate(cx2, P + 0.22, cz2),
       churnSilver
@@ -37349,6 +38224,8 @@ function createStationPlatformCraftGeometry(): {
   addPlatformTrough(163.68, 44.25, 10);
 
   // 7. Stacked Leather Steamer Trunk & Vintage Suitcase beside Platform 2 waiting bench (`[165.12, P, 50.25]`)
+  // ART finForecourt: goes when finForecourt is on for good.
+  kept = g.parts.length;
   const p2lx = 165.12;
   const p2lz = 50.25;
   g.box([0.52, 0.4, 0.74], [p2lx, P + 0.2, p2lz], trunkWood);
@@ -37360,6 +38237,7 @@ function createStationPlatformCraftGeometry(): {
   g.box([0.4, 0.23, 0.032], [p2lx - 0.02, P + 0.52, p2lz - 0.16], oakDark, -0.14);
   g.box([0.4, 0.23, 0.032], [p2lx - 0.02, P + 0.52, p2lz + 0.12], oakDark, -0.14);
   g.box([0.05, 0.045, 0.15], [p2lx - 0.22, P + 0.52, p2lz - 0.02], oakDark, -0.14);
+  if (FORECOURT_FINISH.boards) g.parts.length = kept;
 
   const body = g.finish();
   body.name = 'station-platform-craft';
@@ -37427,6 +38305,7 @@ StationPlatformCraft.displayName = 'StationPlatformCraft';
  * - Forged Victorian railway crossing dusk lantern post (`[151.20, G, 0.45]`) with
  *   `EXTERIOR_LAMP_LENS_MATERIAL` core & `<ExteriorLampPool radius={4.8} />`.
  */
+const LINESIDE = linesideSites(artOn('endStation'));
 function createRailwayBarrowCrossingCraftGeometry(): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
@@ -37532,6 +38411,9 @@ function createRailwayBarrowCrossingCraftGeometry(): {
     g.box([0.024, 0.48, 0.9], [bx + outDir * 0.024, G + 1.98, sz], creamPaint);
     g.box([0.024, 0.085, 0.9], [bx + outDir * 0.03, G + 2.18, sz], warningRed);
   }
+
+  // ART endStation: the gates and their boards stand in the station's own fence (`stationEnds.ts`).
+  if (LINESIDE.fenced) g.parts.splice(0).forEach((part) => part.dispose());
 
   // 2. Heritage GWR-green & cream wooden station porter's luggage barrow on Platform 1 north apron
   // (`[149.45, P, 16.20]`, yaw = 0.22, clear of lamp [151.77, 16], safety strip [153.72] & flowerbed)
@@ -37649,50 +38531,47 @@ function createRailwayBarrowCrossingCraftGeometry(): {
   // (`[152.05, G, -1.05]`), and rustic dry-stone gorse, heather & lavender verge bed
   // (`[149.20, G, -1.80]`) framing the bare foreground grass left of the west approach.
   // 4a. Cast-iron lineside `W` (Whistle) board (angled at yaw = -0.35 toward oncoming track & camera)
-  const wx = 152.9;
-  const wz = -2.35;
+  const [wx, wG, wz] = LINESIDE.whistle;
   const wYaw = -0.35;
-  g.add(new THREE.CylinderGeometry(0.14, 0.17, 0.18, 8).translate(wx, G + 0.01, wz), blackIron);
-  g.add(new THREE.CylinderGeometry(0.038, 0.048, 1.72, 10).translate(wx, G + 0.94, wz), blackIron);
+  g.add(new THREE.CylinderGeometry(0.14, 0.17, 0.18, 8).translate(wx, wG + 0.01, wz), blackIron);
+  g.add(new THREE.CylinderGeometry(0.038, 0.048, 1.72, 10).translate(wx, wG + 0.94, wz), blackIron);
   g.add(
     new THREE.CylinderGeometry(0.29, 0.29, 0.046, 18)
       .rotateX(Math.PI / 2)
       .rotateY(wYaw)
-      .translate(wx, G + 1.88, wz),
+      .translate(wx, wG + 1.88, wz),
     blackIron
   );
   g.add(
     new THREE.CylinderGeometry(0.255, 0.255, 0.056, 18)
       .rotateX(Math.PI / 2)
       .rotateY(wYaw)
-      .translate(wx, G + 1.88, wz),
+      .translate(wx, wG + 1.88, wz),
     whitePaint
   );
 
   // 4b. Chamfered concrete railway milepost (`[152.05, G, -1.05]`, `1.95 m` clear of ballast toe)
-  const mpx = 152.05;
-  const mpz = -1.05;
-  g.box([0.24, 0.34, 0.22], [mpx, G + 0.07, mpz], blackIron, -0.2);
-  g.box([0.22, 0.62, 0.2], [mpx, G + 0.55, mpz], concretePost, -0.2);
-  g.box([0.24, 0.26, 0.22], [mpx, G + 0.84, mpz], whitePaint, -0.2);
+  const [mpx, mG, mpz] = LINESIDE.mile;
+  g.box([0.24, 0.34, 0.22], [mpx, mG + 0.07, mpz], blackIron, -0.2);
+  g.box([0.22, 0.62, 0.2], [mpx, mG + 0.55, mpz], concretePost, -0.2);
+  g.box([0.24, 0.26, 0.22], [mpx, mG + 0.84, mpz], whitePaint, -0.2);
   g.add(
-    new THREE.ConeGeometry(0.16, 0.11, 4).rotateY(Math.PI / 4 - 0.2).translate(mpx, G + 1.02, mpz),
+    new THREE.ConeGeometry(0.16, 0.11, 4).rotateY(Math.PI / 4 - 0.2).translate(mpx, mG + 1.02, mpz),
     blackIron
   );
 
   // 4c. Rustic dry-stone gorse, heather & lavender verge bed (`[149.20, G, -1.80]`, yaw = 0.12)
-  const vx = 149.2;
-  const vz = -1.8;
+  const [vx, vG, vz] = LINESIDE.verge;
   const vYaw = 0.12;
   const cV = Math.cos(vYaw);
   const sV = Math.sin(vYaw);
   const vPt = (lx: number, ly: number, lz: number): [number, number, number] => [
     vx + lx * cV + lz * sV,
-    G + ly,
+    vG + ly,
     vz - lx * sV + lz * cV,
   ];
   // Proud dark humus soil bed seated inside a hand-laid dry-stone perimeter fieldstone ring
-  g.box([2.24, 0.24, 0.96], [vx, G + 0.06, vz], soil, vYaw);
+  g.box([2.24, 0.24, 0.96], [vx, vG + 0.06, vz], soil, vYaw);
   for (let i = 0; i < 16; i += 1) {
     const ang = (i / 16) * Math.PI * 2;
     const rx = Math.cos(ang) * 1.24;
@@ -37758,24 +38637,23 @@ function createRailwayBarrowCrossingCraftGeometry(): {
   }
 
   // 5. Forged Victorian railway crossing dusk lantern post (`[151.20, G, 0.45]`)
-  const lx = 151.2;
-  const lz = 0.45;
-  g.add(new THREE.CylinderGeometry(0.19, 0.25, 0.28, 8).translate(lx, G + 0.02, lz), stoneDark);
-  g.add(new THREE.CylinderGeometry(0.115, 0.165, 0.46, 8).translate(lx, G + 0.39, lz), blackIron);
-  g.add(new THREE.CylinderGeometry(0.054, 0.088, 2.08, 10).translate(lx, G + 1.62, lz), blackIron);
-  g.box([0.52, 0.044, 0.044], [lx, G + 2.42, lz], blackIron);
-  g.box([0.36, 0.048, 0.36], [lx, G + 2.68, lz], blackIron);
+  const [lx, lG, lz] = LINESIDE.lamp;
+  g.add(new THREE.CylinderGeometry(0.19, 0.25, 0.28, 8).translate(lx, lG + 0.02, lz), stoneDark);
+  g.add(new THREE.CylinderGeometry(0.115, 0.165, 0.46, 8).translate(lx, lG + 0.39, lz), blackIron);
+  g.add(new THREE.CylinderGeometry(0.054, 0.088, 2.08, 10).translate(lx, lG + 1.62, lz), blackIron);
+  g.box([0.52, 0.044, 0.044], [lx, lG + 2.42, lz], blackIron);
+  g.box([0.36, 0.048, 0.36], [lx, lG + 2.68, lz], blackIron);
   for (const dx of [-0.14, 0.14] as const) {
     for (const dz of [-0.14, 0.14] as const) {
-      g.box([0.024, 0.36, 0.024], [lx + dx, G + 2.88, lz + dz], blackIron);
+      g.box([0.024, 0.36, 0.024], [lx + dx, lG + 2.88, lz + dz], blackIron);
     }
   }
   g.add(
-    new THREE.ConeGeometry(0.26, 0.22, 4).rotateY(Math.PI / 4).translate(lx, G + 3.16, lz),
+    new THREE.ConeGeometry(0.26, 0.22, 4).rotateY(Math.PI / 4).translate(lx, lG + 3.16, lz),
     blackIron
   );
-  g.add(new THREE.CylinderGeometry(0.018, 0.036, 0.14, 8).translate(lx, G + 3.31, lz), brass);
-  lens.box([0.22, 0.32, 0.22], [lx, G + 2.88, lz], '#fff2ce');
+  g.add(new THREE.CylinderGeometry(0.018, 0.036, 0.14, 8).translate(lx, lG + 3.31, lz), brass);
+  lens.box([0.22, 0.32, 0.22], [lx, lG + 2.88, lz], '#fff2ce');
 
   const body = g.finish();
   body.name = 'railway-barrow-crossing-craft';
@@ -37816,7 +38694,7 @@ const RailwayBarrowCrossingCraft: React.FC = React.memo(() => {
       />
       {/* West approach warning plate facing outward (-X) toward pedestrians & crossing approach */}
       <Text
-        position={[151.266, G + 1.94, crossingZ - 1.48]}
+        position={LINESIDE.lookWest ?? [151.266, G + 1.94, crossingZ - 1.48]}
         rotation={[0, -Math.PI / 2, 0]}
         fontSize={0.078}
         color="#1d2529"
@@ -37829,7 +38707,7 @@ const RailwayBarrowCrossingCraft: React.FC = React.memo(() => {
       </Text>
       {/* East approach warning plate facing outward (+X) */}
       <Text
-        position={[165.534, G + 1.94, crossingZ - 1.48]}
+        position={LINESIDE.lookEast ?? [165.534, G + 1.94, crossingZ - 1.48]}
         rotation={[0, Math.PI / 2, 0]}
         fontSize={0.078}
         color="#1d2529"
@@ -37841,7 +38719,10 @@ const RailwayBarrowCrossingCraft: React.FC = React.memo(() => {
         {'LOOK BOTH WAYS\nBEWARE OF TRAINS'}
       </Text>
       {/* Cast-iron lineside W (Whistle) board letter facing approaching trains & NW view */}
-      <group position={[152.9, G + 1.88, -2.35]} rotation={[0, wYaw, 0]}>
+      <group
+        position={[LINESIDE.whistle[0], LINESIDE.whistle[1] + 1.88, LINESIDE.whistle[2]]}
+        rotation={[0, wYaw, 0]}
+      >
         <Text
           position={[0, 0, -0.036]}
           rotation={[0, Math.PI, 0]}
@@ -37856,7 +38737,10 @@ const RailwayBarrowCrossingCraft: React.FC = React.memo(() => {
         </Text>
       </group>
       {/* Chamfered concrete milepost numeral on west bevel */}
-      <group position={[152.05, G + 0.84, -1.05]} rotation={[0, -0.2, 0]}>
+      <group
+        position={[LINESIDE.mile[0], LINESIDE.mile[1] + 0.84, LINESIDE.mile[2]]}
+        rotation={[0, -0.2, 0]}
+      >
         <Text
           position={[-0.128, 0, 0]}
           rotation={[0, -Math.PI / 2, 0]}
@@ -37871,7 +38755,7 @@ const RailwayBarrowCrossingCraft: React.FC = React.memo(() => {
         </Text>
       </group>
       {/* Warm golden dusk lantern light pool washing across the west crossing approach planks */}
-      <group position={[151.2, 0.03, 0.45]}>
+      <group position={[LINESIDE.lamp[0], LINESIDE.lamp[1] + 0.05, LINESIDE.lamp[2]]}>
         <ExteriorLampPool radius={4.8} />
       </group>
     </group>
@@ -37909,12 +38793,17 @@ function createRailwaySouthApproachCraftGeometry(): {
   const lens = new PlotGeometry();
 
   const P = RAILWAY_LEVELS.platformTop;
+  // ART endStation: over a ramp the ground is the ramp.
+  const raised = (wx: number, wz: number) =>
+    LINESIDE.fenced ? railwayStationWalkingHeight(wx, wz) : null;
   const minGroundY = (wx: number, wz: number) =>
+    raised(wx, wz) ??
     SITE_LAYOUT.datum.terrain +
-    Math.min(sampleTerrainGroundHeight(wx, wz, 128), sampleTerrainGroundHeight(wx, wz, 64));
+      Math.min(sampleTerrainGroundHeight(wx, wz, 128), sampleTerrainGroundHeight(wx, wz, 64));
   const maxGroundY = (wx: number, wz: number) =>
+    raised(wx, wz) ??
     SITE_LAYOUT.datum.terrain +
-    Math.max(sampleTerrainGroundHeight(wx, wz, 128), sampleTerrainGroundHeight(wx, wz, 64));
+      Math.max(sampleTerrainGroundHeight(wx, wz, 128), sampleTerrainGroundHeight(wx, wz, 64));
   const footBoundsY = (cx: number, cz: number, rx: number, rz: number) => {
     const pts: readonly (readonly [number, number])[] = [
       [cx, cz],
@@ -38013,10 +38902,13 @@ function createRailwaySouthApproachCraftGeometry(): {
     }
   }
 
+  // ART endStation: this fence and its board are the station's own (`stationEnds.ts`).
+  if (LINESIDE.fenced) g.parts.splice(0).forEach((part) => part.dispose());
+
   // 2. Platform 1 South Concrete Apron Furniture (`y = P = 1.375`, `x ~ 149.05..149.15, z ~ 78.85..84.35`,
   // strictly clear of brick flowerbed `x <= 147.4, z in [71, 81]`, lamps `x = 151.77`, and safety strip)
   // 2a. Slatted oak & GWR-green cast-iron Platform 1 south waiting bench (`[149.05, P, 82.20]`, faces `+X`)
-  const bnx = 149.05;
+  const bnx = LINESIDE.fenced ? 148.45 : 149.05;
   const bnz = 82.2;
   for (const dz of [-0.74, 0, 0.74] as const) {
     g.box([0.48, 0.44, 0.065], [bnx, P + 0.22, bnz + dz], gwrGreen);
@@ -38033,7 +38925,7 @@ function createRailwaySouthApproachCraftGeometry(): {
   }
 
   // 2b. Heritage cast-iron hooded litter bin (`[149.05, P, 80.25]`)
-  const lbx = 149.05;
+  const lbx = LINESIDE.fenced ? 148.45 : 149.05;
   const lbz = 80.25;
   g.add(new THREE.CylinderGeometry(0.24, 0.26, 0.06, 10).translate(lbx, P + 0.03, lbz), blackIron);
   g.add(new THREE.CylinderGeometry(0.21, 0.19, 0.64, 10).translate(lbx, P + 0.38, lbz), gwrGreen);
@@ -38043,7 +38935,7 @@ function createRailwaySouthApproachCraftGeometry(): {
 
   // 2c. Twin floral coopered oak half-barrel planters (`[149.15, P, 78.85]` & `[149.15, P, 84.35]`)
   for (const [bi, pz] of ([78.85, 84.35] as const).entries()) {
-    const px = 149.15;
+    const px = LINESIDE.fenced ? 148.3 : 149.15;
     g.add(new THREE.CylinderGeometry(0.35, 0.37, 0.05, 12).translate(px, P + 0.025, pz), blackIron);
     g.add(new THREE.CylinderGeometry(0.4, 0.34, 0.46, 14).translate(px, P + 0.28, pz), oakWarm);
     for (const hy of [0.14, 0.39] as const) {
@@ -38097,8 +38989,7 @@ function createRailwaySouthApproachCraftGeometry(): {
   // 3. Lineside dark-slate Victorian signalling relay cabinet on concrete plinth (`[150.10, y, 98.15]`),
   // cast-iron `14 3/4` milepost (`[152.45, y, 98.55]`), and dry-stone embankment rockery (`[148.85, y, 99.35]`)
   // 3a. Dark-slate signalling relay cabinet on chamfered concrete plinth
-  const cx = 150.1;
-  const cz = 98.15;
+  const [cx, cz] = LINESIDE.cabinet;
   const cYaw = -0.22;
   const cBounds = footBoundsY(cx, cz, 0.62, 0.42);
   const cTop = cBounds.maxY + 0.24;
@@ -38136,8 +39027,7 @@ function createRailwaySouthApproachCraftGeometry(): {
   }
 
   // 3b. Cast-iron `14 3/4` railway milepost (`[152.45, y, 98.55]`, `yaw = -0.28`, `1.55 m` clear of ballast toe)
-  const mpx = 152.45;
-  const mpz = 98.55;
+  const [mpx, mpz] = LINESIDE.southMile;
   const mpYaw = -0.28;
   const mpBounds = footBoundsY(mpx, mpz, 0.2, 0.2);
   const mpBase = mpBounds.maxY;
@@ -38156,8 +39046,7 @@ function createRailwaySouthApproachCraftGeometry(): {
   );
 
   // 3c. Dry-stone gorse & lavender embankment rockery (`[148.85, y, 99.35]`, `yaw = 0.16`)
-  const rx = 148.85;
-  const rz = 99.35;
+  const [rx, rz] = LINESIDE.rockery;
   const rYaw = 0.16;
   const rBounds = footBoundsY(rx, rz, 1.35, 0.68);
   const rBase = rBounds.maxY;
@@ -38308,8 +39197,8 @@ const RailwaySouthApproachCraft: React.FC = React.memo(() => (
     />
     {/* Cast-iron DO NOT CROSS THE TRACKS noticeboard lettering facing SW approach */}
     <group
-      position={[152.15, RAILWAY_SOUTH_APPROACH_CRAFT.noticeY, 96.52]}
-      rotation={[0, -0.32, 0]}
+      position={LINESIDE.danger ?? [152.15, RAILWAY_SOUTH_APPROACH_CRAFT.noticeY, 96.52]}
+      rotation={[0, LINESIDE.danger ? -Math.PI / 2 : -0.32, 0]}
     >
       <Text
         position={[0, 0.188, 0.12]}
@@ -38336,7 +39225,11 @@ const RailwaySouthApproachCraft: React.FC = React.memo(() => (
     </group>
     {/* Signalling relay cabinet identification stencil */}
     <group
-      position={[150.1, RAILWAY_SOUTH_APPROACH_CRAFT.cabinetPlateY, 98.15]}
+      position={[
+        LINESIDE.cabinet[0],
+        RAILWAY_SOUTH_APPROACH_CRAFT.cabinetPlateY,
+        LINESIDE.cabinet[1],
+      ]}
       rotation={[0, -0.22, 0]}
     >
       <Text
@@ -38353,7 +39246,11 @@ const RailwaySouthApproachCraft: React.FC = React.memo(() => (
     </group>
     {/* Cast-iron 14 3/4 railway milepost numeral facing outward toward SW approach */}
     <group
-      position={[152.45, RAILWAY_SOUTH_APPROACH_CRAFT.milepostHeadY, 98.55]}
+      position={[
+        LINESIDE.southMile[0],
+        RAILWAY_SOUTH_APPROACH_CRAFT.milepostHeadY,
+        LINESIDE.southMile[1],
+      ]}
       rotation={[0, -0.28, 0]}
     >
       <Text
@@ -39451,46 +40348,57 @@ function createSiloApronCraftGeometry(): {
 
     // 2. Centrifugal aeration blower skid & Y-manifold galvanized duct feeding both adjacent silos
     const bx = 58.65;
-    // Bolted vibration-isolator base skid (extends 2 cm into pad for flush contact)
-    g.box([1.12, 0.14, 0.94], [bx, padTop + 0.05, zm], steelDark);
-    // Teal spiral centrifugal blower housing (axis along Z, tangential outlet pointing +X)
-    g.add(
-      new THREE.CylinderGeometry(0.42, 0.42, 0.34, 16)
-        .rotateX(Math.PI / 2)
-        .translate(bx + 0.05, padTop + 0.54, zm - 0.16),
-      blowerTeal
-    );
-    // Galvanized intake filter drum & louvered cowl on -Z cheek
-    g.add(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12)
-        .rotateX(Math.PI / 2)
-        .translate(bx + 0.05, padTop + 0.54, zm - 0.38),
-      galv
-    );
-    // Finned charcoal TEFC drive motor beside blower on +Z half of skid
-    g.add(
-      new THREE.CylinderGeometry(0.2, 0.2, 0.44, 14)
-        .rotateZ(Math.PI / 2)
-        .translate(bx - 0.12, padTop + 0.34, zm + 0.22),
-      steelDark
-    );
-    for (let f = -2; f <= 2; f += 1) {
+    if (artOn('endYard')) {
+      // The east side's own machine, its outlet over the row's middle, and a duct from there
+      // up, across and down on to the manifold.
+      addSiloBlower(g, bx, zm + 0.18, [
+        [bx - 0.62, 0.9, zm - 0.5],
+        [cx + 0.12, 0.98, zm + 0.18],
+      ]);
+      addBlowerDuct(g, bx - 0.24, zm);
+    } else {
+      // ART endYard: goes when endYard is on for good.
+      // Bolted vibration-isolator base skid (extends 2 cm into pad for flush contact)
+      g.box([1.12, 0.14, 0.94], [bx, padTop + 0.05, zm], steelDark);
+      // Teal spiral centrifugal blower housing (axis along Z, tangential outlet pointing +X)
       g.add(
-        new THREE.CylinderGeometry(0.225, 0.225, 0.025, 14)
+        new THREE.CylinderGeometry(0.42, 0.42, 0.34, 16)
+          .rotateX(Math.PI / 2)
+          .translate(bx + 0.05, padTop + 0.54, zm - 0.16),
+        blowerTeal
+      );
+      // Galvanized intake filter drum & louvered cowl on -Z cheek
+      g.add(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12)
+          .rotateX(Math.PI / 2)
+          .translate(bx + 0.05, padTop + 0.54, zm - 0.38),
+        galv
+      );
+      // Finned charcoal TEFC drive motor beside blower on +Z half of skid
+      g.add(
+        new THREE.CylinderGeometry(0.2, 0.2, 0.44, 14)
           .rotateZ(Math.PI / 2)
-          .translate(bx - 0.12 + f * 0.075, padTop + 0.34, zm + 0.22),
-        galvShade
+          .translate(bx - 0.12, padTop + 0.34, zm + 0.22),
+        steelDark
+      );
+      for (let f = -2; f <= 2; f += 1) {
+        g.add(
+          new THREE.CylinderGeometry(0.225, 0.225, 0.025, 14)
+            .rotateZ(Math.PI / 2)
+            .translate(bx - 0.12 + f * 0.075, padTop + 0.34, zm + 0.22),
+          galvShade
+        );
+      }
+      // Safety-yellow belt-drive guard linking motor shaft to blower hub
+      g.box([0.16, 0.34, 0.52], [bx + 0.22, padTop + 0.44, zm + 0.04], safetyYellow);
+      // Horizontal galvanized header duct passing cleanly along z = zm between diagonal floodlights
+      g.add(
+        new THREE.CylinderGeometry(0.17, 0.17, 1.95, 12)
+          .rotateZ(Math.PI / 2)
+          .translate(bx + 0.95, padTop + 0.56, zm),
+        galv
       );
     }
-    // Safety-yellow belt-drive guard linking motor shaft to blower hub
-    g.box([0.16, 0.34, 0.52], [bx + 0.22, padTop + 0.44, zm + 0.04], safetyYellow);
-    // Horizontal galvanized header duct passing cleanly along z = zm between diagonal floodlights
-    g.add(
-      new THREE.CylinderGeometry(0.17, 0.17, 1.95, 12)
-        .rotateZ(Math.PI / 2)
-        .translate(bx + 0.95, padTop + 0.56, zm),
-      galv
-    );
     // Flanged steel Y-manifold tee at x = 60.45 with twin flanged collars
     g.add(
       new THREE.CylinderGeometry(0.21, 0.21, 0.38, 12).translate(60.48, padTop + 0.56, zm),
@@ -40143,6 +41051,9 @@ function createSiloApronCraftGeometry(): {
     safetyYellow
   );
 
+  // The bridge is made to the pipes of B9; without it they run elsewhere.
+  if (artOn('finYard') && artOn('B9')) addPipeBridge(g);
+
   const body = g.finish();
   body.name = 'silo-apron-craft';
   const lensGeometry = lens.finish();
@@ -40261,6 +41172,7 @@ SiloApronCraft.displayName = 'SiloApronCraft';
  * tire rack (`local [6.58, 0, -0.8]`) with four matte vulcanized tires, and a bunded
  * waste-oil recovery drum & compressed-air hose reel station (`local [6.48, 0, -3.1]`).
  */
+const GARAGE_OPENS = artOn('D12');
 function createFleetGarageApronCraftGeometry(): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
@@ -40297,12 +41209,20 @@ function createFleetGarageApronCraftGeometry(): {
     g.box([0.52, 0.14, 0.28], [bx, 4.78, 5.14], steelDark);
     lens.box([0.42, 0.05, 0.2], [bx, 4.71, 5.15], '#ffe4b0');
   }
-  for (const gx of [-4.35, 4.35] as const) {
-    g.box([0.14, 0.16, 0.08], [gx, 4.46, 5.04], steelDark);
-    g.beam([gx, 4.46, 5.04], [gx, 4.58, 5.56], 0.034, steelDark);
-    g.add(new THREE.CylinderGeometry(0.08, 0.22, 0.14, 12).translate(gx, 4.5, 5.58), steelDark);
+  // ART D12: with a door that opens, the hoods hang from the head and the two necks stand on the pier.
+  if (GARAGE_OPENS)
+    for (const bx of [-2.8, 2.8] as const)
+      for (const off of [-0.18, 0.18]) g.box([0.03, 0.16, 0.03], [bx + off, 4.92, 5.14], steelDark);
+  const neck = GARAGE_OPENS ? 0.5 : 0;
+  for (const gx of GARAGE_OPENS ? ([-0.56, 0.56] as const) : ([-4.35, 4.35] as const)) {
+    g.box([0.14, 0.16, 0.08], [gx, 4.46, 5.04 + neck], steelDark);
+    g.beam([gx, 4.46, 5.04 + neck], [gx, 4.58, 5.56 + neck], 0.034, steelDark);
+    g.add(
+      new THREE.CylinderGeometry(0.08, 0.22, 0.14, 12).translate(gx, 4.5, 5.58 + neck),
+      steelDark
+    );
     lens.add(
-      new THREE.CylinderGeometry(0.16, 0.14, 0.045, 12).translate(gx, 4.42, 5.58),
+      new THREE.CylinderGeometry(0.16, 0.14, 0.045, 12).translate(gx, 4.42, 5.58 + neck),
       '#ffe4b0'
     );
   }
@@ -40531,7 +41451,7 @@ function createFleetGarageApronCraftGeometry(): {
   // 6. Wave CP Visible Foreground Concrete Service Apron Craft (strictly clear of bay doors
   // `local x in [-5..+5], z >= 5.0`, washpad `z in [6.5..9.5]`, and silo pad `z >= 10.5`):
   const troughDark = '#181e22';
-  const signNavy = '#1d3242';
+  const signNavy = yardBlue('#1d3242');
   const coneOrange = '#d9571e';
   const creamBand = '#f0ede4';
 
@@ -40779,10 +41699,10 @@ const FleetGarageApronCraft: React.FC = React.memo(() => (
     <group position={[2.8, 0.04, 6.4]}>
       <ExteriorLampPool radius={3.2} />
     </group>
-    <group position={[-4.35, 0.04, 6.0]}>
+    <group position={[GARAGE_OPENS ? -0.56 : -4.35, 0.04, 6.0]}>
       <ExteriorLampPool radius={2.6} />
     </group>
-    <group position={[4.35, 0.04, 6.0]}>
+    <group position={[GARAGE_OPENS ? 0.56 : 4.35, 0.04, 6.0]}>
       <ExteriorLampPool radius={2.6} />
     </group>
     <group position={[1.55, 0.04, -6.5]}>
@@ -40937,8 +41857,10 @@ function createDockPlatformCraftGeometry(): {
 
   // 6. Heavy-duty concrete plinth collars & safety-yellow/charcoal crash sleeves wrapping all 4
   // dock canopy legs (`dock-canopy-structure.glb` centered at z = +8.10: legs at x = +-9.0, z = 6.50 / 9.50)
+  // ART finBrick: the sleeves go when finBrick is on for good; its columns stand on stone.
+  const iron = artOn('finBrick');
   for (const lx of [-9.0, 9.0] as const) {
-    for (const lz of [6.5, 9.5] as const) {
+    for (const lz of iron ? [] : ([6.5, 9.5] as const)) {
       g.box([1.06, 0.14, 1.06], [lx, 0.07, lz], concretePad);
       g.box([0.94, 0.96, 0.94], [lx, 0.62, lz], safetyYellow);
       g.box([0.96, 0.14, 0.96], [lx, 0.44, lz], rubber);
@@ -40947,6 +41869,13 @@ function createDockPlatformCraftGeometry(): {
     }
     // Inward-facing industrial dusk apron floodlight hoods mounted on front canopy columns (`z = 9.5`)
     const dir = lx < 0 ? 1 : -1;
+    if (iron) {
+      // On an arm from the slim column, low enough to leave the dock's sign clear.
+      g.box([0.34, 0.05, 0.05], [lx + dir * 0.33, 3.36, 9.5], steelDark);
+      g.box([0.2, 0.2, 0.44], [lx + dir * 0.55, 3.3, 9.5], steelDark);
+      lens.box([0.03, 0.14, 0.36], [lx + dir * 0.655, 3.29, 9.5], '#ffe4b0');
+      continue;
+    }
     g.box([0.12, 0.24, 0.48], [lx + dir * 0.46, 4.65, 9.5], steelDark);
     g.box([0.24, 0.28, 0.56], [lx + dir * 0.62, 4.58, 9.5], steelDark);
     lens.box([0.08, 0.2, 0.44], [lx + dir * 0.74, 4.56, 9.5], '#ffe4b0');
@@ -41297,7 +42226,20 @@ function createEastPondParklandCraftGeometry(): {
       stoneDark
     );
     // Staggered cattail reeds, sword blades & faceted yellow-flag irises hugging the curved rim (`r = 5.26..5.43 m`)
-    for (let k = 0; k < 7; k += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown)
+      g.parts.push(
+        ...lakeEdgeRow(
+          [-0.15, -0.05, 0.06, 0.16].map((da, k): [number, number, number] => {
+            const kr = wr - 0.08 - (k % 2) * 0.14;
+            return [Math.cos(wa + da) * kr, 0.1, Math.sin(wa + da) * kr];
+          }),
+          wa * 7 + 20,
+          0.72 * sc
+        )
+      );
+    for (let k = 0; k < (grown ? 0 : 7); k += 1) {
       const ka = wa + (k - 3) * 0.052;
       const kr = wr - 0.04 - (k % 3) * 0.07;
       const rx = Math.cos(ka) * kr;
@@ -41320,7 +42262,7 @@ function createEastPondParklandCraftGeometry(): {
         );
       } else {
         g.add(
-          new THREE.DodecahedronGeometry(0.056, 0)
+          flagBloom(0.056)
             .scale(1.15, 0.78, 1.0)
             .translate(rx, 0.14 + h + 0.02, rz),
           irisYellow
@@ -41335,17 +42277,9 @@ function createEastPondParklandCraftGeometry(): {
     ] as const) {
       const lpx = Math.cos(wa + da) * (wr + dr);
       const lpz = Math.sin(wa + da) * (wr + dr);
-      g.add(
-        new THREE.CylinderGeometry(0.22, 0.22, 0.018, 10).translate(lpx, 0.165, lpz),
-        lilyGreen
-      );
+      g.add(lilyLeaf(0.22, 0.018, 10, wa + dr).translate(lpx, 0.165, lpz), lilyGreen);
       if (hasBloom) {
-        g.add(
-          new THREE.DodecahedronGeometry(0.062, 0)
-            .scale(1.18, 0.58, 1.18)
-            .translate(lpx, 0.195, lpz),
-          lotusPink
-        );
+        g.add(lilyBloom(0.062).scale(1.18, 0.58, 1.18).translate(lpx, 0.195, lpz), lotusPink);
       }
     }
   }
@@ -41601,7 +42535,8 @@ const EastPondParklandCraft: React.FC = React.memo(() => {
   const [px, py, pz] = SITE_LAYOUT.exteriorFeatures.ponds[1].position;
   return (
     <group position={[px, py, pz]} name="east-pond-parkland-craft">
-      <Waterfowl reach="pond" />
+      {/* ART G5: goes when G5 is on for good; `Fowl` has its birds. */}
+      {artOn('G5') ? null : <Waterfowl reach="pond" />}
       <mesh
         geometry={EAST_POND_PARKLAND_CRAFT.body}
         material={EAST_POND_PARKLAND_MATERIAL}
@@ -41956,7 +42891,10 @@ function createNEPondOfficeCourtyardCraftGeometry(): {
       leafMid
     );
     // Ten tall cattail reeds & yellow-flag iris blooms breaking the ruler-straight river horizon
-    for (let k = 0; k < 10; k += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown) g.parts.push(...lakeEdgeClump(rx, (x, z) => bankGroundY(x, z) - 0.06, rz, seed));
+    for (let k = 0; k < (grown ? 0 : 10); k += 1) {
       const ox = -0.78 + k * 0.175 + ((seed + k) % 2 === 0 ? 0.03 : -0.03);
       const oz = (((k * 3 + seed) % 5) - 2) * 0.12;
       const h = 0.88 + ((k + seed) % 4) * 0.16;
@@ -41984,7 +42922,7 @@ function createNEPondOfficeCourtyardCraftGeometry(): {
         );
       } else {
         g.add(
-          new THREE.DodecahedronGeometry(0.064, 0)
+          flagBloom(0.064)
             .scale(1.15, 0.8, 1.0)
             .translate(sx, rgy - 0.18 + h + 0.02, sz),
           irisGold
@@ -42646,7 +43584,10 @@ function createNorthRoadTunnelApproachCraftGeometry(): {
     [-11.65, -205.5, 0.98, true],
     [-11.35, -201.9, 0.96, false],
   ];
-  embankmentBeds.forEach(([bx, bz, sc, hasSapling], bi) => {
+  // ART endFarm: the lumps, balls and cones go when endFarm is on for good.
+  const verge = artOn('endFarm');
+  if (verge) plantTunnelVerge(g, -20, -220, 1, minGroundY);
+  (verge ? [] : embankmentBeds).forEach(([bx, bz, sc, hasSapling], bi) => {
     const gy = minGroundY(bx, bz);
     // Deeply grounded faceted gorse & heather foliage mounds (sunk -0.35 m via lower base)
     g.add(
@@ -42789,7 +43730,20 @@ function createNorthRoadTunnelApproachCraftGeometry(): {
       stoneDark
     );
   }
-  for (let r = 0; r < 5; r += 1) {
+  // ART endWater: the rods go when endWater is on for good.
+  const grown = artOn('endWater');
+  if (grown)
+    g.parts.push(
+      ...lakeEdgeRow(
+        [
+          [cx + 0.95, cgy - 0.03, cz - 0.92],
+          [cx + 1.12, cgy - 0.03, cz - 1.22],
+          [cx + 0.82, cgy - 0.03, cz - 1.42],
+        ],
+        2
+      )
+    );
+  for (let r = 0; r < (grown ? 0 : 5); r += 1) {
     const rrz = cz - 0.85 - r * 0.12;
     const h = 0.68 + (r % 3) * 0.16;
     g.add(
@@ -42797,10 +43751,7 @@ function createNorthRoadTunnelApproachCraftGeometry(): {
       reedDark
     );
     if (r % 2 === 0) {
-      g.add(
-        new THREE.DodecahedronGeometry(0.048, 0).translate(cx + 0.95, cgy + h * 0.92, rrz),
-        irisGold
-      );
+      g.add(flagBloom(0.048).translate(cx + 0.95, cgy + h * 0.92, rrz), irisGold);
     }
   }
 
@@ -43013,7 +43964,10 @@ function createSouthRoadTunnelApproachCraftGeometry(): {
     [11.65, 205.5, 0.98, true],
     [11.35, 201.9, 0.96, false],
   ];
-  embankmentBeds.forEach(([bx, bz, sc, hasSapling], bi) => {
+  // ART endFarm: the lumps, balls and cones go when endFarm is on for good.
+  const verge = artOn('endFarm');
+  if (verge) plantTunnelVerge(g, 20, 220, -1, minGroundY);
+  (verge ? [] : embankmentBeds).forEach(([bx, bz, sc, hasSapling], bi) => {
     const gy = minGroundY(bx, bz);
     const outDir = bx > 20 ? 1 : -1;
     // Deeply grounded faceted gorse & heather foliage mounds (sunk -0.35 m via lower base)
@@ -43157,7 +44111,20 @@ function createSouthRoadTunnelApproachCraftGeometry(): {
       stoneDark
     );
   }
-  for (let r = 0; r < 5; r += 1) {
+  // ART endWater: the rods go when endWater is on for good.
+  const grown = artOn('endWater');
+  if (grown)
+    g.parts.push(
+      ...lakeEdgeRow(
+        [
+          [cx - 0.95, cgy - 0.03, cz + 0.92],
+          [cx - 1.12, cgy - 0.03, cz + 1.22],
+          [cx - 0.82, cgy - 0.03, cz + 1.42],
+        ],
+        2
+      )
+    );
+  for (let r = 0; r < (grown ? 0 : 5); r += 1) {
     const rrz = cz + 0.85 + r * 0.12;
     const h = 0.68 + (r % 3) * 0.16;
     g.add(
@@ -43165,10 +44132,7 @@ function createSouthRoadTunnelApproachCraftGeometry(): {
       reedDark
     );
     if (r % 2 === 0) {
-      g.add(
-        new THREE.DodecahedronGeometry(0.048, 0).translate(cx - 0.95, cgy + h * 0.92, rrz),
-        irisGold
-      );
+      g.add(flagBloom(0.048).translate(cx - 0.95, cgy + h * 0.92, rrz), irisGold);
     }
   }
 
@@ -43497,7 +44461,20 @@ function createWestPondParklandCraftGeometry(): {
       stone
     );
     // Tall slender cattail reeds, sword-like flag iris blades & faceted yellow-flag iris blooms
-    for (let k = 0; k < 6; k += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown)
+      g.parts.push(
+        ...lakeEdgeRow(
+          [-0.15, -0.05, 0.06, 0.16].map((da, k): [number, number, number] => {
+            const kr = wr - 0.08 - (k % 2) * 0.2;
+            return [Math.cos(wa + da * 0.75) * kr, 0.1, Math.sin(wa + da * 0.75) * kr];
+          }),
+          wa * 7 + 20,
+          0.85 * sc
+        )
+      );
+    for (let k = 0; k < (grown ? 0 : 6); k += 1) {
       const ka = wa + (k - 2.5) * 0.048;
       const kr = wr - 0.14 - (k % 2) * 0.2;
       const rx = Math.cos(ka) * kr;
@@ -43521,7 +44498,7 @@ function createWestPondParklandCraftGeometry(): {
           reedLight
         );
         g.add(
-          new THREE.DodecahedronGeometry(0.06, 0)
+          flagBloom(0.06)
             .scale(1.1, 0.9, 1.1)
             .translate(rx, 0.15 + h + 0.02, rz),
           irisYellow
@@ -43536,17 +44513,9 @@ function createWestPondParklandCraftGeometry(): {
     ] as const) {
       const lpx = Math.cos(wa + da) * (wr + dr);
       const lpz = Math.sin(wa + da) * (wr + dr);
-      g.add(
-        new THREE.CylinderGeometry(0.26, 0.26, 0.018, 10).translate(lpx, 0.165, lpz),
-        lilyGreen
-      );
+      g.add(lilyLeaf(0.26, 0.018, 10, wa + dr).translate(lpx, 0.165, lpz), lilyGreen);
       if (hasBloom) {
-        g.add(
-          new THREE.DodecahedronGeometry(0.068, 0)
-            .scale(1.15, 0.65, 1.15)
-            .translate(lpx, 0.195, lpz),
-          lotusPink
-        );
+        g.add(lilyBloom(0.068).scale(1.15, 0.65, 1.15).translate(lpx, 0.195, lpz), lotusPink);
       }
     }
   }
@@ -43630,13 +44599,10 @@ function createWestPondParklandCraftGeometry(): {
     const cx = Math.cos(ca) * cr;
     const cz = Math.sin(ca) * cr;
     for (const [ox, oz, rad, hasBloom, isPink] of offsets) {
-      g.add(
-        new THREE.CylinderGeometry(rad, rad, 0.018, 10).translate(cx + ox, 0.165, cz + oz),
-        lilyGreen
-      );
+      g.add(lilyLeaf(rad, 0.018, 10, ox * 7).translate(cx + ox, 0.165, cz + oz), lilyGreen);
       if (hasBloom) {
         g.add(
-          new THREE.DodecahedronGeometry(0.072, 0)
+          lilyBloom(0.072)
             .scale(1.18, 0.68, 1.18)
             .rotateY(ox * 4 + seed)
             .translate(cx + ox, 0.2, cz + oz),
@@ -44632,7 +45598,10 @@ function createEastNissenYardCraftGeometry(): {
       mossGreen
     );
     // Dense reed foliage crown + 5-sided reed blades rooted below bank datum
-    for (let k = 0; k < 6; k += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown) g.parts.push(...lakeEdgeClump(rxB, (x, z) => bankGroundY(x, z) - 0.06, rzB, seed));
+    for (let k = 0; k < (grown ? 0 : 6); k += 1) {
       const ang = (k / 6) * Math.PI * 2 + seed * 0.5;
       const dist = 0.24 + (k % 3) * 0.19;
       const sx = rxB + Math.cos(ang) * dist;
@@ -44666,7 +45635,7 @@ function createEastNissenYardCraftGeometry(): {
       } else {
         // Golden yellow-flag iris blooms nestled among the reed blades
         g.add(
-          new THREE.DodecahedronGeometry(0.072, 0)
+          flagBloom(0.072)
             .scale(1.15, 0.9, 1.15)
             .rotateY(ang)
             .translate(sx - 0.04, gy + 0.58 + (k % 2) * 0.12, sz + 0.05),
@@ -45066,12 +46035,34 @@ function createWestNissenYardCraftGeometry(): {
   g.box([0.82, 0.46, 0.74], [px + 0.12, 1.21, pz - 0.06], pine, 0.09);
 
   // 4. Creosoted timber post-and-rail riverbank safety fence (`z = -107.6, x = -70.2..-56.2`)
+  const sampleBankY = (wx: number, wz: number) =>
+    SITE_LAYOUT.datum.terrain +
+    Math.min(sampleTerrainGroundHeight(wx, wz, 128), sampleTerrainGroundHeight(wx, wz, 64));
+  // The bank lies a metre under the yard here: the posts stood on air (finWater).
+  const onBank = artOn('finWater');
+  const railBays: [x: number, y: number][] = [];
   for (let i = 0; i <= 6; i += 1) {
     const fx = -70.2 + i * 2.33;
-    g.box([0.13, 1.12, 0.13], [fx, 0.56, -107.6], oakDark);
+    const foot = onBank ? sampleBankY(fx, -107.6) : 0;
+    const sunk = onBank ? 0.3 : 0;
+    g.box([0.13, 1.12 + sunk, 0.13], [fx, foot + (1.12 - sunk) / 2, -107.6], oakDark);
+    railBays.push([fx, foot]);
   }
   for (const ry of [0.46, 0.94] as const) {
-    g.box([14.1, 0.09, 0.055], [-63.2, ry, -107.52], oak);
+    if (!onBank) {
+      g.box([14.1, 0.09, 0.055], [-63.2, ry, -107.52], oak);
+      continue;
+    }
+    // One rail to a bay, butted on the post and following the ground.
+    for (let i = 0; i < 6; i += 1) {
+      const [[ax, ay], [bx, by]] = [railBays[i], railBays[i + 1]];
+      g.add(
+        new THREE.BoxGeometry(Math.hypot(bx - ax, by - ay) + 0.04, 0.09, 0.055)
+          .rotateZ(Math.atan2(by - ay, bx - ax))
+          .translate((ax + bx) / 2, ry + (ay + by) / 2, -107.52),
+        oak
+      );
+    }
   }
 
   // 5. Industrial Gooseneck Work-Yard Post Lamp (`[-65.4, 0, -96.6]`)
@@ -45189,9 +46180,6 @@ function createWestNissenYardCraftGeometry(): {
   }
 
   // 6e. Riverbank limestone boulders, sedge reeds & yellow flag irises softening the river edge
-  const sampleBankY = (wx: number, wz: number) =>
-    SITE_LAYOUT.datum.terrain +
-    Math.min(sampleTerrainGroundHeight(wx, wz, 128), sampleTerrainGroundHeight(wx, wz, 64));
   for (let i = 0; i < 4; i += 1) {
     const rbx = -68.8 + i * 3.4;
     const rbz = -106.1 - (i % 2) * 0.4;
@@ -45202,7 +46190,19 @@ function createWestNissenYardCraftGeometry(): {
         .translate(rbx, rby + 0.08, rbz),
       flagDark
     );
-    for (let r = 0; r < 5; r += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown)
+      g.parts.push(
+        ...lakeEdgeRow(
+          [-0.55, 0.05, 0.5].map((dx, k): [number, number, number] => {
+            const pz = rbz + (k % 2 ? 0.42 : -0.3);
+            return [rbx + dx, sampleBankY(rbx + dx, pz) - 0.05, pz];
+          }),
+          i + 2
+        )
+      );
+    for (let r = 0; r < (grown ? 0 : 5); r += 1) {
       const rx2 = rbx + (r - 2) * 0.24;
       const rz2 = rbz + ((r % 2) - 0.5) * 0.28;
       const ry2 = sampleBankY(rx2, rz2);
@@ -45212,10 +46212,7 @@ function createWestNissenYardCraftGeometry(): {
         r % 2 === 0 ? reedGreen : reedLight
       );
       if (r === 2) {
-        g.add(
-          new THREE.DodecahedronGeometry(0.068, 0).translate(rx2, ry2 + h - 0.02, rz2),
-          irisGold
-        );
+        g.add(flagBloom(0.068).translate(rx2, ry2 + h - 0.02, rz2), irisGold);
       }
     }
   }
@@ -45354,7 +46351,7 @@ function createWestNissenYardCraftGeometry(): {
           lavenderW
         );
       } else {
-        g.add(new THREE.DodecahedronGeometry(0.06, 0).translate(fx, 0.56, fz), irisGold);
+        g.add(flagBloom(0.06).translate(fx, 0.56, fz), irisGold);
         g.add(
           new THREE.DodecahedronGeometry(0.048, 0).translate(fx - 0.06, 0.54, fz - 0.05),
           i === 3 ? crimsonW : irisGold
@@ -45500,7 +46497,10 @@ function createWestNissenYardCraftGeometry(): {
       stoneWDark
     );
     // Upright cattails (stalks + velvet-brown cylindrical heads), sedge reeds & faceted yellow flag irises
-    for (let s = -2; s <= 2; s += 1) {
+    // ART endWater: the rods go when endWater is on for good.
+    const grown = artOn('endWater');
+    if (grown) g.parts.push(...lakeEdgeClump(cx3, (x, z) => sampleBankY(x, z) - 0.06, cz3, idx));
+    for (let s = -2; s <= (grown ? -3 : 2); s += 1) {
       const sx3 = cx3 + s * 0.22;
       const sz3 = cz3 + (s % 2 === 0 ? -0.14 : 0.18);
       const sy3 = sampleBankY(sx3, sz3);
@@ -45521,14 +46521,7 @@ function createWestNissenYardCraftGeometry(): {
           cattailBrown
         );
       } else if (s === 0 || s === 2) {
-        g.add(
-          new THREE.DodecahedronGeometry(0.072, 0).translate(
-            sx3 + s * 0.03,
-            sy3 + stalkH - 0.06,
-            sz3
-          ),
-          irisGold
-        );
+        g.add(flagBloom(0.072).translate(sx3 + s * 0.03, sy3 + stalkH - 0.06, sz3), irisGold);
       }
     }
   }
@@ -45657,7 +46650,7 @@ function createCanalQuayPromenadeCraftGeometry(): {
       );
     }
   }
-  urns.finish(g);
+  urns.finish(g, [0, 0]);
 
   const { x: binX, z: binZ } = CANAL_VERGE.quayBin;
   g.add(new THREE.CylinderGeometry(0.22, 0.24, 0.78, 12).translate(binX, 0.39, binZ), binGreen);
@@ -47484,7 +48477,17 @@ function createBusStopVergeCraftGeometry(): {
     [132.6, 3, 0],
     [144.8, 5, 1],
   ] as const) {
-    for (let s = 0; s < count; s += 1) {
+    // ART finWater: the trays go when finWater is on for good.
+    const trough = artOn('finWater');
+    if (trough)
+      stopBed(
+        g,
+        bedIndex ? 28.9 : MILL_NORTH_BORDER_X,
+        zStart - 0.65,
+        zStart + count * 1.32 - 0.67,
+        bedIndex + 1
+      );
+    for (let s = 0; s < (trough ? 0 : count); s += 1) {
       const bz = zStart + s * 1.32;
       const bx = bedIndex === 0 ? MILL_NORTH_BORDER_X : 28.9;
       g.box([1.14, 0.22, 1.24], [bx, 0.11, bz], stoneDark);
@@ -47541,11 +48544,14 @@ function createBusStopVergeCraftGeometry(): {
   g.add(new THREE.CylinderGeometry(0.068, 0.082, 2.65, 10).translate(fx, 1.44, fz), heritageGreen);
   g.add(new THREE.SphereGeometry(0.095, 8, 6).translate(fx, 2.8, fz), iron);
   // Three directional finger blades pointing toward Mill (-X/-Z), Farm (+X/-Z), and Village (-X/+Z)
-  for (const [py, yaw, dir] of [
+  // ART finForecourt: the bars with a brown dash go when finForecourt is on for good.
+  if (FORECOURT_FINISH.boards) addFingerPost((part, colour) => g.add(part, colour), [fx, fz]);
+  const bars = [
     [2.52, 0.25, -1],
     [2.32, -0.35, 1],
     [2.12, 0.15, -1],
-  ] as const) {
+  ] as const;
+  for (const [py, yaw, dir] of FORECOURT_FINISH.boards ? [] : bars) {
     const cY = Math.cos(yaw);
     const sY = Math.sin(yaw);
     const ox = dir * 0.42;
@@ -47657,7 +48663,7 @@ function createBusStopVergeCraftGeometry(): {
     }
   }
 
-  flowers.finish(g);
+  flowers.finish(g, [0, 0]);
 
   // 5f. Third Victorian verge dusk lantern bollard south of the commuter flowerbeds ([28.35, 0, 151.1])
   // and slatted oak commuter waiting bench on dressed flagstones north of fingerpost ([29.05, 0, 129.6])
@@ -47872,16 +48878,20 @@ function createBusStopVergeCraftGeometry(): {
   // 6e. Lidded safety-yellow roadside Grit & Salt Bin tucked cleanly near north-left verge edge (`[29.15, 0.03, 127.35]`)
   const gbx = 29.15;
   const gbz = 127.35;
-  g.box([0.78, 0.66, 0.98], [gbx, 0.36, gbz], gritYellow);
-  for (const dz of [-0.34, 0, 0.34] as const) {
-    g.box([0.82, 0.52, 0.06], [gbx, 0.36, gbz + dz], gritLid);
+  if (FORECOURT_FINISH.boards) addGritBin((part, colour) => g.add(part, colour), [gbx, gbz]);
+  else {
+    // ART finForecourt: the plain block goes when finForecourt is on for good.
+    g.box([0.78, 0.66, 0.98], [gbx, 0.36, gbz], gritYellow);
+    for (const dz of [-0.34, 0, 0.34] as const) {
+      g.box([0.82, 0.52, 0.06], [gbx, 0.36, gbz + dz], gritLid);
+    }
+    // Sloped overhang hinged weather lid & dark front grip + badge recess
+    g.add(
+      new THREE.BoxGeometry(0.88, 0.085, 1.06).rotateZ(0.16).translate(gbx - 0.02, 0.72, gbz),
+      gritLid
+    );
+    g.box([0.04, 0.05, 0.28], [gbx - 0.44, 0.64, gbz], iron);
   }
-  // Sloped overhang hinged weather lid & dark front grip + badge recess
-  g.add(
-    new THREE.BoxGeometry(0.88, 0.085, 1.06).rotateZ(0.16).translate(gbx - 0.02, 0.72, gbz),
-    gritLid
-  );
-  g.box([0.04, 0.05, 0.28], [gbx - 0.44, 0.64, gbz], iron);
   g.box([0.03, 0.18, 0.54], [gbx - 0.405, 0.42, gbz], iron);
   g.box([0.035, 0.022, 0.56], [gbx - 0.408, 0.51, gbz], brass);
 
@@ -47922,6 +48932,14 @@ const BusStopVergeCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
+    {FORECOURT_FINISH.boards && (
+      <mesh
+        geometry={FINGER_POST_ARMS([28.85, 131.35])}
+        material={stationSheetMaterial()}
+        receiveShadow
+        dispose={null}
+      />
+    )}
     {/* Angled Commuter Route & Timetable Lectern lettering (ROUTE 42) */}
     <group position={[30.55, 0, 144.45]} rotation={[0, -1.08, 0]}>
       <group position={[0, 1.0, 0]} rotation={[-0.48, 0, 0]}>
@@ -48762,6 +49780,15 @@ const PARKING_LOT_CIVIL_GEOS = {
   plane: new THREE.PlaneGeometry(1, 1),
 };
 
+/**
+ * With D7 on, cars really drive in here, so the two bays the entrance road runs
+ * into are the way in and not bays, and a third is kept for whoever comes
+ * (`STATION_BAYS` in `valleyTrafficLayout.ts`).
+ */
+const isWayIn = (row: number, spot: number) => row === 1 && (spot === 2 || spot === 3);
+const isKeptForVisitors = (row: number, spot: number) =>
+  row === 0 && spot >= 2 && spot < 2 + STATION_BAYS.length;
+
 const ParkingLotCivilCraft: React.FC<{
   rows: number;
   spotsPerRow: number;
@@ -48770,8 +49797,10 @@ const ParkingLotCivilCraft: React.FC<{
   totalWidth: number;
   totalDepth: number;
   rowCentreZ: (row: number) => number;
+  /** Bays left as the way in (D7). */
+  wayIn: boolean;
 }> = React.memo(
-  ({ rows, spotsPerRow, spotWidth, spotDepth, totalWidth, totalDepth, rowCentreZ }) => {
+  ({ rows, spotsPerRow, spotWidth, spotDepth, totalWidth, totalDepth, rowCentreZ, wayIn }) => {
     const { body, lens } = useMemo(() => {
       const g = new PlotGeometry();
       const lensGeo = new PlotGeometry();
@@ -48803,6 +49832,7 @@ const ParkingLotCivilCraft: React.FC<{
       for (let row = 0; row < rows; row += 1) {
         const bz = rowCentreZ(row) + (row === 0 ? -spotDepth / 2 + 0.35 : spotDepth / 2 - 0.35);
         for (let spot = 0; spot < spotsPerRow; spot += 1) {
+          if (wayIn && isWayIn(row, spot)) continue;
           const bx = spot * spotWidth - totalWidth / 2 + spotWidth / 2;
           g.box([1.32, 0.115, 0.19], [bx, 0.0575, bz], concrete);
           for (const side of [-1, 1]) {
@@ -49155,7 +50185,7 @@ const ParkingLotCivilCraft: React.FC<{
       const finishedLens = lensGeo.finish();
       finishedLens.name = 'parking-lot-civil-lenses';
       return { body: finished, lens: finishedLens };
-    }, [rows, spotsPerRow, spotWidth, spotDepth, totalWidth, totalDepth, rowCentreZ]);
+    }, [rows, spotsPerRow, spotWidth, spotDepth, totalWidth, totalDepth, rowCentreZ, wayIn]);
 
     useEffect(
       () => () => {
@@ -49211,7 +50241,7 @@ const ParkingLotCivilCraft: React.FC<{
         <group position={[-4.55, 0, -outerHalfD + 0.48]} rotation={[0, -2.05, 0]}>
           <Text
             position={[0, 1.44, 0.205]}
-            fontSize={0.056}
+            fontSize={artOn('finYard') ? 0.036 : 0.056}
             color="#1b3550"
             anchorX="center"
             anchorY="middle"
@@ -49276,6 +50306,7 @@ const ParkingLotCivilCraft: React.FC<{
               scale={[0.42, 0.18, 1]}
               geometry={PARKING_LOT_CIVIL_GEOS.plane}
               dispose={null}
+              {...LIT_MAST_HEAD}
             />
             <ExteriorLampPool radius={5.5} />
           </group>
@@ -49289,6 +50320,7 @@ const ParkingLotCivilCraft: React.FC<{
             scale={[0.42, 0.18, 1]}
             geometry={PARKING_LOT_CIVIL_GEOS.plane}
             dispose={null}
+            {...LIT_MAST_HEAD}
           />
           <ExteriorLampPool radius={5.2} />
         </group>
@@ -49333,7 +50365,7 @@ const PARKING_LOT_ASPHALT_MATERIAL = applyWorldSurface(
     roughness: 0.9,
   }),
   'paving',
-  { lichen: 0, weatherWet: true }
+  { lichen: 0, weatherWet: true, wetPools: 0.62 }
 );
 const PARKING_LOT_MARKING_MATERIAL = new THREE.MeshStandardMaterial({
   color: ROAD_PAINT_WHITE.color,
@@ -49461,6 +50493,25 @@ const ParkingLot: React.FC<{
   const rowCentreZ = (row: number): number =>
     row * (spotDepth + aisleWidth) - (totalDepth - spotDepth) / 2;
 
+  // ART D7: the closed-off entrance goes when D7 is on for good.
+  const wayIn = useArtSwitch('D7');
+  const seeThrough = useArtSwitch('D9');
+  const parked = useMemo(
+    () =>
+      lotCars(
+        cars
+          .filter(
+            ({ row, spot }) => !(wayIn && (isWayIn(row, spot) || isKeptForVisitors(row, spot)))
+          )
+          .map(({ row, spot }) => [
+            (spot - (spotsPerRow - 1) / 2) * 3.5 + (((spot * 7) % 5) - 2) * 0.1,
+            (row - (rows - 1) / 2) * 11 + (((row * 11 + spot) % 5) - 2) * 0.15,
+            Math.PI / 2 + (((spot * 3) % 5) - 2) * 0.02,
+          ])
+      ),
+    [cars, rows, spotsPerRow, wayIn]
+  );
+
   // The exterior stack from CLAUDE.md: lot and markings share the site's ground
   // datum and separate by polygonOffset, the lot at -2 against the terrain's
   // `exteriorBase` +6 and the markings at `exteriorOverlay` -4 above that. The
@@ -49486,35 +50537,53 @@ const ParkingLot: React.FC<{
       {Array.from({ length: rows }).map((_, row) => (
         <group key={`row-${row}`} position={[0, markingsY, rowCentreZ(row)]}>
           {/* Spot dividers */}
-          {Array.from({ length: spotsPerRow + 1 }).map((_, spot) => (
+          {Array.from({ length: spotsPerRow + 1 }).map((_, spot) =>
+            // The line between the two bays that are the way in.
+            wayIn && isWayIn(row, spot - 1) && isWayIn(row, spot) ? null : (
+              <mesh
+                key={`divider-${row}-${spot}`}
+                position={[spot * spotWidth - totalWidth / 2, 0, 0]}
+                rotation={[-Math.PI / 2, 0, 0]}
+                material={PARKING_LOT_MARKING_MATERIAL}
+                receiveShadow
+                renderOrder={RENDER_ORDER.floorMarkings}
+                dispose={null}
+                scale={[0.15, spotDepth - 0.5, 1]}
+                geometry={PARKING_LOT_GEOS.plane}
+              />
+            )
+          )}
+          {/* Front line of row, open where cars come in */}
+          {(wayIn && isWayIn(row, 2)
+            ? [-1, 1].map((side) => [side * (totalWidth / 4 + spotWidth / 2), spotWidth * 2])
+            : [[0, totalWidth]]
+          ).map(([x, long]) => (
             <mesh
-              key={`divider-${row}-${spot}`}
-              position={[spot * spotWidth - totalWidth / 2, 0, 0]}
+              key={x}
+              position={[x, 0, spotDepth / 2 - 0.25]}
               rotation={[-Math.PI / 2, 0, 0]}
               material={PARKING_LOT_MARKING_MATERIAL}
               receiveShadow
               renderOrder={RENDER_ORDER.floorMarkings}
               dispose={null}
-              scale={[0.15, spotDepth - 0.5, 1]}
+              scale={[long, 0.15, 1]}
               geometry={PARKING_LOT_GEOS.plane}
             />
           ))}
-          {/* Front line of row */}
-          <mesh
-            position={[0, 0, spotDepth / 2 - 0.25]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            material={PARKING_LOT_MARKING_MATERIAL}
-            receiveShadow
-            renderOrder={RENDER_ORDER.floorMarkings}
-            dispose={null}
-            scale={[totalWidth, 0.15, 1]}
-            geometry={PARKING_LOT_GEOS.plane}
-          />
         </group>
       ))}
 
       {/* Parked cars */}
+      {seeThrough && (
+        <React.Suspense fallback={null}>
+          <ParkedCars cars={parked} name="station-parked-cars" />
+        </React.Suspense>
+      )}
       {cars.map((car, i) => {
+        // ART D9: these go when D9 is on for good.
+        if (seeThrough) return null;
+        if (wayIn && (isWayIn(car.row, car.spot) || isKeptForVisitors(car.row, car.spot)))
+          return null;
         const xPos = car.spot * spotWidth - totalWidth / 2 + spotWidth / 2;
         const zPos = rowCentreZ(car.row);
         // Slight random offset for natural look
@@ -49558,6 +50627,7 @@ const ParkingLot: React.FC<{
         totalWidth={totalWidth}
         totalDepth={totalDepth}
         rowCentreZ={rowCentreZ}
+        wayIn={wayIn}
       />
 
       {/* Corner bollards */}
@@ -49778,6 +50848,31 @@ const RAILWAY_TUNNEL_MOUTH_GEOS = {
   sphere2: new THREE.SphereGeometry(0.07, 8, 6),
 };
 
+// ART finForecourt: the pale lining, its void and the bare hill go when finForecourt is on for good.
+const RAIL_TUNNEL_DARK = FORECOURT_FINISH.tunnel
+  ? {
+      ...darkBore(PORTAL_BRICK_MAP, PORTAL_BRICK_NORMAL),
+      soot: createArchSoot(0.6 + SURFACE_LAYERS.decal),
+      sootMaterial: new THREE.MeshStandardMaterial({
+        color: '#0b0a09',
+        vertexColors: true,
+        roughness: 1,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
+        polygonOffsetUnits: POLYGON_OFFSET.standard.units,
+      }),
+      arch: createSootedArch(),
+      archMaterial: new THREE.MeshStandardMaterial({
+        color: '#b8afa0',
+        vertexColors: true,
+        roughnessMap: OUTBUILDING_CONCRETE_ROUGHNESS,
+        roughness: 0.8,
+      }),
+    }
+  : null;
+
 const RailwayTunnelMouth: React.FC<{
   position: readonly [number, number, number];
   rotation: number;
@@ -49785,6 +50880,16 @@ const RailwayTunnelMouth: React.FC<{
   const length = RAILWAY.boreDepth;
   const tunnelWidth = 9;
   const tunnelHeight = 6;
+  const footed = useArtSwitch('E1');
+  const mound = useTunnelHill(ROAD_TUNNEL_HILL, position, rotation, RAIL_WING);
+  // ART endHills: the heap on its own and its trees go when endHills is on for good.
+  const portal = RAILWAY_PORTALS.findIndex((p) => p.position[0] === position[0]);
+  const hill = useMemo(
+    () => (RAIL_RIDGE_ON ? joinRailRidge(mound, portal) : mound),
+    [mound, portal]
+  );
+  useEffect(() => () => void (RAIL_RIDGE_ON && hill.dispose()), [hill]);
+  const planting = RAIL_RIDGE_ON ? ridgePlanting(portal) : null;
   const sideGeometry = useMemo(() => createVictorianTunnelSideGeometry(length), [length]);
   useEffect(() => () => sideGeometry.dispose(), [sideGeometry]);
 
@@ -49796,20 +50901,30 @@ const RailwayTunnelMouth: React.FC<{
     >
       <mesh
         name="railway-tunnel-hill"
-        geometry={ROAD_TUNNEL_HILL}
-        material={ROAD_TUNNEL_EARTH_MATERIAL}
+        geometry={hill}
+        material={footed ? FOOTED_EARTH_MATERIAL : ROAD_TUNNEL_EARTH_MATERIAL}
         castShadow
         receiveShadow
       />
       <group name="railway-tunnel-oaks">
-        <InstancedTreeField trees={RAIL_TUNNEL_TREES} />
+        <InstancedTreeField trees={planting?.oaks ?? RAIL_TUNNEL_TREES} />
+        {RAIL_TUNNEL_DARK && <TreeStand trees={planting?.wood ?? RAIL_TUNNEL_WOOD} />}
       </group>
 
       {/* ===== BORE ===== */}
       {/* Soot-blackened barrel vault from the facade to the void cap. The
           hill's own 12.6 m core stays hidden behind the facade and outside
           this lining. The track and ballast run in along the alignment. */}
-      <group position={[0, 0, -length / 2]}>
+      {RAIL_TUNNEL_DARK && (
+        <mesh
+          name="railway-tunnel-dark-bore"
+          geometry={RAIL_TUNNEL_DARK.geometry}
+          material={RAIL_TUNNEL_DARK.lining}
+          receiveShadow
+          dispose={null}
+        />
+      )}
+      <group position={[0, 0, -length / 2]} visible={!RAIL_TUNNEL_DARK}>
         <mesh
           position={[0, 2.5, 0]}
           rotation={[Math.PI / 2, Math.PI / 2, 0]}
@@ -49844,6 +50959,7 @@ const RailwayTunnelMouth: React.FC<{
       <mesh
         name="railway-tunnel-void"
         position={[0, 3.3, -length + 0.08]}
+        visible={!RAIL_TUNNEL_DARK}
         material={RAIL_TUNNEL_VOID_MATERIAL}
         dispose={null}
         scale={[8.3, 6.7, 1]}
@@ -49874,9 +50990,29 @@ const RailwayTunnelMouth: React.FC<{
           />
         ))}
 
+        {/* Soot over the arch, on the brick and on the stone. */}
+        {RAIL_TUNNEL_DARK && (
+          <>
+            <mesh
+              geometry={RAIL_TUNNEL_DARK.soot}
+              material={RAIL_TUNNEL_DARK.sootMaterial}
+              receiveShadow
+              dispose={null}
+            />
+            <mesh
+              position={[0, tunnelHeight / 2 - 0.5, 0.65]}
+              geometry={RAIL_TUNNEL_DARK.arch}
+              material={RAIL_TUNNEL_DARK.archMaterial}
+              castShadow
+              receiveShadow
+              dispose={null}
+            />
+          </>
+        )}
         {/* Stone Archway Trim */}
         <mesh
           position={[0, tunnelHeight / 2 - 0.5, 0.65]}
+          visible={!RAIL_TUNNEL_DARK}
           material={RAIL_TUNNEL_STONE_MATERIAL}
           castShadow
           dispose={null}
@@ -50081,6 +51217,10 @@ const RailwayTunnelMouth: React.FC<{
         </group>
       </group>
       <RailwayPortalCraft />
+      <RailPortalWings
+        brick={RAIL_TUNNEL_PARAPET_BRICK_MATERIAL}
+        stone={RAIL_TUNNEL_STONE_MATERIAL}
+      />
     </group>
   );
 });
@@ -50861,16 +52001,24 @@ NorthRailwayPortalLinesideCraft.displayName = 'NorthRailwayPortalLinesideCraft';
  * ground grid, as the footpaths' do.
  */
 const RailwayRoad: React.FC = () => {
+  const whiteCentres = useArtSwitch('D16');
+  const walk = useArtSwitch('E9');
   const quality = useGraphicsStore((state) => state.graphics.quality);
   const { surface, aprons, white, yellow } = useMemo(() => {
+    // ART E9: the valley walk crosses this road a second time, at its mouth.
+    const crossings = walk
+      ? [LAKE_ROAD_CROSSING, railwayRoadCrossing(STATION_MOUTH_WALK)]
+      : [LAKE_ROAD_CROSSING];
     const segments = getTerrainGridSegments(quality);
     const ground = (x: number, z: number) => sampleTerrainGroundHeight(x, z, segments);
+    const paint = createRailwayRoadMarkings(crossings, [FARMHOUSE_NORTH_WALK_WORLD], ground);
     return {
       surface: createRailwayRoadSurface(ground),
-      aprons: createRailwayRoadAprons([LAKE_ROAD_CROSSING], ground),
-      ...createRailwayRoadMarkings([LAKE_ROAD_CROSSING], [FARMHOUSE_NORTH_WALK_WORLD], ground),
+      aprons: createRailwayRoadAprons(crossings, ground),
+      ...paint,
+      white: walk ? withValleyZebra(paint.white) : paint.white,
     };
-  }, [quality]);
+  }, [quality, walk]);
   useEffect(
     () => () => {
       surface.dispose();
@@ -50943,8 +52091,9 @@ const RailwayRoad: React.FC = () => {
         renderOrder={RENDER_ORDER.floorMarkings}
         receiveShadow
       >
+        {/* ART D16: ROAD_PAINT_YELLOW goes when D16 is on for good. */}
         <meshStandardMaterial
-          {...ROAD_PAINT_YELLOW}
+          {...(whiteCentres ? ROAD_PAINT_WHITE_CENTRE : ROAD_PAINT_YELLOW)}
           polygonOffset
           polygonOffsetFactor={POLYGON_OFFSET.carriagewayMarking.factor}
           polygonOffsetUnits={POLYGON_OFFSET.carriagewayMarking.units}
@@ -50991,6 +52140,10 @@ const StationAccess: React.FC = () => {
   );
 };
 
+/** ART D4: each arm lifts for its own lane and comes down behind the lorry. */
+const SHIPPING_ARMS = createGateArms('shipping', feedTankerAtGate);
+const RECEIVING_ARMS = createGateArms('receiving');
+
 /** Pivot height of a checkpoint boom: closed, it crosses a car's bonnet. */
 const BARRIER_ARM_HEIGHT = 1.05;
 
@@ -51003,7 +52156,25 @@ const CheckpointBarrier: React.FC<{
   label?: string;
   roadWidth?: number;
   checkpointType?: 'shipping' | 'receiving';
-}> = ({ position, rotation = 0, label = 'CHECKPOINT', roadWidth = 16, checkpointType }) => {
+  /** A vehicle besides the mill's own lorry that the boom opens for (ART D19). */
+  also?: () => { id: string; x: number; z: number } | undefined;
+  /** Each arm on its own, 0 down to 1 up, for its own lane (ART D4, `exterior/gateArms.ts`). */
+  arms?: (delta: number) => { in: number; out: number; lift: { in: boolean; out: boolean } };
+  /** The booth itself is drawn elsewhere, with a room in it (ART finYard, `exterior/gatehouse.ts`). */
+  boothElsewhere?: boolean;
+  /** So are the arms' posts, and the outbound signal's lens is here, from its arm's foot (`exterior/barrierHousing.ts`). */
+  signalAt?: readonly [number, number, number];
+}> = ({
+  position,
+  rotation = 0,
+  label = 'CHECKPOINT',
+  roadWidth = 16,
+  checkpointType,
+  also,
+  arms,
+  boothElsewhere = false,
+  signalAt,
+}) => {
   const checkpointRootRef = useRef<THREE.Group>(null);
   const barrierArmRef = useRef<THREE.Group>(null);
   const barrierArm2Ref = useRef<THREE.Group>(null);
@@ -51028,14 +52199,20 @@ const CheckpointBarrier: React.FC<{
       gateStateRef.current,
       checkpointPosition,
       positionRegistry.get(cabKey),
-      positionRegistry.get(trailerKey),
+      also?.() ?? positionRegistry.get(trailerKey),
       delta
     );
-    openRef.current = gateStateRef.current.open;
-    const targetAngle = openRef.current ? Math.PI / 2 : 0;
+    const lanes = arms?.(delta);
+    openRef.current = lanes ? lanes.lift.in || lanes.lift.out : gateStateRef.current.open;
+    const targetAngle = (lanes ? lanes.lift.in : openRef.current) ? Math.PI / 2 : 0;
     const safeDelta = Math.min(Math.max(delta, 0), 0.1);
 
-    if (barrierArmRef.current) {
+    if (lanes) {
+      if (barrierArmRef.current) barrierArmRef.current.rotation.z = (lanes.in * Math.PI) / 2;
+      if (barrierArm2Ref.current) barrierArm2Ref.current.rotation.z = (lanes.out * Math.PI) / 2;
+    }
+    // ART D4: goes when D4 is on for good (both arms together, by distance alone)
+    if (!lanes && barrierArmRef.current) {
       barrierArmRef.current.rotation.z = THREE.MathUtils.damp(
         barrierArmRef.current.rotation.z,
         targetAngle,
@@ -51043,7 +52220,7 @@ const CheckpointBarrier: React.FC<{
         safeDelta
       );
     }
-    if (barrierArm2Ref.current) {
+    if (!lanes && barrierArm2Ref.current) {
       barrierArm2Ref.current.rotation.z = THREE.MathUtils.damp(
         barrierArm2Ref.current.rotation.z,
         targetAngle,
@@ -51067,7 +52244,18 @@ const CheckpointBarrier: React.FC<{
       lightRef.current.color.setHex(signalColor);
     }
     if (light2Ref.current) {
-      light2Ref.current.color.setHex(signalColor);
+      const outMoving = lanes ? Math.abs(lanes.out - (lanes.lift.out ? 1 : 0)) > 0.03 : false;
+      light2Ref.current.color.setHex(
+        !lanes
+          ? signalColor
+          : outMoving
+            ? flash
+              ? 0xffb000
+              : 0x4a2600
+            : lanes.lift.out
+              ? 0x35d46f
+              : 0xef2929
+      );
     }
     if (checkpointRootRef.current) {
       checkpointRootRef.current.userData.gateOpen = openRef.current;
@@ -51136,71 +52324,76 @@ const CheckpointBarrier: React.FC<{
           <meshStandardMaterial color="#4b5563" roughness={0.8} />
         </mesh>
 
-        <GeneratedBoundary
-          fallback={
-            <>
-              {/* Main booth structure */}
-              <mesh position={[0, boothHeight / 2 + 0.3, 0]} castShadow receiveShadow>
-                <boxGeometry args={[boothWidth, boothHeight, boothDepth]} />
-                <meshStandardMaterial color="#f5f5f4" roughness={0.6} />
+        {/* ART finYard: goes when finYard is on for good */}
+        {!boothElsewhere && (
+          <>
+            <GeneratedBoundary
+              fallback={
+                <>
+                  {/* Main booth structure */}
+                  <mesh position={[0, boothHeight / 2 + 0.3, 0]} castShadow receiveShadow>
+                    <boxGeometry args={[boothWidth, boothHeight, boothDepth]} />
+                    <meshStandardMaterial color="#f5f5f4" roughness={0.6} />
+                  </mesh>
+
+                  {/* Booth roof */}
+                  <mesh position={[0, boothHeight + 0.5, 0]} castShadow>
+                    <boxGeometry args={[boothWidth + 0.8, 0.3, boothDepth + 0.8]} />
+                    <meshStandardMaterial color="#1f2937" roughness={0.5} />
+                  </mesh>
+                </>
+              }
+            >
+              <group position={[0, 0.3, 0]}>
+                <GeneratedModel asset="checkpointBooth" />
+              </group>
+            </GeneratedBoundary>
+
+            {/* Windows - front and back. Daylight glass, as on the offices
+                (APARTMENT_GLASS_SKY in GeneratedOfficeModel): the sky-tinted
+                #8aa4bb at low roughness, with the metalness down from 0.5 so the
+                reflections are no longer tinted saturated #87ceeb, which read as
+                flat teal. Literals, because checkpointFixture.test.tsx evaluates
+                this declaration with a fixed set of bindings. */}
+            {[boothDepth / 2 + 0.01, -boothDepth / 2 - 0.01].map((z, i) => (
+              <mesh key={`window-${i}`} position={[0, boothHeight / 2 + 0.8, z]}>
+                <planeGeometry args={[boothWidth - 0.6, 1.5]} />
+                <meshStandardMaterial
+                  color="#8aa4bb"
+                  transparent
+                  opacity={0.5}
+                  metalness={0.2}
+                  roughness={0.14}
+                  side={THREE.DoubleSide}
+                />
               </mesh>
+            ))}
 
-              {/* Booth roof */}
-              <mesh position={[0, boothHeight + 0.5, 0]} castShadow>
-                <boxGeometry args={[boothWidth + 0.8, 0.3, boothDepth + 0.8]} />
-                <meshStandardMaterial color="#1f2937" roughness={0.5} />
+            {/* Side windows. The -X wall carries the booth's door (z 0.35..1.35,
+                head 2.25 in the asset frame, D-036), so its pane stops at the jamb:
+                1.6 m, z -1.3..0.3, where the delivered booth paints its glazing. */}
+            {[
+              { x: boothWidth / 2 + 0.01, z: 0, width: boothDepth - 0.4 },
+              { x: -boothWidth / 2 - 0.01, z: -0.5, width: 1.6 },
+            ].map(({ x, z, width }, i) => (
+              <mesh
+                key={`side-window-${i}`}
+                position={[x, boothHeight / 2 + 0.8, z]}
+                rotation={[0, Math.PI / 2, 0]}
+              >
+                <planeGeometry args={[width, 1.5]} />
+                <meshStandardMaterial
+                  color="#8aa4bb"
+                  transparent
+                  opacity={0.5}
+                  metalness={0.2}
+                  roughness={0.14}
+                  side={THREE.DoubleSide}
+                />
               </mesh>
-            </>
-          }
-        >
-          <group position={[0, 0.3, 0]}>
-            <GeneratedModel asset="checkpointBooth" />
-          </group>
-        </GeneratedBoundary>
-
-        {/* Windows - front and back. Daylight glass, as on the offices
-            (APARTMENT_GLASS_SKY in GeneratedOfficeModel): the sky-tinted
-            #8aa4bb at low roughness, with the metalness down from 0.5 so the
-            reflections are no longer tinted saturated #87ceeb, which read as
-            flat teal. Literals, because checkpointFixture.test.tsx evaluates
-            this declaration with a fixed set of bindings. */}
-        {[boothDepth / 2 + 0.01, -boothDepth / 2 - 0.01].map((z, i) => (
-          <mesh key={`window-${i}`} position={[0, boothHeight / 2 + 0.8, z]}>
-            <planeGeometry args={[boothWidth - 0.6, 1.5]} />
-            <meshStandardMaterial
-              color="#8aa4bb"
-              transparent
-              opacity={0.5}
-              metalness={0.2}
-              roughness={0.14}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        ))}
-
-        {/* Side windows. The -X wall carries the booth's door (z 0.35..1.35,
-            head 2.25 in the asset frame, D-036), so its pane stops at the jamb:
-            1.6 m, z -1.3..0.3, where the delivered booth paints its glazing. */}
-        {[
-          { x: boothWidth / 2 + 0.01, z: 0, width: boothDepth - 0.4 },
-          { x: -boothWidth / 2 - 0.01, z: -0.5, width: 1.6 },
-        ].map(({ x, z, width }, i) => (
-          <mesh
-            key={`side-window-${i}`}
-            position={[x, boothHeight / 2 + 0.8, z]}
-            rotation={[0, Math.PI / 2, 0]}
-          >
-            <planeGeometry args={[width, 1.5]} />
-            <meshStandardMaterial
-              color="#8aa4bb"
-              transparent
-              opacity={0.5}
-              metalness={0.2}
-              roughness={0.14}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        ))}
+            ))}
+          </>
+        )}
 
         {/* Fixed uprights seat the sign on the roof without moving its lettering. */}
         {[-1.2, 1.2].map((x) => (
@@ -51243,41 +52436,45 @@ const CheckpointBarrier: React.FC<{
           stood on the -x edge with its arm over the outbound lane, as it
           would for traffic on the left. */}
       <group position={[roadWidth / 2 + 0.5, 0, 3]}>
-        {/* Bolted steel base plinth & concrete mounting pad */}
-        <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.72, 0.08, 0.72]} />
-          <meshStandardMaterial color="#64748b" roughness={0.86} metalness={0.02} />
-        </mesh>
-        <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.54, 0.14, 0.54]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
-        </mesh>
-        {/* Barrier post */}
-        <mesh position={[0, 1.5, 0]} castShadow>
-          <boxGeometry args={[0.4, 3, 0.4]} />
-          <meshStandardMaterial color="#dc2626" roughness={0.48} metalness={0.04} />
-        </mesh>
-        {/* Motor housing collar & recessed inspection door seam */}
-        <mesh position={[0, 0.92, 0.205]} castShadow>
-          <boxGeometry args={[0.28, 0.72, 0.02]} />
-          <meshStandardMaterial color="#b91c1c" roughness={0.52} metalness={0.04} />
-        </mesh>
-        <mesh position={[0, 2.98, 0]} castShadow>
-          <boxGeometry args={[0.48, 0.08, 0.48]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
-        </mesh>
-        {/* Warning light housing & overhead weather visor */}
-        <mesh position={[0, 3.2, 0]} castShadow>
-          <boxGeometry args={[0.5, 0.4, 0.5]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.08} />
-        </mesh>
-        <mesh position={[0, 3.43, 0.1]} castShadow>
-          <boxGeometry args={[0.54, 0.06, 0.42]} />
-          <meshStandardMaterial color="#111827" roughness={0.54} metalness={0.08} />
-        </mesh>
+        {!signalAt && (
+          <>
+            {/* Bolted steel base plinth & concrete mounting pad */}
+            <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.72, 0.08, 0.72]} />
+              <meshStandardMaterial color="#64748b" roughness={0.86} metalness={0.02} />
+            </mesh>
+            <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.54, 0.14, 0.54]} />
+              <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
+            </mesh>
+            {/* Barrier post */}
+            <mesh position={[0, 1.5, 0]} castShadow>
+              <boxGeometry args={[0.4, 3, 0.4]} />
+              <meshStandardMaterial color="#dc2626" roughness={0.48} metalness={0.04} />
+            </mesh>
+            {/* Motor housing collar & recessed inspection door seam */}
+            <mesh position={[0, 0.92, 0.205]} castShadow>
+              <boxGeometry args={[0.28, 0.72, 0.02]} />
+              <meshStandardMaterial color="#b91c1c" roughness={0.52} metalness={0.04} />
+            </mesh>
+            <mesh position={[0, 2.98, 0]} castShadow>
+              <boxGeometry args={[0.48, 0.08, 0.48]} />
+              <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
+            </mesh>
+            {/* Warning light housing & overhead weather visor */}
+            <mesh position={[0, 3.2, 0]} castShadow>
+              <boxGeometry args={[0.5, 0.4, 0.5]} />
+              <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.08} />
+            </mesh>
+            <mesh position={[0, 3.43, 0.1]} castShadow>
+              <boxGeometry args={[0.54, 0.06, 0.42]} />
+              <meshStandardMaterial color="#111827" roughness={0.54} metalness={0.08} />
+            </mesh>
+          </>
+        )}
         <mesh
           name="checkpoint-inbound-signal"
-          position={[0, 3.2, 0.26]}
+          position={signalAt ? [-signalAt[0], signalAt[1], -signalAt[2]] : [0, 3.2, 0.26]}
           userData={{ noStaticBatch: true, dynamic: true }}
         >
           <circleGeometry args={[0.15, 12]} />
@@ -51310,40 +52507,44 @@ const CheckpointBarrier: React.FC<{
       {/* ===== BARRIER 2 - OUTBOUND (z=-3), on the outbound lane's kerb =====
           Going out, traffic heads local +z, so its lane and kerb are -x. */}
       <group position={[-roadWidth / 2 - 0.5, 0, -3]}>
-        {/* Bolted steel base plinth & concrete mounting pad */}
-        <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.72, 0.08, 0.72]} />
-          <meshStandardMaterial color="#64748b" roughness={0.86} metalness={0.02} />
-        </mesh>
-        <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.54, 0.14, 0.54]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
-        </mesh>
-        {/* Barrier post */}
-        <mesh position={[0, 1.5, 0]} castShadow>
-          <boxGeometry args={[0.4, 3, 0.4]} />
-          <meshStandardMaterial color="#dc2626" roughness={0.48} metalness={0.04} />
-        </mesh>
-        <mesh position={[0, 0.92, -0.205]} castShadow>
-          <boxGeometry args={[0.28, 0.72, 0.02]} />
-          <meshStandardMaterial color="#b91c1c" roughness={0.52} metalness={0.04} />
-        </mesh>
-        <mesh position={[0, 2.98, 0]} castShadow>
-          <boxGeometry args={[0.48, 0.08, 0.48]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
-        </mesh>
-        {/* Warning light housing & overhead weather visor */}
-        <mesh position={[0, 3.2, 0]} castShadow>
-          <boxGeometry args={[0.5, 0.4, 0.5]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.08} />
-        </mesh>
-        <mesh position={[0, 3.43, -0.1]} castShadow>
-          <boxGeometry args={[0.54, 0.06, 0.42]} />
-          <meshStandardMaterial color="#111827" roughness={0.54} metalness={0.08} />
-        </mesh>
+        {!signalAt && (
+          <>
+            {/* Bolted steel base plinth & concrete mounting pad */}
+            <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.72, 0.08, 0.72]} />
+              <meshStandardMaterial color="#64748b" roughness={0.86} metalness={0.02} />
+            </mesh>
+            <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.54, 0.14, 0.54]} />
+              <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
+            </mesh>
+            {/* Barrier post */}
+            <mesh position={[0, 1.5, 0]} castShadow>
+              <boxGeometry args={[0.4, 3, 0.4]} />
+              <meshStandardMaterial color="#dc2626" roughness={0.48} metalness={0.04} />
+            </mesh>
+            <mesh position={[0, 0.92, -0.205]} castShadow>
+              <boxGeometry args={[0.28, 0.72, 0.02]} />
+              <meshStandardMaterial color="#b91c1c" roughness={0.52} metalness={0.04} />
+            </mesh>
+            <mesh position={[0, 2.98, 0]} castShadow>
+              <boxGeometry args={[0.48, 0.08, 0.48]} />
+              <meshStandardMaterial color="#1f2937" roughness={0.56} metalness={0.08} />
+            </mesh>
+            {/* Warning light housing & overhead weather visor */}
+            <mesh position={[0, 3.2, 0]} castShadow>
+              <boxGeometry args={[0.5, 0.4, 0.5]} />
+              <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.08} />
+            </mesh>
+            <mesh position={[0, 3.43, -0.1]} castShadow>
+              <boxGeometry args={[0.54, 0.06, 0.42]} />
+              <meshStandardMaterial color="#111827" roughness={0.54} metalness={0.08} />
+            </mesh>
+          </>
+        )}
         <mesh
           name="checkpoint-outbound-signal"
-          position={[0, 3.2, -0.26]}
+          position={signalAt ? [...signalAt] : [0, 3.2, -0.26]}
           rotation={[0, Math.PI, 0]}
           userData={{ noStaticBatch: true, dynamic: true }}
         >
@@ -51502,19 +52703,37 @@ function createCheckpointWindowMullionGeometry(): THREE.BufferGeometry {
   const lx = -boothWidth / 2 - 0.014;
   g.box([0.02, 0.22, 1.58], [lx, winY + 0.63, -0.5], blind);
 
+  // ART finYard: a booth with real openings takes the place of all of the above.
+  if (artOn('finYard')) {
+    g.parts.length = 0;
+    addGatehouse(g);
+  }
+
   // Compact roof HVAC condenser unit seated cleanly on the rear roof (y = 4.15..4.72),
   // clear of the central SHIPPING/RECEIVING sign mounts (z in [-0.25, +0.25]).
-  const hx = -0.75;
-  const hz = -1.08;
+  // ART endYard: up there it stood in front of the GATEHOUSE board, over its last three
+  // letters. It hangs on the back wall now, on brackets above the meter, its pipe to the eaves.
+  const onWall = artOn('endYard');
+  const hx = onWall ? -0.72 : -0.75;
+  const hy = onWall ? 2.32 : 4.48;
+  const hz = onWall ? -boothDepth / 2 - 0.31 : -1.08;
   for (const rz of [-0.24, 0.24] as const) {
-    g.box([0.92, 0.06, 0.08], [hx, 4.18, hz + rz], charcoal);
+    g.box([0.92, 0.06, 0.08], [hx, hy - 0.3, hz + rz], charcoal);
   }
-  g.box([0.88, 0.54, 0.56], [hx, 4.48, hz], hvacCream);
-  g.box([0.9, 0.04, 0.58], [hx, 4.76, hz], meterGrey);
+  if (onWall) {
+    for (const side of [-0.34, 0.34] as const) {
+      g.box([0.04, 0.05, 0.6], [hx + side, hy - 0.35, hz], charcoal);
+      g.box([0.04, 0.34, 0.03], [hx + side, hy - 0.5, -boothDepth / 2 - 0.02], charcoal);
+    }
+    g.box([0.05, 1.5, 0.05], [hx - 0.51, hy + 0.72, -boothDepth / 2 - 0.03], meterGrey);
+    g.box([0.1, 0.05, 0.05], [hx - 0.46, hy, -boothDepth / 2 - 0.03], meterGrey);
+  }
+  g.box([0.88, 0.54, 0.56], [hx, hy, hz], hvacCream);
+  g.box([0.9, 0.04, 0.58], [hx, hy + 0.28, hz], meterGrey);
   g.add(
     new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14)
       .rotateX(Math.PI / 2)
-      .translate(hx - 0.16, 4.48, hz - 0.29),
+      .translate(hx - 0.16, hy, hz - 0.29),
     hvacGrille
   );
 
@@ -51581,6 +52800,9 @@ const CHECKPOINT_BOOTH_WARM_GLASS_MATERIAL = new THREE.MeshStandardMaterial({
   polygonOffsetUnits: POLYGON_OFFSET.standard.units,
 });
 
+/** The booms turn on a cabinet, in place of the red posts D14 painted a line and a badge on. */
+const BARRIER_HOUSED = artOn('D14') && artOn('finYard');
+
 const CheckpointBoothDuskWarmth: React.FC<{
   position: [number, number, number];
   rotation?: number;
@@ -51597,7 +52819,7 @@ const CheckpointBoothDuskWarmth: React.FC<{
     CHECKPOINT_BOOTH_WARM_GLASS_MATERIAL.opacity = level * 0.5;
     CHECKPOINT_BOOTH_WARM_GLASS_MATERIAL.emissiveIntensity = level * 0.58;
     if (glowGroupRef.current) {
-      glowGroupRef.current.visible = level > 0.01;
+      glowGroupRef.current.visible = level > 0.01 && !artOn('finYard');
     }
   });
 
@@ -51608,7 +52830,26 @@ const CheckpointBoothDuskWarmth: React.FC<{
       rotation={[0, rotation, 0]}
       userData={{ noStaticBatch: true }}
     >
+      {BARRIER_HOUSED ? (
+        <>
+          <Painted
+            make={barrierHousingGeometry}
+            position={[roadWidth / 2 + 0.5, 0, 3]}
+            rotation={[0, Math.PI, 0]}
+          />
+          <Painted make={barrierHousingGeometry} position={[-roadWidth / 2 - 0.5, 0, -3]} />
+        </>
+      ) : (
+        artOn('D14') && (
+          <>
+            <BarrierLivery position={[roadWidth / 2 + 0.5, 0, 3]} />
+            <BarrierLivery position={[-roadWidth / 2 - 0.5, 0, -3]} />
+          </>
+        )
+      )}
       <group position={[-boothOffset, 0, 0]}>
+        {/* ART D14: over the booth's blue board, which goes when D14 is on for good. */}
+        {artOn('D14') && <MillSign sign={GATE_SIGN} position={[0, boothHeight + 1.4, 0]} />}
         {/* Architectural window mullions & upper blind headers */}
         <mesh
           geometry={CHECKPOINT_WINDOW_MULLION_GEOMETRY}
@@ -51618,7 +52859,9 @@ const CheckpointBoothDuskWarmth: React.FC<{
           dispose={null}
         />
 
+        {artOn('finYard') && <GatehouseRoom />}
         {/* Dusk/night warm interior office glow seated 5 mm behind exterior booth glazing */}
+        {/* ART finYard: goes when finYard is on for good */}
         <group ref={glowGroupRef} visible={false}>
           {[boothDepth / 2 + 0.005, -boothDepth / 2 - 0.005].map((z, i) => (
             <mesh
@@ -51649,6 +52892,7 @@ const CheckpointBoothDuskWarmth: React.FC<{
         <mesh
           geometry={CHECKPOINT_SIGN_HOOD_GEOMETRY}
           material={CHECKPOINT_SIGN_HOOD_MATERIAL}
+          position={[0, artOn('D14') ? GATE_SIGN_RAISE : 0, 0]}
           castShadow
           receiveShadow
           dispose={null}
@@ -51656,7 +52900,7 @@ const CheckpointBoothDuskWarmth: React.FC<{
         {[-0.2, 0.2].map((z, i) => (
           <mesh
             key={`sign-lens-${i}`}
-            position={[0, 5.1, z]}
+            position={[0, 5.1 + (artOn('D14') ? GATE_SIGN_RAISE : 0), z]}
             geometry={CHECKPOINT_SIGN_LENS_GEOMETRY}
             material={EXTERIOR_LAMP_LENS_MATERIAL}
             dispose={null}
@@ -51820,7 +53064,7 @@ const FACTORY_ROOT_MATERIALS = {
     envMapIntensity: 1.08,
   }),
   safetyYellow: new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.64 }),
-  brandTeal: new THREE.MeshStandardMaterial({ color: '#173c45', roughness: 0.7 }),
+  brandTeal: new THREE.MeshStandardMaterial({ color: yardBlue('#173c45'), roughness: 0.7 }),
   frameDark: new THREE.MeshStandardMaterial({ color: '#374151', roughness: 0.6, metalness: 0.3 }),
   exitRedSoft: new THREE.MeshStandardMaterial({
     color: '#dc2626',
@@ -51908,6 +53152,7 @@ const FACTORY_ROOT_MATERIALS = {
     metalness: 0.4,
   }),
   gatePostCap: new THREE.MeshStandardMaterial({ color: '#37474f', roughness: 0.4, metalness: 0.5 }),
+  // ART D16: goes when D16 is on for good, with ROAD_PAINT_YELLOW.
   roadPaintYellowOverlay: new THREE.MeshStandardMaterial({
     ...ROAD_PAINT_YELLOW,
     polygonOffset: true,
@@ -51916,10 +53161,19 @@ const FACTORY_ROOT_MATERIALS = {
   }),
   outbuildingBlueGrey: new THREE.MeshStandardMaterial({ color: '#607d8b', ...OUTBUILDING_SURFACE }),
   outbuildingSlate: new THREE.MeshStandardMaterial({ color: '#455a64', ...OUTBUILDING_SURFACE }),
-  brandTealPlaque: new THREE.MeshStandardMaterial({ color: '#173c45', roughness: 0.74 }),
+  brandTealPlaque: new THREE.MeshStandardMaterial({
+    color: yardBlue('#173c45'),
+    roughness: 0.74,
+  }),
   outbuildingBrown: new THREE.MeshStandardMaterial({ color: '#6d4c41', ...OUTBUILDING_SURFACE }),
   roadPaintWhiteOverlay: new THREE.MeshStandardMaterial({
     ...ROAD_PAINT_WHITE,
+    polygonOffset: true,
+    polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
+    polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
+  }),
+  roadPaintWhiteCentre: new THREE.MeshStandardMaterial({
+    ...ROAD_PAINT_WHITE_CENTRE,
     polygonOffset: true,
     polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
     polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
@@ -51934,7 +53188,28 @@ const FACTORY_ROOT_GEOS = {
   sphere: new THREE.SphereGeometry(0.25, 8, 8),
 };
 
+/** Centre dashes of each valley road, from the yard: up to the raised road of
+ * the tunnel, which carries on with its own (A9), or on under it. */
+const ROAD_DASHES = artOn('A9') ? 9 : 17;
+
 export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShell = true }) => {
+  // White, as on British and Dutch roads, in the edge lines' own worn paint (D16).
+  const valleyWalk = useArtSwitch('E9');
+  const frontDashes = Array.from({ length: ROAD_DASHES }, (_, i) => i).filter(
+    (i) => !valleyWalk || Math.abs(120 + i * 10 - VALLEY_ZEBRA.z) > 4
+  );
+  const roadCentrePaint = useArtSwitch('D16')
+    ? FACTORY_ROOT_MATERIALS.roadPaintWhiteCentre
+    : FACTORY_ROOT_MATERIALS.roadPaintYellowOverlay;
+  // People at work in the front yard and traffic on the valley's roads (D7).
+  const yardLife = useArtSwitch('D7');
+  // The bran bin over its lane, and the tanker that fetches from it (D19).
+  const feedTanker = useArtSwitch('D19');
+  // The farm's share of it: the chute on the east side, its tractor and trailer (B24).
+  const branForFarm = useArtSwitch('B24');
+  const ownArms = useArtSwitch('D4');
+  const atTheirWork = useArtSwitch('C10');
+  const welcomer = useArtSwitch('C16');
   const realCrossingLights = useGraphicsStore(
     (state) =>
       state.graphics.quality !== 'low' &&
@@ -53218,11 +54493,22 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       {/* ========== PERIMETER FENCE ========== */}
       {/* Fence around property - with gate openings for truck access */}
       {/* Shipping road at x=20 (width 16, spans x=12-28), Receiving road at x=-20 (spans x=-28 to -12) */}
-      <group>
+      <PerimeterFence>
         {/* Front fence (Z+) - left section (ends before receiving road area) */}
         <FenceSection start={[-95, 0, 85]} end={[-32, 0, 85]} />
         {/* Front fence - right section (starts after shipping road area) */}
-        <FenceSection start={[32, 0, 85]} end={[95, 0, 85]} />
+        {branForFarm ? (
+          // Either side of the farm's field gate (B24).
+          ([32, FIELD_GATE.to] as const).map((from) => (
+            <FenceSection
+              key={from}
+              start={[from, 0, 85]}
+              end={[from === 32 ? FIELD_GATE.from : 95, 0, 85]}
+            />
+          ))
+        ) : (
+          <FenceSection start={[32, 0, 85]} end={[95, 0, 85]} />
+        )}
 
         {/* Back fence (Z-) - left section (ends before receiving road area) */}
         <FenceSection start={[-95, 0, -85]} end={[-32, 0, -85]} />
@@ -53279,7 +54565,7 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
             />
           </group>
         ))}
-      </group>
+      </PerimeterFence>
 
       {/* ========== GROUND PLANE EXTENSION ========== */}
       {/* DISABLED: Now handled by unified TerrainGround system above */}
@@ -53293,15 +54579,16 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       ))}
       <group position={[20, 0, 195]}>
         {/* Road surface - DISABLED: handled by TerrainGround */}
-        {/* Center dashed line - yellow */}
-        {Array.from({ length: 17 }).map((_, i) => (
+        {/* Centre dashes: roadCentrePaint */}
+        {/* ART E9: the walk's zebra lies where the sixth dash was. */}
+        {frontDashes.map((i) => (
           <mesh
             key={`front-dash-${i}`}
             position={[0, EXTERIOR_LAYERS.groundOverlay, -75 + i * 10]}
             rotation={[-Math.PI / 2, 0, 0]}
             renderOrder={RENDER_ORDER.floorMarkings}
             receiveShadow
-            material={FACTORY_ROOT_MATERIALS.roadPaintYellowOverlay}
+            material={roadCentrePaint}
             dispose={null}
             scale={[0.25, 5, 1]}
             geometry={FACTORY_ROOT_GEOS.plane}
@@ -53314,15 +54601,15 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       <group position={[-20, 0, -195]}>
         {/* Road surface - DISABLED: handled by TerrainGround */}
         {/* Edge lines: VALLEY_ROAD_EDGE_LINES, above. */}
-        {/* Center dashed line - yellow */}
-        {Array.from({ length: 17 }).map((_, i) => (
+        {/* Centre dashes: roadCentrePaint */}
+        {Array.from({ length: ROAD_DASHES }).map((_, i) => (
           <mesh
             key={`back-dash-${i}`}
-            position={[0, EXTERIOR_LAYERS.groundOverlay, -75 + i * 10]}
+            position={[0, EXTERIOR_LAYERS.groundOverlay, 85 - i * 10]}
             rotation={[-Math.PI / 2, 0, 0]}
             renderOrder={RENDER_ORDER.floorMarkings}
             receiveShadow
-            material={FACTORY_ROOT_MATERIALS.roadPaintYellowOverlay}
+            material={roadCentrePaint}
             dispose={null}
             scale={[0.25, 5, 1]}
             geometry={FACTORY_ROOT_GEOS.plane}
@@ -53343,6 +54630,10 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
         rotation={0}
         label="SHIPPING"
         checkpointType="shipping"
+        also={feedTanker ? feedTankerAtGate : undefined}
+        arms={ownArms ? SHIPPING_ARMS : undefined}
+        boothElsewhere={artOn('finYard')}
+        signalAt={BARRIER_HOUSED ? BARRIER_SIGNAL : undefined}
       />
       <CheckpointBoothDuskWarmth position={[20, 0, 110]} rotation={0} />
 
@@ -53352,6 +54643,9 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
         rotation={Math.PI}
         label="RECEIVING"
         checkpointType="receiving"
+        arms={ownArms ? RECEIVING_ARMS : undefined}
+        boothElsewhere={artOn('finYard')}
+        signalAt={BARRIER_HOUSED ? BARRIER_SIGNAL : undefined}
       />
       <CheckpointBoothDuskWarmth position={[-20, 0, -110]} rotation={Math.PI} />
 
@@ -53403,6 +54697,7 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       <SmallOffice position={[-45, 0, 110]} size={[14, 7, 10]} rotation={0} />
       <GroundBlob position={[-45, 110]} scale={19} scaleZ={15} />
 
+      {artOn('endYard') && artOn('finYard') && <OfficeWindowLight />}
       {/* Security/visitor office - near front gate */}
       <group position={[-25, 0, 115]}>
         <GroundBlob position={[0, 0]} scale={9.5} scaleZ={8.5} />
@@ -53467,7 +54762,8 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
 
       {/* ========== STREET LAMPS ========== */}
       {[
-        [-50, 80],
+        // ART endView: in the planted strip, clear of the lorry that waits behind it.
+        artOn('endView') ? [-48.4, 80.4] : [-50, 80],
         [50, 80],
         [-50, -80],
         [50, -80],
@@ -53628,6 +54924,9 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       <CanalQuayPromenadeCraft />
       {SHOW_EXTENDED_WAYSIDES && <CanalWestBankPromenadeCraft />}
       <RailwayTrain />
+      <VillageChimneySmoke />
+      <DawnMist />
+      <HourFlocks />
       {/* The forecourt between the car park kerb and the booking hall. */}
       <Hardstanding
         position={[
@@ -53680,15 +54979,41 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
 
       {/* A few extra parked cars near the gas station for variety, on a layby
           rather than in the field they were standing in. */}
-      <Hardstanding position={[-70, 0, 125.5]} size={[17, 7]} />
-      <CuteCar
-        position={[-75, 0, 125]}
-        rotation={Math.PI * 0.9}
-        color="#3b82f6"
-        style="hatchback"
+      <Hardstanding
+        position={[STATION_LAYBY.x, 0, STATION_LAYBY.z]}
+        size={[STATION_LAYBY.width, STATION_LAYBY.depth]}
       />
-      <CuteCar position={[-70, 0, 125]} rotation={Math.PI * 1.1} color="#f59e0b" style="sedan" />
-      <CuteCar position={[-65, 0, 126]} rotation={Math.PI} color="#22c55e" style="suv" />
+      {artOn('D9') && (
+        <mesh
+          name="layby-kerb"
+          geometry={laybyKerb()}
+          material={laybyKerbMaterial()}
+          receiveShadow
+          dispose={null}
+        />
+      )}
+      {artOn('D9') ? (
+        <React.Suspense fallback={null}>
+          <ParkedCars cars={LAYBY_CARS} name="layby-cars" />
+        </React.Suspense>
+      ) : (
+        // ART D9: goes when D9 is on for good
+        <>
+          <CuteCar
+            position={[-75, 0, 125]}
+            rotation={Math.PI * 0.9}
+            color="#3b82f6"
+            style="hatchback"
+          />
+          <CuteCar
+            position={[-70, 0, 125]}
+            rotation={Math.PI * 1.1}
+            color="#f59e0b"
+            style="sedan"
+          />
+          <CuteCar position={[-65, 0, 126]} rotation={Math.PI} color="#22c55e" style="suv" />
+        </>
+      )}
 
       {/* ========== NISSEN HUTS ========== */}
       {/* Storage hut near back fence */}
@@ -53743,7 +55068,7 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
 
       {/* Instanced trees and benches for draw call optimization (~48 -> 7 draw calls) */}
       <SimpleTreeInstances trees={MAIN_EXTERIOR_TREES} />
-      <ParkBenchInstances benches={MAIN_EXTERIOR_BENCHES} />
+      <ParkBenchInstances benches={MAIN_EXTERIOR_BENCHES} old={artOn('E16')} />
 
       {/* Second parkland area - back left (trees/benches use instanced versions) */}
       {/* Moved further from riverbank (was z=-110, now z=-90) */}
@@ -53763,11 +55088,46 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       <Canal {...SITE_LAYOUT.exteriorFeatures.canal} />
 
       {/* Cute English narrowboat moored on the canal */}
-      <CanalBoat position={[...CANAL_BOAT_BERTH.position]} rotation={0} />
+      {/* ART E8: the moored boat and, below, the shut gate go when E8 is on for good. */}
+      {CANAL_LOCK_ON ? (
+        <CanalLockWorks
+          craft={CANAL_LOCK_STONE_MATERIAL}
+          bow={CANAL_BOW_POSITION}
+          water={
+            <UnifiedWaterSurfaceMaterial
+              body
+              mirror
+              kind="canal"
+              opacity={0.9}
+              crossOnly
+              canalMouth
+              canalSail
+              bankRadii={[5.5, 109]}
+            />
+          }
+        >
+          {/* ART E8boat: the old boat goes when E8boat is on for good. */}
+          {CANAL_BOAT_BUILT ? (
+            <WorkingNarrowboat lamp={trackCanalBow} />
+          ) : (
+            <CanalBoat position={[0, 0, 0]} rotation={0} />
+          )}
+        </CanalLockWorks>
+      ) : (
+        <CanalBoat position={[...CANAL_BOAT_BERTH.position]} rotation={0} />
+      )}
+      {CANAL_BOAT_BUILT && (
+        <>
+          <CanalCargo />
+          <React.Suspense fallback={null}>
+            <CanalCrew />
+          </React.Suspense>
+        </>
+      )}
       <CanalWharfBerthCraft />
 
       {/* Canal Lock Gate - controls water level for barge access */}
-      <LockGate position={[-145, 0, 50]} width={10} rotation={0} />
+      {!CANAL_LOCK_ON && <LockGate position={[-145, 0, 50]} width={10} rotation={0} />}
       <CanalLocksideCraft />
       {SHOW_EXTENDED_WAYSIDES && <CanalSouthTowpathCraft />}
 
@@ -53791,6 +55151,7 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
         size={[...SITE_LAYOUT.exteriorFeatures.lake.size]}
       />
       <ParklandLakePierCraft />
+      <Fowl />
       {SHOW_EXTENDED_WAYSIDES && (
         <>
           <ParklandLakeNorthShoreCraft />
@@ -53863,14 +55224,7 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
 
       {/* The elevator feeds the same five bins used by the production model. */}
       <GrainElevator position={[...SITE_LAYOUT.bulkStorage.elevator.position]} />
-      <ConveyorBridge
-        start={[...BULK_STORAGE_GALLERY.head]}
-        end={[...BULK_STORAGE_GALLERY.nearBin]}
-      />
-      <ConveyorBridge
-        start={[...BULK_STORAGE_GALLERY.nearBin]}
-        end={[...BULK_STORAGE_GALLERY.farBin]}
-      />
+      <BulkGalleries />
 
       {/* Utility compounds use the site-layout anchors as their sole placement
           authority, including containment, access control and safety clearance. */}
@@ -54001,18 +55355,24 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       <InfoSign position={[-156.9, 0, 85]} text="CANAL" rotation={Math.PI / 2} />
       <InfoSign position={[95, 0, 115]} text="LAKE" rotation={Math.PI / 2} />
       <InfoSign position={[10, 0, -110]} text="RIVER" rotation={0} />
-      <InfoSign position={[-134.6, 0, -45]} text="DOCK" rotation={-Math.PI / 2} />
+      <InfoSign
+        position={[artOn('E16') ? -134.42 : -134.6, 0, -45]}
+        text="DOCK"
+        rotation={-Math.PI / 2}
+      />
 
       {/* Picnic area by the lake */}
-      <PicnicTable position={[145, 0, 105]} rotation={Math.PI / 6} />
+      <PicnicTable position={LINESIDE.table} rotation={LINESIDE.fenced ? 0.08 : Math.PI / 6} />
       <PicnicTable position={[150, 0, 130]} rotation={-Math.PI / 4} />
-      <WasteBin position={[148, 0, 118]} />
+      {/* endHills: it stood by itself out on the lawn; now where the tables' way leaves the path. */}
+      <WasteBin position={RAIL_RIDGE_ON ? [146.1, 0, 125.4] : [148, 0, 118]} />
 
       {/* Picnic area by canal, on the open bank north of the bin. At
           (-160, 60) it stood on Pearl Cottage's front-garden paving, behind
           the garden hedge, where the walk could not reach it. */}
       <PicnicTable position={[-161.5, 0, 77]} rotation={Math.PI / 2} />
       <WasteBin position={[-158, 0, 70]} />
+      {artOn('E16') && <GroundBlob position={[-158.4, 71.6]} scale={1.5} scaleZ={2.1} />}
 
       {/* Benches along paths - now rendered via instanced components above */}
 
@@ -54030,7 +55390,22 @@ export const FactoryExterior: React.FC<FactoryExteriorProps> = ({ showFactoryShe
       ))}
       <RiverbankHedge />
 
+      {yardLife && <YardLife />}
+      {feedTanker && <FeedTankerYard />}
+      {branForFarm && <BranTractorYard />}
+      {atTheirWork && (
+        <React.Suspense fallback={null}>
+          <AtTheirWork />
+        </React.Suspense>
+      )}
+      {welcomer && (
+        <React.Suspense fallback={null}>
+          <Welcomer />
+        </React.Suspense>
+      )}
+
       {/* Trees along waterways, by river, and by lake - now rendered via instanced components above */}
+      <PlantedBeds />
     </group>
   );
 };

@@ -25,7 +25,7 @@ export const incidentHistoryPanelMessages = defineMessages({
     filterEmergency: 'Emergência',
     filterNearMiss: 'Quase acidente',
     filterStop: 'Parada',
-    filterEvasion: 'Desvio',
+    filterEvasion: 'Manobra evasiva',
     showingLatest: 'Mostrando as 20 mais recentes de {total}',
     confirmClear: 'Confirmar limpeza?',
     cancel: 'Cancelar',

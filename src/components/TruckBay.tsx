@@ -12,13 +12,22 @@ import { DockYardDressing } from './truckbay/DockYardDressing';
 import {
   PARKED_TRAILER_HALF,
   TRAILER_DROP_YARD,
+  SHIPPING_STAGING_LETTERING,
   TRUCK_STAGING_LETTERING,
   YARD_LABEL_GATE,
   yardLabelDistance,
 } from './truckbay/dockYardDressingLayout';
 import { YardWearMarks } from './truckbay/YardWearMarks';
-import { SECTIONAL_DOOR_MATERIAL, buildSectionalDoorGeometry } from './truckbay/sectionalDoor';
-import { paintLineMask, paintLineQuad, THIN_PAINT_LIMIT } from './truckbay/paintLine';
+import { YardGround } from './truckbay/YardGround';
+import { GroundFine } from './truckbay/GroundFine';
+import { SECTIONAL_LEAF_MATERIAL, buildSectionalDoorGeometry } from './truckbay/sectionalDoor';
+import {
+  paintLineMask,
+  paintLineQuad,
+  THIN_PAINT_LIMIT,
+  wornPaintLineMask,
+  wornPaintPlane,
+} from './truckbay/paintLine';
 import { GeneratedGeometrySurface } from './models/GeneratedGeometrySurface';
 import { GeneratedBoundary, GeneratedModel } from './models/GeneratedModel';
 import { applyVillageWindows } from './models/GeneratedOfficeModel';
@@ -26,7 +35,7 @@ import React, { useRef, useEffect, useId, useLayoutEffect, useMemo, useState } f
 import { useFrame } from '@react-three/fiber';
 import { SceneText } from './shared/SceneText';
 import * as THREE from 'three';
-import { audioManager } from '../utils/audioManager';
+import { audioManager as millAudio } from '../utils/audioManager';
 import { applyWorldSurface } from '../utils/worldSurface';
 import { shouldRunThisFrame } from '../utils/frameThrottle';
 import { useAudioInitialized } from '../hooks/useAudioState';
@@ -77,16 +86,51 @@ import {
 import { positionRegistry } from '../utils/positionRegistry';
 import {
   OptimizedTruckVisual,
+  PARKED_TRAILER_KIT,
   ParkedTrailers,
   TRUCK_WHEEL_RADIUS,
   type ParkedTrailerPlacement,
 } from './truckbay/OptimizedTruckBay';
 import { getRuntimeMode } from '../runtime/runtimeMode';
+import { artOn } from '../runtime/artSwitches';
+import { signBackGeometry, WHEEL_CHOCK_SPOTS } from './truckbay/wheelChocks';
+import { DistanceLod } from './performance/DistanceLod';
+import { yardBlue } from '../utils/yardLivery';
+import { useArtSwitch } from '../runtime/useArtSwitch';
+import { MILL_LIVERY } from '../constants/millLivery';
+import { BinLivery, GarageBody, MillSign, ScaleHutLivery } from './truckbay/MillSign';
+import { DOCK_SIGN, DROP_YARD_SIGN, GARAGE_SIGN, HUB_SIGN } from './truckbay/millSignList';
+import { DockRoofSign } from './truckbay/DockRoofSign';
+import { DieselShelterRoof, KeypadPost, TyreCheck } from './truckbay/YardStations';
+import { BALER_LABEL_AT, YardCompactor } from './truckbay/YardCompactor';
+import { BALER_PAD_HEIGHT } from './truckbay/yardCompactorPad';
+import { createHutGlass } from './truckbay/hutWindowCraft';
+import { HUT_DOOR_PANE, HUT_HATCH_PANE } from './truckbay/hutFront';
+import { DockFittings } from './truckbay/DockFittings';
+import { YardShunt } from './truckbay/YardTractor';
+import { MillTruckWash } from './truckbay/MillTruckWash';
+import { WASH_SCALE_SHIFT_Z } from '../constants/truckWashLayout';
+import { DOCK_MIRROR, WALL_STATUS_LAMPS, floodHeads, manifestAt } from './truckbay/dockIronwork';
+import { DOCK_NOW, readDockMotion } from './truckbay/dockServiceMotion';
+import { easeDockDoors } from './truckbay/dockDoorEye';
+import { GrainIntake } from './truckbay/GrainIntake';
+import { clearOfGrate } from './truckbay/grainIntakeParts';
+import { GrainLorryFar } from './truckbay/GrainLorry';
+import { GRAIN_INTAKE_NOW, showGrainIntake, shownVisit } from './truckbay/grainTipMotion';
+import { DockPlate, DockShutter } from './truckbay/DockShutter';
+import {
+  drawnLorrySpeed,
+  heardPhase,
+  LORRY_NOW,
+  manualForkliftBeforeDrawnLorry,
+  seeLorry,
+} from './truckbay/lorryNow';
 import {
   registerReplayParticipant,
   isWorkplaceReplayRestoring,
 } from '../simulation/workplaceReplayRuntime';
 import { toSimulationMinutes } from '../simulation/simulationClock';
+import { GOOD_SHIFT_ON, soundsTwoNotes, stepDockThanks } from '../simulation/goodShift/dockThanks';
 import {
   APRON_CONCRETE_SURFACE,
   ROAD_TARMAC_SURFACE,
@@ -100,11 +144,13 @@ import {
   DOCK_FACADE_TRIM,
   DOCK_FLOOD_HEADS,
   DOCK_FLOOD_POOLS,
+  TIP_LAMPS,
   DOCK_FLOOR_MARKINGS,
   DOCK_GUIDE_LINES,
   DOCK_KEEP_CLEAR,
   DOCK_KEEP_CLEAR_OUTLINE,
   DOCK_LASER_PROJECTOR_U,
+  DOCK_PLAIN_MARKINGS,
   DOCK_PAINT,
   DOCK_STOP_BAR,
   DOCK_BUMPER_BLOCKS,
@@ -120,7 +166,9 @@ import {
   type ShelterPart,
   YARD_MAST,
 } from './truckbay/dockApronLayout';
+import { WEST_MASTS } from './truckbay/frontMasts';
 import { DOCK_DECK, DOCK_FORKLIFT_ID, dockForkliftHoldsTruck } from '../constants/dockLoading';
+import { Garage } from './truckbay/garage/Garage';
 import { maintenanceBayDressing, type BayPartKind } from './truckbay/maintenanceBayDressing';
 import {
   EXTERIOR_LAMP_LENS_MATERIAL,
@@ -128,6 +176,7 @@ import {
   ExteriorPointLight,
   ExteriorDownlight,
 } from './exterior/ExteriorLighting';
+import { countValleyLamps } from './exterior/ValleyLamps';
 // Import animation system functions and TruckAnimationManager
 import {
   TruckAnimationManager,
@@ -209,11 +258,28 @@ const DockFacadeSign: React.FC<{
   title: string;
   subtitle: string;
   subtitleColor: string;
-}> = ({ dock, title, subtitle, subtitleColor }) => {
+  /** Screwed to the dock wall (B14) instead of standing on the door frame. */
+  onWall?: boolean;
+  /** Lettered on the back as well, for the hall (A15dock). */
+  lettersBehind?: boolean;
+}> = ({ dock, title, subtitle, subtitleColor, onWall = false, lettersBehind = false }) => {
   const board = DOCK_FACADE_BOARD;
   const height = board.top - board.bottom;
+  // ART D14: the board below goes, with its two materials' colours, when D14 is on for good.
+  // The name stands on the truck canopy's edge, where the whole yard can read it.
+  if (artOn('endYard') && artOn('D14') && onWall) return <DockRoofSign dock={dock} />;
+  if (artOn('D14'))
+    return (
+      <group name={`dock-facade-sign-${dock}`} position={onWall ? DOCK_SIGN_TO_WALL : [0, 0, 0]}>
+        <MillSign
+          castShadow={false}
+          sign={DOCK_SIGN[dock][lettersBehind ? 'both' : 'yard']}
+          position={[0, board.bottom + height / 2, board.z]}
+        />
+      </group>
+    );
   return (
-    <group name={`dock-facade-sign-${dock}`}>
+    <group name={`dock-facade-sign-${dock}`} position={onWall ? DOCK_SIGN_TO_WALL : [0, 0, 0]}>
       <mesh
         position={[0, board.bottom + height / 2, board.z]}
         material={DOCK_FACADE_BOARD_MATERIAL}
@@ -224,7 +290,7 @@ const DockFacadeSign: React.FC<{
       </mesh>
       {/* Two posts off the door frame's head carry the board above the truck
           canopy's sight line (`DOCK_FACADE_POSTS`). */}
-      {DOCK_FACADE_POSTS.xs.map((x) => (
+      {(onWall ? [] : DOCK_FACADE_POSTS.xs).map((x) => (
         <mesh
           key={x}
           position={[
@@ -276,9 +342,50 @@ const DockFacadeSign: React.FC<{
       >
         {subtitle}
       </Text>
+      {lettersBehind &&
+        (['title', 'subtitle'] as const).map((line) => (
+          <Text
+            key={line}
+            material={DOCK_FACADE_TEXT_MATERIAL}
+            position={[0, DOCK_FACADE_LINES[line].y, 2 * DOCK_FACADE_BOARD.z - DOCK_FACADE_LINES.z]}
+            rotation={[0, Math.PI, 0]}
+            fontSize={DOCK_FACADE_LINES[line].fontSize}
+            color={line === 'title' ? '#ffffff' : subtitleColor}
+            anchorX="center"
+            anchorY="middle"
+          >
+            {line === 'title' ? title : subtitle}
+          </Text>
+        ))}
     </group>
   );
 };
+
+/** From the door frame's head to the yard face of the dock wall, under the canopy's edge (B14). */
+const DOCK_SIGN_TO_WALL = [0, -1.15, 0.33] as const;
+
+/** The words under each dock mirror, on the plate its fittings carry (A15dock). */
+const DockMirrorLabels: React.FC = () => (
+  <>
+    {[-1, 1].map((side) => (
+      <group
+        key={side}
+        position={[side * DOCK_MIRROR.headX, DOCK_MIRROR.y, DOCK_MIRROR.u]}
+        rotation={[0, -side * DOCK_MIRROR.turn, 0]}
+      >
+        <Text
+          position={[0, -DOCK_MIRROR.radius - 0.14, 0.009 + SURFACE_LAYERS.label]}
+          fontSize={0.05}
+          color="#1f2937"
+          anchorX="center"
+          anchorY="middle"
+        >
+          CHECK FOR FORKLIFTS
+        </Text>
+      </group>
+    ))}
+  </>
+);
 
 const SHIPPING_YARD_ORIGIN_Z = 50;
 // Yard-space position of each guard shack's porch light: the shack's local
@@ -312,11 +419,18 @@ export const WORKSHOP_GLAZING = new THREE.MeshStandardMaterial({
   metalness: 0.42,
 });
 applyVillageWindows(WORKSHOP_GLAZING, undefined, false, 'pane');
+/** Art B10: the telemetry hut's two panes; their frames are in `FactoryExterior`'s craft. */
+const HUT_GLASS = artOn('B10')
+  ? createHutGlass(artOn('finYard') ? [HUT_DOOR_PANE, HUT_HATCH_PANE] : [])
+  : null;
+const MODELLED_BALER = artOn('B10');
 const TRAILER_DROP_YARD_POSITION = [...SITE_LAYOUT.serviceYard.trailerDropYard.position] as [
   number,
   number,
   number,
 ];
+/** Told to the lamp field: a tube's end over the telemetry hut's board (endYard). */
+const HUB_BURNER = { lampBurner: 0.14 };
 const FLEET_TELEMETRY_HUB_POSITION = [...SITE_LAYOUT.serviceYard.fleetTelemetryHub.position] as [
   number,
   number,
@@ -613,6 +727,23 @@ const Text: React.FC<React.ComponentProps<typeof SceneText>> = (props) => {
   );
 };
 
+/** Painted on the modelled baler's header; out of sight with the bay's other labels (B10). */
+const BALER_LABEL = (
+  <Text
+    position={BALER_LABEL_AT}
+    fontSize={0.115}
+    color="#e9e6da"
+    anchorX="center"
+    anchorY="middle"
+    surface="painted"
+  >
+    CARDBOARD ONLY
+  </Text>
+);
+
+/** A receiving truck standing at its dock, for a picture of one moment of its visit. */
+const dockedReceiving = () => createTruckController('receiving', true, 'docked');
+
 const COMPACT_TRUCK_FULL_DETAIL_DISTANCE = 120;
 const COMPACT_TRUCK_COMPACT_DISTANCE = 135;
 const COMPACT_TRUCK_LOD_CHECK_INTERVAL = 15;
@@ -656,6 +787,8 @@ const COMPACT_TRUCK_WHEELS = [
 
 interface CompactTruckVisualProps {
   colour: string;
+  /** ART D6: the grain lorry, a rigid tipper. */
+  tipper?: boolean;
   stateRef: React.MutableRefObject<TruckAnimState>;
 }
 
@@ -665,7 +798,11 @@ interface CompactTruckVisualProps {
  * authoritative truck clock, so the vehicle never freezes or teleports when
  * the camera crosses the LOD band.
  */
-const CompactTruckVisual: React.FC<CompactTruckVisualProps> = ({ colour, stateRef }) => {
+const CompactTruckVisual: React.FC<CompactTruckVisualProps> = ({
+  colour,
+  tipper = false,
+  stateRef,
+}) => {
   const trailerRef = useRef<THREE.Group>(null);
   const wheelsRef = useRef<THREE.InstancedMesh>(null);
   const paintMaterial = useMemo(
@@ -683,14 +820,15 @@ const CompactTruckVisual: React.FC<CompactTruckVisualProps> = ({ colour, stateRe
     if (!wheels) return;
     const transform = new THREE.Object3D();
     COMPACT_TRUCK_WHEELS.forEach(([x, y, z], index) => {
-      transform.position.set(x, y, z);
+      // The tipper's back pair stands under its own tail.
+      transform.position.set(x, y, tipper && z < 0 ? -1.4 : z);
       transform.rotation.set(0, 0, Math.PI / 2);
       transform.updateMatrix();
       wheels.setMatrixAt(index, transform.matrix);
     });
     wheels.instanceMatrix.needsUpdate = true;
     wheels.computeBoundingSphere();
-  }, []);
+  }, [tipper]);
 
   useEffect(() => () => paintMaterial.dispose(), [paintMaterial]);
 
@@ -702,12 +840,16 @@ const CompactTruckVisual: React.FC<CompactTruckVisualProps> = ({ colour, stateRe
 
   return (
     <group dispose={null}>
-      <mesh
-        geometry={COMPACT_TRUCK_BOX}
-        material={COMPACT_TRUCK_FRAME_MATERIAL}
-        position={[0, 0.78, -3.7]}
-        scale={[2.35, 0.25, 15.2]}
-      />
+      {tipper ? (
+        <GrainLorryFar />
+      ) : (
+        <mesh
+          geometry={COMPACT_TRUCK_BOX}
+          material={COMPACT_TRUCK_FRAME_MATERIAL}
+          position={[0, 0.78, -3.7]}
+          scale={[2.35, 0.25, 15.2]}
+        />
+      )}
       <mesh
         geometry={COMPACT_TRUCK_BOX}
         material={paintMaterial}
@@ -729,7 +871,7 @@ const CompactTruckVisual: React.FC<CompactTruckVisualProps> = ({ colour, stateRe
         position={[0, 2.55, 4.72]}
         scale={[2.05, 0.88, 0.08]}
       />
-      <group ref={trailerRef}>
+      <group ref={trailerRef} visible={!tipper}>
         <mesh
           geometry={COMPACT_TRUCK_BOX}
           material={COMPACT_TRUCK_TRAILER_MATERIAL}
@@ -774,6 +916,7 @@ const TruckVisualLOD: React.FC<TruckVisualLODProps> = ({
   const compactGroupRef = useRef<THREE.Group>(null);
   const fullDetailRef = useRef(true);
   const frameRef = useRef(0);
+  const tipper = useArtSwitch('D6') && company === 'GRAIN CO';
 
   useFrame(({ camera }) => {
     frameRef.current += 1;
@@ -808,7 +951,7 @@ const TruckVisualLOD: React.FC<TruckVisualLODProps> = ({
         />
       </group>
       <group ref={compactGroupRef} name="truck-compact-detail" visible={false}>
-        <CompactTruckVisual colour={colour} stateRef={stateRef} />
+        <CompactTruckVisual colour={colour} tipper={tipper} stateRef={stateRef} />
       </group>
     </>
   );
@@ -834,9 +977,22 @@ const YardDetailLOD: React.FC<YardDetailLODProps> = ({ centre, children }) => {
 
     const dx = camera.position.x - centre[0];
     const dz = camera.position.z - centre[1];
-    const nextIsNearby = camera.position.y <= 52 && dx * dx + dz * dz <= 150 * 150;
-    setIsNearby((current) => (current === nextIsNearby ? current : nextIsNearby));
+    const distSq = dx * dx + dz * dz;
+    const camY = camera.position.y;
+    // Hysteresis prevents rapid mount/unmount thrashing across the 150 m / 52 m boundary
+    // while keeping the exact entry threshold (d <= 150 m && y <= 52 m).
+    setIsNearby((current) => {
+      const nextIsNearby = current
+        ? camY <= 58 && distSq <= 168 * 168
+        : camY <= 52 && distSq <= 150 * 150;
+      return current === nextIsNearby ? current : nextIsNearby;
+    });
   });
+
+  // The guard shack's lamp comes with the yard, long after the valley's lamps were counted.
+  useEffect(() => {
+    if (isNearby) countValleyLamps();
+  }, [isNearby]);
 
   return isNearby ? <>{children}</> : null;
 };
@@ -915,59 +1071,65 @@ const ExhaustSmoke: React.FC<{
 const WheelChock: React.FC<{
   position: [number, number, number];
   rotation?: number;
+  /** Where it waits, metres along its own x; it stays in sight there while `finYard` is on. */
+  waits: number;
   isDeployed: boolean;
-}> = ({ position, rotation = 0, isDeployed }) => {
+}> = ({ position, rotation = 0, waits, isDeployed }) => {
   const chockRef = useRef<THREE.Group>(null);
 
   useEffect(() => {
     if (!chockRef.current) return;
     const id = `chock-${Math.random()}`;
-    const targetX = isDeployed ? 0 : 0.5;
+    const targetX = isDeployed ? 0 : waits;
 
     registerAnimation(id, 'lerp', chockRef.current, {
       target: targetX,
       property: 'position',
       axis: 'x',
       speed: 0.08,
-      // Stowed chocks sit 0.5 m outboard, in the arriving truck's tyre line;
-      // hide them once they have retracted past 0.45 m.
-      autoHide: true,
+      // ART finYard: hiding goes when finYard is on for good. The old waiting place, 0.5 m
+      // off, lay in the arriving truck's tyre line, so the chock vanished past 0.45 m.
+      autoHide: !artOn('finYard'),
       hideThreshold: 0.45,
     });
 
     return () => unregisterAnimation(id);
-  }, [isDeployed]);
+  }, [isDeployed, waits]);
 
   return (
     <group position={position} rotation={[0, rotation, 0]}>
-      <group ref={chockRef} position={[0.5, 0, 0]} userData={{ noStaticBatch: true }}>
-        <GeneratedBoundary
-          fallback={
-            <>
-              <mesh position={[0, 0.08, 0]} rotation={[0, 0, 0]}>
-                <boxGeometry args={[0.25, 0.16, 0.35]} />
-                <meshStandardMaterial color="#f59e0b" roughness={0.7} />
-              </mesh>
-              <mesh position={[0.08, 0.12, 0]} rotation={[0, 0, 0.5]}>
-                <boxGeometry args={[0.15, 0.12, 0.35]} />
-                <meshStandardMaterial color="#f59e0b" roughness={0.7} />
-              </mesh>
-              <mesh position={[-0.1, 0.2, 0]}>
-                <cylinderGeometry args={[0.02, 0.02, 0.15, 8]} />
-                <meshStandardMaterial color="#374151" metalness={0.6} roughness={0.4} />
-              </mesh>
-              <mesh position={[0, 0.17, 0]}>
-                <boxGeometry args={[0.26, 0.02, 0.36]} />
-                <meshStandardMaterial color="#1f2937" roughness={0.8} />
-              </mesh>
-            </>
-          }
-        >
-          <group position={[0.02229211, 0, 0]}>
-            <GeneratedModel asset="wheelChockBody" />
-          </group>
-        </GeneratedBoundary>
-      </group>
+      {/* A hand's height off the ground: nothing to see from farther off. */}
+      <DistanceLod distances={[0, artOn('finYard') ? 45 : Infinity]}>
+        <group ref={chockRef} position={[waits, 0, 0]} userData={{ noStaticBatch: true }}>
+          <GeneratedBoundary
+            fallback={
+              <>
+                <mesh position={[0, 0.08, 0]} rotation={[0, 0, 0]}>
+                  <boxGeometry args={[0.25, 0.16, 0.35]} />
+                  <meshStandardMaterial color="#f59e0b" roughness={0.7} />
+                </mesh>
+                <mesh position={[0.08, 0.12, 0]} rotation={[0, 0, 0.5]}>
+                  <boxGeometry args={[0.15, 0.12, 0.35]} />
+                  <meshStandardMaterial color="#f59e0b" roughness={0.7} />
+                </mesh>
+                <mesh position={[-0.1, 0.2, 0]}>
+                  <cylinderGeometry args={[0.02, 0.02, 0.15, 8]} />
+                  <meshStandardMaterial color="#374151" metalness={0.6} roughness={0.4} />
+                </mesh>
+                <mesh position={[0, 0.17, 0]}>
+                  <boxGeometry args={[0.26, 0.02, 0.36]} />
+                  <meshStandardMaterial color="#1f2937" roughness={0.8} />
+                </mesh>
+              </>
+            }
+          >
+            <group position={[0.02229211, 0, 0]}>
+              <GeneratedModel asset="wheelChockBody" />
+            </group>
+          </GeneratedBoundary>
+        </group>
+        <group />
+      </DistanceLod>
     </group>
   );
 };
@@ -1418,7 +1580,16 @@ export const FleetTelemetryHub: React.FC<{
           <GeneratedModel asset="yardTelemetryBody" />
         </group>
       </GeneratedBoundary>
-      {[-0.82, 0, 0.82].map((x, index) => (
+      {HUT_GLASS && (
+        <mesh
+          name="telemetry-hut-glass"
+          geometry={HUT_GLASS}
+          material={WORKSHOP_GLAZING}
+          dispose={null}
+        />
+      )}
+      {/* ART finYard: the twelve bars go when finYard is on for good (`truckbay/hutFront.ts`). */}
+      {(artOn('finYard') ? [] : [-0.82, 0, 0.82]).map((x, index) => (
         <group key={x} position={[x, 1.62, 3.12]}>
           {[0.48, 0.12, -0.24, -0.6].map((y, lightIndex) => (
             <mesh key={y} position={[0, y, 0.05]}>
@@ -1439,9 +1610,27 @@ export const FleetTelemetryHub: React.FC<{
         )}
       </group>
       <group position={[0, 3.5, 3.05]}>
-        <Text position={[0, 0, 0.07]} fontSize={0.24} color="#ecfeff" anchorX="center">
-          FLEET TELEMETRY
-        </Text>
+        {/* ART D14: the text goes when D14 is on for good. */}
+        {artOn('D14') ? (
+          <>
+            <MillSign sign={HUB_SIGN} castShadow={false} />
+            {/* endYard: the strip under the eave lights the board it hangs over. */}
+            {artOn('endYard') &&
+              [-1.5, 0, 1.5].map((x) => (
+                <object3D key={x} position={[x, 0.62, 0.62]} userData={HUB_BURNER} />
+              ))}
+          </>
+        ) : (
+          <Text
+            position={[0, 0, 0.07]}
+            fontSize={0.24}
+            color="#ecfeff"
+            anchorX="center"
+            surface={artOn('finYard') ? 'painted' : undefined}
+          >
+            FLEET TELEMETRY
+          </Text>
+        )}
       </group>
     </group>
   );
@@ -1938,6 +2127,7 @@ const WeightScale: React.FC<{
           <GeneratedModel asset="yardWeightScaleBody" />
         </group>
       </GeneratedBoundary>
+      {artOn('D14') && <ScaleHutLivery position={[3.5, 0, 0]} />}
       <group position={[3.5, 0, 0]}>
         <mesh position={[-1.01, 1.8, 0]} rotation={[0, -Math.PI / 2, 0]}>
           <planeGeometry args={[1.8, 1.2]} />
@@ -2317,24 +2507,31 @@ const FuelIsland: React.FC<{ position: [number, number, number]; rotation?: numb
         </mesh>
       </group>
     ))}
-    <Text
-      position={[0, 5.8, 0.11]}
-      fontSize={0.4}
-      color="#22c55e"
-      anchorX="center"
-      anchorY="middle"
-    >
-      DIESEL
-    </Text>
-    <Text
-      position={[0, 5.3, 0.11]}
-      fontSize={0.35}
-      color="#ffffff"
-      anchorX="center"
-      anchorY="middle"
-    >
-      FLEET ONLY
-    </Text>
+    {/* ART D18: the two texts go when D18 is on for good. */}
+    {artOn('D18') ? (
+      <DieselShelterRoof />
+    ) : (
+      <>
+        <Text
+          position={[0, 5.8, 0.11]}
+          fontSize={0.4}
+          color="#22c55e"
+          anchorX="center"
+          anchorY="middle"
+        >
+          DIESEL
+        </Text>
+        <Text
+          position={[0, 5.3, 0.11]}
+          fontSize={0.35}
+          color="#ffffff"
+          anchorX="center"
+          anchorY="middle"
+        >
+          FLEET ONLY
+        </Text>
+      </>
+    )}
   </group>
 );
 
@@ -2462,6 +2659,13 @@ const GuardShack: React.FC<{
   );
 };
 
+const SIGN_BACK_GEOMETRY = signBackGeometry();
+const SIGN_BACK_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#8a9296',
+  metalness: 0.3,
+  roughness: 0.55,
+});
+
 // No Idling sign component
 const NoIdlingSign: React.FC<{ position: [number, number, number]; rotation?: number }> = ({
   position,
@@ -2478,6 +2682,15 @@ const NoIdlingSign: React.FC<{ position: [number, number, number]; rotation?: nu
       <boxGeometry args={[0.8, 0.6, 0.05]} />
       <meshStandardMaterial color="#ffffff" roughness={0.5} />
     </mesh>
+    {/* Its back: bare metal, two channels and the clamps round the post. */}
+    {artOn('finYard') && (
+      <mesh
+        geometry={SIGN_BACK_GEOMETRY}
+        material={SIGN_BACK_MATERIAL}
+        position={[0, 2.2, 0]}
+        dispose={null}
+      />
+    )}
     {/* Red circle with slash */}
     <mesh position={[0, 2.2, 0.06]}>
       <ringGeometry args={[0.18, 0.22, 24]} />
@@ -2591,7 +2804,7 @@ export const RollUpDoor: React.FC<{
         ref={doorRef}
         position={[0, 2, 0.1]}
         geometry={SECTIONAL_DOOR_GEOMETRY}
-        material={SECTIONAL_DOOR_MATERIAL}
+        material={SECTIONAL_LEAF_MATERIAL}
         userData={{ noStaticBatch: true }}
       />
     </group>
@@ -2887,6 +3100,10 @@ const DockStatusLight: React.FC<{
  * plate and lip are scaled to the deck; the lip swings out when deployed.
  */
 const DOCK_DECK_LENGTH = DOCK_DECK.farU - DOCK_DECK.nearU;
+/** With the folding lip (B14) the middle block goes: the lip hangs where it stood. */
+const SIDE_BUMPER_BLOCKS = DOCK_BUMPER_BLOCKS.filter((block) => block.x !== 0);
+/** With the dock wall (B14) the shelter's head pad clears the trailer's roof instead of crossing it. */
+const DOCK_SHELTER_LIFT = 0.7;
 const DockLeveler: React.FC<{ isDeployed: boolean }> = ({ isDeployed }) => {
   const levelerRef = useRef<THREE.Mesh>(null);
   const lipRef = useRef<THREE.Group>(null);
@@ -3035,6 +3252,27 @@ const dockVisualChanged = (prior: DockVisualState, next: DockVisualState): boole
   prior.levelerDeployed !== next.levelerDeployed;
 
 export const TruckBay: React.FC = () => {
+  // ART B14: the old door, plate and hung fittings go when B14 is on for good.
+  const dockWall = useArtSwitch('B14');
+  const grainIn = useArtSwitch('D6');
+  const paintPlain = artOn('finPaving');
+  // ART A15dock: the hung lamps, mirrors and laser boxes go when A15dock is on for good.
+  const dockFitted = useArtSwitch('A15dock') || dockWall;
+  const whiteCentres = useArtSwitch('D16');
+  // The thin line ran on into the tunnels beside the road's own dashes (A9).
+  const oneCentreLine = useArtSwitch('A9') || whiteCentres;
+  const yardGroundOn = useArtSwitch('D20');
+  const groundFineOn = useArtSwitch('D13');
+  const shunting = useArtSwitch('D5');
+  const washMoved = useArtSwitch('D8');
+  // ART D18, D14: the old furniture, places and slate blue go when these are on for good.
+  const stationsOn = useArtSwitch('D18');
+  const liveryOn = useArtSwitch('D14');
+  const mastPaint = liveryOn
+    ? { color: MILL_LIVERY.greenDeep, metalness: 0.1, roughness: 0.55 }
+    : { color: '#64748b', metalness: 0.7, roughness: 0.3 };
+  // The second weighbridge makes way for the wash's lorry.
+  const scaleZ = 50 + (washMoved ? WASH_SCALE_SHIFT_Z : 0);
   // Engines follow the yard clock, not the line setpoint (see tickTrucks).
   const clockRunning = useGameSimulationStore((state) => state.gameSpeed > 0);
   // The controllers and poses that seed the refs below are built once, not on
@@ -3083,14 +3321,15 @@ export const TruckBay: React.FC = () => {
   );
   const shippingDockVisualRef = useRef(shippingDockVisual);
   const receivingDockVisualRef = useRef(receivingDockVisual);
-  const backupBeeperRef = useRef<{ shipping: boolean; receiving: boolean }>({
-    shipping: false,
-    receiving: false,
-  });
-  const engineMovingRef = useRef<{ shipping: boolean; receiving: boolean }>({
-    shipping: false,
-    receiving: false,
-  });
+  const shippingLocked = shippingDockVisual.dockLocked;
+  const receivingLocked = receivingDockVisual.dockLocked;
+  const sound = useMemo(
+    () => ({
+      shipping: millAudio.createDockAudio('shipping-truck'),
+      receiving: millAudio.createDockAudio('receiving-truck'),
+    }),
+    []
+  );
 
   const shippingWheelRotation = useRef(0);
   const receivingWheelRotation = useRef(0);
@@ -3134,19 +3373,13 @@ export const TruckBay: React.FC = () => {
     (state) => state.getIncidentEffect().vehicleSpeedMultiplier
   );
 
-  useEffect(() => {
-    if (!audioReady) return undefined;
-    const shippingMoving = Math.abs(shippingTruckStateRef.current.speed) > 0.05;
-    const receivingMoving = Math.abs(receivingTruckStateRef.current.speed) > 0.05;
-    engineMovingRef.current = { shipping: shippingMoving, receiving: receivingMoving };
-    audioManager.startTruckEngine('shipping-truck', shippingMoving);
-    audioManager.startTruckEngine('receiving-truck', receivingMoving);
-
-    return () => {
-      audioManager.stopTruckEngine('shipping-truck');
-      audioManager.stopTruckEngine('receiving-truck');
-    };
-  }, [audioReady]);
+  useEffect(
+    () => () => {
+      sound.shipping.stop();
+      sound.receiving.stop();
+    },
+    [sound]
+  );
 
   useEffect(
     () => () => {
@@ -3161,19 +3394,11 @@ export const TruckBay: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!audioReady) return;
-    const running = clockRunning && !safetyHoldActive;
-    const shippingMoving = running && Math.abs(shippingTruckStateRef.current.speed) > 0.05;
-    const receivingMoving = running && Math.abs(receivingTruckStateRef.current.speed) > 0.05;
-    audioManager.updateTruckEngine('shipping-truck', shippingMoving);
-    audioManager.updateTruckEngine('receiving-truck', receivingMoving);
-    engineMovingRef.current = { shipping: shippingMoving, receiving: receivingMoving };
-    if (!running) {
-      audioManager.stopBackupBeeper?.('shipping-truck');
-      audioManager.stopBackupBeeper?.('receiving-truck');
-      backupBeeperRef.current = { shipping: false, receiving: false };
+    if (audioReady && (!clockRunning || safetyHoldActive)) {
+      sound.shipping.idle();
+      sound.receiving.idle();
     }
-  }, [audioReady, clockRunning, safetyHoldActive]);
+  }, [audioReady, clockRunning, safetyHoldActive, sound]);
 
   const replayPresentationRef = useRef<() => void>(() => undefined);
   useEffect(
@@ -3278,7 +3503,11 @@ export const TruckBay: React.FC = () => {
         accumulatorRef.current,
         renderDelta,
         gameSpeed,
-        controllerRef.current.motion.speed
+        // Neither the plant's lorry nor the one that is seen may leap after a stall.
+        Math.max(
+          Math.abs(controllerRef.current.motion.speed),
+          drawnLorrySpeed(dock, controllerRef.current)
+        )
       );
       let departedThisFrame = false;
       // A forklift a player drives, or one returning to its lane, can stand
@@ -3302,7 +3531,8 @@ export const TruckBay: React.FC = () => {
         const holdForForklift =
           controller.active &&
           controller.phase !== 'docked' &&
-          manualForkliftInTruckPath(controller);
+          (manualForkliftInTruckPath(controller) ||
+            manualForkliftBeforeDrawnLorry(dock, controller));
         forkliftInPath ||= holdForForklift;
         const holdForBus =
           controller.active &&
@@ -3323,6 +3553,11 @@ export const TruckBay: React.FC = () => {
       }
       controllerRef.current = controller;
       previousControllerRef.current = previousController;
+      // How far the picture moves on in this frame, its fraction of a step included.
+      const shownSeconds = allowAdvance
+        ? (clock.steps + clock.alpha) * TRUCK_CONTROLLER_STEP_SECONDS -
+          Math.min(TRUCK_CONTROLLER_STEP_SECONDS, accumulatorRef.current)
+        : 0;
       if (allowAdvance) accumulatorRef.current = clock.accumulator;
 
       if (allowAdvance && scheduleBefore.arrivalReady && controller.active) {
@@ -3332,13 +3567,15 @@ export const TruckBay: React.FC = () => {
         useTruckScheduleStore.getState().recordTruckDeparture(dock, simulationMinutes);
       }
 
-      const displayController = interpolateTruckControllerState(
+      let displayController = interpolateTruckControllerState(
         previousController,
         controller,
         allowAdvance
           ? clock.alpha
           : Math.min(1, accumulatorRef.current / TRUCK_CONTROLLER_STEP_SECONDS)
       );
+      // A picture may ask to see one moment of the visit; the truck itself drives on.
+      if (dock === 'receiving') displayController = shownVisit(displayController, dockedReceiving);
       // A paused clock freezes the picture; only a real hold applies the brakes.
       const truckState = getTruckControllerPose(
         displayController,
@@ -3346,6 +3583,40 @@ export const TruckBay: React.FC = () => {
         !allowAdvance
       );
       if (!allowAdvance) truckState.speed = 0;
+      // ART B14: the door, the plate and the trailer's doors are spread over the whole
+      // wait. Only what is drawn: `doorsOpen` and every step stay the controller's.
+      const dockWallOn = artOn('B14');
+      if (dockWallOn) {
+        readDockMotion(displayController, DOCK_NOW[dock]);
+        easeDockDoors(
+          dock,
+          DOCK_NOW[dock],
+          allowAdvance ? clock.steps * TRUCK_CONTROLLER_STEP_SECONDS : 0
+        );
+        truckState.doorOpenAmount = DOCK_NOW[dock].trailerDoors;
+      }
+      // ART D6: the tipping body, the wheat and the pit, drawn from the truck's own steps.
+      if (dock === 'receiving' && artOn('D6')) {
+        showGrainIntake(
+          GRAIN_INTAKE_NOW,
+          displayController,
+          allowAdvance ? clock.steps * TRUCK_CONTROLLER_STEP_SECONDS : 0
+        );
+      }
+      // ART D4, A23: where the drawn visit has the lorry (`lorryNow.ts`).
+      const rolled = seeLorry(
+        dock,
+        displayController,
+        truckState,
+        safetyHoldActive || forkliftInPath || waitingForBus,
+        !allowAdvance,
+        shownSeconds
+      );
+      // ART C14: the last lorry of a programme, or one just in time, is seen off.
+      const goodLorry = dock === 'shipping' && GOOD_SHIFT_ON;
+      if (goodLorry) stepDockThanks(truckState, allowAdvance ? Math.min(delta, 0.1) : 0);
+      const present = truckState.active || LORRY_NOW[dock].held;
+      const onSite = present || LORRY_NOW[dock].rolling;
       truckStateRef.current = truckState;
       // Say which forklift holds the truck, on the bell (truckForkliftHold.ts).
       // A paused clock leaves the notice as it was.
@@ -3368,10 +3639,10 @@ export const TruckBay: React.FC = () => {
           truckState.active
         );
       }
-      wheelRotationRef.current = displayController.wheelTravel / TRUCK_WHEEL_RADIUS;
+      wheelRotationRef.current = (rolled ?? displayController.wheelTravel) / TRUCK_WHEEL_RADIUS;
 
       if (truckRef.current) {
-        truckRef.current.visible = truckState.active;
+        truckRef.current.visible = onSite;
         truckRef.current.position.x = truckState.x;
         truckRef.current.position.z = truckState.z;
         truckRef.current.rotation.y = truckState.rotation;
@@ -3405,7 +3676,7 @@ export const TruckBay: React.FC = () => {
       const transferReady = isTruckTransferReady(truckState);
       const cabRegistryId = `${dock}-truck-cab`;
       const trailerRegistryId = `${dock}-truck-trailer`;
-      if (truckState.active) {
+      if (present) {
         const trailerYaw = truckState.rotation + truckState.articulation;
         const trailerOffset = -5.75;
         positionRegistry.register(
@@ -3467,54 +3738,49 @@ export const TruckBay: React.FC = () => {
         setVisual(nextVisual);
       }
 
-      const vehicleId = `${dock}-truck`;
-      if (audioReady && shouldRunThisFrame(4)) {
-        // Cab height; the engine loop then follows camera distance and walls.
-        audioManager.registerSoundPosition(vehicleId, truckState.x, 1.5, truckState.z);
-        audioManager.updateTruckSpatialVolume(vehicleId);
-      }
-      const shouldBeep =
-        allowAdvance && truckState.active && !safetyHoldActive && truckState.reverseLights;
-      if (shouldBeep !== backupBeeperRef.current[dock]) {
-        backupBeeperRef.current[dock] = shouldBeep;
-        if (shouldBeep) audioManager.startBackupBeeper?.(vehicleId);
-        else audioManager.stopBackupBeeper?.(vehicleId);
-      }
-
-      const engineMoving =
-        allowAdvance && truckState.active && !safetyHoldActive && Math.abs(truckState.speed) > 0.05;
-      if (audioReady && engineMoving !== engineMovingRef.current[dock]) {
-        engineMovingRef.current[dock] = engineMoving;
-        audioManager.updateTruckEngine(vehicleId, engineMoving);
+      const audioManager = sound[dock];
+      if (audioReady) {
+        const running = allowAdvance && !safetyHoldActive;
+        audioManager.update(
+          onSite,
+          truckState.x,
+          truckState.z,
+          running && Math.abs(truckState.speed) > 0.05,
+          running && truckState.active && truckState.reverseLights,
+          shouldRunThisFrame(4)
+        );
       }
 
-      if (allowAdvance && truckState.phase !== phaseRef.current) {
-        if (audioReady) {
+      // The step that is seen: the controller's, unless the drawn visit is on (ART D4).
+      const heard = heardPhase(dock, truckState.phase);
+      if (allowAdvance && heard !== phaseRef.current) {
+        if (audioReady && onSite) {
           if (truckState.phase === 'docked') {
             // playTruckArrival schedules its own air brake after the horn.
             audioManager.playTruckArrival();
-            audioManager.updateTruckEngine(vehicleId, false);
           } else if (truckState.phase === 'preparing_to_leave') {
-            audioManager.playTruckHorn?.(vehicleId, false);
+            // ART C14: a lorry worth it sounds two short notes as it moves off instead.
+            if (!(goodLorry && soundsTwoNotes())) audioManager.playTruckHorn();
           } else if (truckState.phase === 'pulling_out') {
             audioManager.playTruckDeparture();
-            audioManager.updateTruckEngine(vehicleId, true);
-          } else if (truckState.phase === 'stopping_to_back') {
-            audioManager.playAirBrake?.();
-          } else if (truckState.phase === 'slowing' && phaseRef.current === 'entering') {
-            audioManager.playJakeBrake?.(vehicleId, 1.5);
+          } else if (heard === 'stopping_to_back') {
+            audioManager.playAirBrake();
+          } else if (heard === 'slowing' && phaseRef.current === 'entering') {
+            audioManager.playJakeBrake();
           }
         }
-        phaseRef.current = truckState.phase;
+        phaseRef.current = heard;
       }
 
       if (allowAdvance && truckState.servicePhase !== servicePhaseRef.current) {
-        if (audioReady) {
-          if (truckState.servicePhase === 'leveler-deploying') {
+        if (audioReady && onSite) {
+          const step = truckState.servicePhase;
+          // ART B14: each sound at the step its part starts to move on.
+          if (step === 'leveler-deploying' || (dockWallOn && step === 'door-closing')) {
             audioManager.playDockLevelerSound();
-          } else if (truckState.servicePhase === 'door-opening') {
+          } else if (step === (dockWallOn ? 'chocking' : 'door-opening')) {
             audioManager.playDoorOpen();
-          } else if (truckState.servicePhase === 'door-closing') {
+          } else if (step === (dockWallOn ? 'leveler-stowing' : 'door-closing')) {
             audioManager.playDoorClose();
           }
         }
@@ -3576,6 +3842,12 @@ export const TruckBay: React.FC = () => {
       <DockYardDressing />
       {/* Tyre tracks and oil on both yards, from the trucks' real paths. */}
       <YardWearMarks />
+      {/* Setts, gutters, tarmac lanes and planted strips over the poured yard (ART D20). */}
+      {yardGroundOn && <YardGround />}
+      {/* The truck wash beside the staging bays, and the mill's lorry it washes (ART D8). */}
+      {washMoved && <MillTruckWash />}
+      {/* Chips, pores, cracks, mends and loose grit by your feet (ART D13). */}
+      {groundFineOn && <GroundFine />}
       {/* ========== SHIPPING DOCK (Front of building, z=50) ========== */}
       {/* Wall is at z=48, so dock elements must be at z>=48 to not clip */}
       <group position={[0, 0, 50]}>
@@ -3599,7 +3871,7 @@ export const TruckBay: React.FC = () => {
         </mesh>
 
         {/* Dock bumpers - centered for single bay (narrower to fit platform) */}
-        {DOCK_BUMPER_BLOCKS.map((block) => (
+        {(dockWall ? SIDE_BUMPER_BLOCKS : DOCK_BUMPER_BLOCKS).map((block) => (
           <mesh key={block.x} position={[block.x, block.y, block.u]}>
             <boxGeometry args={[block.width, block.height, block.depth]} />
             <meshStandardMaterial {...DOCK_RUBBER_FINISH} />
@@ -3607,18 +3879,45 @@ export const TruckBay: React.FC = () => {
         ))}
 
         {/* Dock deck at trailer-bed height, door to bumper face */}
-        <DockLeveler isDeployed={shippingDockVisual.levelerDeployed} />
+        {dockWall ? (
+          <>
+            <DockPlate dock="shipping" />
+            <DockShutter dock="shipping" />
+          </>
+        ) : (
+          <>
+            <DockLeveler isDeployed={shippingDockVisual.levelerDeployed} />
 
-        {/* Roll-up dock door - at wall opening */}
-        <RollUpDoor position={[0, 0, -1.8]} isOpen={shippingDockVisual.doorsOpen} />
+            {/* Roll-up dock door - at wall opening */}
+            <RollUpDoor position={[0, 0, -1.8]} isOpen={shippingDockVisual.doorsOpen} />
+          </>
+        )}
 
         {/* Dock shelter - centered (in front of wall) */}
-        <DockShelter position={[0, 0, 1]} isCompressed={shippingDockVisual.dockLocked} />
+        <DockShelter
+          position={[0, dockWall ? DOCK_SHELTER_LIFT : 0, 1]}
+          isCompressed={shippingDockVisual.dockLocked}
+        />
 
         {/* Status lights for single bay */}
-        <DockStatusLight position={[-5, 4, -1.78]} isRestrained={shippingDockVisual.dockLocked} />
-        <DockStatusLight position={[5, 4, -1.78]} isRestrained={shippingDockVisual.dockLocked} />
-        <DockApronFloods />
+        {dockWall ? (
+          WALL_STATUS_LAMPS.map((at) => (
+            <DockStatusLight key={at[0]} position={[...at]} isRestrained={shippingLocked} />
+          ))
+        ) : (
+          <>
+            <DockStatusLight position={[-5, 4, -1.78]} isRestrained={shippingLocked} />
+            <DockStatusLight position={[5, 4, -1.78]} isRestrained={shippingLocked} />
+          </>
+        )}
+        {dockWall ? <DockApronFloods onWall /> : <DockApronFloods />}
+        {dockFitted && (
+          <>
+            <DockFittings dock="shipping" wall={dockWall} />
+            <DockMirrorLabels />
+            <ManifestHolder position={manifestAt(dockWall)} />
+          </>
+        )}
 
         {/* Concrete bollards around dock - single bay */}
         <OptimizedBollardInstances
@@ -3636,29 +3935,14 @@ export const TruckBay: React.FC = () => {
           subtitle="DOCK 1 - OUTBOUND"
           // Lit paint: #22c55e reflects too little to read at 22:00 (forms' request).
           subtitleColor="#9fe3b4"
+          onWall={dockWall}
+          lettersBehind={dockFitted && !dockWall}
         />
 
         {/* Wheel chocks - deployed when truck is docked (centered bay) */}
-        <WheelChock
-          position={[-1.5, 0, 10]}
-          rotation={0}
-          isDeployed={shippingDockVisual.chocksDeployed}
-        />
-        <WheelChock
-          position={[1.5, 0, 10]}
-          rotation={0}
-          isDeployed={shippingDockVisual.chocksDeployed}
-        />
-        <WheelChock
-          position={[-1.5, 0, 11]}
-          rotation={Math.PI}
-          isDeployed={shippingDockVisual.chocksDeployed}
-        />
-        <WheelChock
-          position={[1.5, 0, 11]}
-          rotation={Math.PI}
-          isDeployed={shippingDockVisual.chocksDeployed}
-        />
+        {WHEEL_CHOCK_SPOTS.shipping.map((spot, i) => (
+          <WheelChock key={i} {...spot} isDeployed={shippingDockVisual.chocksDeployed} />
+        ))}
       </group>
 
       {/* ========== FRONT TRUCK YARD ========== */}
@@ -3699,23 +3983,30 @@ export const TruckBay: React.FC = () => {
 
         {/* The east dispatch reservation replaces two former lane dashes.
             Working if no road stripe crosses the occupied flour-pallet bays. */}
-        <OptimizedStripeInstances positions={SHIPPING_EAST_LANE_STRIPES} />
-
-        <OptimizedStripeInstances positions={SHIPPING_WEST_LANE_STRIPES} />
+        {/* ART finPaving: goes when finPaving is on for good, with the guide line
+            below; the lane's dashes are in `yardLaneDashes.ts`. */}
+        {!(paintPlain && yardGroundOn) && (
+          <>
+            <OptimizedStripeInstances positions={SHIPPING_EAST_LANE_STRIPES} />
+            <OptimizedStripeInstances positions={SHIPPING_WEST_LANE_STRIPES} />
+          </>
+        )}
 
         {/* The blue guide line and the red stop bar, in outward metres from
             `truckbay/dockApronLayout.ts`. Both used to start at the dock line,
             under the platforms and channel slab; the 0.10-0.15 m lines also
             broke into dashes at review distance. */}
-        <DockPaintLine
-          position={[0, EXTERIOR_LAYERS.groundOverlay, spanOf(DOCK_GUIDE_LINES).centre]}
-          width={DOCK_GUIDE_LINES.width}
-          length={spanOf(DOCK_GUIDE_LINES).length}
-          along="z"
-          color={DOCK_PAINT.blue}
-          bias="moderate"
-          renderOrder={10}
-        />
+        {!paintPlain && (
+          <DockPaintLine
+            position={[0, EXTERIOR_LAYERS.groundOverlay, spanOf(DOCK_GUIDE_LINES).centre]}
+            width={DOCK_GUIDE_LINES.width}
+            length={spanOf(DOCK_GUIDE_LINES).length}
+            along="z"
+            color={DOCK_PAINT.blue}
+            bias="moderate"
+            renderOrder={10}
+          />
+        )}
 
         <DockPaintLine
           position={[0, EXTERIOR_LAYERS.groundOverlay, DOCK_STOP_BAR.u]}
@@ -3728,9 +4019,12 @@ export const TruckBay: React.FC = () => {
         />
 
         {/* Speed bumps relocated to service lanes on yard edges */}
-        <OptimizedSpeedBumpInstances
-          bumps={[{ position: [-28, 0, 45] }, { position: [28, 0, 45] }]}
-        />
+        {/* ART finYard: goes when finYard is on for good. No lane runs over either of them. */}
+        {!artOn('finYard') && (
+          <OptimizedSpeedBumpInstances
+            bumps={[{ position: [-28, 0, 45] }, { position: [28, 0, 45] }]}
+          />
+        )}
 
         {/* Traffic cones - relocated to dock edges to not block truck path */}
         <OptimizedTrafficConeInstances
@@ -3748,7 +4042,8 @@ export const TruckBay: React.FC = () => {
             [-28, 0, 55],
             [28, 0, 55],
             [-28, 0, 35],
-            [28, 0, 35],
+            // ART finYard: a metre before the mast, which stands on x 27.8 now.
+            [artOn('finYard') ? 26.75 : 28, 0, 35],
           ]}
         />
 
@@ -3757,9 +4052,9 @@ export const TruckBay: React.FC = () => {
         <NoIdlingSign position={[30, 0, 45]} rotation={-Math.PI / 2} />
 
         {[
-          [-30, 35],
-          [30, 35],
-          [-30, 55],
+          WEST_MASTS[0],
+          [SHIPPING_TASK_LIGHT.mast[0], SHIPPING_TASK_LIGHT.mast[2]],
+          WEST_MASTS[1],
           [30, 55],
         ].map(([x, z], i) => {
           const isTaskOptic =
@@ -3772,7 +4067,7 @@ export const TruckBay: React.FC = () => {
               {/* Light pole - 14 units tall, centered at y=7, so top is at y=14 */}
               <mesh position={[0, 7, 0]}>
                 <cylinderGeometry args={[0.12, 0.15, 14, 8]} />
-                <meshStandardMaterial color="#64748b" metalness={0.7} roughness={0.3} />
+                <meshStandardMaterial {...mastPaint} />
               </mesh>
               {isTaskOptic && (
                 <mesh
@@ -3837,12 +4132,13 @@ export const TruckBay: React.FC = () => {
         <Text
           surface="painted-ground"
           position={[
-            TRUCK_STAGING_LETTERING.x,
+            SHIPPING_STAGING_LETTERING.x,
             EXTERIOR_LAYERS.groundOverlay,
-            TRUCK_STAGING_LETTERING.z - SHIPPING_YARD_ORIGIN_Z,
+            SHIPPING_STAGING_LETTERING.z - SHIPPING_YARD_ORIGIN_Z,
           ]}
-          rotation={[-Math.PI / 2, 0, TRUCK_STAGING_LETTERING.yaw]}
-          fontSize={TRUCK_STAGING_LETTERING.fontSize}
+          rotation={[-Math.PI / 2, 0, SHIPPING_STAGING_LETTERING.yaw]}
+          fontSize={SHIPPING_STAGING_LETTERING.fontSize}
+          scale={[1, SHIPPING_STAGING_LETTERING.stretch ?? 1, 1]}
           color={TRUCK_STAGING_LETTERING.color}
           anchorX="center"
           anchorY="middle"
@@ -3871,18 +4167,20 @@ export const TruckBay: React.FC = () => {
           <planeGeometry args={[16, 120]} />
           <meshStandardMaterial {...ROAD_TARMAC_SURFACE} />
         </mesh>
-        {/* Road center line */}
-        <mesh position={[20, EXTERIOR_LAYERS.groundOverlay, 115]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.15, 120]} />
-          <meshStandardMaterial
-            color="#fbbf24"
-            depthWrite={false}
-            polygonOffset
-            polygonOffsetFactor={POLYGON_OFFSET.exteriorOverlay.factor}
-            polygonOffsetUnits={POLYGON_OFFSET.exteriorOverlay.units}
-            roughness={0.85}
-          />
-        </mesh>
+        {/* ART D16, A9: goes when either is on for good. FactoryExterior paints the dashes. */}
+        {!oneCentreLine && (
+          <mesh position={[20, EXTERIOR_LAYERS.groundOverlay, 115]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[0.15, 120]} />
+            <meshStandardMaterial
+              color="#fbbf24"
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={POLYGON_OFFSET.exteriorOverlay.factor}
+              polygonOffsetUnits={POLYGON_OFFSET.exteriorOverlay.units}
+              roughness={0.85}
+            />
+          </mesh>
+        )}
 
         {/* Ultra yard equipment is distance-culled as one authored LOD cluster.
             The objects reappear near the yard instead of burdening overview views. */}
@@ -3893,7 +4191,7 @@ export const TruckBay: React.FC = () => {
                 north of z 96 before backing in, drove across its 0.2 m deck
                 with no ride height (truckController footprint test). */}
             <WeightScale
-              position={[-16, 0, 50]}
+              position={[-16, 0, scaleZ]}
               rotation={Math.PI}
               weightKg={SHIPPING_SCALE_WEIGHT_KG}
             />
@@ -3909,23 +4207,39 @@ export const TruckBay: React.FC = () => {
             <IntercomCallBox position={[40, 0, 60]} rotation={-Math.PI / 2} />
 
             {/* Yard jockey patrolling */}
-            <YardJockey position={[-35, 0, 40]} rotation={0} />
+            {/* ART D5: goes when D5 is on for good; `YardShunt` drives one that works. */}
+            {!shunting && <YardJockey position={[-35, 0, 40]} rotation={0} />}
 
             {/* Truck wash station - relocated to west periphery */}
-            <TruckWashStation position={[-65, 0, 50]} rotation={0} />
+            {/* ART D8: goes, with `TruckWashStation`, when D8 is on for good. */}
+            {!washMoved && <TruckWashStation position={[-65, 0, 50]} rotation={0} />}
 
             {/* Cardboard compactor/baler for recycling - relocated to west periphery */}
-            <CardboardCompactor position={[-65, 0, 25]} rotation={Math.PI / 2} />
+            {/* ART B10: CardboardCompactor goes, here and at receiving, when B10 is on for good. */}
+            {MODELLED_BALER ? (
+              <YardCompactor
+                // ART finPaving: it stood in the yard tractor's way; now by the west fence.
+                position={artOn('finPaving') ? [-92.4, BALER_PAD_HEIGHT, 12] : [-65, 0, 25]}
+                rotation={Math.PI / 2}
+                label={BALER_LABEL}
+              />
+            ) : (
+              <CardboardCompactor position={[-65, 0, 25]} rotation={Math.PI / 2} />
+            )}
 
             {/* Time clock station */}
-            <YardAccessNode position={[18, 0, 50]} rotation={Math.PI / 2} />
+            {stationsOn ? (
+              <KeypadPost position={[18, 0, 50]} rotation={Math.PI / 2} />
+            ) : (
+              <YardAccessNode position={[18, 0, 50]} rotation={Math.PI / 2} />
+            )}
 
             {/* Air hose station */}
             <AirHoseStation position={[30, 0, 20]} rotation={-Math.PI / 2} />
 
             {/* Scale ticket kiosk, beside the scale on its booth side */}
             <ScaleTicketKiosk
-              position={[-19, 0, 50]}
+              position={[-19, 0, scaleZ]}
               rotation={Math.PI}
               weightKg={SHIPPING_SCALE_WEIGHT_KG}
             />
@@ -3935,23 +4249,30 @@ export const TruckBay: React.FC = () => {
                 MaintenanceBay is mounted OUTSIDE that group at world [85,0,30]. Local z=-20
                 therefore lands the crane over the bay at world z=30 (was local z=30 -> world
                 z=80, leaving it floating ~50 units north of the bay with no support). */}
-            <OverheadCrane
-              position={[
-                MAINTENANCE_GARAGE_POSITION[0],
-                5.5,
-                MAINTENANCE_GARAGE_POSITION[2] - SHIPPING_YARD_ORIGIN_Z,
-              ]}
-              spanWidth={10}
-            />
+            {/* ART D12: goes, with `OverheadCrane`, when D12 is on for good. */}
+            {!artOn('D12') && (
+              <OverheadCrane
+                position={[
+                  MAINTENANCE_GARAGE_POSITION[0],
+                  5.5,
+                  MAINTENANCE_GARAGE_POSITION[2] - SHIPPING_YARD_ORIGIN_Z,
+                ]}
+                spanWidth={10}
+              />
+            )}
 
             {/* Stretch wrap machine - moved out of dock apron to staging side */}
-            <StretchWrapMachine position={[-28, 0, 24]} isActive={shippingDockVisual.doorsOpen} />
+            {/* ART B1: goes when B1 is on for good, with StretchWrapMachine. Pallets are
+                wrapped indoors, on the packing line, and never out in the rain. */}
+            {!artOn('B1') && (
+              <StretchWrapMachine position={[-28, 0, 24]} isActive={shippingDockVisual.doorsOpen} />
+            )}
 
             {/* Pallet jack charging station - relocated to opposite staging lane */}
             <PalletJackChargingStation position={[26, 0, 24]} rotation={0} />
 
             {/* Truck alignment guides */}
-            <TruckAlignmentGuides position={[0, 0, 0]} />
+            {!dockFitted && <TruckAlignmentGuides position={[0, 0, 0]} />}
           </YardDetailLOD>
         )}
 
@@ -3971,7 +4292,7 @@ export const TruckBay: React.FC = () => {
         {/* <DumpsterArea position={[-35, 0, 15]} rotation={Math.PI / 2} /> */}
 
         {/* Manifest holder at dock - centered */}
-        <ManifestHolder position={[5.5, 3, -1]} rotation={0} />
+        {!dockFitted && <ManifestHolder position={[5.5, 3, -1]} rotation={0} />}
 
         {/* Dock bumpers with wear indicators - moved forward to avoid wall */}
         <DockBumperWithWear
@@ -3987,8 +4308,12 @@ export const TruckBay: React.FC = () => {
         <DockFloorMarkings />
 
         {/* Safety mirrors */}
-        <SafetyMirror position={[-6, 3, 5]} rotation={Math.PI / 4} />
-        <SafetyMirror position={[6, 3, 5]} rotation={-Math.PI / 4} />
+        {!dockFitted && (
+          <>
+            <SafetyMirror position={[-6, 3, 5]} rotation={Math.PI / 4} />
+            <SafetyMirror position={[6, 3, 5]} rotation={-Math.PI / 4} />
+          </>
+        )}
 
         {/* Fire extinguisher stations */}
         <FireExtinguisherStation position={[-5.5, 0, 0]} rotation={Math.PI / 2} />
@@ -4051,24 +4376,51 @@ export const TruckBay: React.FC = () => {
         </mesh>
 
         {/* Dock bumpers - centered for single bay (narrower to fit platform) */}
-        {DOCK_BUMPER_BLOCKS.map((block) => (
+        {(dockWall ? SIDE_BUMPER_BLOCKS : DOCK_BUMPER_BLOCKS).map((block) => (
           <mesh key={block.x} position={[block.x, block.y, block.u]}>
             <boxGeometry args={[block.width, block.height, block.depth]} />
             <meshStandardMaterial {...DOCK_RUBBER_FINISH} />
           </mesh>
         ))}
 
-        <DockLeveler isDeployed={receivingDockVisual.levelerDeployed} />
+        {dockWall ? (
+          <>
+            <DockPlate dock="receiving" />
+            <DockShutter dock="receiving" />
+          </>
+        ) : (
+          <>
+            <DockLeveler isDeployed={receivingDockVisual.levelerDeployed} />
 
-        {/* Roll-up dock door - at wall opening */}
-        <RollUpDoor position={[0, 0, -1.8]} isOpen={receivingDockVisual.doorsOpen} />
+            {/* Roll-up dock door - at wall opening */}
+            <RollUpDoor position={[0, 0, -1.8]} isOpen={receivingDockVisual.doorsOpen} />
+          </>
+        )}
 
         {/* Dock shelter */}
-        <DockShelter position={[0, 0, 1]} isCompressed={receivingDockVisual.dockLocked} />
+        <DockShelter
+          position={[0, dockWall ? DOCK_SHELTER_LIFT : 0, 1]}
+          isCompressed={grainIn || receivingDockVisual.dockLocked}
+        />
 
-        <DockStatusLight position={[-5, 4, -1.78]} isRestrained={receivingDockVisual.dockLocked} />
-        <DockStatusLight position={[5, 4, -1.78]} isRestrained={receivingDockVisual.dockLocked} />
-        <DockApronFloods />
+        {dockWall ? (
+          WALL_STATUS_LAMPS.map((at) => (
+            <DockStatusLight key={at[0]} position={[...at]} isRestrained={receivingLocked} />
+          ))
+        ) : (
+          <>
+            <DockStatusLight position={[-5, 4, -1.78]} isRestrained={receivingLocked} />
+            <DockStatusLight position={[5, 4, -1.78]} isRestrained={receivingLocked} />
+          </>
+        )}
+        {dockWall ? <DockApronFloods onWall tip /> : <DockApronFloods />}
+        {dockFitted && (
+          <>
+            <DockFittings dock="receiving" wall={dockWall} />
+            <DockMirrorLabels />
+            <ManifestHolder position={manifestAt(dockWall)} />
+          </>
+        )}
 
         {/* Concrete bollards around dock */}
         <OptimizedBollardInstances
@@ -4085,29 +4437,14 @@ export const TruckBay: React.FC = () => {
           title="RECEIVING"
           subtitle="DOCK 2 - INBOUND"
           subtitleColor="#f97316"
+          onWall={dockWall}
+          lettersBehind={dockFitted && !dockWall}
         />
 
         {/* Wheel chocks - deployed when truck is docked */}
-        <WheelChock
-          position={[-1.5, 0, 10]}
-          rotation={0}
-          isDeployed={receivingDockVisual.chocksDeployed}
-        />
-        <WheelChock
-          position={[1.5, 0, 10]}
-          rotation={0}
-          isDeployed={receivingDockVisual.chocksDeployed}
-        />
-        <WheelChock
-          position={[-1.5, 0, 11]}
-          rotation={Math.PI}
-          isDeployed={receivingDockVisual.chocksDeployed}
-        />
-        <WheelChock
-          position={[1.5, 0, 11]}
-          rotation={Math.PI}
-          isDeployed={receivingDockVisual.chocksDeployed}
-        />
+        {WHEEL_CHOCK_SPOTS.receiving.map((spot, i) => (
+          <WheelChock key={i} {...spot} isDeployed={receivingDockVisual.chocksDeployed} />
+        ))}
       </group>
 
       {/* ========== BACK TRUCK YARD ========== */}
@@ -4147,21 +4484,30 @@ export const TruckBay: React.FC = () => {
         </mesh>
 
         {/* Road markings, on the ground-overlay datum in front of the apron */}
-        <OptimizedStripeInstances positions={RECEIVING_WEST_LANE_STRIPES} />
-
-        <OptimizedStripeInstances positions={RECEIVING_EAST_LANE_STRIPES} />
+        {/* ART finPaving: goes when finPaving is on for good, with the guide line below. */}
+        {!(paintPlain && yardGroundOn) && (
+          <>
+            <OptimizedStripeInstances positions={RECEIVING_WEST_LANE_STRIPES} />
+            <OptimizedStripeInstances positions={RECEIVING_EAST_LANE_STRIPES} />
+          </>
+        )}
 
         {/* The blue guide line and the red stop bar, mirrored into this yard's
             outward -z from `truckbay/dockApronLayout.ts`. */}
-        <DockPaintLine
-          position={[0, EXTERIOR_LAYERS.groundOverlay, -spanOf(DOCK_GUIDE_LINES).centre]}
-          width={DOCK_GUIDE_LINES.width}
-          length={spanOf(DOCK_GUIDE_LINES).length}
-          along="z"
-          color={DOCK_PAINT.blue}
-          bias="moderate"
-          renderOrder={10}
-        />
+        {(paintPlain ? [] : grainIn ? clearOfGrate([DOCK_GUIDE_MARK]) : [DOCK_GUIDE_MARK]).map(
+          (mark) => (
+            <DockPaintLine
+              key={mark.id}
+              position={[0, EXTERIOR_LAYERS.groundOverlay, -spanOf(mark).centre]}
+              width={DOCK_GUIDE_LINES.width}
+              length={spanOf(mark).length}
+              along="z"
+              color={DOCK_PAINT.blue}
+              bias="moderate"
+              renderOrder={10}
+            />
+          )
+        )}
 
         <DockPaintLine
           position={[0, EXTERIOR_LAYERS.groundOverlay, -DOCK_STOP_BAR.u]}
@@ -4174,9 +4520,12 @@ export const TruckBay: React.FC = () => {
         />
 
         {/* Speed bumps relocated to service lanes on yard edges */}
-        <OptimizedSpeedBumpInstances
-          bumps={[{ position: [-28, 0, -45] }, { position: [28, 0, -45] }]}
-        />
+        {/* ART endYard: goes when endYard is on for good. Both lay off the lane, over its kerb. */}
+        {!artOn('endYard') && (
+          <OptimizedSpeedBumpInstances
+            bumps={[{ position: [-28, 0, -45] }, { position: [28, 0, -45] }]}
+          />
+        )}
 
         {/* Traffic cones - relocated to dock edges to not block truck path */}
         <OptimizedTrafficConeInstances
@@ -4193,8 +4542,9 @@ export const TruckBay: React.FC = () => {
           positions={[
             [-28, 0, -55],
             [28, 0, -55],
-            [-28, 0, -35],
-            [28, 0, -35],
+            // Off the tyre deck and the diesel island, each beside its mast (D18).
+            stationsOn ? [-28.9, 0, -31.2] : [-28, 0, -35],
+            stationsOn ? [31.1, 0, -33.4] : [28, 0, -35],
           ]}
         />
 
@@ -4203,8 +4553,9 @@ export const TruckBay: React.FC = () => {
         <NoIdlingSign position={[30, 0, -45]} rotation={Math.PI / 2} />
 
         {[
-          [-30, -35],
-          [30, -35],
+          // The deck runs under the one, the shelter's roof past the other (D18).
+          stationsOn ? [-30, -31.2] : [-30, -35],
+          stationsOn ? [31.1, -35] : [30, -35],
           [-30, -55],
           [30, -55],
         ].map(([x, z], i) => (
@@ -4213,7 +4564,7 @@ export const TruckBay: React.FC = () => {
             {/* Light pole - 14 units tall, centered at y=7, so top is at y=14 */}
             <mesh position={[0, 7, 0]}>
               <cylinderGeometry args={[0.12, 0.15, 14, 8]} />
-              <meshStandardMaterial color="#64748b" metalness={0.7} roughness={0.3} />
+              <meshStandardMaterial {...mastPaint} />
             </mesh>
             {/* Fixture - positioned at y=14.2 so it sits flush on pole top at y=14 */}
             <mesh position={[0, 14.2, 0]}>
@@ -4271,18 +4622,23 @@ export const TruckBay: React.FC = () => {
           <planeGeometry args={[16, 120]} />
           <meshStandardMaterial {...ROAD_TARMAC_SURFACE} />
         </mesh>
-        {/* Road center line */}
-        <mesh position={[-20, EXTERIOR_LAYERS.groundOverlay, -115]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.15, 120]} />
-          <meshStandardMaterial
-            color="#fbbf24"
-            depthWrite={false}
-            polygonOffset
-            polygonOffsetFactor={POLYGON_OFFSET.exteriorOverlay.factor}
-            polygonOffsetUnits={POLYGON_OFFSET.exteriorOverlay.units}
-            roughness={0.85}
-          />
-        </mesh>
+        {/* ART D16, A9: goes when either is on for good. FactoryExterior paints the dashes. */}
+        {!oneCentreLine && (
+          <mesh
+            position={[-20, EXTERIOR_LAYERS.groundOverlay, -115]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <planeGeometry args={[0.15, 120]} />
+            <meshStandardMaterial
+              color="#fbbf24"
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={POLYGON_OFFSET.exteriorOverlay.factor}
+              polygonOffsetUnits={POLYGON_OFFSET.exteriorOverlay.units}
+              roughness={0.85}
+            />
+          </mesh>
+        )}
 
         {/* Receiving-yard counterpart to the shipping detail LOD above. */}
         {showDecorativeAnimations && (
@@ -4312,22 +4668,40 @@ export const TruckBay: React.FC = () => {
                 at x -24, 0.1 m off the inbound truck's lane, which keeps right at
                 x -22.5; at -25 they stood in it once the trucks stopped driving
                 the x -20 centre line (truckController footprint test). */}
-            <TireInspectionArea position={[-27.5, 0, -35]} rotation={-Math.PI / 2} />
+            {stationsOn ? (
+              <TyreCheck position={[-27.5, 0, -35]} rotation={-Math.PI / 2} />
+            ) : (
+              <TireInspectionArea position={[-27.5, 0, -35]} rotation={-Math.PI / 2} />
+            )}
 
             {/* Yard jockey patrolling. World (35, -92): the shipping jockey's
                 place turned half a revolution, pulled 2 m clear of the fuel
                 island canopy. At local (0, -25) its 16 m shuttle crossed the
                 receiving truck's back-in lane at z -75. */}
-            <YardJockey position={[35, 0, -42]} rotation={Math.PI} />
+            {/* ART D5: goes when D5 is on for good. */}
+            {!shunting && <YardJockey position={[35, 0, -42]} rotation={Math.PI} />}
 
             {/* Dumpster area for receiving - relocated to east periphery */}
             <DumpsterArea position={[65, 0, -25]} rotation={-Math.PI / 2} />
+            {liveryOn && <BinLivery position={[65, 0, -25]} rotation={[0, -Math.PI / 2, 0]} />}
 
             {/* Cardboard compactor/baler for receiving area - relocated to east periphery */}
-            <CardboardCompactor position={[65, 0, -15]} rotation={-Math.PI / 2} />
+            {MODELLED_BALER ? (
+              <YardCompactor
+                position={[65, artOn('finPaving') ? BALER_PAD_HEIGHT : 0, -15]}
+                rotation={-Math.PI / 2}
+                label={BALER_LABEL}
+              />
+            ) : (
+              <CardboardCompactor position={[65, 0, -15]} rotation={-Math.PI / 2} />
+            )}
 
             {/* Time clock station for receiving area - moved to yard */}
-            <YardAccessNode position={[-18, 0, -52]} rotation={-Math.PI / 2} />
+            {stationsOn ? (
+              <KeypadPost position={[-18, 0, -52]} rotation={-Math.PI / 2} />
+            ) : (
+              <YardAccessNode position={[-18, 0, -52]} rotation={-Math.PI / 2} />
+            )}
 
             {/* Air hose station */}
             <AirHoseStation position={[-30, 0, -20]} rotation={Math.PI / 2} />
@@ -4340,11 +4714,14 @@ export const TruckBay: React.FC = () => {
             />
 
             {/* Stretch wrap machine - moved to yard */}
-            <StretchWrapMachine
-              position={[28, 0, -24]}
-              rotation={Math.PI}
-              isActive={receivingDockVisual.doorsOpen}
-            />
+            {/* ART B1: goes when B1 is on for good */}
+            {!artOn('B1') && (
+              <StretchWrapMachine
+                position={[28, 0, -24]}
+                rotation={Math.PI}
+                isActive={receivingDockVisual.doorsOpen}
+              />
+            )}
 
             {/* Pallet jack charging station */}
             <PalletJackChargingStation position={[-26, 0, -24]} rotation={Math.PI / 2} />
@@ -4353,13 +4730,13 @@ export const TruckBay: React.FC = () => {
                 is authored for the front yard, and unrotated its lines ran 6.5 m
                 through the -48 wall with the projectors inside the mill. */}
             <group rotation={[0, Math.PI, 0]}>
-              <TruckAlignmentGuides position={[0, 0, 0]} />
+              {!dockFitted && <TruckAlignmentGuides position={[0, 0, 0]} />}
             </group>
           </YardDetailLOD>
         )}
 
         {/* Manifest holder at dock - centered */}
-        <ManifestHolder position={[5.5, 3, 1]} rotation={0} />
+        {!dockFitted && <ManifestHolder position={[5.5, 3, 1]} rotation={0} />}
 
         {/* Dock bumpers with wear indicators - moved forward to avoid wall */}
         <DockBumperWithWear
@@ -4373,12 +4750,16 @@ export const TruckBay: React.FC = () => {
 
         {/* Floor markings - centered */}
         <group rotation={[0, Math.PI, 0]}>
-          <DockFloorMarkings />
+          <DockFloorMarkings marks={grainIn ? clearOfGrate(DOCK_MARKS) : DOCK_MARKS} />
         </group>
 
         {/* Safety mirrors */}
-        <SafetyMirror position={[-6, 3, -5]} rotation={Math.PI + Math.PI / 4} />
-        <SafetyMirror position={[6, 3, -5]} rotation={Math.PI - Math.PI / 4} />
+        {!dockFitted && (
+          <>
+            <SafetyMirror position={[-6, 3, -5]} rotation={Math.PI + Math.PI / 4} />
+            <SafetyMirror position={[6, 3, -5]} rotation={Math.PI - Math.PI / 4} />
+          </>
+        )}
 
         {/* Fire extinguisher stations */}
         <FireExtinguisherStation position={[-5.5, 0, 0]} rotation={Math.PI / 2} />
@@ -4398,6 +4779,7 @@ export const TruckBay: React.FC = () => {
           grime={0.52}
         />
       </group>
+      {grainIn && <GrainIntake stateRef={receivingTruckStateRef} />}
     </group>
   );
 };
@@ -5402,45 +5784,72 @@ const DROP_YARD_TRAILERS: readonly ParkedTrailerPlacement[] = TRAILER_DROP_YARD.
   })
 );
 
+/** Two trailers and the tractor that moves them (art entry D5), or the three that never moved. */
+const DropYardTrailers: React.FC = () =>
+  useArtSwitch('D5') ? (
+    <YardShunt kit={PARKED_TRAILER_KIT} />
+  ) : (
+    // ART D5: goes when D5 is on for good, with DROP_YARD_TRAILERS
+    <ParkedTrailers placements={DROP_YARD_TRAILERS} />
+  );
+
+/** The pad is the lane's own tarmac, which `YardGround` lays (D20). */
+const DROP_YARD_PAVED = artOn('finPaving') && artOn('D20');
 const TrailerDropYard: React.FC<{ position: [number, number, number]; rotation?: number }> = ({
   position,
   rotation = 0,
 }) => (
   <group position={position} rotation={[0, rotation, 0]}>
-    <mesh position={[0, FLOOR_LAYERS.wornPrimary, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[20, 30]} />
-      <meshStandardMaterial color="#57534e" roughness={0.95} />
-    </mesh>
+    {/* ART finPaving: the brown sheet goes when finPaving is on for good. The pad is
+        the yard's own tarmac (`SHUNT` in yardGroundLayout.ts), worn bay by bay. */}
+    {!DROP_YARD_PAVED && (
+      // ART D5: the pad took no shadow, so everything on it seemed to float.
+      <mesh
+        position={[0, FLOOR_LAYERS.wornPrimary, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow={artOn('D5')}
+      >
+        <planeGeometry args={[20, 30]} />
+        <meshStandardMaterial color="#57534e" roughness={0.95} />
+      </mesh>
+    )}
     {/* Bay lines between the trailers, not under them. */}
     {TRAILER_DROP_YARD.bayLines.xs.map((x) => (
       <DockPaintLine
         key={x}
         position={[
           x,
-          FLOOR_LAYERS.truckMarkings,
+          DROP_YARD_PAVED ? EXTERIOR_LAYERS.groundOverlay : FLOOR_LAYERS.truckMarkings,
           (TRAILER_DROP_YARD.bayLines.z0 + TRAILER_DROP_YARD.bayLines.z1) / 2,
         ]}
         width={TRAILER_DROP_YARD.bayLines.width}
         length={TRAILER_DROP_YARD.bayLines.z1 - TRAILER_DROP_YARD.bayLines.z0}
         along="z"
         color="#ddd5bd"
-        bias="moderate"
+        bias={DROP_YARD_PAVED ? 'exteriorOverlay' : 'moderate'}
         renderOrder={RENDER_ORDER.floorMarkings}
       />
     ))}
-    <ParkedTrailers placements={DROP_YARD_TRAILERS} />
+    <DropYardTrailers />
     <group position={[-10, 0, 0]}>
       <mesh position={[0, 2, 0]}>
         <cylinderGeometry args={[0.08, 0.1, 4, 8]} />
-        <meshStandardMaterial color="#64748b" />
+        <meshStandardMaterial color={yardBlue('#64748b')} />
       </mesh>
-      <mesh position={[0, 4, 0]}>
-        <boxGeometry args={[2, 0.6, 0.1]} />
-        <meshStandardMaterial color="#1e40af" />
-      </mesh>
-      <Text position={[0, 4, 0.06]} fontSize={0.15} color="#ffffff" anchorX="center">
-        DROP YARD
-      </Text>
+      {artOn('D14') ? (
+        <MillSign sign={DROP_YARD_SIGN} position={[0, 4, 0]} />
+      ) : (
+        // ART D14: goes when D14 is on for good.
+        <>
+          <mesh position={[0, 4, 0]}>
+            <boxGeometry args={[2, 0.6, 0.1]} />
+            <meshStandardMaterial color="#1e40af" />
+          </mesh>
+          <Text position={[0, 4, 0.06]} fontSize={0.15} color="#ffffff" anchorX="center">
+            DROP YARD
+          </Text>
+        </>
+      )}
     </group>
   </group>
 );
@@ -5606,22 +6015,29 @@ const MaintenanceBay: React.FC<{ position: [number, number, number]; rotation?: 
       }
     >
       <group position={[-0.182943583, -0.289999992, 0.519999981]}>
-        <GeneratedModel asset="yardMaintenanceBody" />
+        {artOn('D14') || artOn('D12') ? (
+          <GarageBody />
+        ) : (
+          <GeneratedModel asset="yardMaintenanceBody" />
+        )}
       </group>
     </GeneratedBoundary>
     <MaintenanceBayDressing />
-    {[-3, 3].map((x, i) => (
-      <group key={i} position={[x, 2.5, 5.01]}>
-        {[0, 1, 2].map((row) =>
-          [0, 1, 2].map((col) => (
-            <mesh key={`${row}-${col}`} position={[-0.8 + col * 0.8, 1 - row * 0.8, 0.11]}>
-              <boxGeometry args={[0.5, 0.5, 0.02]} />
-              <meshStandardMaterial color="#1e3a5f" metalness={0.8} roughness={0.1} />
-            </mesh>
-          ))
-        )}
-      </group>
-    ))}
+    {artOn('D12') && <Garage />}
+    {/* ART D12: the painted panes go when D12 is on for good. */}
+    {!artOn('D12') &&
+      [-3, 3].map((x, i) => (
+        <group key={i} position={[x, 2.5, 5.01]}>
+          {[0, 1, 2].map((row) =>
+            [0, 1, 2].map((col) => (
+              <mesh key={`${row}-${col}`} position={[-0.8 + col * 0.8, 1 - row * 0.8, 0.11]}>
+                <boxGeometry args={[0.5, 0.5, 0.02]} />
+                <meshStandardMaterial color="#1e3a5f" metalness={0.8} roughness={0.1} />
+              </mesh>
+            ))
+          )}
+        </group>
+      ))}
     {[-1, 1].map((side) => (
       <mesh
         key={`garage-side-window-${side}`}
@@ -5667,15 +6083,20 @@ const MaintenanceBay: React.FC<{ position: [number, number, number]; rotation?: 
         />
       </mesh>
     ))}
-    <Text
-      position={[0, 5.55, 6.55]}
-      fontSize={0.34}
-      color="#18252b"
-      anchorX="center"
-      anchorY="middle"
-    >
-      MAINTENANCE
-    </Text>
+    {/* ART D14: the text goes when D14 is on for good. */}
+    {artOn('D14') ? (
+      <MillSign sign={GARAGE_SIGN} position={[0, 5.55, 6.52]} castShadow={false} />
+    ) : (
+      <Text
+        position={[0, 5.55, 6.55]}
+        fontSize={0.34}
+        color="#18252b"
+        anchorX="center"
+        anchorY="middle"
+      >
+        MAINTENANCE
+      </Text>
+    )}
     {[-5, 5].map((x, i) => (
       <mesh key={i} position={[x, 5.5, 5.3]}>
         <boxGeometry args={[0.3, 0.2, 0.15]} />
@@ -5883,10 +6304,14 @@ const DockBumperWithWear: React.FC<{ position: [number, number, number]; wearLev
  * Lenses and pools ride the shared exterior lamp level, so they are dark by
  * day and add no light source at any tier.
  */
-const DockApronFloods: React.FC = () => (
+const TIP_LAMPS_ON = artOn('endNight');
+const DockApronFloods: React.FC<{ onWall?: boolean; tip?: boolean }> = ({
+  onWall = false,
+  tip = false,
+}) => (
   <group name="dock-apron-floods">
-    {DOCK_FLOOD_HEADS.xs.map((x) => (
-      <group key={x} position={[x, DOCK_FLOOD_HEADS.y, DOCK_FLOOD_HEADS.u]}>
+    {floodHeads(onWall).xs.map((x) => (
+      <group key={x} position={[x, DOCK_FLOOD_HEADS.y, floodHeads(onWall).u]}>
         <mesh>
           <boxGeometry args={[0.62, 0.3, 0.42]} />
           <meshStandardMaterial color="#374151" roughness={0.45} metalness={0.5} />
@@ -5896,9 +6321,19 @@ const DockApronFloods: React.FC = () => (
         </mesh>
       </group>
     ))}
+    {tip &&
+      TIP_LAMPS_ON &&
+      TIP_LAMPS.xs.map((x) => (
+        <group key={x} position={[x, 0, TIP_LAMPS.u]}>
+          <ExteriorLampPool radius={TIP_LAMPS.radius} look={TIP_LAMPS.look} />
+        </group>
+      ))}
     {DOCK_FLOOD_POOLS.map((pool) => (
       <group key={pool.x} position={[pool.x, 0, pool.u]}>
-        <ExteriorLampPool radius={pool.radius} />
+        <ExteriorLampPool
+          radius={pool.radius}
+          look={tip && TIP_LAMPS_ON ? TIP_LAMPS.wide : undefined}
+        />
       </group>
     ))}
   </group>
@@ -5915,7 +6350,9 @@ const DOCK_PAINT_WEAR = {
   macro: 0.2,
   mesoPeriod: 0.3,
   meso: 0.3,
-  reliefMetres: 0.003,
+  // endGround: paint is a third of a millimetre thick and lies as flat as its ground.
+  // ART endGround: the 0.003 goes when endGround is on for good.
+  reliefMetres: artOn('endGround') ? 0.0004 : 0.003,
   mesoFadeMetres: 45,
   grime: 0,
   dust: 0,
@@ -5960,18 +6397,32 @@ const DockPaintLine: React.FC<{
   bias?: 'moderate' | 'exteriorOverlay';
   renderOrder?: number;
 }> = ({ position, width, length, along, color, bias = 'exteriorOverlay', renderOrder }) => {
+  const [atX, , atZ] = position;
   const { quadWidth, core } = paintLineQuad(width);
-  const mask = paintLineMask(core, along === 'z' ? 'u' : 'v');
+  const worn = artOn('finPaving');
+  const mask = (worn ? wornPaintLineMask : paintLineMask)(core, along === 'z' ? 'u' : 'v');
   const material = useMemo(() => createDockPaintMaterial(color, mask, bias), [color, mask, bias]);
   useEffect(() => () => material.dispose(), [material]);
+  const plane = useMemo(
+    () => (worn ? wornPaintPlane(quadWidth, length, along, atX + atZ) : null),
+    [worn, quadWidth, length, along, atX, atZ]
+  );
+  useEffect(() => () => plane?.dispose(), [plane]);
   return (
     <mesh
       position={position}
       rotation={[-Math.PI / 2, 0, 0]}
       renderOrder={renderOrder}
       material={material}
+      // ART E5: the paint took no shade, so receiving's lines shone sunlit, white
+      // where the sun glanced off them, on an apron that lay in the hall's shadow.
+      receiveShadow={artOn('E5')}
     >
-      <planeGeometry args={along === 'z' ? [quadWidth, length] : [length, quadWidth]} />
+      {plane ? (
+        <primitive object={plane} attach="geometry" dispose={null} />
+      ) : (
+        <planeGeometry args={along === 'z' ? [quadWidth, length] : [length, quadWidth]} />
+      )}
     </mesh>
   );
 };
@@ -6003,9 +6454,24 @@ const DockMarkingPlane: React.FC<{ mark: DockMarking }> = ({ mark }) => {
  * shipping most of the paint lay under the platforms and channel slab and the
  * KEEP CLEAR zone sat at u -3, inside the building wall.
  */
-const DockFloorMarkings: React.FC = () => (
+/** The blue guide line, as a mark like the others. */
+const DOCK_GUIDE_MARK: DockMarking = {
+  id: 'guide',
+  x: 0,
+  width: DOCK_GUIDE_LINES.width,
+  u0: DOCK_GUIDE_LINES.u0,
+  u1: DOCK_GUIDE_LINES.u1,
+  color: DOCK_PAINT.blue,
+};
+const DOCK_MARKS = artOn('finPaving')
+  ? DOCK_PLAIN_MARKINGS
+  : // ART finPaving: goes when finPaving is on for good
+    [...DOCK_FLOOR_MARKINGS, ...DOCK_KEEP_CLEAR_OUTLINE];
+const DockFloorMarkings: React.FC<{ marks?: readonly DockMarking[] }> = ({
+  marks = DOCK_MARKS,
+}) => (
   <group>
-    {[...DOCK_FLOOR_MARKINGS, ...DOCK_KEEP_CLEAR_OUTLINE].map((mark) => (
+    {marks.map((mark) => (
       <DockMarkingPlane key={mark.id} mark={mark} />
     ))}
     {/* Reads from the yard: the glyph tops face the dock. Lettered as road

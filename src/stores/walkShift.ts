@@ -5,12 +5,18 @@ import { inspectingOnFoot, useRoomConsole } from '../hooks/useWalkLesson';
 import { formatFixed, formatGrouped, translate } from '../i18n';
 import { customerDisplayName } from './customerNames';
 import { type CustomerOrder, useOperationsCampaignStore } from './operationsCampaignStore';
+import { useBreakdownStore } from './breakdownStore';
+import { useProductionStore, wearHoldsWarning } from './productionStore';
 import { walkShiftMessages } from './walkShift.messages';
 import { firstPersonPose } from '../utils/firstPersonPose';
 import { sampleWalkingGroundHeight } from '../utils/stepFreeNavigation';
 import { useForkliftDriveStore } from './forkliftDriveStore';
 import { galleryLift } from './galleryLift';
 import { readingsBand, type LotReadings } from '../simulation/lotQuality';
+import { millGoal, millOfTag, millToCheck } from '../simulation/millRound';
+import type { Prediction, WalkFinding } from '../simulation/walkFinding';
+import { useUIStore } from './uiStore';
+import { useMobileControlStore } from './mobileControlStore';
 import { useMaterialFlowStore } from './materialFlowStore';
 import { route42, useRoutePrompt } from './route42Ride';
 
@@ -27,6 +33,9 @@ export const shiftGoals = {
   walkHome: 'home',
   shiftDone: 'home',
 } as const;
+// How a finding is compared and worded lives apart from this store, so the
+// campaign's logbook and review can word one too.
+export { feedAdvice, findingLine, predictions, readingDirection } from '../simulation/walkFinding';
 type Evidence = NonNullable<ReturnType<typeof useRoomConsole.getState>['shiftEvidence']>;
 type Reading = {
   timestamp: number;
@@ -34,6 +43,7 @@ type Reading = {
   companion?: { tagId: string; value: number; unit: string };
 };
 type Brief = Pick<CustomerOrder, 'id' | 'customer' | 'requiredKg' | 'shippedKg' | 'dueAtMinute'> & {
+  recipe?: CustomerOrder['recipe'];
   minute: number;
   intake?: LotReadings & { id: string };
 };
@@ -46,7 +56,9 @@ export function shiftProgress(brief: Brief, orders: readonly CustomerOrder[]): R
   if (
     !order ||
     order.customer !== brief.customer ||
-    order.requiredKg !== brief.requiredKg ||
+    // A programme taken larger (GW1) grows its orders; nothing makes one smaller.
+    order.requiredKg < brief.requiredKg ||
+    (brief.recipe !== undefined && order.recipe.id !== brief.recipe.id) ||
     !Number.isFinite(order.shippedKg) ||
     order.shippedKg < brief.shippedKg
   )
@@ -115,23 +127,6 @@ export function shiftOrderLine(brief: Brief, receipt?: Receipt) {
     }
   );
 }
-export const predictions = ['higher', 'same', 'lower'] as const;
-type Prediction = (typeof predictions)[number];
-type Finding = {
-  tagId: string;
-  unit: string;
-  site: 'mill' | 'desk';
-  before: number;
-  after: number;
-  paired?: { tagId: string; unit: string; before: number; after: number };
-  prediction?: Prediction;
-};
-
-// Match the console's displayed precision, including comma-decimal locales.
-export function readingDirection(before: number, after: number): Prediction {
-  const delta = Number(formatFixed(after, 2, 'en')) - Number(formatFixed(before, 2, 'en'));
-  return delta > 0 ? 'higher' : delta < 0 ? 'lower' : 'same';
-}
 export function pairedScans(a: Reading, b: Reading) {
   const x = a.companion,
     y = b.companion;
@@ -147,58 +142,17 @@ export function pairedScans(a: Reading, b: Reading) {
   return { tagId: x.tagId, unit: x.unit, before: x.value, after: y.value };
 }
 
-export function feedAdvice(tag: string, before: number, after: number, pair?: Finding['paired']) {
-  const feed = 'RM101.FT001.PV',
-    motor = 'RM101.IT001.PV';
-  const primary = { tagId: tag, before, after };
-  const flow = tag === feed ? primary : pair?.tagId === feed ? pair : undefined;
-  if (!flow) return;
-  const current = tag === motor ? primary : pair?.tagId === motor ? pair : undefined;
-  if (flow.before > 0 && flow.after === 0) return translate(walkShiftMessages, 'stoppedFeed');
-  if (flow.before === 0 && flow.after > 0) return translate(walkShiftMessages, 'returnedFeed');
-  if (!current || flow.after <= 0 || flow.before <= 0) return;
-  const change = readingDirection(flow.before, flow.after);
-  if (readingDirection(current.before, current.after) === 'higher') {
-    if (change === 'lower') return translate(walkShiftMessages, 'opposed');
-    if (change === 'same') return translate(walkShiftMessages, 'loadRise');
-  }
-}
-
-export function findingLine(f: Finding) {
-  const outcome = readingDirection(f.before, f.after);
-  const t = (key: Prediction | 'desk' | 'mill') => translate(walkShiftMessages, key);
-  const readings = translate(walkShiftMessages, 'readings', {
-    site: t(f.site),
-    tag: f.tagId,
-    unit: f.unit,
-    before: formatFixed(f.before, 2),
-    after: formatFixed(f.after, 2),
-  });
-  const other = f.paired;
-  const paired = other
-    ? ' ' +
-      translate(walkShiftMessages, 'paired', {
-        tag: other.tagId,
-        before: formatFixed(other.before, 2),
-        after: formatFixed(other.after, 2),
-        unit: other.unit,
-      })
-    : '';
-  const advice = feedAdvice(f.tagId, f.before, f.after, other);
-  const report = readings + paired + (advice ? ' ' + advice : '');
-  if (!f.prediction) return report;
-  return (
-    report +
-    ' ' +
-    translate(walkShiftMessages, f.prediction === outcome ? 'matched' : 'unexpected', {
-      guess: t(f.prediction),
-      result: t(outcome),
-    })
-  );
-}
-type WalkShift = {
+type Snapshot = {
+  session?: string;
+  archived?: NonNullable<ReturnType<typeof useRoomConsole.getState>['floorSample']>;
+  reading?: Snapshot['archived'];
   prediction?: Prediction;
-  finding?: Finding;
+  finding?: WalkFinding;
+  /**
+   * The roller mill this shift is asked about, chosen as it starts and kept to
+   * its end. Absent on a shift begun before the choice: the first mill then.
+   */
+  mill?: string;
   stage: keyof typeof shiftGoals | null;
   brief?: Brief;
   receipt?: Receipt;
@@ -206,10 +160,16 @@ type WalkShift = {
   check?: { site: 'mill' | 'desk'; before: Reading; after?: Reading };
   spawn: boolean;
 };
+type WalkShift = Snapshot & { parked?: Snapshot };
 const idle: WalkShift = {
+  session: undefined,
+  parked: undefined,
+  archived: undefined,
+  reading: undefined,
   stage: null,
   prediction: undefined,
   finding: undefined,
+  mill: undefined,
   spawn: false,
   sample: undefined,
   check: undefined,
@@ -217,9 +177,70 @@ const idle: WalkShift = {
   receipt: undefined,
 };
 export const useWalkShift = create<WalkShift>(() => idle);
+/**
+ * Where the shift goes next: a mill's own screen while a reading is wanted at
+ * one, and the marked place otherwise. The follow-up goes back to whichever
+ * mill was sampled.
+ */
+export function shiftGoal({ stage, mill, sample }: Pick<Snapshot, 'stage' | 'mill' | 'sample'>) {
+  if (!stage) return null;
+  if (stage === 'sampleMill') return millGoal(mill);
+  if (stage === 'followMill') return millGoal(sample && millOfTag(sample.tagId));
+  return shiftGoals[stage];
+}
 const state = useWalkShift.getState;
 const update = useWalkShift.setState;
 export const endWalkShift = () => update(idle);
+// Keep detached work out of the live console so a detour cannot complete it.
+export function pauseWalkShift() {
+  const { parked, ...walk } = state();
+  if (parked || !walk.stage) return;
+  if (walk.stage === 'shiftDone') return endWalkShift();
+  update({ ...idle, parked: walk });
+}
+
+function revalidate(walk: Snapshot) {
+  const { session, brief, sample, reading, stage } = walk;
+  const { orders, elapsedMinutes } = useOperationsCampaignStore.getState();
+  const { floorSample, shiftEvidence } = useRoomConsole.getState();
+  const changed = session !== undefined && session !== useMaterialFlowStore.getState().sessionId;
+  const withdrawn =
+    brief && !walk.receipt && (elapsedMinutes < brief.minute || !shiftProgress(brief, orders));
+  const matches = (r?: Evidence | Snapshot['reading']) =>
+    r &&
+    sample &&
+    r.session === sample.session &&
+    r.tagId === sample.tagId &&
+    r.timestamp === sample.timestamp;
+  if (
+    changed ||
+    withdrawn ||
+    (sample &&
+      (sample.session !== useMaterialFlowStore.getState().sessionId ||
+        !matches(floorSample) ||
+        !matches(shiftEvidence) ||
+        floorSample?.value !== reading?.value ||
+        floorSample?.unit !== reading?.unit ||
+        shiftEvidence?.kind !== (stage === 'investigate' ? 'sample' : 'investigate')))
+  ) {
+    update({
+      ...idle,
+      session: useMaterialFlowStore.getState().sessionId,
+      mill: walk.mill,
+      stage: changed || withdrawn ? 'clockIn' : 'sampleMill',
+      brief: changed || withdrawn ? undefined : brief,
+      archived: reading ?? walk.archived,
+    });
+  } else update({ ...walk, parked: undefined });
+}
+
+export function resumeWalkShift() {
+  const { parked } = state();
+  if (!parked) return false;
+  revalidate(parked);
+  return true;
+}
+
 export function predictReading(choice: Prediction) {
   const { stage, sample, check, prediction } = state();
   if (stage === 'handover' && sample && !check)
@@ -281,16 +302,37 @@ function onFoot() {
     !inspectingOnFoot()
   );
 }
+/** The mill that most needs checking now, by the wear the plant already shows. */
+function neediestMill() {
+  const { predictiveAlerts } = useBreakdownStore.getState();
+  return millToCheck(
+    useProductionStore.getState().machines.map((machine) => ({
+      id: machine.id,
+      wear: machine.metrics?.wear,
+      warned:
+        wearHoldsWarning(machine) ||
+        predictiveAlerts.some(
+          (alert) => alert.machineId === machine.id && !alert.acknowledged && !!alert.windowFromWear
+        ),
+    }))
+  );
+}
 export function startWalkShift() {
-  if (state().stage || !onFoot()) return false;
-  update({ stage: 'outbound', spawn: true });
+  if (state().stage || state().parked || (useUIStore.getState().fpsMode && !onFoot())) return false;
+  update({
+    ...idle,
+    session: useMaterialFlowStore.getState().sessionId,
+    mill: neediestMill(),
+    stage: 'outbound',
+    spawn: true,
+  });
   return true;
 }
 
 // Both controllers own their camera. Consume the request once, before
 // collecting any input, without changing the saved orbit pose.
 export function spawnAtHome(camera: Camera, eye: number, segments: number) {
-  if (!state().spawn) return false;
+  if (!state().spawn || !firstPersonPose.active) return false;
   if (!onFoot()) {
     endWalkShift();
     return false;
@@ -305,8 +347,11 @@ export function spawnAtHome(camera: Camera, eye: number, segments: number) {
 function near([x, z]: readonly [number, number]) {
   return onFoot() && Math.hypot(firstPersonPose.x - x, firstPersonPose.z - z) < 1.6;
 }
-export function clockIn() {
-  if (state().stage !== 'clockIn' || !near(shiftGate)) return;
+/** True where J is the shift's own key: all through a shift, and at the gate. */
+export const shiftOwnsKey = (): boolean => state().stage !== null || near(shiftGate);
+/** True when it clocked in: only at the gate, and only at that point of the shift. */
+export function clockIn(): boolean {
+  if (state().stage !== 'clockIn' || !near(shiftGate)) return false;
   const { orders, activeOrderId, elapsedMinutes } = useOperationsCampaignStore.getState();
   const order = orders.find(
     (o) =>
@@ -320,6 +365,7 @@ export function clockIn() {
     ? {
         id: order.id,
         customer: order.customer,
+        recipe: order.recipe,
         requiredKg: order.requiredKg,
         shippedKg: order.shippedKg,
         dueAtMinute: order.dueAtMinute,
@@ -328,6 +374,7 @@ export function clockIn() {
       }
     : undefined;
   update({ stage: 'sampleMill', brief });
+  return true;
 }
 export function checkHome() {
   if (state().stage === 'walkHome' && near(MEADOW_HOME_START)) update({ stage: 'shiftDone' });
@@ -335,7 +382,7 @@ export function checkHome() {
 
 // Subscribe for one first-person visit only. A comparison, alarm or note
 // for a different batch of readings cannot satisfy this assignment.
-export function watchWalkShift() {
+export function watchWalkShift(keepForReturn = false) {
   const bus = useRoutePrompt.subscribe(({ arrival }) => {
     const { stage, spawn } = state();
     if (spawn || !arrival) return;
@@ -351,7 +398,14 @@ export function watchWalkShift() {
       floorSample.timestamp === reading.timestamp &&
       floorSample.session === reading.session;
     if (sample && (!matches(sample) || !e))
-      update({ stage: 'sampleMill', sample: undefined, check: undefined, prediction: undefined });
+      update({
+        stage: 'sampleMill',
+        archived: state().reading,
+        reading: undefined,
+        sample: undefined,
+        check: undefined,
+        prediction: undefined,
+      });
     if (
       !e ||
       e === previous.shiftEvidence ||
@@ -360,14 +414,21 @@ export function watchWalkShift() {
     )
       return;
     if (e.kind === 'sample') {
-      update({ stage: 'investigate', sample: e, check: undefined, prediction: undefined });
+      update({
+        stage: 'investigate',
+        archived: undefined,
+        reading: floorSample,
+        sample: e,
+        check: undefined,
+        prediction: undefined,
+      });
     } else if (sample && matches(sample)) {
       if (stage === 'investigate' && e.kind === 'investigate') update({ stage: 'handover' });
       if (stage === 'handover' && e.kind === 'handover') {
-        const { brief, check, prediction } = state();
+        const { brief, check, prediction, mill } = state();
         // Freeze the evidence, not a translated sentence or a live tag.
         const paired = check?.after && pairedScans(check.before, check.after);
-        const finding =
+        const finding: WalkFinding | undefined =
           check?.after && floorSample
             ? {
                 tagId: sample.tagId,
@@ -376,21 +437,43 @@ export function watchWalkShift() {
                 before: check.before.value,
                 after: check.after.value,
                 ...(paired ? { paired } : {}),
-                prediction,
+                ...(prediction ? { prediction } : {}),
               }
             : undefined;
-        const receipt = brief && shiftProgress(brief, useOperationsCampaignStore.getState().orders);
-        update({ ...idle, stage: 'returnBus', brief, receipt, finding });
+        const campaign = useOperationsCampaignStore.getState();
+        const receipt = brief && shiftProgress(brief, campaign.orders);
+        update({
+          ...idle,
+          session: sample.session,
+          mill,
+          stage: 'returnBus',
+          brief,
+          receipt,
+          finding,
+        });
+        // The console has just saved the player's note. It carries the finding, so
+        // the plant's save keeps it and the shift review reads it from there.
+        const note = campaign.logbook.at(-1);
+        if (finding && note?.actor === 'operator' && note.relatedId === finding.tagId)
+          useOperationsCampaignStore.setState({
+            logbook: [...campaign.logbook.slice(0, -1), { ...note, finding }],
+          });
       }
     }
   });
+  const exit = useUIStore.subscribe((next, previous) => {
+    if (previous.fpsMode && !next.fpsMode) pauseWalkShift();
+  });
   const session = useMaterialFlowStore.subscribe((next, prev) => {
-    if (next.sessionId !== prev.sessionId && state().stage) endWalkShift();
+    if (next.sessionId !== prev.sessionId && state().stage) revalidate(state());
   });
   return () => {
     bus();
     consoleEvents();
     session();
-    endWalkShift();
+    exit();
+    if (!keepForReturn) endWalkShift();
+    else if (!useUIStore.getState().fpsMode || useMobileControlStore.getState().mobilePanelVisible)
+      pauseWalkShift();
   };
 }

@@ -1,19 +1,25 @@
+import { ReceiptPractice } from '../../knowledge/ReceiptPractice';
 import { useTruckScheduleStore } from '../../../stores/truckScheduleStore';
-import { DOCK_PROJECTION, nextDepartureInMinutes } from '../../../simulation/partnerProposals';
+import { forecastContract } from '../../../simulation/contractForecast';
+import {
+  capacityOffers,
+  contractPlant,
+  reachableNow,
+  unpackedKg,
+} from '../../../systems/capacityRuntime';
+import { bestOffer } from '../../../simulation/capacityProposal';
+import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
+import { dockState } from '../../../systems/partnerProposalRuntime';
 import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
 import { useUIStore } from '../../../stores/uiStore';
-import {
-  allocateStock,
-  shipmentOrdersFrom,
-  compareDispatchOrder,
-} from '../../../simulation/shipmentPlan';
+import { shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
+import { openContractsBook, subscribeContractsBook, takeContractsBook } from './contractsBookFocus';
 import { showGrainStop } from './GrainRoute';
 import { cameraControllerMessages } from '../../CameraController.messages';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatFixed, formatGrouped, useT } from '../../../i18n';
 import {
   buyers,
-  mandates,
   offer,
   requiresPlan,
   result,
@@ -22,14 +28,12 @@ import {
   raiseOffer,
   type Buyer,
   type Booking,
-  type Mandate,
 } from '../../../simulation/millTerms';
 import {
   canTrade,
   opening,
   trialFor,
   raiseCapacity,
-  setMandate,
   signCapacity,
   unlocked,
 } from '../../../systems/millBook';
@@ -61,7 +65,10 @@ function Evidence({ booking: b }: { booking: Booking }) {
       {cap !== null && (
         <span className={b.work.power > cap ? 'text-amber-300' : ''}>
           {' '}
-          · {t('power', { used: formatFixed(b.work.power, 1), cap: formatGrouped(cap) })}
+          · {t('power', { used: formatFixed(b.work.power, 1), cap: formatGrouped(cap) })} ·{' '}
+          {t(b.work.power > cap + 1e-6 ? 'excess' : 'margin', {
+            energy: formatFixed(Math.abs(cap - b.work.power), 1),
+          })}
         </span>
       )}
     </div>
@@ -72,7 +79,7 @@ export function Receipt({ booking: b }: { booking: Booking }) {
   const value = result(b);
   const difference = b.variant === 'raised' ? value - result({ ...b, variant: undefined }) : 0;
   const buyer = t(`${b.buyer}Buyer`);
-  const { cap, metric } = terms(b);
+  const { cap, metric, target } = terms(b);
   const advice =
     cap !== null && b.work.power > cap
       ? 'gridFail'
@@ -92,6 +99,12 @@ export function Receipt({ booking: b }: { booking: Booking }) {
         })}
       </strong>
       <Evidence booking={b} />
+      {b.work[metric] + 1e-6 < target && (
+        <p>{t('short', { kg: formatGrouped(Math.ceil(target - b.work[metric] - 1e-6)) })}</p>
+      )}
+      {metric === 'shipped' && b.work.shipped + 1e-6 < target && (
+        <ReceiptPractice topic="dispatch" />
+      )}
       {difference !== 0 && (
         <div className={difference > 0 ? 'text-emerald-200' : 'text-amber-200'}>
           {t(difference > 0 ? 'gain' : 'regret', { amount: formatGrouped(Math.abs(difference)) })}
@@ -107,25 +120,27 @@ export function Receipt({ booking: b }: { booking: Booking }) {
     </div>
   );
 }
+/** What leaves on trucks by the deadline: the partner's own forecast, so its card and this line agree. */
 function DispatchWindow({ booking }: { booking: Booking }) {
   const t = useT(copy);
-  const first = useTruckScheduleStore((s) => nextDepartureInMinutes(s.truckSchedule.shipping));
-  const remaining = campaign((s) =>
-    s.shiftMetrics.book?.active
-      ? Math.max(0, booking.start + duration(booking) - s.elapsedMinutes)
-      : duration(booking)
-  );
+  const minute = campaign((s) => s.elapsedMinutes);
+  const signed = campaign((s) => !!s.shiftMetrics.book?.active);
   const load = campaign((s) => s.execution.dispatchLoad);
-  const capacity = load.capacityKg;
+  // Read whole below, by dockState: these only say when to look again.
+  campaign((s) => s.orders);
+  useTruckScheduleStore((s) => s.truckSchedule.shipping);
+  useMaterialFlowStore((s) => s.productionBatches);
+  const dock = dockState(reachableNow());
+  const { kg } = forecastContract(
+    signed ? booking : { ...booking, start: minute },
+    contractPlant(dock)
+  );
   const loaded = load.status === 'departed' || load.status === 'away' ? 0 : load.loadedKg;
   const short = loaded + booking.work.shipped + 1e-6 < terms(booking).target;
-  const slots = Math.max(0, 1 + Math.floor((remaining - first) / DOCK_PROJECTION.cycleMinutes));
-  const kg =
-    slots > 0 && load.status === 'ready'
-      ? loaded + (slots - 1) * (capacity > 0 ? capacity : 5000)
-      : slots * (capacity > 0 ? capacity : 5000);
   return (
-    <span className={kg + booking.work.shipped < terms(booking).target ? 'text-amber-300' : ''}>
+    <span
+      className={kg + booking.work.shipped + 1e-6 < terms(booking).target ? 'text-amber-300' : ''}
+    >
       <span
         className={
           'block text-xs ' +
@@ -137,7 +152,10 @@ function DispatchWindow({ booking }: { booking: Booking }) {
         })}
       </span>
       {load.status !== 'held' &&
-        t('slots', { minutes: formatGrouped(Math.ceil(first)), kg: formatGrouped(kg) })}
+        t('slots', {
+          minutes: formatGrouped(Math.ceil(dock.nextTruckInMinutes)),
+          kg: formatGrouped(Math.floor(kg + 1e-6)),
+        })}
     </span>
   );
 }
@@ -146,23 +164,12 @@ function OrderRoom({ booking }: { booking: Booking }) {
   const orders = campaign((s) => s.orders);
   const active = campaign((s) => s.activeOrderId);
   const batches = useMaterialFlowStore((s) => s.productionBatches);
-  const open = shipmentOrdersFrom(orders).sort((a, b) =>
-    a.id === active ? -1 : b.id === active ? 1 : compareDispatchOrder(a, b)
-  );
   const { metric } = terms(booking);
-  let kg = 0;
-  for (const product of ['flour', 'semolina'] as const) {
-    if (product === 'semolina' && (metric === 'premium' || metric === 'screened')) continue;
-    const { coveredKg } = allocateStock(
-      open,
-      batches,
-      product,
-      (b) => b.disposition !== 'recalled' && b.disposition !== 'shipped'
-    );
-    for (const o of open)
-      if (o.product === product)
-        kg += Math.max(0, o.remainingKg - (metric === 'shipped' ? 0 : (coveredKg.get(o.id) ?? 0)));
-  }
+  const unpacked = unpackedKg({ orders, activeOrderId: active }, batches);
+  const kg =
+    metric === 'shipped'
+      ? shipmentOrdersFrom(orders).reduce((sum, o) => sum + Math.max(0, o.remainingKg), 0)
+      : unpacked.flour + (metric === 'premium' || metric === 'screened' ? 0 : unpacked.semolina);
   return (
     <span className="block text-xs text-slate-300">
       {metric !== 'shipped' && kg < 1
@@ -244,8 +251,9 @@ export function CapacityTicker({ inBook = false }: { inBook?: boolean } = {}) {
       </div>
     );
   if (!b)
+    // Silent to a screen reader: the HUD's result line has read the settlement (contractResults).
     return recent && show ? (
-      <div role="status">
+      <div>
         <Receipt booking={recent} />
         {!inBook && canRefer && (
           <div className="text-xs text-cyan-200">
@@ -309,6 +317,7 @@ export function CapacityTicker({ inBook = false }: { inBook?: boolean } = {}) {
     </div>
   );
 }
+/** `held`: a handoff trial's forecast rests on the line rate; contracts and policy stay free. */
 export function MillBook({ held }: { held: boolean }) {
   const t = useT(copy);
   const book = campaign((s) => s.shiftMetrics.book);
@@ -318,7 +327,7 @@ export function MillBook({ held }: { held: boolean }) {
   const open = campaign((s) =>
     s.orders.some((o) => o.status !== 'fulfilled' && o.status !== 'cancelled')
   );
-  const rate = useProductionStore((s) => s.productionSpeed);
+
   const chronicle = useChronicleStore((s) => s.chronicle);
   const { pitch, trials, reportId } = useTrial();
   const [selection, select] = useState<Buyer>('growers');
@@ -332,7 +341,7 @@ export function MillBook({ held }: { held: boolean }) {
   const raised = book?.active && raiseOffer(b, minute);
   const bid = raised && terms(raised);
   const { target, metric, fee, penalty, cap } = terms(b);
-  const disabled = held || !canTrade();
+  const disabled = !canTrade();
   const camera = useT(cameraControllerMessages);
   const fps = useUIStore((s) => s.fpsMode);
   const stage =
@@ -344,8 +353,36 @@ export function MillBook({ held }: { held: boolean }) {
           ? 'Sifting'
           : 'Packing';
   const [expanded, expand] = useState(false);
+  const details = useRef<HTMLDetailsElement>(null);
+  // A settlement's line or the debrief's offer asked for the book at one buyer.
+  useEffect(() => {
+    let frame = 0;
+    const land = () => {
+      const wanted = takeContractsBook();
+      if (!wanted) return;
+      setCall(null);
+      setTrial(undefined);
+      select(wanted);
+      expand(true);
+      if (details.current) details.current.open = true;
+      // After the panel has opened, and instead of its heading taking focus.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        useUIStore.getState().clearPanelFocus();
+        details.current?.scrollIntoView?.({ block: 'start' });
+        details.current?.querySelector('summary')?.focus({ preventScroll: true });
+      });
+    };
+    land();
+    const stop = subscribeContractsBook(land);
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
     <details
+      ref={details}
       onToggle={(e) => expand(e.currentTarget.open)}
       className="my-3 rounded-lg border border-cyan-800 bg-slate-950/50 px-3 text-sm"
     >
@@ -356,21 +393,6 @@ export function MillBook({ held }: { held: boolean }) {
       </summary>
       {expanded && (
         <div className="grid min-w-0 gap-2 pb-3">
-          <label>
-            {t('policy')}
-            <select
-              className={field}
-              disabled={disabled}
-              value={book?.mandate ?? 'balanced'}
-              onChange={(e) => setMandate(e.target.value as Mandate)}
-            >
-              {mandates.map((m) => (
-                <option key={m} value={m}>
-                  {t(m)}
-                </option>
-              ))}
-            </select>
-          </label>
           {last && <Receipt booking={last} />}
           {trials.map((id) => (
             <TrialQuote
@@ -473,11 +495,7 @@ export function MillBook({ held }: { held: boolean }) {
                 }
               }}
             >
-              {held
-                ? t('heldReview')
-                : open
-                  ? t('take', { minutes: formatGrouped(duration(b)) })
-                  : t('noOrders')}
+              {open ? t('take', { minutes: formatGrouped(duration(b)) }) : t('noOrders')}
             </button>
           )}
           {!fps && (
@@ -485,24 +503,115 @@ export function MillBook({ held }: { held: boolean }) {
               {t('view', { stage: camera('presetName', { name: stage }) })}
             </button>
           )}
-          <label className="flex flex-wrap items-center gap-2">
-            {t('rate')} {formatFixed(rate * 100, 0)}%
-            <input
-              className="min-h-11 min-w-0 flex-1 accent-cyan-300"
-              type="range"
-              min="0"
-              max="2"
-              step="0.05"
-              disabled={disabled}
-              value={rate}
-              onChange={(e) => {
-                if (canTrade())
-                  useProductionStore.getState().setProductionSpeed(e.target.valueAsNumber);
-              }}
-            />
-          </label>
+          <LineRate held={held} />
         </div>
       )}
+    </details>
+  );
+}
+
+/**
+ * A contract that can be signed now, one line on the shift debrief (FH5): the
+ * buyer whose offer the plant is best placed for. Not while the partner is
+ * already asking about one. Working if a press opens the book at that buyer.
+ */
+export function ContractOffer({ className }: { className: string }) {
+  const t = useT(copy);
+  // The forecast moves slowly: looked at again every five game minutes.
+  campaign((s) => Math.floor(s.elapsedMinutes / 5));
+  const signable = campaign(
+    (s) =>
+      !s.shiftMetrics.book?.active &&
+      !s.activeChallenge &&
+      s.orders.some((o) => o.status !== 'fulfilled' && o.status !== 'cancelled')
+  );
+  const asked = usePartnerProposalStore((s) =>
+    s.proposals.some((p) => p.kind === 'capacity' && p.status === 'open')
+  );
+  if (!signable || asked || !canTrade()) return null;
+  const lead = bestOffer(capacityOffers(dockState(reachableNow())), 0);
+  if (!lead) return null;
+  return (
+    <button type="button" className={className} onClick={() => openContractsBook(lead.buyer)}>
+      {t('onOffer', {
+        buyer: t(`${lead.buyer}Buyer`),
+        work: t(lead.metric, { kg: formatGrouped(lead.targetKg) }),
+        minutes: formatGrouped(lead.minutes),
+        fee: formatGrouped(lead.fee),
+      })}
+    </button>
+  );
+}
+
+function LineRate({ held }: { held: boolean }) {
+  const rate = useProductionStore((s) => s.productionSpeed);
+  const t = useT(copy);
+  return (
+    <label className="flex flex-wrap items-center gap-2">
+      {t('rate')} {formatFixed(rate * 100, 0)}%
+      <input
+        className="min-h-11 min-w-0 flex-1 accent-cyan-300"
+        type="range"
+        min="0"
+        max="2"
+        step="0.05"
+        disabled={held || !canTrade()}
+        value={rate}
+        onChange={(e) => {
+          if (!held && canTrade())
+            useProductionStore.getState().setProductionSpeed(e.target.valueAsNumber);
+        }}
+      />
+      {held && <span className="w-full text-xs text-amber-200">{t('rateHeld')}</span>}
+    </label>
+  );
+}
+
+export function OpeningBook({ held, decline }: { held: boolean; decline: () => void }) {
+  const t = useT(copy);
+  const book = campaign((s) => s.shiftMetrics.book);
+  const openingShift = campaign((s) => !s.programmeCount && !s.reports.length);
+  const challenge = campaign((s) => s.activeChallenge);
+  const disabled = !!challenge || !canTrade();
+  if (!openingShift || book?.closed.length) return null;
+  if (book?.active) return <LineRate held={held} />;
+  return (
+    <details className="mt-1">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold text-amber-200 focus-visible:outline-2 focus-visible:outline-white">
+        {t('compare')}
+      </summary>
+      <p>{t('rateTrade')}</p>
+      <LineRate held={held} />
+      {disabled && <p>{t('heldReview')}</p>}
+      {(['grid', 'bakers'] as const).map((buyer) => {
+        const booking = offer(buyer, 0, book?.invitations.includes(buyer) ?? false);
+        const { metric, target, cap, fee, penalty } = terms(booking);
+        return (
+          <div key={buyer} className="border-t border-slate-600 py-2">
+            <strong>{t(`${buyer}Buyer`)}</strong> · {t(metric, { kg: formatGrouped(target) })}
+            {cap !== null && (
+              <>
+                {' '}
+                · {t('cap', { value: formatGrouped(cap) })} ·{' '}
+                {t('budget', { kw: formatGrouped(Math.floor((cap * 60) / duration(booking))) })}
+              </>
+            )}
+            <p>{t('quote', { fee: formatGrouped(fee), cost: formatGrouped(penalty) })}</p>
+            {cap !== null ? <DispatchWindow booking={booking} /> : <OrderRoom booking={booking} />}
+            <button
+              type="button"
+              disabled={disabled}
+              className={field + ' mt-1 hover:bg-slate-800 disabled:opacity-60'}
+              onClick={() => signCapacity(buyer)}
+            >
+              {t('sign', { buyer: t(`${buyer}Buyer`), minutes: formatGrouped(duration(booking)) })}
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" className="min-h-11 w-full text-cyan-200 underline" onClick={decline}>
+        {t('decline')}
+      </button>
     </details>
   );
 }

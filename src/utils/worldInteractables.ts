@@ -21,7 +21,11 @@ export type WorldInteractPrompt =
   | 'windmillLesson'
   | 'henhouseInspection'
   | 'controlRoom'
-  | 'inspectMachine';
+  | 'inspectMachine'
+  | 'boardTrain'
+  | 'incident'
+  | 'incidentAnswered'
+  | 'callDog';
 
 export interface WorldInteractable {
   id: string;
@@ -84,6 +88,19 @@ const _toCentre = new THREE.Vector3();
 const ray = new THREE.Ray();
 const hit = new THREE.Vector3();
 
+/**
+ * A casing is a generous box: somebody close against the machine has their eye
+ * inside it. They have it in hand when they face away from the side they came in by.
+ * It counts as far off, so that a colleague beside it is still spoken to first.
+ */
+function facesInward(origin: THREE.Vector3, direction: THREE.Vector3, casing: THREE.Box3) {
+  const { min, max } = casing;
+  const x = (min.x + max.x) / 2 - origin.x;
+  const z = (min.z + max.z) / 2 - origin.z;
+  const along = (max.x - min.x) / 2 - Math.abs(x) < (max.z - min.z) / 2 - Math.abs(z);
+  return (along ? direction.x * Math.sign(x) : direction.z * Math.sign(z)) > 0.35;
+}
+
 function casingDistance(
   origin: THREE.Vector3,
   direction: THREE.Vector3,
@@ -92,6 +109,7 @@ function casingDistance(
 ) {
   const eye = origin.y - casing.min.y;
   if (eye < 0.65 || eye > 2.65 || casing.distanceToPoint(origin) > reach) return null;
+  if (casing.containsPoint(origin)) return facesInward(origin, direction, casing) ? reach : null;
   if (!ray.set(origin, direction).intersectBox(casing, hit)) return null;
   const distance = origin.distanceTo(hit);
   return distance <= reach ? distance : null;

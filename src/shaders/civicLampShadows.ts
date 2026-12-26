@@ -14,9 +14,11 @@ export const CIVIC_SHADOW_STRENGTH = { value: 1 };
 export const CIVIC_SHADOW_ATLAS: { value: THREE.Texture | null } = {
   value: null,
 };
-const sources = {
-  value: CIVIC_WORLD_LIGHTS.map((l) => new THREE.Vector4(...l.position, l.distance)),
-};
+// These are world-space bake coordinates, independent of camera and time.
+export const CIVIC_SOURCE_VECTORS = Object.freeze(
+  CIVIC_WORLD_LIGHTS.map((l) => Object.freeze(new THREE.Vector4(...l.position, l.distance)))
+);
+const sources = { value: CIVIC_SOURCE_VECTORS };
 // Source origins, not receiver bounds. Moving a fixture must never silently
 // bypass occlusion through an old hand-copied village envelope.
 // Working if every manifest origin clears this early-out, including grove lamps.
@@ -28,6 +30,23 @@ const postSourceExpr =
   CIVIC_WORLD_LIGHTS.map((l, idx) => (l.kind === 'post' ? `i == ${idx}` : null))
     .filter(Boolean)
     .join(' || ') || 'false';
+/**
+ * THE VALLEY'S OTHER LAMPS (E11). `lampField.ts` fills this as it loads, when E11 is on: its text
+ * rides in the same injection, because the lamps are written in this picture's empty margin. With
+ * them the square's own shadow edges are smooth. Null, this file is what it was before.
+ */
+export interface ValleyLampShader {
+  key: string;
+  /** Declarations, after the shadow functions they use. */
+  declarations: string;
+  /** Statements after the material's other direct lights. */
+  lights: string;
+  uniforms: Record<string, THREE.IUniform>;
+  /** For a material whose `userData.lampGlass` is set: the lit burner behind its glass. */
+  glassDeclarations: string;
+  glass: string;
+}
+export const VALLEY_LAMP_SHADER: { value: ValleyLampShader | null } = { value: null };
 type Hook = THREE.Material['onBeforeCompile'];
 type Key = THREE.Material['customProgramCacheKey'];
 const hooks = new WeakMap<
@@ -75,9 +94,73 @@ export function civicUnderlyingHooks(material: THREE.Material) {
     : undefined;
 }
 
+// ART E11: goes when E11 is on for good. Five taps, each all or nothing: a shadow edge moved in
+// steps of a whole texel, 12 cm at 8 m from the lamp.
+const CROSS_TAPS = `  for (int tap = 0; tap < 5; tap++) {
+    vec2 offset = tap == 1 ? vec2(1.0, 0.0) : tap == 2 ? vec2(-1.0, 0.0)
+      : tap == 3 ? vec2(0.0, 1.0) : tap == 4 ? vec2(0.0, -1.0) : vec2(0.0);
+    float tapFace;
+    vec2 tapP;
+    civicProject(civicFaceDirection(face, p + offset * (2.0 / ${CIVIC_SHADOW_FACE_SIZE}.0)), tapFace, tapP);
+    vec2 origin = vec2(tapFace, float(i)) * ${CIVIC_SHADOW_FACE_SIZE}.0;
+    vec2 cell = clamp(floor((tapP * 0.5 + 0.5) * ${CIVIC_SHADOW_FACE_SIZE}.0),
+      vec2(0.0), vec2(${CIVIC_SHADOW_FACE_SIZE - 1}.0));
+    vec2 sampleP = (cell + 0.5) * (2.0 / ${CIVIC_SHADOW_FACE_SIZE}.0) - 1.0;
+    vec3 tapDirection = normalize(civicFaceDirection(tapFace, sampleP));
+    float tapCosine = dot(tapDirection, receiverNormal);
+    float tapReceiver = receiver;
+    // Compare the baker's actual texel-centre ray against the receiver plane.
+    // Centre-distance comparisons stripe sloping walls even with no blocker.
+    // Geometric normals avoid inventing relief from a normal/bump finish.
+    // Working if planar self-shadow stripes disappear while blockers remain.
+    if (abs(tapCosine) > 0.0001) {
+      float projected = planeDistance / tapCosine;
+      // Grazing, sign-crossing or out-of-range planes retain the old comparison,
+      // never an unconditional visibility escape or an enlarged shadow bias.
+      if (projected > 0.0 && projected <= civicSources[i].w) tapReceiver = projected;
+    }
+    vec2 uv = (origin + cell + 0.5) / size;
+    if (isPost) {
+      // Ignore the post lamp's own 8-sided lantern base plate and cap (< 0.45 m)
+      // while preserving all real building, stall, fountain, and wall shadows.
+      float d = civicAtlasDepth(uv, civicSources[i].w);
+      visibility += d < 0.45 ? 1.0 : step(tapReceiver - bias, d);
+    } else {
+      visibility += civicDepthPass(uv, tapReceiver, civicSources[i].w, bias);
+    }
+  }
+`;
+// Nine texels weighted by where among them the pixel lies (a quadratic B-spline), so the edge slides
+// across the texels instead of stepping. The weights always sum to one. The face's axes are put to
+// the receiver's plane once, not at every tap, which makes nine taps cheaper than the five were.
+const SMOOTH_TAPS = `  vec2 texel = (p * 0.5 + 0.5) * ${CIVIC_SHADOW_FACE_SIZE}.0;
+  vec2 within = fract(texel) - 0.5;
+  vec3 faceBase = civicFaceDirection(face, vec2(0.0));
+  vec3 plane = vec3(dot(faceBase, receiverNormal),
+    dot(civicFaceDirection(face, vec2(1.0, 0.0)) - faceBase, receiverNormal),
+    dot(civicFaceDirection(face, vec2(0.0, 1.0)) - faceBase, receiverNormal));
+  for (int tap = 0; tap < 9; tap++) {
+    vec2 offset = vec2(float(tap % 3 - 1), float(tap / 3 - 1));
+    vec2 side = 0.5 + within * offset;
+    vec2 share = mix(0.75 - within * within, 0.5 * side * side, abs(offset));
+    // Past the edge of a face its last texel stands in for the neighbour's first.
+    vec2 cell = clamp(floor(texel) + offset, vec2(0.0), vec2(${CIVIC_SHADOW_FACE_SIZE - 1}.0));
+    vec2 sampleP = (cell + 0.5) * (2.0 / ${CIVIC_SHADOW_FACE_SIZE}.0) - 1.0;
+    // The baker's own ray through the middle of this texel, met with the receiver's plane.
+    float tapCosine = (plane.x + sampleP.x * plane.y + sampleP.y * plane.z)
+      * inversesqrt(1.0 + dot(sampleP, sampleP));
+    float projected = abs(tapCosine) > 0.0001 ? planeDistance / tapCosine : 0.0;
+    float tapReceiver = projected > 0.0 && projected <= civicSources[i].w ? projected : receiver;
+    vec2 stored = texelFetch(civicDepthAtlas, ivec2(vec2(face, float(i)) * ${CIVIC_SHADOW_FACE_SIZE}.0 + cell), 0).rg;
+    float d = (stored.r * 65280.0 + stored.g * 255.0) / 65535.0 * civicSources[i].w;
+    // A post lamp's own base plate and cap (< 0.45 m) throw no shadow.
+    visibility += share.x * share.y * (isPost && d < 0.45 ? 1.0 : step(tapReceiver - bias, d));
+  }
+`;
+
 // Radial depth, RG16 linear bytes. Each source owns one row of six faces.
 // Receiver UV0/UV1, albedo, normals, wind and window shaders are untouched.
-const shadowGLSL = `
+const shadowText = (smooth: boolean) => `
 uniform sampler2D civicDepthAtlas;
 uniform float civicShadowStrength;
 uniform vec4 civicSources[${CIVIC_WORLD_LIGHTS.length}];
@@ -141,44 +224,18 @@ float civicVisibility(vec3 lightView, vec3 receiverView, vec3 receiverNormalView
   // Half-texel bounds then prevent sampling another lamp's atlas row.
   bool isPost = ${postSourceExpr};
   float visibility = 0.0;
-  for (int tap = 0; tap < 5; tap++) {
-    vec2 offset = tap == 1 ? vec2(1.0, 0.0) : tap == 2 ? vec2(-1.0, 0.0)
-      : tap == 3 ? vec2(0.0, 1.0) : tap == 4 ? vec2(0.0, -1.0) : vec2(0.0);
-    float tapFace;
-    vec2 tapP;
-    civicProject(civicFaceDirection(face, p + offset * (2.0 / ${CIVIC_SHADOW_FACE_SIZE}.0)), tapFace, tapP);
-    vec2 origin = vec2(tapFace, float(i)) * ${CIVIC_SHADOW_FACE_SIZE}.0;
-    vec2 cell = clamp(floor((tapP * 0.5 + 0.5) * ${CIVIC_SHADOW_FACE_SIZE}.0),
-      vec2(0.0), vec2(${CIVIC_SHADOW_FACE_SIZE - 1}.0));
-    vec2 sampleP = (cell + 0.5) * (2.0 / ${CIVIC_SHADOW_FACE_SIZE}.0) - 1.0;
-    vec3 tapDirection = normalize(civicFaceDirection(tapFace, sampleP));
-    float tapCosine = dot(tapDirection, receiverNormal);
-    float tapReceiver = receiver;
-    // Compare the baker's actual texel-centre ray against the receiver plane.
-    // Centre-distance comparisons stripe sloping walls even with no blocker.
-    // Geometric normals avoid inventing relief from a normal/bump finish.
-    // Working if planar self-shadow stripes disappear while blockers remain.
-    if (abs(tapCosine) > 0.0001) {
-      float projected = planeDistance / tapCosine;
-      // Grazing, sign-crossing or out-of-range planes retain the old comparison,
-      // never an unconditional visibility escape or an enlarged shadow bias.
-      if (projected > 0.0 && projected <= civicSources[i].w) tapReceiver = projected;
-    }
-    vec2 uv = (origin + cell + 0.5) / size;
-    if (isPost) {
-      // Ignore the post lamp's own 8-sided lantern base plate and cap (< 0.45 m)
-      // while preserving all real building, stall, fountain, and wall shadows.
-      float d = civicAtlasDepth(uv, civicSources[i].w);
-      visibility += d < 0.45 ? 1.0 : step(tapReceiver - bias, d);
-    } else {
-      visibility += civicDepthPass(uv, tapReceiver, civicSources[i].w, bias);
-    }
-  }
-  return mix(1.0, visibility * 0.2, civicShadowStrength);
+${smooth ? SMOOTH_TAPS : CROSS_TAPS}  return mix(1.0, visibility${smooth ? '' : ' * 0.2'}, civicShadowStrength);
 }
 `;
+const shadowGLSL = shadowText(false);
+const smoothShadowGLSL = shadowText(true);
 
-export function injectCivicLampShadows(shader: THREE.WebGLProgramParametersWithUniforms): void {
+export function injectCivicLampShadows(
+  shader: THREE.WebGLProgramParametersWithUniforms,
+  glass = false
+): void {
+  const valley = VALLEY_LAMP_SHADER.value;
+  const text = valley ? smoothShadowGLSL + valley.declarations : shadowGLSL;
   // Authored geometry clones retain their source callback. A later wrapper
   // may therefore reach the same shader twice. Exact owned uniform references
   // and the retained full helper prove this injection, never just a name/key.
@@ -187,7 +244,7 @@ export function injectCivicLampShadows(shader: THREE.WebGLProgramParametersWithU
     shader.uniforms.civicDepthAtlas === CIVIC_SHADOW_ATLAS &&
     shader.uniforms.civicShadowStrength === CIVIC_SHADOW_STRENGTH &&
     shader.uniforms.civicSources === sources &&
-    shader.fragmentShader.includes(shadowGLSL)
+    shader.fragmentShader.includes(text)
   )
     return;
   shader.uniforms.civicDepthAtlas = CIVIC_SHADOW_ATLAS;
@@ -206,8 +263,16 @@ export function injectCivicLampShadows(shader: THREE.WebGLProgramParametersWithU
   }
   if (!shader.fragmentShader.includes('#include <lights_fragment_begin>'))
     throw new Error('Civic shadows require the retained Standard light assembly');
+  if (valley) {
+    Object.assign(shader.uniforms, valley.uniforms);
+    chunk += valley.lights;
+  }
   shader.fragmentShader =
-    shadowGLSL + shader.fragmentShader.replace('#include <lights_fragment_begin>', chunk);
+    text + shader.fragmentShader.replace('#include <lights_fragment_begin>', chunk);
+  if (valley && glass)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `${valley.glassDeclarations}\nvoid main() {`)
+      .replace('#include <lights_physical_fragment>', `${valley.glass}\n$&`);
 }
 
 /** Compose the retained host once. Clones are rewired by the scene installer. */
@@ -232,12 +297,17 @@ export function applyCivicLampShadows(material: THREE.Material): boolean {
   const baseKey = key.call(material);
   const rows = CIVIC_SHADOW_ATLAS.value !== null;
   if (rows) trackLampHost(material);
+  const glass = material.userData.lampGlass === true;
+  const valleyKey = VALLEY_LAMP_SHADER.value
+    ? `|${VALLEY_LAMP_SHADER.value.key}${glass ? '-glass' : ''}`
+    : '';
   const installed: Hook = function (this: THREE.Material, shader, renderer) {
     before.call(this, shader, renderer);
-    injectCivicLampShadows(shader);
+    injectCivicLampShadows(shader, glass);
     if (rows) supplyLampRows(shader, renderer);
   };
-  const installedKey: Key = () => `${baseKey}|${CIVIC_SHADOW_KEY}${rows ? rowSuffix() : ''}`;
+  const installedKey: Key = () =>
+    `${baseKey}|${CIVIC_SHADOW_KEY}${valleyKey}${rows ? rowSuffix() : ''}`;
   hooks.set(material, { before, key, installed, installedKey });
   material.onBeforeCompile = installed;
   material.customProgramCacheKey = installedKey;

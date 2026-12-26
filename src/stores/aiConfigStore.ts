@@ -25,12 +25,16 @@ import {
   checkWebGPUAdapter,
   DEFAULT_WEBGPU_MODEL_ID,
   fastLaneByDefault,
+  fastLaneDownloadGb,
+  fastLaneModelId,
   WEBGPU_MODEL_PROFILES,
 } from '../utils/webgpuClient';
+import { downloadKey, isLocalModelDownloaded } from '../utils/localModelFiles';
 import { logger } from '../utils/logger';
 import { getStartupSnapshot, subscribeStartup } from '../utils/startupReadiness';
 import { formatFixed, translate } from '../i18n';
-import { sanitizeKeyedLine, type KeyedLine } from '../i18n/alertCopy';
+import type { PlantClock } from '../utils/timeFormatting';
+import { registerAlertCatalog, sanitizeKeyedLine, type KeyedLine } from '../i18n/alertCopy';
 import { aiConfigStoreMessages } from './aiConfigStore.messages';
 import type { StrategicPriority } from '../types';
 
@@ -84,8 +88,9 @@ export function getActiveCloudPricing(): { model: string; input: number; output:
   };
 }
 
-// Strategic layer configuration
-const DEFAULT_STRATEGIC_INTERVAL_MS = 45000; // 45 seconds
+/** The fast lane's own build, where it is a download beside the main model's. */
+const laneBuild = (modelId: string): string | null =>
+  fastLaneDownloadGb(modelId) > 0 ? fastLaneModelId(modelId) : null;
 
 const sameSteps = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
   !!a && !!b && a.length === b.length && a.every((step, i) => step === b[i]);
@@ -110,7 +115,14 @@ interface StrategicState {
   insight?: string; // Key observation from the strategic model
   tradeoff?: string; // Trade-off explanation
   focusMachine?: string; // Machine ID to prioritize
-  confidenceScores?: { overall: number; reasoning: string };
+  asOf?: PlantClock; // The plant's clock when the model was asked
+}
+
+/** Why the last model request gave no plan, in its own words. */
+export interface ModelFailure {
+  message: string;
+  /** Its key when it has one, so it rewords on a language switch. */
+  copy: KeyedLine | null;
 }
 
 /** A client error's key (src/i18n/alertCopy); null for text a browser or server wrote. */
@@ -124,6 +136,7 @@ export interface StrategicPlanDetails {
   insight?: string;
   tradeoff?: string;
   focusMachine?: string;
+  asOf?: PlantClock;
 }
 
 interface AIConfigState {
@@ -160,6 +173,19 @@ interface AIConfigState {
   /** A second copy of the local model for routing (webgpuClient fast lane). Off is remembered where the device default is on. */
   webgpuFastLane: boolean;
   setWebGPUFastLane: (enabled: boolean) => Promise<void>;
+  /**
+   * The builds the player has agreed to download (localModelFiles downloadKey):
+   * the Download button adds them, Cancel and Delete clear them, and only these
+   * are loaded without being asked. Null is an on-device choice saved before
+   * this was kept: the start-up load settles it by looking for the files.
+   */
+  webgpuDownloadAgreed: string[] | null;
+  /** The model on offer is not the one agreed to: its size in GB, for one bell notice. */
+  webgpuDownloadOffered: number | null;
+  /** The player's press on Download: agree to what it fetches, and load it. */
+  downloadWebGPUModel: () => Promise<boolean>;
+  /** The bell has said once that the on-device model handles incidents. */
+  onDeviceNoticeSeen: boolean;
   /** The on-device model routes and handles raised incidents itself. Off is remembered. */
   lightsOut: boolean;
   setLightsOut: (enabled: boolean) => void;
@@ -177,7 +203,9 @@ interface AIConfigState {
 
   // Strategic layer state
   strategic: StrategicState;
-  strategicIntervalMs: number;
+  /** Set when the last request failed or its answer could not be read; cleared by the next plan. */
+  modelFailure: ModelFailure | null;
+  setModelFailure: (failure: ModelFailure | null) => void;
   /** Record a strategic plan. Every detail field is replaced, so a new plan
    *  clears whatever the previous one said. */
   setStrategicPriorities: (priorities: string[], details?: StrategicPlanDetails) => void;
@@ -239,7 +267,8 @@ export const useAIConfigStore = create<AIConfigState>()(
       // Default to heuristic mode
       aiMode: 'heuristic',
       setAIMode: (mode) => {
-        set({ aiMode: mode });
+        // Choosing a mode answers whatever the last request failed on.
+        set({ aiMode: mode, modelFailure: null });
         logger.info(`[AIConfigStore] AI mode set to: ${mode}`);
       },
 
@@ -301,14 +330,13 @@ export const useAIConfigStore = create<AIConfigState>()(
           connectionEpoch: state.connectionEpoch + 1,
           connectionError: null,
           connectionErrorCopy: null,
+          modelFailure: null,
         }));
         logger.info(`[AIConfigStore] LLM backend set to: ${backend}`);
         if (backend === 'chatgpt') void get().refreshChatGPT();
-        // Auto-download/load the local model the moment the controller selects it
-        // (idempotent — loadWebGPUModel() no-ops if already loading or ready).
-        if (backend === 'webgpu') {
-          void get().loadWebGPUModel();
-        } else {
+        // Choosing the on-device model only chooses it: the arrow keys move
+        // through these tiles, and it is gigabytes. Its Download button fetches it.
+        if (backend !== 'webgpu') {
           // Switched to a cloud backend — free the local model's GPU memory so
           // it stops competing with the 3D scene. Weights stay browser-cached,
           // so switching back re-loads from cache (no re-download).
@@ -338,20 +366,44 @@ export const useAIConfigStore = create<AIConfigState>()(
       webgpuFastLane: fastLaneByDefault(),
       setWebGPUFastLane: async (enabled) => {
         if (get().webgpuFastLane === enabled) return;
-        set({ webgpuFastLane: enabled });
+        const lane = laneBuild(get().webgpuModelId);
+        set((state) => ({
+          webgpuFastLane: enabled,
+          // Its label states the size, so turning it on agrees to that build too.
+          ...(enabled &&
+          lane &&
+          state.webgpuDownloadAgreed?.includes(downloadKey(state.webgpuModelId))
+            ? {
+                webgpuDownloadAgreed: [
+                  ...new Set([...state.webgpuDownloadAgreed, downloadKey(lane)]),
+                ],
+              }
+            : {}),
+        }));
         // A loaded core picks it up straight away: the same weights, reloaded.
         if (get().webgpuModelReady) {
           set({ webgpuModelReady: false, webgpuStatus: 'idle' });
           await get().loadWebGPUModel(false);
         }
       },
+      webgpuDownloadAgreed: [],
+      webgpuDownloadOffered: null,
+      downloadWebGPUModel: () => {
+        const { webgpuModelId, webgpuFastLane } = get();
+        const lane = webgpuFastLane ? laneBuild(webgpuModelId) : null;
+        set({
+          webgpuDownloadAgreed: [webgpuModelId, ...(lane ? [lane] : [])].map(downloadKey),
+          webgpuDownloadOffered: null,
+        });
+        return get().loadWebGPUModel();
+      },
+      onDeviceNoticeSeen: false,
       lightsOut: true,
       setLightsOut: (enabled) => set({ lightsOut: enabled }),
 
       loadWebGPUModel: async (promote: boolean = true): Promise<boolean> => {
         // Idempotent: skip if already online or a load is already in flight, so
-        // the auto-triggers (backend select + startup prewarm) and a manual
-        // click can't stack duplicate downloads.
+        // the startup prewarm and a manual click can't stack duplicate downloads.
         const current = get();
         if (current.webgpuModelReady) {
           return true;
@@ -426,6 +478,7 @@ export const useAIConfigStore = create<AIConfigState>()(
             webgpuProgress: 1,
             webgpuMessage: translate(aiConfigStoreMessages, 'localCoreOnline'),
             webgpuError: null,
+            modelFailure: null,
             // Mirror the cloud auto-switch: a fresh local core lights up the
             // strategic layer via Hybrid mode (keeps fast heuristic tactical).
             // Promote from both heuristic and the legacy strategic-only mode, which runs the
@@ -456,6 +509,8 @@ export const useAIConfigStore = create<AIConfigState>()(
         webgpuLoadAttempt += 1;
         webgpuClient.cancelLoad();
         set({
+          // Cancelled is no longer agreed: a reload does not start it again.
+          webgpuDownloadAgreed: [],
           webgpuStatus: 'idle',
           webgpuProgress: 0,
           webgpuMessage: '',
@@ -494,6 +549,8 @@ export const useAIConfigStore = create<AIConfigState>()(
           }
         }
         set({
+          webgpuDownloadAgreed: [],
+          onDeviceNoticeSeen: false,
           webgpuModelReady: false,
           webgpuStatus: 'idle',
           webgpuProgress: 0,
@@ -528,10 +585,14 @@ export const useAIConfigStore = create<AIConfigState>()(
         lastDecisionTime: null,
         isThinking: false,
       },
-      strategicIntervalMs: DEFAULT_STRATEGIC_INTERVAL_MS,
+      modelFailure: null,
+      setModelFailure: (failure) => {
+        if (get().modelFailure !== failure) set({ modelFailure: failure });
+      },
 
       setStrategicPriorities: (priorities: string[], details?: StrategicPlanDetails) => {
         set((state) => ({
+          modelFailure: null,
           strategic: {
             ...state.strategic,
             // Kept when a re-issued plan repeats them, as the action plan is
@@ -550,6 +611,7 @@ export const useAIConfigStore = create<AIConfigState>()(
             insight: details?.insight,
             tradeoff: details?.tradeoff,
             focusMachine: details?.focusMachine,
+            asOf: details?.asOf,
             lastDecisionTime: Date.now(),
           },
         }));
@@ -712,6 +774,7 @@ export const useAIConfigStore = create<AIConfigState>()(
             aiMode: 'hybrid',
             connectionError: null,
             connectionErrorCopy: null,
+            modelFailure: null,
           }));
           return true;
         } catch (error) {
@@ -737,6 +800,7 @@ export const useAIConfigStore = create<AIConfigState>()(
           aiMode: state.llmBackend === backend ? 'heuristic' : state.aiMode,
           connectionError: null,
           connectionErrorCopy: null,
+          modelFailure: null,
         }));
       },
     }),
@@ -800,6 +864,13 @@ export const useAIConfigStore = create<AIConfigState>()(
         // where the device would turn it on is kept; on is never saved, so a
         // reload after a lost device falls back to this device's default.
         ...(fastLaneByDefault() && !state.webgpuFastLane ? { webgpuFastLane: false } : {}),
+        // Kept beside another backend too, so a downloaded model is not asked
+        // about again on the way back. Not saved while unsettled: absent means that.
+        ...(state.webgpuDownloadAgreed &&
+        (state.llmBackend === 'webgpu' || state.webgpuDownloadAgreed.length > 0)
+          ? { webgpuDownloadAgreed: state.webgpuDownloadAgreed }
+          : {}),
+        ...(state.onDeviceNoticeSeen ? { onDeviceNoticeSeen: true } : {}),
       }),
       // Strict whitelist on rehydration: a corrupt or hand-edited same-version
       // storage record must never overwrite store actions, fake readiness, or
@@ -838,11 +909,22 @@ export const useAIConfigStore = create<AIConfigState>()(
             typeof record.webgpuFastLane === 'boolean'
               ? record.webgpuFastLane
               : current.webgpuFastLane,
+          webgpuDownloadAgreed:
+            Array.isArray(record.webgpuDownloadAgreed) &&
+            record.webgpuDownloadAgreed.every((entry) => typeof entry === 'string')
+              ? (record.webgpuDownloadAgreed as string[]).slice(0, 8)
+              : llmBackend === 'webgpu'
+                ? null
+                : [],
+          onDeviceNoticeSeen: record.onDeviceNoticeSeen === true,
         };
       },
     }
   )
 );
+
+// The AI panel words a kept failure in the language active now.
+registerAlertCatalog('aiConfigStore', aiConfigStoreMessages);
 
 // A lost WebGPU device leaves no model (see isEngineGoneError). Mark the core
 // down so the strategic layer and the lights-out operator stand down, and
@@ -859,6 +941,14 @@ webgpuClient.onEngineLost(() => {
     webgpuProgress: 0,
     webgpuMessage: retry ? translate(aiConfigStoreMessages, 'modelLostReloading') : '',
     webgpuError: retry ? null : translate(aiConfigStoreMessages, 'modelLostAgain'),
+    ...(retry
+      ? {}
+      : {
+          modelFailure: {
+            message: translate(aiConfigStoreMessages, 'modelLostAgain'),
+            copy: { catalog: 'aiConfigStore', key: 'modelLostAgain' },
+          },
+        }),
   });
   if (!retry) return;
   lastAutoReload = now;
@@ -882,6 +972,53 @@ spendBudget.subscribe(() => {
   });
 });
 
+/**
+ * The start-up load of the on-device model: only what the player agreed to
+ * download. A choice saved before that was kept is settled first, by whether
+ * the files are here. Working if a save with no agreement fetches nothing.
+ */
+async function prewarmLocalModel(): Promise<void> {
+  const store = useAIConfigStore;
+  const { webgpuModelId } = store.getState();
+  const lane = laneBuild(webgpuModelId);
+  if (store.getState().webgpuDownloadAgreed === null) {
+    const [main, routing] = await Promise.all([
+      isLocalModelDownloaded(webgpuModelId),
+      lane ? isLocalModelDownloaded(lane) : false,
+    ]);
+    // Answered meanwhile, by a press on Download or a switch to another model.
+    const now = store.getState();
+    if (now.webgpuDownloadAgreed !== null || now.llmBackend !== 'webgpu') return;
+    store.setState({
+      webgpuDownloadAgreed: main
+        ? [webgpuModelId, ...(lane && routing ? [lane] : [])].map(downloadKey)
+        : [],
+    });
+  }
+  const { webgpuDownloadAgreed, webgpuFastLane } = store.getState();
+  const agreed = webgpuDownloadAgreed ?? [];
+  const mainAgreed = agreed.includes(downloadKey(webgpuModelId));
+  const laneAgreed = lane !== null && agreed.includes(downloadKey(lane));
+  const current = [webgpuModelId, ...(lane ? [lane] : [])].map(downloadKey);
+  // Something was agreed to that is no longer on offer: say the new size once.
+  if (agreed.some((entry) => !current.includes(entry))) {
+    const laneGb = webgpuFastLane && !laneAgreed ? fastLaneDownloadGb(webgpuModelId) : 0;
+    const mainGb = mainAgreed
+      ? 0
+      : (WEBGPU_MODEL_PROFILES[webgpuModelId as keyof typeof WEBGPU_MODEL_PROFILES]?.downloadGb ??
+        0);
+    store.setState({
+      webgpuDownloadAgreed: agreed.filter((entry) => current.includes(entry)),
+      webgpuDownloadOffered: mainGb + laneGb > 0 ? mainGb + laneGb : null,
+    });
+  }
+  if (!mainAgreed) return;
+  // The routing build is a download of its own, so it waits for its tick too.
+  if (webgpuFastLane && lane && !laneAgreed) store.setState({ webgpuFastLane: false });
+  // promote=false: a silent reload must not override the persisted aiMode.
+  await store.getState().loadWebGPUModel(false);
+}
+
 // Initialize on module load (will run after rehydration)
 if (typeof window !== 'undefined') {
   // Prewarm the local model if WebGPU was the persisted backend.
@@ -889,10 +1026,7 @@ if (typeof window !== 'undefined') {
   // WebGPU weight downloads and compute-shader compilation never contend with
   // 3D asset loading, WebGL shader prewarm, or the 45-frame settle window.
   const prewarm = () => {
-    if (useAIConfigStore.getState().llmBackend === 'webgpu') {
-      // promote=false: a silent reload must not override the persisted aiMode.
-      void useAIConfigStore.getState().loadWebGPUModel(false);
-    }
+    if (useAIConfigStore.getState().llmBackend === 'webgpu') void prewarmLocalModel();
     if (useAIConfigStore.getState().llmBackend === 'chatgpt') {
       void useAIConfigStore.getState().refreshChatGPT();
     }

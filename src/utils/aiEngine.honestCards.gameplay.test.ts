@@ -47,32 +47,32 @@ describe('confidence does not follow the player', () => {
     useProductionStore.getState().setMachines([]);
   });
 
-  const fileOptimization = (): AIDecision => {
-    const filed = generateContextAwareDecision('optimization');
+  const fileMaintenance = (): AIDecision => {
+    const filed = generateContextAwareDecision('maintenance');
     expect(filed).not.toBeNull();
     return filed!;
   };
 
   it('is unchanged by ten rejections', () => {
-    const first = fileOptimization();
+    const first = fileMaintenance();
     useProductionStore.getState().recordDecisionResponse(first.id, 'rejected');
     for (let i = 0; i < 10; i++) {
-      const filed = fileOptimization();
+      const filed = fileMaintenance();
       useProductionStore.getState().recordDecisionResponse(filed.id, 'rejected');
       expect(card(filed.id)?.status).toBe('superseded');
     }
-    expect(fileOptimization().confidence).toBe(first.confidence);
+    expect(fileMaintenance().confidence).toBe(first.confidence);
   });
 
   it('is unchanged by ten acceptances', () => {
-    const first = fileOptimization();
+    const first = fileMaintenance();
     applyDecisionEffects(first, 'accepted');
     for (let i = 0; i < 10; i++) {
-      const filed = fileOptimization();
+      const filed = fileMaintenance();
       applyDecisionEffects(filed, 'accepted');
       expect(card(filed.id)?.status).toBe('completed');
     }
-    expect(fileOptimization().confidence).toBe(first.confidence);
+    expect(fileMaintenance().confidence).toBe(first.confidence);
   });
 });
 
@@ -188,14 +188,66 @@ describe('each card says what accepting it does', () => {
     expect(machine('rm-101')?.status).toBe('idle');
   });
 
-  it('optimization: says it lowers the whole line rate by 2%, and does', () => {
+  // Re-pinned for LS5: the card that trimmed a healthy plant's line rate by 2%,
+  // over and over, is no longer filed.
+  it('optimization: a healthy plant gets no card, by the loop or on request', () => {
     only(unit('rm-101', { status: 'running' }));
-    const filed = generateContextAwareDecision('optimization')!;
-    expect(filed.action).toMatch(/line rate/i);
-    expect(filed.action).toMatch(/2%/);
-    expect(filed.impact).not.toMatch(/recirculation|downstream/i);
-    applyDecisionEffects(filed, 'accepted');
-    expect(useProductionStore.getState().productionSpeed).toBeCloseTo(0.98, 6);
+    expect(generateContextAwareDecision()).toBeNull();
+    expect(generateContextAwareDecision('optimization')).toBeNull();
+    expect(useProductionStore.getState().aiDecisions).toEqual([]);
+  });
+
+  it('a healthy plant hour files no card and leaves the line rate alone', () => {
+    vi.useFakeTimers();
+    useProductionStore.getState().setMachines(
+      mockMachines.map((m) => ({
+        ...m,
+        status: 'running' as const,
+        metrics: { ...m.metrics, temperature: 50, vibration: 1.5, load: 70, wear: 20 },
+      }))
+    );
+    const release = initializeAIEngine();
+    try {
+      // A plant hour at the usual pace is two minutes; ten is several.
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(useProductionStore.getState().aiDecisions).toEqual([]);
+      expect(useProductionStore.getState().productionSpeed).toBe(1);
+    } finally {
+      release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('withdraws a trim card a save still holds, and says why', () => {
+    vi.useFakeTimers();
+    only(unit('rm-101', { status: 'running' }));
+    useProductionStore.setState({
+      aiDecisions: [
+        {
+          id: 'plant-optimization-saved',
+          timestamp: new Date(),
+          type: 'optimization',
+          action: 'Lower the line rate by 2% for the load on RM-101',
+          reasoning: 'Load',
+          confidence: 74,
+          impact: 'Lowers the whole line rate by 2%, never below 55%.',
+          status: 'pending',
+          priority: 'medium',
+          machineId: 'rm-101',
+        },
+      ],
+    });
+    const release = initializeAIEngine();
+    try {
+      vi.advanceTimersByTime(AI_ENGINE_TIMING.loopInterval);
+      expect(card('plant-optimization-saved')).toMatchObject({
+        status: 'superseded',
+        outcome: 'Withdrawn: the AI no longer files cards like this.',
+      });
+    } finally {
+      release();
+      vi.useRealTimers();
+    }
   });
 
   // Re-pinned for plan item 3.0: these two kinds changed nothing when accepted,

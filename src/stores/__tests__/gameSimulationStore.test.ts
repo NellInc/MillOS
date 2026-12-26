@@ -6,6 +6,7 @@ import {
   SERVICE_EGRESS_POINTS,
   getShiftForHour,
   persistedGameSpeed,
+  releasePlayerHolds,
   selectClockHolder,
   selectSafetyHoldActive,
   useGameSimulationStore,
@@ -379,6 +380,8 @@ describe('one time model: pace migration and clock holds', () => {
     'layout',
     'scada',
     'orientation',
+    'viewLost',
+    'gameError',
   ] as const)('refuses a pace choice under a %s hold and leaves the hold in place', (holder) => {
     const store = useGameSimulationStore.getState();
     store.setGameSpeed(60);
@@ -409,6 +412,44 @@ describe('one time model: pace migration and clock holds', () => {
     store.holdClock('shortcut');
     expect(store.choosePace(120)).toBeNull();
     expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 120, clockHolds: [] });
+  });
+
+  // Asked for ahead of time by the player, so theirs to end: neither may ever
+  // leave the clock with no way out.
+  it.each(['shiftEnd', 'question'] as const)(
+    "ends a %s hold with P's rule at the pace before it, or with any pace choice",
+    (holder) => {
+      const store = useGameSimulationStore.getState();
+      store.setGameSpeed(60);
+      store.holdClock(holder);
+      expect(releasePlayerHolds()).toBeNull();
+      expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 60, clockHolds: [] });
+      store.holdClock(holder);
+      expect(store.choosePace(120)).toBeNull();
+      expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 120, clockHolds: [] });
+    }
+  );
+
+  it("ends every one of the player's own holds at once, and names a feature's beneath them", () => {
+    const store = useGameSimulationStore.getState();
+    store.setGameSpeed(60);
+    store.holdClock('question');
+    store.holdClock('shiftEnd');
+    expect(releasePlayerHolds()).toBeNull();
+    expect(useGameSimulationStore.getState().gameSpeed).toBe(60);
+    store.holdClock('tour');
+    store.holdClock('question');
+    expect(releasePlayerHolds()).toBe('tour');
+    expect(useGameSimulationStore.getState()).toMatchObject({
+      gameSpeed: 0,
+      clockHolds: [{ holder: 'tour', resumeSpeed: 60 }],
+    });
+  });
+
+  it('starts a clock stopped with no hold recorded at standard pace', () => {
+    useGameSimulationStore.setState({ gameSpeed: 0, clockHolds: [] });
+    expect(releasePlayerHolds()).toBeNull();
+    expect(useGameSimulationStore.getState().gameSpeed).toBe(STANDARD_GAME_SPEED);
   });
 
   it('keeps a pace chosen under the handoff hold as its resume pace', () => {
@@ -491,6 +532,20 @@ describe('one time model: pace migration and clock holds', () => {
     store.holdClock('workplace');
     store.resumeClockFrom('workplace');
     expect(useGameSimulationStore.getState().gameSpeed).toBe(STANDARD_GAME_SPEED);
+  });
+
+  // D-106: only the notice that names a refused save lets it go, or the shift
+  // runs on unsaved with the ways out gone.
+  it("leaves another holder's stop alone", () => {
+    const store = useGameSimulationStore.getState();
+    store.setGameSpeed(0);
+    store.holdClock('restoreFailed');
+    store.holdClock('workplace');
+    store.resumeClockFrom('workplace');
+    const { gameSpeed, clockHolds } = useGameSimulationStore.getState();
+    expect(gameSpeed).toBe(0);
+    expect(clockHolds.map((hold) => hold.holder)).toEqual(['restoreFailed']);
+    useGameSimulationStore.setState({ clockHolds: [] });
   });
 });
 

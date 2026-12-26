@@ -88,7 +88,10 @@ import ts from 'typescript';
 
 const root = resolve(import.meta.dirname, '..');
 const srcRoot = resolve(root, 'src');
-const distRoot = resolve(root, 'dist');
+const distIndex = process.argv.indexOf('--dist');
+const output = distIndex < 0 ? 'dist' : process.argv[distIndex + 1];
+if (!output || output.startsWith('--')) throw new Error('--dist requires a directory.');
+const distRoot = resolve(root, output);
 
 const wantList = process.argv.includes('--list');
 const wantJson = process.argv.includes('--json');
@@ -383,8 +386,11 @@ const isTypesOnly = (file) => {
 };
 
 const ENTRY = resolve(srcRoot, 'main.tsx');
-if (!existsSync(ENTRY)) {
-  console.error(`Entry ${rel(ENTRY)} not found; index.html loads /src/main.tsx.`);
+// Mill School's own page (school/index.html), the second input in vite.config.ts.
+const ENTRIES = [ENTRY, resolve(srcRoot, 'school/main.tsx')];
+for (const entry of ENTRIES) {
+  if (existsSync(entry)) continue;
+  console.error(`Entry ${rel(entry)} not found; index.html and school/index.html load the two.`);
   process.exit(1);
 }
 
@@ -399,7 +405,7 @@ const closureFrom = (entries, seen = new Set()) => {
   return seen;
 };
 
-const reachable = closureFrom([ENTRY]);
+const reachable = closureFrom(ENTRIES);
 
 /**
  * A module can be out of the runtime bundle and still be load-bearing.
@@ -437,7 +443,7 @@ const isScriptRead = (file) => scriptText.includes(rel(file));
 const whyTarget = process.argv.find((value) => value.startsWith('--why='))?.slice(6);
 if (whyTarget) {
   const target = resolve(root, whyTarget);
-  const roots = [ENTRY, ...testFiles];
+  const roots = [...ENTRIES, ...testFiles];
   const parent = new Map(roots.map((file) => [file, null]));
   const frontier = [...roots];
   while (frontier.length > 0) {
@@ -450,7 +456,9 @@ if (whyTarget) {
     }
   }
   if (!parent.has(target)) {
-    console.log(`${rel(target)}: no import chain from src/main.tsx or any test file.`);
+    console.log(
+      `${rel(target)}: no import chain from src/main.tsx, src/school/main.tsx or any test file.`
+    );
     if (isScriptRead(target)) console.log('  It IS read by a script under scripts/ - a spec file.');
   } else {
     const chain = [];
@@ -480,7 +488,7 @@ const collectDistText = (dir) => {
 };
 
 if (!existsSync(resolve(distRoot, 'index.html'))) {
-  console.error('dist/index.html is missing. Run `npm run build` first.');
+  console.error(`${distRoot}/index.html is missing. Run \`npm run build\` first.`);
   process.exit(1);
 }
 
@@ -652,7 +660,7 @@ if (dead.length > 0) {
     if (known) console.log(`         ${known}`);
     if (!known) {
       failures.push(
-        `${entry.file} is unreachable from src/main.tsx and its strings are not in dist/. ` +
+        `${entry.file} is unreachable from src/main.tsx and src/school/main.tsx, and its strings are not in dist/. ` +
           'Delete it, wire it up, or add it to KNOWN_DEAD with a reason.'
       );
     }

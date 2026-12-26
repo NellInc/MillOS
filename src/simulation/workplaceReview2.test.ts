@@ -24,6 +24,7 @@ import {
 import { forecastPlans } from './workplaceForecast';
 import { buildProgramme } from './programmes';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
+import { customerDisplayName } from '../stores/customerNames';
 import { bilateralWorkplaceMessages } from './bilateralWorkplace.messages';
 import { workplaceCampaignMessages } from './workplaceCampaign.messages';
 import { workplaceStepMessages } from '../components/ui-new/widgets/WorkplaceStep.messages';
@@ -293,6 +294,113 @@ describe('review 2, finding 5: cover never releases Quality’s work', () => {
 });
 
 describe('review 2, finding 1: the forecast says what each plan ships', () => {
+  const fixture = () => {
+    const [rush, other] = buildProgramme(
+      useOperationsCampaignStore.getInitialState().orders,
+      2,
+      'morning',
+      100
+    );
+    const orders = [rush, other].map((order) => ({ ...order, requiredKg: 1000 }));
+    return {
+      orders,
+      activeOrderId: rush.id,
+      seasonOrderIds: [rush.id, other.id],
+      minute: 100,
+      advice: {
+        reasonToAbstain: null,
+        packedLowKg: 0,
+        packedHighKg: 0,
+        evidence: {
+          orderId: rush.id,
+          finishedMaterial: rush.recipe.finishedMaterial,
+          remainingOrderKg: 1000,
+        },
+      } as Parameters<typeof forecastPlans>[0]['advice'],
+      dock: {
+        nextTruckInMinutes: 15,
+        cycleMinutes: 81,
+        capacityKg: 5000,
+        lineKgPerMinute: 100,
+        stock: { flour: { tested: 1000, bench: 0 }, semolina: { tested: 1000, bench: 0 } },
+      },
+    };
+  };
+
+  it('ships one product per truck and credits only the loads leaving in the shift', () => {
+    const input = fixture();
+    const [steady] = forecastPlans(input);
+    expect(steady).toMatchObject({
+      expectedKg: 1000,
+      seasonKg: 1000,
+      shippedHighKg: 1000,
+      departures: 1,
+    });
+    input.orders[1].requiredKg = 600;
+    const [same, resequenced] = forecastPlans(input);
+    expect(same.expectedKg).toBe(1000);
+    expect(resequenced).toMatchObject({ expectedKg: 600, seasonKg: 600, departures: 1 });
+    input.dock.nextTruckInMinutes = 91;
+    expect(forecastPlans(input)[0]).toMatchObject({ expectedKg: 0, seasonKg: 0, departures: 0 });
+  });
+
+  it('names the active order separately from the total and states both unknowns', () => {
+    const [arm] = forecastPlans(fixture());
+    expect(arm.boundCustomer).toBe('Community Pasta Works');
+    const dock = { expected: '1000', trucks: '1', truckCount: 1 };
+    const line = {
+      ...dock,
+      low: '0',
+      high: '0',
+      ship: '1000',
+    };
+    for (const [locale, order, total, unknown] of [
+      [
+        'en',
+        'active order (Community Polenta Kitchen)',
+        'all orders',
+        'cannot estimate packing or the active order’s shipping limit',
+      ],
+      [
+        'pt-BR',
+        'pedido ativo (Community Polenta Kitchen)',
+        'todos os pedidos',
+        'não consegue estimar o ensaque nem o limite de expedição do pedido ativo',
+      ],
+    ] as const) {
+      setLocale(locale);
+      const copy = workplaceLabMessages[locale];
+      const forecast = copy.forecastPlantLine({
+        ...line,
+        customer: customerDisplayName(arm.boundCustomer!),
+      });
+      expect(forecast).toContain(order);
+      expect(forecast).toContain(total);
+      expect(copy.forecastPlantAbstain(dock)).toContain(unknown);
+      expect(copy.forecastPlantAbstain(dock)).toContain(total);
+    }
+  });
+
+  it('counts a shared truck once and lets a lab wait push the next truck past the shift', () => {
+    const input = fixture();
+    input.dock.nextTruckInMinutes = 9;
+    expect(forecastPlans(input)[0]).toMatchObject({ expectedKg: 2000, departures: 2 });
+    input.dock.stock.semolina = { tested: 0, bench: 1000 };
+    expect(forecastPlans(input)[0]).toMatchObject({
+      expectedKg: 1000,
+      seasonKg: 1000,
+      departures: 1,
+    });
+    input.orders[1].recipe = input.orders[0].recipe;
+    input.dock.stock.semolina = { tested: 2000, bench: 0 };
+    input.seasonOrderIds = [input.activeOrderId];
+    expect(forecastPlans(input)[0]).toMatchObject({
+      expectedKg: 2000,
+      seasonKg: 1000,
+      departures: 1,
+    });
+  });
+
   it('resequencing ships different season kilograms from steady', () => {
     const initial = useOperationsCampaignStore.getInitialState();
     const orders = buildProgramme(initial.orders, 2, 'morning', 0);

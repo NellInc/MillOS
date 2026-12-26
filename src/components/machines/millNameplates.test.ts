@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { MILL_BANK, MILL_BANKS_ON } from '../../constants/millBank';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { MachineData, MachineType } from '../../types';
 import { MILL_IDENTITY_TEXT } from './machineDecalAtlas';
 import { DECAL_CELL, planMachineDecals } from './machineDecals';
+import { createMillBankNumbers } from './millBankLettering';
 
 /**
  * final-med-12 milling: once the mills were installed at real size (x0.4), the
@@ -49,13 +51,63 @@ function onScreen(plate: (typeof plates)[number]) {
   };
 }
 
+/**
+ * A bank's number (B11) is solid letters on a board over its front, so its digits are
+ * measured where they stand: their height, and the thinnest stroke across and up the middle one.
+ */
+function bankDigits(mill: MachineData) {
+  const mesh = new THREE.Mesh(createMillBankNumbers([mill])!);
+  const { x, y, z, width, height } = MILL_BANK.plates.front;
+  const centre = new THREE.Vector3(x, y, z).add(new THREE.Vector3(...mill.position));
+  const step = 0.004;
+  const inked = (dx: number, dy: number) => {
+    const from = centre.clone().add(new THREE.Vector3(dx, dy, 1));
+    const [hit] = new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1)).intersectObject(mesh);
+    // The digits stand prouder than the caption and the board.
+    return hit !== undefined && hit.point.z > centre.z + 0.03;
+  };
+  const scan = (half: number, at: (d: number) => boolean) => {
+    const runs: [number, number][] = [];
+    for (let d = -half; d <= half; d += step)
+      if (at(d)) {
+        const last = runs.at(-1);
+        if (last && d - last[1] < 1.5 * step) last[1] = d;
+        else runs.push([d, d]);
+      }
+    return runs;
+  };
+  const thinnest = (runs: [number, number][]) => Math.min(...runs.map(([a, b]) => b - a + step));
+  // The middle digit is a nought: its two sides are the second and third strokes of the row.
+  const row = scan(width / 2, (d) => inked(d, -height * 0.115));
+  const column = scan(height / 2, (d) => inked((row[1][0] + row[2][1]) / 2, d));
+  return {
+    centre,
+    cap: column.at(-1)![1] - column[0][0] + step,
+    across: thinnest(row),
+    up: thinnest(column),
+  };
+}
+
+function bankOnScreen(mill: MachineData) {
+  const { centre, cap, across } = bankDigits(mill);
+  const distance = centre.distanceTo(cameraPosition);
+  const toCamera = cameraPosition.clone().sub(centre).normalize();
+  const horizontal = new THREE.Vector3(toCamera.x, 0, toCamera.z).normalize();
+  return {
+    facing: toCamera.z,
+    capPx: (cap * focalPx) / distance,
+    strokePx: (across * horizontal.z * focalPx) / distance,
+  };
+}
+
 describe('roller mill identity plates', () => {
   it('reads the two nearest mills from the milling camera', () => {
     for (const id of ['rm-101', 'rm-102']) {
-      const visible = plates
-        .filter((plate) => plate.machineId === id)
-        .map(onScreen)
-        .filter(({ facing }) => facing > 0.3);
+      const visible = (
+        MILL_BANKS_ON
+          ? [bankOnScreen(mills.find((mill) => mill.id === id)!)]
+          : plates.filter((plate) => plate.machineId === id).map(onScreen)
+      ).filter(({ facing }) => facing > 0.3);
       expect(visible.length, id).toBeGreaterThan(0);
       const best = visible.reduce((a, b) => (a.capPx > b.capPx ? a : b));
       // 14 px of digit height, with strokes wider than a pixel.
@@ -65,6 +117,11 @@ describe('roller mill identity plates', () => {
   });
 
   it('keeps the digits near square, not stretched by the plate', () => {
+    for (const mill of MILL_BANKS_ON ? mills : []) {
+      const { up, across } = bankDigits(mill);
+      expect(up / across, mill.id).toBeGreaterThan(0.6);
+      expect(up / across, mill.id).toBeLessThan(1.8);
+    }
     for (const plate of plates) {
       const rowHeight = (plate.size[1] * MILL_IDENTITY_TEXT.mainHeight) / 7;
       const columnWidth =

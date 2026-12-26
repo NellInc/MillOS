@@ -72,11 +72,18 @@ import {
   defaultSavedLogisticsLayout,
 } from '../stores/logisticsLayoutStore';
 import {
+  forkliftBoardable,
+  forkliftBoardingRefusal,
   manualForkliftInput,
   resetManualForkliftInput,
   useForkliftDriveStore,
 } from '../stores/forkliftDriveStore';
 import { resetForkliftCargoStations } from '../stores/forkliftCargoStore';
+import { forkliftCrewLive, forkliftCrewNow } from '../stores/forkliftCrewStore';
+import type { ForkliftCrewPhase } from '../simulation/forkliftCrew';
+import { useUIStore } from '../stores/uiStore';
+import { positionRegistry } from '../utils/positionRegistry';
+import { DOCK_NOW, restDockMotion } from './truckbay/dockServiceMotion';
 
 const camera = new THREE.PerspectiveCamera();
 // One scene for the file: ForkliftSystem caches the personnel group it finds.
@@ -236,6 +243,114 @@ describe('a driven forklift gives way to people on foot', () => {
     // It stopped short of them.
     const end = poseOf(participant);
     expect(Math.hypot(end.x - person.position.x, end.z - person.position.z)).toBeGreaterThan(2);
+  });
+});
+
+// The cab gave way, or met a wall, without a word: the throttle just did nothing.
+describe('a driven forklift says why it is not moving', () => {
+  const hold = () => useForkliftDriveStore.getState().driverHold;
+
+  it('names the person it gives way to while the throttle is held, and not after', () => {
+    const participant = boardForklift2(WEST_LEG);
+    const start = poseOf(participant);
+    const person = addPerson(
+      start.x + Math.sin(start.heading) * 3,
+      start.z + Math.cos(start.heading) * 3
+    );
+    runFrames(3);
+    expect(hold()).toBeNull();
+    manualForkliftInput.throttle = 1;
+    runFrames(5);
+    expect(hold()).toBe('pedestrian');
+    personnel.remove(person);
+    runFrames(45);
+    expect(hold()).toBeNull();
+  });
+
+  it('says there is no way through at a wall, steadily, and stops saying it on backing away', () => {
+    // Facing the hall's west wall.
+    boardForklift2({ x: -35, z: -22.5, heading: -Math.PI / 2 });
+    manualForkliftInput.throttle = 1;
+    runFrames(180);
+    expect(hold()).toBe('obstacle');
+    const said = new Set<unknown>();
+    runFrames(60, () => said.add(hold()));
+    expect([...said]).toEqual(['obstacle']);
+    manualForkliftInput.throttle = -1;
+    runFrames(10);
+    expect(hold()).toBeNull();
+  });
+
+  it('stops at a shut dock door and says so, and goes through once the door is up', () => {
+    Object.assign(DOCK_NOW.receiving, restDockMotion());
+    try {
+      const participant = boardForklift2({ x: 0, z: -43, heading: Math.PI });
+      manualForkliftInput.throttle = 1;
+      runFrames(240);
+      expect(hold()).toBe('obstacle');
+      // Its fork tips are at most 1.44 m ahead of it, and the leaf hangs at 47.93.
+      expect(poseOf(participant).z).toBeLessThan(-46.3);
+      expect(poseOf(participant).z).toBeGreaterThan(-46.5);
+      DOCK_NOW.receiving.shutter = 1;
+      runFrames(120);
+      expect(poseOf(participant).z).toBeLessThan(-47.4);
+    } finally {
+      Object.assign(DOCK_NOW.receiving, restDockMotion());
+    }
+  });
+
+  it('says when it is another vehicle that is in the way', () => {
+    const participant = boardForklift2(WEST_LEG);
+    const start = poseOf(participant);
+    const parked = {
+      x: start.x + Math.sin(start.heading) * 3.2,
+      z: start.z + Math.cos(start.heading) * 3.2,
+    };
+    try {
+      positionRegistry.register('parked-forklift', parked.x, parked.z, 0, 1, true);
+      manualForkliftInput.throttle = 1;
+      runFrames(120);
+      expect(hold()).toBe('vehicle');
+    } finally {
+      positionRegistry.unregister('parked-forklift');
+    }
+    runFrames(60);
+    expect(hold()).toBeNull();
+  });
+
+  it('gives a walker the reason exactly while a forklift cannot be boarded', () => {
+    const crew = forkliftCrewLive('forklift-2');
+    const participant = boardForklift2(WEST_LEG);
+    useForkliftDriveStore.setState({ drivenId: null });
+    const seen = (phase: ForkliftCrewPhase, over = {}) => {
+      const snapshot = structuredClone(participant.capture());
+      participant.restore({ ...snapshot, operationRef: 'traveling', ...over });
+      runFrames(1);
+      crew.state = { phase, timer: 0, handover: null };
+      crew.heartbeat = forkliftCrewNow();
+      runFrames(1);
+      const refusal = forkliftBoardingRefusal.get('forklift-2');
+      expect(forkliftBoardable.get('forklift-2')).toBe(refusal === null);
+      return refusal;
+    };
+    try {
+      useUIStore.setState({ fpsMode: true });
+      expect(seen('aboard')).toBeNull();
+      expect(seen('boarding')).toBe('changing');
+      expect(seen('alighting')).toBe('changing');
+      useGameSimulationStore.setState({ emergencyActive: true });
+      expect(seen('aboard')).toBe('operatorStays');
+      expect(seen('displaced')).toBeNull();
+      useGameSimulationStore.setState({ emergencyActive: false });
+      // Nobody on foot, so no spot to step down at was sought.
+      useUIStore.setState({ fpsMode: false });
+      expect(seen('aboard')).toBe('noStepDown');
+      expect(seen('aboard', { operationRef: 'loading' })).toBe('working');
+    } finally {
+      useUIStore.setState({ fpsMode: false });
+      crew.state = null;
+      crew.heartbeat = -Infinity;
+    }
   });
 });
 

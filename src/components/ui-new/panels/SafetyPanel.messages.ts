@@ -31,6 +31,11 @@ export const safetyPanelMessages = defineMessages({
     cleared: 'Cleared',
 
     drillGroupLabel: 'Emergency egress verification drill',
+    routeQuestion: 'Which route will a forklift block?',
+    skipPrediction: 'Skip prediction',
+    routesClear: 'All routes clear',
+    routePrediction: 'Your prediction · {route}.',
+    routesPending: 'Check incomplete.',
     drillTitle: 'Egress verification drill',
     allZonesVerified: 'All zones verified',
     zonesVerified: '{verified}/{total} zones verified',
@@ -60,11 +65,13 @@ export const safetyPanelMessages = defineMessages({
       forklifts: string;
       time: string;
     }) =>
-      `${p.zone}: verified by the ${p.alternative} route, ${p.forklifts || 'a forklift'} on its own` +
+      `${p.zone}: verified by the ${p.alternative} route, own route blocked by ${p.forklifts || 'a forklift'}` +
       (p.time ? `, ${p.time}` : ''),
     drillRecordBlocked: (p: { zone: string; forklifts: string }) =>
       `${p.zone}: not verified, ${p.forklifts || 'a forklift'} on both routes`,
     drillRecordUnverified: '{zone}: not verified',
+
+    drillsHeading: 'Past drills',
 
     confirmTitle: 'Trigger facility emergency stop?',
     confirmMessage:
@@ -101,6 +108,11 @@ export const safetyPanelMessages = defineMessages({
     cleared: 'Normalizado',
 
     drillGroupLabel: 'Simulado de verificação das rotas de saída de emergência',
+    routeQuestion: 'Qual rota uma empilhadeira vai bloquear?',
+    skipPrediction: 'Pular previsão',
+    routesClear: 'Todas as rotas livres',
+    routePrediction: 'Sua previsão · {route}.',
+    routesPending: 'Verificação incompleta.',
     drillTitle: 'Simulado de verificação das rotas de saída',
     allZonesVerified: 'Todas as zonas verificadas',
     zonesVerified: '{verified}/{total} zonas verificadas',
@@ -108,12 +120,12 @@ export const safetyPanelMessages = defineMessages({
     startDrill: 'INICIAR SIMULADO',
     clearEmergencyBeforeDrill: 'Encerre a emergência ativa antes de iniciar um simulado',
     drillJustEnded: 'O simulado acabou de terminar',
-    releaseForkliftStop: 'LIBERAR PARADA DAS EMPILHADEIRAS',
+    releaseForkliftStop: 'LIBERAR AS EMPILHADEIRAS',
     stopForklifts: 'PARAR EMPILHADEIRAS',
 
     resolveCrisisFirst: 'Resolva a crise ativa antes de liberar o intertravamento',
     chronicleFireInterlock:
-      'Um incêndio no duto da Crônica do moinho mantém este intertravamento até o duto ficar limpo',
+      'Na Crônica do moinho, um incêndio no duto mantém este intertravamento até o duto ficar limpo',
     endDrillFirst:
       'Encerre o simulado de verificação das rotas de saída em andamento antes de usar a parada de emergência',
     crisisInterlockActive: 'INTERTRAVAMENTO DE CRISE ATIVO',
@@ -131,22 +143,24 @@ export const safetyPanelMessages = defineMessages({
       forklifts: string;
       time: string;
     }) =>
-      `${p.zone}: verificada pela ${p.alternative}, ${p.forklifts || 'uma empilhadeira'} na rota própria` +
+      `${p.zone}: verificada pela ${p.alternative}, rota própria bloqueada por ${p.forklifts || 'uma empilhadeira'}` +
       (p.time ? `, ${p.time}` : ''),
     drillRecordBlocked: (p: { zone: string; forklifts: string }) =>
       `${p.zone}: não verificada, ${p.forklifts || 'uma empilhadeira'} nas duas rotas`,
     drillRecordUnverified: '{zone}: não verificada',
 
-    confirmTitle: 'Acionar a parada de emergência da unidade?',
+    drillsHeading: 'Simulados anteriores',
+
+    confirmTitle: 'Acionar a parada de emergência do moinho?',
     confirmMessage:
-      'Tudo para: máquinas, empilhadeiras, tudo. O alarme continua ligado até você liberar o intertravamento neste painel.',
+      'Tudo fica parado: máquinas, empilhadeiras, tudo. O alarme continua ligado até você liberar o intertravamento neste painel.',
     confirmLabel: 'Acionar parada de emergência',
-    facilityStopIncident: 'Parada de emergência da unidade acionada pelo painel de Segurança',
+    facilityStopIncident: 'Parada de emergência do moinho acionada pelo painel de Segurança',
 
     dustHeading: 'Poeira e ventilação',
-    dustNominal: 'Extração de poeira nominal',
-    dustFilterElevated: 'Pressão diferencial do filtro de poeira elevada',
-    dustDuctFireActive: 'Incêndio no duto ativo: combate necessário na Crônica',
+    dustNominal: 'Aspiração de poeira normal',
+    dustFilterElevated: 'Pressão diferencial elevada no filtro de poeira',
+    dustDuctFireActive: 'Incêndio ativo no duto: combate necessário na Crônica',
     dustDuctFireSuppressing: 'Combate ao incêndio no duto em andamento',
   },
 });

@@ -25,10 +25,14 @@ import {
 } from './schoolBellGeometry';
 import {
   createSchoolBellMotion,
+  pushSchoolBell,
   ringSchoolBell,
   schoolBellClapperAngle,
   stepSchoolBell,
 } from './schoolBellMotion';
+import { createSchoolDay, stepSchoolDay } from './schoolDayBell';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
+import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { playSchoolBell } from '../../audio/schoolBellVoice';
 import { registerWorldInteractable } from '../../utils/worldInteractables';
 
@@ -50,6 +54,8 @@ export const SchoolBell: React.FC = React.memo(() => {
   const hovered = useRef(false);
   const motion = useMemo(createSchoolBellMotion, []);
   const camera = useThree((state) => state.camera);
+  const schoolDay = useMemo(createSchoolDay, []);
+  const ringsItself = useArtSwitch('F8');
 
   const parts = useMemo(() => {
     const casting = createSchoolBellCastingGeometry();
@@ -88,24 +94,31 @@ export const SchoolBell: React.FC = React.memo(() => {
     [parts]
   );
 
+  /** The strike, from where the listener stands. */
+  const strike = useCallback(
+    (byItself: boolean): void => {
+      const centre = centreRef.current;
+      let distance = 0;
+      let pan = 0;
+      if (centre) {
+        centre.getWorldPosition(_bellCentre);
+        _toBell.subVectors(_bellCentre, camera.position);
+        distance = _toBell.length();
+        if (distance > 1e-3) {
+          _cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+          pan = (_toBell.dot(_cameraRight) / distance) * 0.8;
+        }
+      }
+      playSchoolBell({ distance, pan, byItself });
+    },
+    [camera]
+  );
   /** Ring it if the cooldown allows: swing and strike. True when it rang. */
   const ring = useCallback((): boolean => {
     if (!ringSchoolBell(motion, performance.now() / 1000)) return false;
-    const centre = centreRef.current;
-    let distance = 0;
-    let pan = 0;
-    if (centre) {
-      centre.getWorldPosition(_bellCentre);
-      _toBell.subVectors(_bellCentre, camera.position);
-      distance = _toBell.length();
-      if (distance > 1e-3) {
-        _cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-        pan = (_toBell.dot(_cameraRight) / distance) * 0.8;
-      }
-    }
-    playSchoolBell({ distance, pan });
+    strike(false);
     return true;
-  }, [camera, motion]);
+  }, [motion, strike]);
 
   // First person: the bell is an activation target while mounted.
   useEffect(() => {
@@ -139,6 +152,13 @@ export const SchoolBell: React.FC = React.memo(() => {
     const swing = swingRef.current;
     const clapper = clapperRef.current;
     if (!swing || !clapper) return;
+    if (
+      ringsItself &&
+      stepSchoolDay(schoolDay, useGameSimulationStore.getState().gameTime, delta)
+    ) {
+      pushSchoolBell(motion);
+      strike(true);
+    }
     const moving = stepSchoolBell(motion, delta);
     if (!moving && swing.rotation.x === 0) return;
     swing.rotation.x = motion.angle;

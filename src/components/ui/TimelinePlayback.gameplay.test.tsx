@@ -54,7 +54,7 @@ describe('TimelinePlayback', () => {
   it('replays from the start when Play is pressed at the end of the recording', () => {
     useHistoricalPlaybackStore.getState().enterReplayMode(END);
     render(<TimelinePlayback />);
-    fireEvent.click(screen.getByRole('button', { name: 'Play playback' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start playback' }));
     act(() => {
       vi.advanceTimersByTime(250);
     });

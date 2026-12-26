@@ -13,6 +13,7 @@
  * Working if a cold-start trace requests every chunk in FIRST_RENDER_CHUNKS in
  * one wave, in every run.
  */
+import { artOn } from '../runtime/artSwitches';
 import { useGraphicsStore, isPostProcessingActive } from '../stores/graphicsStore';
 import { recoverableLazy, type PreloadableComponent } from '../utils/recoverableLazy';
 
@@ -78,6 +79,41 @@ export const OperationalWorldSignals = recoverableLazy(() =>
     default: module.OperationalWorldSignals,
   }))
 );
+/** ART B5: takes the place of `OperationalWorldSignals`. */
+export const TroubleSignals = recoverableLazy(() =>
+  import('./trouble/TroubleSignals').then((module) => ({ default: module.TroubleSignals }))
+);
+/** ART B7: smoke and scorched paint on the extraction duct while the Chronicle's fire lasts. */
+export const DuctFire = recoverableLazy(() =>
+  import('./trouble/DuctFire').then((module) => ({ default: module.DuctFire }))
+);
+/** ART A25, G8: the soft dark under feet and wheels. */
+export const MoverShade = recoverableLazy(() =>
+  import('./shade/MoverShade').then((module) => ({ default: module.MoverShade }))
+);
+/** ART G2: the pigeons on the silos and over the dock doors. */
+export const YardPigeons = recoverableLazy(() =>
+  import('./birds/YardPigeons').then((module) => ({ default: module.YardPigeons }))
+);
+/** ART G4: the flock behind the barn and the dog that works it. */
+export const SheepField = recoverableLazy(() =>
+  import('./flock/SheepField').then((module) => ({ default: module.SheepField }))
+);
+/** ART G6: the heron, the kingfisher, the otter, the frogs and the fish that rise. */
+export const RiverLife = recoverableLazy(() =>
+  import('./riverLife/RiverLife').then((module) => ({ default: module.RiverLife }))
+);
+/** ART G9: bees, butterflies, moths and fireflies. */
+export const SmallWings = recoverableLazy(() =>
+  import('./smallWings/SmallWings').then((module) => ({ default: module.SmallWings }))
+);
+/** ART E18: the few days that are not like the others. */
+export const VillageLife = recoverableLazy(() =>
+  import('./villageLife/VillageLife').then((module) => ({ default: module.VillageLife }))
+);
+export const RareDays = recoverableLazy(() =>
+  import('./rareDays/RareDays').then((module) => ({ default: module.RareDays }))
+);
 
 /**
  * Start every chunk MillScene's first render will mount, in parallel. The
@@ -91,8 +127,10 @@ export function preloadAuthoredSite(): Promise<void> {
   const perfDebug = graphics.perfDebug;
   const isLowGraphics = graphics.quality === 'low';
   const layers: Array<Pick<PreloadableComponent<never>, 'preload'> | false | undefined> = [
-    !isLowGraphics && AuthoredDockOpening,
-    !isLowGraphics && !perfDebug?.disableMachines && HighDetailSpoutingSystem,
+    // ART B14: the brick dock ends are drawn on Low too.
+    (!isLowGraphics || artOn('B14')) && AuthoredDockOpening,
+    // ART B9: the sifters' sleeves end in these pipes, so Low has them too.
+    (!isLowGraphics || artOn('B9')) && !perfDebug?.disableMachines && HighDetailSpoutingSystem,
     !perfDebug?.disableConveyorSystem && OperationalConveyors,
     !perfDebug?.disableForkliftSystem && OperationalForklifts,
     !perfDebug?.disableTruckBay && TruckBay,
@@ -102,7 +140,14 @@ export function preloadAuthoredSite(): Promise<void> {
     AuthoredCastle,
     AuthoredFarm,
     AuthoredVillage,
-    OperationalWorldSignals,
+    artOn('B5') ? TroubleSignals : OperationalWorldSignals,
+    artOn('B7') && DuctFire,
+    (artOn('A25') || artOn('G8')) && MoverShade,
+    artOn('G2') && YardPigeons,
+    artOn('endLife') && VillageLife,
+    artOn('G4') && SheepField,
+    artOn('G6') && RiverLife,
+    artOn('G9') && SmallWings,
     OptionalStrategicOverlay,
     OptionalBlueprintMode,
     isPostProcessingActive(graphics) && PostProcessing,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CANAL_SOUTH, CANAL_X, canalEdgeX } from '../../constants/canalLockLayout';
 import { castleWorldPosition, clampWalkingSpawn } from '../castleNavigation';
 import {
   FIRST_PERSON_RADIUS,
@@ -41,6 +42,18 @@ describe('first-person spawn', () => {
       expect(findFreeWalkingSpawn(x, z, segments)).toEqual([x, z]);
     });
   }
+
+  it('sets nobody down in the canal, whose banks let nobody out', () => {
+    // North of the footbridge, by the narrowboat, in the lock's chamber and above it.
+    for (const z of [-90, 15, 60, 80, 100])
+      for (const chair of [false, true]) {
+        const [sx, sz] = findFreeWalkingSpawn(CANAL_X, z, 64, chair);
+        const edge = canalEdgeX(sx < CANAL_X ? -1 : 1, sz);
+        const ashore = sz > CANAL_SOUTH || Math.abs(sx - CANAL_X) > Math.abs(edge - CANAL_X);
+        expect(ashore, `from z ${z} to (${sx}, ${sz}), chair ${chair}`).toBe(true);
+        expect(canWalkAway(sx, sz, 64, SPAWN_ESCAPE_METRES, chair)).toBe(true);
+      }
+  });
 
   it('leaves an open spawn where the camera is', () => {
     // The front apron, the village green, the farm track.

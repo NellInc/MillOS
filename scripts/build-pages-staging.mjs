@@ -5,6 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertLandingAndExplainerGuards } from './lib/landing-and-media-guards.mjs';
+import {
+  stageSchool,
+  validateSchoolBuild,
+  withStableSchoolLinks,
+} from './lib/school-page-guards.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDirectory = path.join(projectRoot, 'public');
@@ -146,6 +151,11 @@ assertLandingAndExplainerGuards(projectRoot, {
   requireExplainerVideo: true,
 });
 
+const schoolFailures = validateSchoolBuild(distDirectory);
+if (schoolFailures.length > 0) {
+  throw new Error(`Mill School is not fit to stage:\n- ${schoolFailures.join('\n- ')}`);
+}
+
 fs.rmSync(outputDirectory, { recursive: true, force: true });
 fs.mkdirSync(outputDirectory, { recursive: true });
 
@@ -164,6 +174,7 @@ const copyReleaseBuild = (sourceDirectory, destinationDirectory) => {
 };
 
 copyReleaseBuild(distDirectory, path.join(outputDirectory, currentVersion));
+stageSchool(outputDirectory, currentVersion);
 
 const currentCanonicalUrl = `https://www.millos.net/${currentVersion}/`;
 const canonicalLinks = builtIndex.match(/<link\b[^>]*\brel=(["'])canonical\1[^>]*>/gi) ?? [];
@@ -239,12 +250,10 @@ for (const archive of archives) {
 // Keep fragment links local to the homepage. A <base> would send them back
 // to the versioned landing page and reload the document on every section jump.
 const landingPath = path.join(outputDirectory, currentVersion, 'landing', 'index.html');
-const landing = fs
-  .readFileSync(landingPath, 'utf8')
-  .replaceAll(
-    /https:\/\/www\.millos\.net\/v\d+\.\d+\/landing\/media\//g,
-    `https://www.millos.net/${currentVersion}/landing/media/`
-  );
+const landing = withStableSchoolLinks(fs.readFileSync(landingPath, 'utf8')).replaceAll(
+  /https:\/\/www\.millos\.net\/v\d+\.\d+\/landing\/media\//g,
+  `https://www.millos.net/${currentVersion}/landing/media/`
+);
 fs.writeFileSync(landingPath, landing);
 const rootIndex = landing.replace(
   /\b(href|src|poster)="(\.\.?\/)/g,
@@ -265,7 +274,7 @@ fs.writeFileSync(
   <link rel="canonical" href="https://www.millos.net/" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="MillOS | A Living 3D Grain Mill in Your Browser" />
-  <meta property="og:description" content="Fifteen interactive machines across four production zones, 122 simulated SCADA tags, and a dual-brain AI in a sunlit valley." />
+  <meta property="og:description" content="Run a grain mill with an AI partner. Choose which customer to serve first, and how much the partner may decide alone." />
   <meta property="og:image" content="https://www.millos.net/${currentVersion}/landing/media/millos-og-card.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://www.millos.net/${currentVersion}/landing/media/millos-og-card.png" />
@@ -293,6 +302,7 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://www.millos.net/</loc></url>
   <url><loc>${currentCanonicalUrl}</loc></url>
+  <url><loc>https://www.millos.net/school/</loc></url>
 </urlset>
 `;
 for (const directory of [outputDirectory, path.join(outputDirectory, currentVersion)]) {

@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect, useMemo } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
 import { useBreakdownStore } from '../../stores/breakdownStore';
 import { useFrame } from '@react-three/fiber';
 import { WorkerModel } from '../models/WorkerModel';
@@ -25,6 +25,16 @@ import { peekSCADAService } from '../../scada/SCADAService';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { WatchCamera } from './WatchCamera';
 import { SceneText } from '../shared/SceneText';
+import { artOn } from '../../runtime/artSwitches';
+import { addRoundRails } from './roundRails';
+import { createGalleryStretch, stepGalleryStretch } from '../workers/galleryStretch';
+import { postSecond } from '../workers/postJobs';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+
+/** ART B19: the square return goes when B19 is on for good. */
+const ROUND_RAILS_ON = artOn('B19');
+/** ART C1: the two chairs roll, so they are not in the room's one piece. */
+const STRETCH_ON = artOn('C1');
 
 const teal = '#22605f',
   iron = '#172f35',
@@ -96,6 +106,11 @@ function Operator({ side, panel }: { side: 1 | -1; panel: Annunciator }) {
     }),
     [side]
   );
+  const place = useRef<T.Group>(null);
+  const chair = useMemo(() => (STRETCH_ON ? buildChair(side) : null), [side]);
+  const stretch = useMemo(() => (STRETCH_ON ? createGalleryStretch() : null), []);
+  const seen = useRef(-1);
+  const reducedMotion = useReducedMotion();
   useFrame(({ camera }, delta) => {
     const p = camera.position;
     const near = (p.x - room.x) ** 2 + (p.y - top) ** 2 + (p.z - room.z) ** 2;
@@ -156,10 +171,41 @@ function Operator({ side, panel }: { side: 1 | -1; panel: Annunciator }) {
           latest.kind === 'packaging_shortage' || latest.kind === 'delayed_truck' ? -1 : 1;
     }
     motion.animationInterval = near < 10 * 10 ? 0 : 1 / 15;
+    if (stretch && motion.enabled) {
+      const second = postSecond(plant.gameTime);
+      const quiet =
+        !reducedMotion &&
+        watch?.state === 'ordinary' &&
+        !watch.alarm &&
+        watch.reporter === undefined &&
+        !((watch.handoverMinute ?? 99) < 6);
+      // The clock was moved, or nobody was looking until now.
+      const cut = seen.current < 0 || Math.abs(second - seen.current) > 4;
+      seen.current = second;
+      const away = stepGalleryStretch(stretch, side, second, quiet, Math.min(delta, 0.1), cut);
+      motion.seat = stretch.rise > 0 ? stretch.seat : undefined;
+      motion.labTest = away ? stretch.hands : undefined;
+      if (place.current) place.current.position.z = room.seatZ - stretch.back;
+    } else if (stretch) seen.current = -1;
   }, -1);
   return (
-    <group name={'gallery-operator-' + side} position={[side * room.wing, 0, room.seatZ]}>
+    <group
+      ref={place}
+      name={'gallery-operator-' + side}
+      position={[side * room.wing, 0, room.seatZ]}
+    >
       <WorkerModel appearance={appearance} motion={motion} />
+      {chair && (
+        <mesh
+          name={'gallery-chair-' + side}
+          geometry={chair}
+          castShadow
+          receiveShadow
+          userData={{ dynamic: true }}
+        >
+          <meshStandardMaterial vertexColors roughness={0.53} metalness={0.14} />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -201,6 +247,31 @@ export const cameraKeys = WATCH_STATIONS.map((camera, i) => ({
     return true;
   },
 }));
+
+/** Five-star chairs, gas lifts, upholstered lumbar pads and welt. */
+function addChair(frame: PlotGeometry, side: number, a: number, b: number) {
+  const fabric = side > 0 ? '#994d30' : '#2a5369';
+  for (let i = 0; i < 5; i++) {
+    const angle = (i * 2 * Math.PI) / 5;
+    const u = a + 0.324 * Math.sin(angle),
+      v = b + 0.324 * Math.cos(angle);
+    frame.beam([a, 0.146, b], [u, 0.082, v], 0.047, iron);
+    frame.rolled([0.07, 0.082, 0.08], [u, 0.043, v], iron, 0.022);
+  }
+  frame.box([0.095, 0.3, 0.095], [a, 0.25, b], iron);
+  frame.box([0.063, 0.18, 0.063], [a, 0.282, b], brass);
+  frame.rolled([0.55, 0.13, 0.51], [a, 0.395, b + 0.026], fabric, 0.045);
+  frame.beam([a, 0.345, b], [a, 0.41, b - 0.273], 0.079, iron);
+  frame.box([0.13, 0.495, 0.05], [a, 0.65, b - 0.273], iron);
+  frame.rolled([0.506, 0.47, 0.108], [a, 0.795, b - 0.206], fabric, 0.05);
+  frame.rolled([0.472, 0.436, 0.026], [a, 0.795, b - 0.263], iron, 0.012);
+  for (const y of [0.625, 0.97]) frame.box([0.385, 0.009, 0.009], [a, y, b - 0.281], brass);
+}
+function buildChair(side: number) {
+  const chair = new PlotGeometry();
+  addChair(chair, side, 0, 0);
+  return chair.finish({ keepIndices: true });
+}
 
 export function buildControlRoom() {
   const frame = new PlotGeometry(),
@@ -277,13 +348,25 @@ export function buildControlRoom() {
     r = door + room.halfDoor;
   // Match the existing gallery rail at the east jamb, including the toe board.
   const eastEnd = 21.35 - room.x;
-  for (const [y, h, depth] of [
+  const eastReturn = [
     [0.12, 0.24, 0.07],
     [0.57, 0.11, 0.11],
     [1.145, 0.11, 0.11],
-  ]) {
-    frame.box([eastEnd - r, h, depth], [(r + eastEnd) / 2, y, -0.15], '#e6bd4e');
-  }
+  ];
+  if (ROUND_RAILS_ON)
+    addRoundRails(
+      frame,
+      eastReturn.map(([y, h, depth]) => ({
+        position: [(r + eastEnd) / 2, y, -0.15] as const,
+        scale: [eastEnd - r, h, depth] as const,
+      })),
+      '#e6bd4e',
+      { deckTop: 0, middle: [0, -5], gates: [{ x: r }] }
+    );
+  else
+    for (const [y, h, depth] of eastReturn) {
+      frame.box([eastEnd - r, h, depth], [(r + eastEnd) / 2, y, -0.15], '#e6bd4e');
+    }
   wall((l - w / 2) / 2, 0.07, w / 2 + l, false, 1);
   wall((r + w / 2) / 2, 0.07, w / 2 - r, false, 3);
   frame.box([r - l, 0.72, 0.14], [door, 2.73, 0.07], iron);
@@ -342,23 +425,7 @@ export function buildControlRoom() {
     const x = side * 2.11;
     const a = side * room.wing,
       b = room.seatZ;
-    // Five-star chairs, gas lifts, upholstered lumbar pads and welt.
-    const fabric = side > 0 ? '#994d30' : '#2a5369';
-    for (let i = 0; i < 5; i++) {
-      const angle = (i * 2 * Math.PI) / 5;
-      const u = a + 0.324 * Math.sin(angle),
-        v = b + 0.324 * Math.cos(angle);
-      frame.beam([a, 0.146, b], [u, 0.082, v], 0.047, iron);
-      frame.rolled([0.07, 0.082, 0.08], [u, 0.043, v], iron, 0.022);
-    }
-    frame.box([0.095, 0.3, 0.095], [a, 0.25, b], iron);
-    frame.box([0.063, 0.18, 0.063], [a, 0.282, b], brass);
-    frame.rolled([0.55, 0.13, 0.51], [a, 0.395, b + 0.026], fabric, 0.045);
-    frame.beam([a, 0.345, b], [a, 0.41, b - 0.273], 0.079, iron);
-    frame.box([0.13, 0.495, 0.05], [a, 0.65, b - 0.273], iron);
-    frame.rolled([0.506, 0.47, 0.108], [a, 0.795, b - 0.206], fabric, 0.05);
-    frame.rolled([0.472, 0.436, 0.026], [a, 0.795, b - 0.263], iron, 0.012);
-    for (const y of [0.625, 0.97]) frame.box([0.385, 0.009, 0.009], [a, y, b - 0.281], brass);
+    if (!STRETCH_ON) addChair(frame, side, a, b);
     // Angled secondary instrument and smoked sun hood.
     frame.box([0.073, 0.9, 0.08], [a, 1.33, 3.36], iron);
     frame.rolled([0.84, 0.49, 0.108], [a, 1.766, 3.27], iron, 0.025);

@@ -3,16 +3,51 @@ import { SITE_LAYOUT } from '../../constants/siteLayout';
 import {
   createOrganicLakeBedGeometry,
   createOrganicLakeBankGeometry,
+  LAKE_BANK_RISE,
+  LAKE_SUNK,
 } from '../exterior/organicLakeGeometry';
+import { appendLakeShoreRing, createLakeShoreRing, sampleLakeShoreRing } from './lakeShoreRing';
 
 export const LAKE_BASIN = {
   x: SITE_LAYOUT.exteriorFeatures.lake.position[0],
   z: SITE_LAYOUT.exteriorFeatures.lake.position[2],
   radiusX: SITE_LAYOUT.exteriorFeatures.lake.size[0] / 2 - 1,
   radiusZ: SITE_LAYOUT.exteriorFeatures.lake.size[1] / 2 - 1,
-  waterLevel: 0.15,
+  /** The one place the lake's level is set (art E4: below the lawn, not above it). */
+  waterLevel: LAKE_SUNK ? SITE_LAYOUT.datum.terrain - LAKE_BANK_RISE : 0.15,
   depth: 0.5,
 } as const;
+
+/** The jetties' decks stand here whatever the water does: their benches, ramps
+ * and lanterns are built on it. */
+export const LAKE_DECK_LEVEL = 0.39;
+
+/** World y of the bank mesh, whose waterline row is 0.07 over its own origin. */
+export const LAKE_BANK_Y = LAKE_SUNK ? LAKE_BASIN.waterLevel - 0.07 : 0.08;
+
+/**
+ * How far a piece that was set by hand at the old shore (reeds, boulders, sedge)
+ * moves to stand on the sunk lake's ground: 0 with E4 off, and on the lawn.
+ */
+export function lakeShoreShift(worldX: number, worldZ: number): number {
+  if (!LAKE_SUNK) return 0;
+  if (sampleLakeBasinHeight(worldX, worldZ) !== undefined) return LAKE_BASIN.waterLevel - 0.15;
+  const bank = sampleLakeBankHeight(worldX, worldZ);
+  // The old bank stood between 0.15 at the water and the lawn's -0.02.
+  return bank === undefined ? 0 : bank - 0.1;
+}
+
+/** Moves the parts added since `from` to stand on the sunk lake's ground, each
+ * by its own place: a reed in the shallows goes down further than one on the bank. */
+export function settleAtLakeShore(parts: THREE.BufferGeometry[], from: number): void {
+  if (!LAKE_SUNK) return;
+  const centre = new THREE.Vector3();
+  for (const part of parts.slice(from)) {
+    part.computeBoundingBox();
+    part.boundingBox!.getCenter(centre);
+    part.translate(0, lakeShoreShift(centre.x, centre.z), 0);
+  }
+}
 
 // CPU-only immutable copies for exact navigation and cutout. No live GPU
 // resource or per-frame allocation, and all samples use the real bed triangles.
@@ -58,6 +93,7 @@ export function sampleLakeBankHeight(worldX: number, worldZ: number): number | u
     Math.abs(y) > (LAKE_BASIN.radiusZ + 2.2) * 1.12
   )
     return undefined;
+  if (LAKE_SUNK) return sampleLakeShoreRing(x, y);
   if (!bankData) {
     const g = createOrganicLakeBankGeometry(
       LAKE_BASIN.radiusX,
@@ -112,10 +148,16 @@ const hasArea = (poly: Vertex[]) => {
 export function cutLakeBasinFromTerrain(geometry: THREE.PlaneGeometry) {
   const { positions: bed } = data();
   const ringStart = bed.length / 3 - 73;
-  const outline = Array.from({ length: 72 }, (_, i) => [
-    bed[(ringStart + i) * 3] + LAKE_BASIN.x,
-    bed[(ringStart + i) * 3 + 1] - LAKE_BASIN.z,
-  ]);
+  const ring = LAKE_SUNK ? createLakeShoreRing() : undefined;
+  const outline =
+    ring?.outline.map(([x, y]) => [x + LAKE_BASIN.x, y - LAKE_BASIN.z]) ??
+    // ART E4: goes when E4 is on for good.
+    Array.from({ length: 72 }, (_, i) => [
+      bed[(ringStart + i) * 3] + LAKE_BASIN.x,
+      bed[(ringStart + i) * 3 + 1] - LAKE_BASIN.z,
+    ]);
+  const fans = outline.length;
+  const [guardX, guardZ] = ring ? [25, 19] : [22, 17];
   const p = geometry.getAttribute('position'),
     n = geometry.getAttribute('normal'),
     uv = geometry.getAttribute('uv');
@@ -156,18 +198,18 @@ export function cutLakeBasinFromTerrain(geometry: THREE.PlaneGeometry) {
     const xs = ids.map((v) => p.getX(v)),
       ys = ids.map((v) => p.getY(v));
     if (
-      Math.max(...xs) < LAKE_BASIN.x - 22 ||
-      Math.min(...xs) > LAKE_BASIN.x + 22 ||
-      Math.max(...ys) < -LAKE_BASIN.z - 17 ||
-      Math.min(...ys) > -LAKE_BASIN.z + 17
+      Math.max(...xs) < LAKE_BASIN.x - guardX ||
+      Math.min(...xs) > LAKE_BASIN.x + guardX ||
+      Math.max(...ys) < -LAKE_BASIN.z - guardZ ||
+      Math.min(...ys) > -LAKE_BASIN.z + guardZ
     ) {
       indices.push(...ids);
       continue;
     }
     const original = ids.map(read);
     let pieces: Vertex[][] = [original];
-    for (let fan = 0; fan < 72 && pieces.length; fan++) {
-      const cut = [[LAKE_BASIN.x, -LAKE_BASIN.z], outline[fan], outline[(fan + 1) % 72]];
+    for (let fan = 0; fan < fans && pieces.length; fan++) {
+      const cut = [[LAKE_BASIN.x, -LAKE_BASIN.z], outline[fan], outline[(fan + 1) % fans]];
       const remaining: Vertex[][] = [];
       for (const piece of pieces) {
         // Do not split an untouched face along infinite extensions of a fan
@@ -206,6 +248,7 @@ export function cutLakeBasinFromTerrain(geometry: THREE.PlaneGeometry) {
         }
       }
   }
+  if (ring) appendLakeShoreRing(ring, geometry, { positions, normals, uvs, indices });
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));

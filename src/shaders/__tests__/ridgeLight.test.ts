@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
-import { MOUNTAIN_RIDGE_GEOMETRIES } from '../../components/environment/OptimizedSkySystem';
+import { mountainRidges } from '../../components/environment/OptimizedSkySystem';
 import { sampleSceneryGroundHeight } from '../../components/environment/foothillGround';
 import { getTerrainGridSegments } from '../../components/terrain/terrainTypes';
 import { bakeRidgeLight, ridgeUniforms } from '../ridgeLight';
@@ -9,7 +9,7 @@ import { injectCloudShadow } from '../skyClouds';
 import { patchInteriorLightingBegin } from '../interiorLighting';
 
 it('bakes the drawn valley, with no missing compass bearings or extrapolated alpine peaks', () => {
-  const far = MOUNTAIN_RIDGE_GEOMETRIES[0];
+  const far = mountainRidges()[0];
   const segments = getTerrainGridSegments('high');
   const work = bakeRidgeLight((x, z) => sampleSceneryGroundHeight(x, z, segments), far);
   let result = work.next();

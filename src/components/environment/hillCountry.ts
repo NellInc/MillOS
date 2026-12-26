@@ -13,26 +13,85 @@
  *
  * WHY A BAKE. A field pattern evaluated per fragment (nine Voronoi sites, a
  * nine-crown canopy loop) aliased into dashes and sparkle at range and cost a
- * loop on a quarter of every exterior frame. The layout is baked once here at
- * about 0.94 m a texel: field colour in one texture, and in a second the
- * DISTANCES that edges are drawn from (hedge, wood), so an edge stays sharp
- * when the texture is magnified and mip-filters away when it is not. Crown
- * texture and crop lines are a few noise terms in the shader on top.
+ * loop on a quarter of every exterior frame. The layout is baked once
+ * (`hillMaps.ts`) at about 0.94 m a texel: field colour in one texture, and in
+ * a second the DISTANCES that edges are drawn from (hedge, wood), so an edge
+ * stays sharp when the texture is magnified and mip-filters away when it is
+ * not. Crown texture and crop lines are a few noise terms in the shader on top.
  *
  * Woods also stand up from the fields in the ring GEOMETRY
  * (`hillCanopyAt`), so a wooded crest breaks the skyline. The castle, its
  * trail and the hill town keep their ground exactly (`hillKeepOut`).
  */
 import * as THREE from 'three';
+import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { createLinearDataTexture } from '../../utils/textureGenerator';
 import {
-  RIVER_FOOTBRIDGE_DECK,
-  RIVER_FOOTBRIDGE_LANDINGS,
-  SITE_LAYOUT,
-} from '../../constants/siteLayout';
-import { createColorDataTexture, createLinearDataTexture } from '../../utils/textureGenerator';
+  bindSeason,
+  SEASON_HILL_PARS,
+  SEASON_KEY,
+  SEASON_PARS,
+  seasonHill,
+  SEASONS,
+} from '../../shaders/seasonShade';
+import { artOn } from '../../runtime/artSwitches';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { CASTLE_ROCK_OUTLINE, CASTLE_ROCK_SINK } from '../../constants/castleAccess';
+import {
+  HILL_FIELDS_BEARING,
+  HILL_FIELDS_FOOT,
+  HILL_FIELDS_HEDGE,
+  HILL_FIELDS_HEDGE_RELIEF,
+  HILL_FIELDS_HEDGE_TONE,
+  HILL_FIELDS_LIGHT,
+  HILL_FIELDS_NORMAL,
+  HILL_FIELDS_PARS,
+  HILL_FIELDS_PASTURE,
+  HILL_FIELDS_ROWS,
+  HILL_FIELDS_SLOPE,
+  HILL_FIELDS_SWARD,
+  hillFieldsKey,
+  injectHillFields,
+} from './hillFields';
+import {
+  EXTENT,
+  fbm,
+  hasRows,
+  hash,
+  HILL_COUNTRY,
+  HILL_HEDGE_FORM,
+  hillCountryMaps,
+  hillKeepOut,
+  holdingAt,
+  holdingUse,
+  N,
+  noise,
+  pairHedged,
+  smooth,
+  TEXEL,
+  trailStart as castleTrailFoot,
+  wheat,
+} from './hillMaps';
+import { HILL_SHADE_JOINED, joinedShadeGlsl } from './hillShade';
+import { groveShade, type GroveForm } from './hillGrove';
+import { hedgeTreeShare, HILL_HEDGES, layHillHedges, type HillHedges } from './hillHedges';
 import { GRASS_BLADE_LEAN, GRASS_BLADE_LEAN_GLSL, TER_BLADE } from '../terrain/groundCharacter';
+
+export {
+  HILL_COUNTRY,
+  HILL_FIELD_CHARACTER,
+  HILL_HEDGE_FORM,
+  HILL_WHEAT,
+  hillKeepOut,
+} from './hillMaps';
+
+/**
+ * finHills: the near hills as a patchwork held together by its hedges. Each number
+ * below names the old one beside it, which goes when finHills is on for good.
+ */
+const FIN_HILLS = artOn('finHills');
+/** endHills: hedges and trees that stand (`hillHedges.ts`, `hillGrove.ts`), and what the ground shows of them. */
+export const END_HILLS = artOn('endHills');
 
 const ATM_HILL_AIR = visualTerm('atmHillAir');
 /**
@@ -79,163 +138,7 @@ export const ATM_HILL_DRESS = visualTerm('atmHillDress');
 /** Shared with the town on the hill (NearHorizonCity), which takes the same air. */
 export const ATM_HAZE_WARM = visualTerm('atmHazeWarm');
 
-export const HILL_COUNTRY = {
-  /** Half-width of the baked square (m) and its texels per side. */
-  extent: 480,
-  size: 1024,
-  /** Holdings: cell along the contour and down the slope (m), boundary warp (m). */
-  field: [62, 40],
-  fieldWarp: 11,
-  /** Share of boundaries that carry a hedge; drawn half-width (m) in the shader. */
-  // Every boundary is hedged (the shader thins them along their length): a
-  // boundary left bare made the distance jump, drawn as texel stairs.
-  hedgeShare: 1,
-  hedgeMetres: 1,
-  /**
-   * Wood: noise threshold, share of whole wooded holdings, canopy swell (m).
-   * A first form (0.6, 0.11, 8-13 m standing in one 3 m row) wooded whole
-   * crests as dark blue-grey masses with sheer, stepped edges and cut flat
-   * tops (c1-noon village, lake). Woods are copses and belts now, and their
-   * geometry only swells the ground; the crowns are in the shading.
-   */
-  // 0.645 and 0.06 left the noon hills with almost no wood at all (c3-noon).
-  woodThreshold: 0.615,
-  woodHoldings: 0.11,
-  canopy: [3, 5],
-  /** Hedgerow trees: candidates, accepted share, crown radius range (m). */
-  // Share 0: seen from above, a crown stamped into a flat field is a dark oval
-  // decal, and three blind readers named them as the fields' worst defect
-  // (c1, c2 noon village and farm). Woods and hedges carry the tree cover.
-  hedgeTrees: [16000, 0, 2, 3.4],
-  /** Ground undulation on the ring slopes: metres, wavelength (m). */
-  relief: [4, 95],
-  /**
-   * Holdings by use, sRGB albedo, authored true (D-124): pasture olive,
-   * a lusher pasture, hay meadow, ripening cereal, straw stubble and rough.
-   * Cumulative shares. A summer valley is mostly grass: under the scene's
-   * warm key a third of the holdings in tan read as rust (c1-noon).
-   */
-  // Hay and cereal muted toward olive and straw: in full sun '#727a46'
-  // read as lime beside the village lawn (c3-noon).
-  crops: [
-    ['#5b6d3b', 0.46],
-    ['#506838', 0.64],
-    ['#717249', 0.78],
-    ['#827d52', 0.88],
-    ['#8b8667', 0.92],
-    ['#62673f', 1],
-  ],
-  /** Rows (tramlines) on cereal and hay only: the crop indices that carry them. */
-  rowCrops: [2, 3, 4],
-} as const;
-
-/** The holdings' own character (term `atmFieldCrop`), baked. */
-export const HILL_FIELD_CHARACTER = {
-  /** Tone drift (share of albedo, peak to peak) at 140 m and 330 m: patches that span holdings. */
-  macro: [0.2, 0.14],
-  /** Straw-warm to blue-green-cool drift at 210 m, share either way. */
-  hueDrift: 0.07,
-  /** Headland lift where the work turns; broken at 23 m. The old one was 0.07 all round. */
-  headland: 0.04,
-  /** Share of holdings off the grazed foot that are ploughed or fallow. */
-  turned: 0.07,
-  /**
-   * Ploughed earth and weedy fallow, sRGB; earth, never mauve or slate (D-127).
-   * '#6b5844' (green under red by 18%) read as a mauve band through the farm
-   * camera's air (vs9-noon farm, x 0-0.08, y 0.225); green stays near red.
-   */
-  plough: '#6c6441',
-  fallow: '#706b49',
-} as const;
-
-/** Hedge form (term `atmHedgeForm`), baked into the boundary distance. */
-export const HILL_HEDGE_FORM = {
-  /**
-   * Half-width range (m), varied along a hedge at a 45 m period. From 0.5 m
-   * the narrow runs filtered away past 1 m a pixel and the village camera's
-   * left slope lost most of its boundaries (vs9-noon village).
-   */
-  halfWidth: [0.85, 1.45],
-  /**
-   * Noise thresholds (shader): runs left open at a 38 m period and gates at
-   * 7 m. Both close as the footprint grows (gates by 1.2 m a pixel, runs by
-   * 2.4 m), so a far hedge stays whole rather than flickering.
-   */
-  gap: 0.2,
-  gate: 0.12,
-} as const;
-
-const N = HILL_COUNTRY.size;
-const EXTENT = HILL_COUNTRY.extent;
-const TEXEL = (EXTENT * 2) / N;
-/** Contour coordinate radius: holdings are laid out in (angle * R0, radius). */
-const R0 = 360;
-const CELLS_U = Math.round((Math.PI * 2 * R0) / HILL_COUNTRY.field[0]);
-const CELL_U = (Math.PI * 2 * R0) / CELLS_U;
-const CELL_V = HILL_COUNTRY.field[1];
-
-const hash = (x: number, y: number, s = 0): number => {
-  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul((y | 0) + s * 7919, 0x165667b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-const noise = (x: number, y: number, s = 0): number => {
-  const ix = Math.floor(x),
-    iy = Math.floor(y);
-  let fx = x - ix,
-    fy = y - iy;
-  fx = fx * fx * (3 - 2 * fx);
-  fy = fy * fy * (3 - 2 * fy);
-  const a = hash(ix, iy, s),
-    b = hash(ix + 1, iy, s),
-    c = hash(ix, iy + 1, s),
-    d = hash(ix + 1, iy + 1, s);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-};
-const fbm = (x: number, y: number, s: number): number =>
-  noise(x, y, s) * 0.52 +
-  noise(x * 2.03 + 5.1, y * 2.03 + 1.7, s) * 0.3 +
-  noise(x * 4.1 + 2.3, y * 4.1 + 8.9, s) * 0.18;
-const smooth = (x: number, a: number, b: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 const castle = SITE_LAYOUT.landmarks.castle.position;
-const trailStart = [
-  RIVER_FOOTBRIDGE_DECK.centre[0],
-  Math.min(...RIVER_FOOTBRIDGE_LANDINGS.map((p) => p.minZ)) - 12,
-] as const;
-
-/**
- * 1 where the hill must keep the ground other things are set on: the castle
- * and its court (`castleSeat.test.ts`), the walking trail up to it
- * (`CastleAccessTrail`) and the hill town's lots (`NearHorizonCity`, angle
- * -0.56 to 0.16 rad, 350-384 m). No wood, canopy or undulation there.
- */
-export function hillKeepOut(x: number, z: number, soft = false): number {
-  // Soft (woods only): the same zones with their edges drawn out. At the hard
-  // edges a wood stopped dead, its canopy and dark crown a wall seen end-on
-  // from the site (c6-night overview, a ghost hill with a cliff at 1180).
-  const c = 1 - smooth(Math.hypot(x - castle[0], z - castle[2]), 70, soft ? 160 : 105);
-  const dx = castle[0] - trailStart[0],
-    dz = castle[2] - trailStart[1];
-  const t = Math.min(
-    1,
-    Math.max(0, ((x - trailStart[0]) * dx + (z - trailStart[1]) * dz) / (dx * dx + dz * dz))
-  );
-  const trail =
-    1 -
-    smooth(Math.hypot(x - trailStart[0] - t * dx, z - trailStart[1] - t * dz), 14, soft ? 60 : 26);
-  const angle = Math.atan2(z, x);
-  const r = Math.hypot(x, z);
-  const town =
-    (1 - smooth(Math.abs(angle + 0.2) - 0.36, 0.02, soft ? 0.2 : 0.09)) *
-    (1 - smooth(Math.abs(r - 367) - 22, 2, soft ? 40 : 16));
-  return Math.max(c, trail, town);
-}
-
 const castleRotation = SITE_LAYOUT.landmarks.castle.rotation[1];
 const castleScale = SITE_LAYOUT.landmarks.castle.scale;
 /** The rock's foot: where the castle's limestone footing meets grade. */
@@ -275,148 +178,15 @@ export function hillMoundAt(x: number, z: number): number {
   return castleFoot - outside * CASTLE_MOUND.slope;
 }
 
-interface Holding {
-  id: number;
-  /** Signed metres to the nearest boundary with the second holding. */
-  edge: number;
-  second: number;
-}
-const holding: Holding = { id: 0, edge: 0, second: 0 };
-/** The holding under (x, z) and its distance to the boundary (polar Voronoi, warped). */
-function holdingAt(x: number, z: number): Holding {
-  const r = Math.hypot(x, z);
-  const wx = (noise(x * 0.011, z * 0.011, 1) - 0.5) * 2 * HILL_COUNTRY.fieldWarp;
-  const wz = (noise(x * 0.011 + 7.3, z * 0.011 + 2.9, 1) - 0.5) * 2 * HILL_COUNTRY.fieldWarp;
-  const u = Math.atan2(z + wz, x + wx) * R0;
-  const v = r + wz * 0.6;
-  const scale = r / R0;
-  const cu = Math.floor(u / CELL_U),
-    cv = Math.floor(v / CELL_V);
-  let d1 = 1e20,
-    d2 = 1e20,
-    a0 = 0,
-    a1 = 0,
-    b0 = 0,
-    b1 = 0,
-    id1 = 0,
-    id2 = 0;
-  for (let i = -1; i <= 1; i++)
-    for (let j = -1; j <= 1; j++) {
-      const iu = cu + i,
-        iv = cv + j;
-      const wrapped = ((iu % CELLS_U) + CELLS_U) % CELLS_U;
-      const su = (iu + 0.15 + 0.7 * hash(wrapped, iv, 2)) * CELL_U;
-      const sv = (iv + 0.15 + 0.7 * hash(wrapped, iv, 3)) * CELL_V;
-      const du = (su - u) * scale,
-        dv = sv - v;
-      const d = du * du + dv * dv;
-      const id = wrapped * 4096 + (iv & 4095);
-      if (d < d1) {
-        d2 = d1;
-        b0 = a0;
-        b1 = a1;
-        id2 = id1;
-        d1 = d;
-        a0 = du;
-        a1 = dv;
-        id1 = id;
-      } else if (d < d2) {
-        d2 = d;
-        b0 = du;
-        b1 = dv;
-        id2 = id;
-      }
-    }
-  holding.id = id1;
-  holding.second = id2;
-  holding.edge = (d2 - d1) / (2 * Math.max(1e-6, Math.hypot(b0 - a0, b1 - a1)));
-  return holding;
-}
-
-const pairHedged = (a: number, b: number) =>
-  hash(Math.min(a, b), Math.max(a, b), 5) < HILL_COUNTRY.hedgeShare;
-const holdingWooded = (id: number) => hash(id, 11, 6) < HILL_COUNTRY.woodHoldings;
-
-/** Signed metres into a wood at (x, z), hedgerow trees left out (geometry scale). */
-function woodDepth(x: number, z: number): number {
-  const r = Math.hypot(x, z);
-  // Woods keep to the crests and the steeper upper slopes of both rings.
-  const crest =
-    0.05 * Math.exp(-(((r - 380) / 28) ** 2)) + 0.06 * Math.exp(-(((r - 468) / 34) ** 2));
-  // A wood's edge wanders 15-30 m either way: the noise stands' through a
-  // warp of their own field (their edge is steep, so a depth offset barely
-  // moved it), the holdings' as a depth offset at 35 m and 15 m. Straight,
-  // a stand's side (the 150 m noise lattice runs near the z axis there) stood
-  // as a vertical cut seen end-on from the site (c6-golden overview x 60-80).
-  const wander = (noise(x / 35, z / 35, 16) - 0.5) * 40 + (noise(x / 15, z / 15, 17) - 0.5) * 20;
-  const warpX = (noise(x / 40, z / 40, 18) - 0.5) * 70,
-    warpZ = (noise(x / 40 + 5.1, z / 40 + 2.7, 18) - 0.5) * 70;
-  // A 31 m octave here cut round glades into every stand (c1-noon); the
-  // shader breaks the edge instead.
-  const field = fbm((x + warpX) / 150, (z + warpZ) / 150, 4) + crest;
-  const noiseDepth = (field - HILL_COUNTRY.woodThreshold) / 0.0055;
-  const h = holdingAt(x, z);
-  const own = holdingWooded(h.id);
-  // Only on a wood's own boundary: a field-to-field line never grows one.
-  const holdingDepth = (own ? h.edge : -h.edge) + (own !== holdingWooded(h.second) ? wander : 0);
-  // No wood on the near foot: the join to the lawn is meadow.
-  const foot = (1 - smooth(r, 292, 322)) * 150;
-  return Math.max(noiseDepth, holdingDepth) - hillKeepOut(x, z, true) * 60 - foot;
-}
-
 /**
- * A morphological opening (min then max over a 21-texel square, about 39 m):
- * any stand narrower than that goes, the rest keep their outline. The warped
- * wood field left 20-30 m fragments that read as hard dark ovals on the pale
- * fields (c7-noon silos at 2400, 410; c7 overview right-centre fields).
+ * ART E7. Whether (x, z) is open ground a farmer works, where no tree stands: a
+ * sown or turned field, more than `margin` metres in from its hedge, and no wood.
  */
-const STAND_MIN_TEXELS = 10;
-function openStands(values: Float32Array): void {
-  const R = STAND_MIN_TEXELS;
-  const scratch = new Float32Array(values.length);
-  // One separable pass along rows (step 1) or columns (step N); max when grow.
-  const pass = (from: Float32Array, to: Float32Array, step: number, grow: boolean) => {
-    for (let line = 0; line < N; line++)
-      for (let along = 0; along < N; along++) {
-        const k = step === 1 ? line * N + along : along * N + line;
-        const lo = Math.max(0, along - R) - along,
-          hi = Math.min(N - 1, along + R) - along;
-        let v = from[k];
-        for (let o = lo; o <= hi; o++) {
-          const w = from[k + o * step];
-          if (grow ? w > v : w < v) v = w;
-        }
-        to[k] = v;
-      }
-  };
-  pass(values, scratch, 1, false);
-  pass(scratch, values, N, false);
-  pass(values, scratch, 1, true);
-  pass(scratch, values, N, true);
-}
-
-/**
- * Two passes of a five-texel box blur, in place. A wooded holding's distance
- * jumps where the nearest boundary changes partner, and bilinear filtering
- * drew each jump as texel stairs along the wood's edge (c8-noon lake).
- */
-function soften(values: Float32Array): void {
-  const scratch = new Float32Array(values.length);
-  const at = (i: number) => Math.min(N - 1, Math.max(0, i));
-  for (let pass = 0; pass < 2; pass++) {
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        let sum = 0;
-        for (let o = -2; o <= 2; o++) sum += values[j * N + at(i + o)];
-        scratch[j * N + i] = sum / 5;
-      }
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        let sum = 0;
-        for (let o = -2; o <= 2; o++) sum += scratch[at(j + o) * N + i];
-        values[j * N + i] = sum / 5;
-      }
-  }
+export function hillSownAt(x: number, z: number, margin: number): boolean {
+  if (!wheat || hillCanopyAt(x, z) > 0.3) return false;
+  const { id, edge } = holdingAt(x, z);
+  const { crop, turned } = holdingUse(id, Math.hypot(x, z));
+  return edge > margin && (hasRows(crop) || turned);
 }
 
 /**
@@ -427,168 +197,18 @@ function soften(values: Float32Array): void {
  * ring geometry, are the same in every arm.
  */
 let depthBake: Float32Array | null = null;
-const albedoArms: Array<THREE.DataTexture | null> = [null, null];
-const fieldArms: Array<THREE.DataTexture | null> = [null, null];
 const albedoUniform: { value: THREE.DataTexture | null } = { value: null };
 const fieldUniform: { value: THREE.DataTexture | null } = { value: null };
 
-function bake(cropArm: number, hedgeArm: number) {
-  const albedo = new Uint8Array(N * N * 4);
-  const field = new Uint8Array(N * N * 4);
-  const depth = new Float32Array(N * N).fill(-30);
-  const character = HILL_FIELD_CHARACTER;
-  const hedgeForm = HILL_HEDGE_FORM;
-  // The bytes are sRGB (createColorDataTexture). THREE.Color parses a hex
-  // into LINEAR working space, so written as-is every field was decoded about
-  // ten times too dark (c1, c2: near-black fields under pale hedges).
-  const crops = HILL_COUNTRY.crops.map(([hex]) => new THREE.Color(hex).convertLinearToSRGB());
-  const turnedTones = [character.plough, character.fallow].map((hex) =>
-    new THREE.Color(hex).convertLinearToSRGB()
-  );
-  const tone = new THREE.Color();
-  const neighbourTone = new THREE.Color();
-  /** A holding's crop and tone at radius r (the foot is grazed, some are turned). */
-  const holdingTone = (of: number, r: number, out: THREE.Color) => {
-    const use = hash(of, 1, 8);
-    let crop = HILL_COUNTRY.crops.findIndex(([, share]) => use < share);
-    // The foot is grazed: it meets the site's meadow (GRASS_PALETTE.meadow).
-    if (r < 300 && crop > 1) crop = 0;
-    // Ploughed (the first part of the share) or fallow. Off the foot and out
-    // of the woods; the same holdings in both arms, so the furrow flag in
-    // field.a never disagrees with the albedo it is drawn on.
-    const roll = hash(of, 4, 8);
-    const turned = r >= 305 && !holdingWooded(of) && roll < character.turned;
-    const ploughed = turned && roll < character.turned * 0.55;
-    out.copy(cropArm && turned ? turnedTones[ploughed ? 0 : 1] : crops[crop]);
-    return { crop, turned, ploughed };
-  };
-  const wood = new Float32Array(N * N).fill(-30);
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++) {
-      const x = -EXTENT + (i + 0.5) * TEXEL,
-        z = -EXTENT + (j + 0.5) * TEXEL;
-      const r = Math.hypot(x, z);
-      const k = j * N + i;
-      if (r < 250) {
-        albedo.set([86, 105, 57, 128], k * 4);
-        field.set([255, 0, 0, 255], k * 4);
-        continue;
-      }
-      const h = holdingAt(x, z);
-      const { id, second, edge } = h;
-      const { crop, turned, ploughed } = holdingTone(id, r, tone);
-      // Each side of a boundary takes half of the other's tone at the line,
-      // gone a texel in: bilinear sampling reproduces that ramp as a straight
-      // edge, where a hard step drew every diagonal boundary as texel stairs
-      // (c6-noon village, a saw-toothed field edge at 850-1150, 400-530).
-      const across = 0.5 * Math.max(0, 1 - edge / TEXEL);
-      if (across > 0) {
-        holdingTone(second, r, neighbourTone);
-        tone.lerp(neighbourTone, across);
-      }
-      // Per-holding tone, damp and dry across it at 28 m and 75 m, and a
-      // paler headland where the work turns along every boundary: one flat
-      // fill per field read as a painted patchwork (c3-noon).
-      let lift =
-        1 +
-        (hash(id, 2, 8) + (hash(second, 2, 8) - hash(id, 2, 8)) * across - 0.5) * 0.12 +
-        (noise(x / 28, z / 28, 9) - 0.5) * 0.2 +
-        (noise(x / 75, z / 75, 15) - 0.5) * 0.16 +
-        0.07 * (1 - smooth(edge, 2, 7));
-      let red = 1,
-        green = 1,
-        blue = 1;
-      if (cropArm) {
-        // Still one fill per field at 300-500 m (judge #3): patches that run
-        // across holdings, a warm-to-cool drift, and a headland that breaks
-        // instead of ringing every field with a pale rule.
-        lift +=
-          (character.headland * noise(x / 23, z / 23, 24) - 0.07) * (1 - smooth(edge, 2, 7)) +
-          (noise(x / 140, z / 140, 21) - 0.5) * character.macro[0] +
-          (noise(x / 330, z / 330, 22) - 0.5) * character.macro[1];
-        const drift = (noise(x / 210, z / 210, 23) - 0.5) * 2 * character.hueDrift;
-        red = 1 + drift * 0.6;
-        green = 1 + drift * 0.25;
-        blue = 1 - drift;
-      }
-      albedo[k * 4] = Math.min(255, tone.r * 255 * lift * red);
-      albedo[k * 4 + 1] = Math.min(255, tone.g * 255 * lift * green);
-      albedo[k * 4 + 2] = Math.min(255, tone.b * 255 * lift * blue);
-      // Wood species: conifer stands to broadleaf, on a 60 m field.
-      albedo[k * 4 + 3] = noise(x / 60, z / 60, 10) * 255;
-      const hedged = pairHedged(id, second);
-      let hedgeEdge = edge;
-      if (hedgeArm) {
-        // A hedge widens and thins along its length: every boundary one 2 m
-        // dark line drew the holdings as a crack network (judge #3). The
-        // shader draws a hedge where this distance is under 1 m, so offsetting
-        // it sets the width. Its gaps and gates are the shader's: baked here
-        // as an 8 m spike, the mips averaged the spikes along each hedge and
-        // whole distant boundaries went (vs9-noon2 village, left slope).
-        const [narrow, wide] = hedgeForm.halfWidth;
-        const half = narrow + (wide - narrow) * noise(x / 45, z / 45, 31);
-        hedgeEdge = edge - (half - HILL_COUNTRY.hedgeMetres);
-      }
-      field[k * 4] = hedged ? Math.min(255, Math.max(0, (hedgeEdge / 8) * 255)) : 255;
-      const d = woodDepth(x, z);
-      depth[k] = d;
-      wood[k] = d;
-      const rows = (HILL_COUNTRY.rowCrops as readonly number[]).includes(crop);
-      field[k * 4 + 2] = rows ? 26 + hash(id, 3, 8) * 229 : 0;
-      // Turned holdings (read only under atmFieldCrop): 255 ploughed, 128 fallow.
-      field[k * 4 + 3] = ploughed ? 255 : turned ? 128 : 0;
-    }
-  openStands(depth);
-  wood.set(depth);
-  soften(wood);
-  soften(depth);
-  // Hedgerow and field trees: crowns splatted into the wood distance only, so
-  // they shade as canopy but leave the ring geometry alone.
-  const [count, share, rMin, rMax] = HILL_COUNTRY.hedgeTrees;
-  for (let n = 0; n < count; n++) {
-    const angle = hash(n, 0, 12) * Math.PI * 2;
-    const radius = Math.sqrt(0.27 + hash(n, 1, 12) * 0.73) * EXTENT;
-    const x = Math.cos(angle) * radius,
-      z = Math.sin(angle) * radius;
-    if (radius < 300 || hash(n, 2, 12) > share || hillKeepOut(x, z) > 0.2) continue;
-    const h = holdingAt(x, z);
-    const onHedge = h.edge < 1.4 && pairHedged(h.id, h.second);
-    // Field trees stand alone in a few holdings; at 4% of the candidates
-    // they spotted every field with dark dots (c7-noon village).
-    if (!onHedge && hash(n, 3, 12) > 0.008) continue;
-    const crown = rMin + (rMax - rMin) * hash(n, 4, 12);
-    const ci = (x + EXTENT) / TEXEL - 0.5,
-      cj = (z + EXTENT) / TEXEL - 0.5;
-    const reach = Math.ceil(crown / TEXEL) + 2;
-    for (let j = Math.max(0, Math.floor(cj) - reach); j <= Math.min(N - 1, cj + reach); j++)
-      for (let i = Math.max(0, Math.floor(ci) - reach); i <= Math.min(N - 1, ci + reach); i++) {
-        const k = j * N + i;
-        wood[k] = Math.max(wood[k], crown - Math.hypot(i - ci, j - cj) * TEXEL);
-      }
-  }
-  for (let k = 0; k < N * N; k++)
-    field[k * 4 + 1] = Math.min(255, Math.max(0, 128 + wood[k] * 10.6));
-  const albedoTexture = createColorDataTexture(albedo, N, N);
-  const fieldTexture = createLinearDataTexture(field, N, N);
-  for (const texture of [albedoTexture, fieldTexture]) {
-    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.anisotropy = 4;
-  }
-  depthBake ??= depth;
-  albedoArms[cropArm] ??= albedoTexture;
-  fieldArms[hedgeArm] ??= fieldTexture;
-  if (albedoArms[cropArm] !== albedoTexture) albedoTexture.dispose();
-  if (fieldArms[hedgeArm] !== fieldTexture) fieldTexture.dispose();
-}
-
 const armOf = (value: number) => (value > 0.5 ? 1 : 0);
-/** Bind the arms the two terms ask for, baking any not yet made. */
+/** Bind the arms the two terms ask for, baking any not yet made (`hillMaps.ts`). */
 function bindArms() {
-  const cropArm = armOf(ATM_FIELD_CROP.value),
-    hedgeArm = armOf(ATM_HEDGE_FORM.value);
-  if (!depthBake || !albedoArms[cropArm] || !fieldArms[hedgeArm]) bake(cropArm, hedgeArm);
-  albedoUniform.value = albedoArms[cropArm];
-  fieldUniform.value = fieldArms[hedgeArm];
+  const maps = hillCountryMaps(armOf(ATM_FIELD_CROP.value), armOf(ATM_HEDGE_FORM.value));
+  albedoUniform.value = maps.albedo;
+  fieldUniform.value = maps.field;
+  if (depthBake) return;
+  const { buffer, byteOffset, byteLength } = maps.depth.image.data as Uint8Array<ArrayBuffer>;
+  depthBake = new Float32Array(buffer, byteOffset, byteLength / 4);
 }
 
 let bound = false;
@@ -641,6 +261,33 @@ export function hillReliefAt(x: number, z: number): number {
 }
 
 /**
+ * finHills: round copses of oak and ash where 106 clumps of one fir stood (angle,
+ * radius, spread, trees, as `HILL_DRESS.copses`). Every one lies whole in a pasture, but
+ * the last: a field corner where a hedge runs straight away from the huts over a flat step.
+ * Painted on the ground and seen end-on it was a dark smear, a tree's ghost, so trees
+ * stand on it.
+ */
+const HILL_COPSES: ReadonlyArray<readonly [number, number, number, number]> = [
+  [-3.04, 430, 14, 12],
+  [-2.74, 318, 10, 8],
+  [-2.5, 440, 16, 13],
+  [-2.15, 414, 13, 10],
+  [-1.48, 384, 15, 12],
+  [-1.46, 340, 10, 7],
+  [-0.46, 440, 15, 12],
+  [0.05, 440, 14, 11],
+  [0.45, 422, 12, 9],
+  [0.86, 344, 12, 9],
+  [1.25, 390, 15, 12],
+  [1.34, 330, 11, 8],
+  [1.64, 366, 14, 11],
+  [1.92, 446, 15, 12],
+  [2.47, 406, 12, 9],
+  [2.99, 354, 12, 9],
+  [-3.108, 319, 6.5, 9],
+];
+
+/**
  * THE NEAR HILL AS WORKED COUNTRY (term `atmHillDress`, fidelity judge:
  * "single flat colours with dark groove borders, no hedgerows"). Hedgerow
  * standards, copses and farmsteads stand on the near hill as geometry
@@ -654,7 +301,8 @@ export const HILL_DRESS = {
   farmsteads: [
     [-2.74, 333, 0.42],
     [-2.37, 346, -0.1],
-    [-0.95, 318, 0.6],
+    // finHills: beside the lane to the castle, where it stood across it.
+    FIN_HILLS ? [-1.11, 326, 0.6] : [-0.95, 318, 0.6],
   ],
   /** Copses: angle, radius, spread (m), trees. */
   copses: [
@@ -662,11 +310,12 @@ export const HILL_DRESS = {
     [-2.55, 398, 19, 26],
     [-2.12, 372, 14, 18],
     [-1.62, 334, 14, 18],
+    ...(FIN_HILLS ? HILL_COPSES : []),
   ],
   /** Hedgerow standards: the band of the near hill they stand in (m), spacing (m), share of runs. */
-  ring: [294, 436],
+  ring: [294, FIN_HILLS ? 462 : 436],
   standardSpacing: 12,
-  standardShare: 0.42,
+  standardShare: FIN_HILLS ? 0.6 : 0.42,
   /** Track half-width (m), and the hedge gap either side of it. */
   track: 1.6,
   /** Crown centre height (m) the shadow is cast from. */
@@ -679,6 +328,8 @@ export interface HillDressTree {
   /** Scale on the oak crown habit (radius 2 m). */
   readonly scale: number;
   readonly tone: number;
+  /** endHills: what it is; without it the one crown of the game before. */
+  readonly form?: GroveForm;
 }
 export interface HillDressGate {
   readonly x: number;
@@ -690,6 +341,8 @@ export interface HillDressLayout {
   readonly farmsteads: Array<{ readonly x: number; readonly z: number; readonly yaw: number }>;
   readonly gates: HillDressGate[];
   readonly tracks: Array<Array<[number, number]>>;
+  /** endHills: the hedges that stand between the fields. */
+  readonly hedges?: HillHedges;
 }
 
 let dressLayout: HillDressLayout | null = null;
@@ -719,10 +372,20 @@ export function hillDressLayout(): HillDressLayout {
       polar(fa[0] + (fb[0] - fa[0]) * t, fa[1] + (fb[1] - fa[1]) * t + Math.sin(t * Math.PI) * 9)
     );
   tracks.push(lane);
+  // Each track's box, so that a point far from it asks no further.
+  const boxes = tracks.map((track) => {
+    const xs = track.map((p) => p[0]),
+      zs = track.map((p) => p[1]);
+    return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] as const;
+  });
   const nearTrack = (x: number, z: number, reach: number) =>
-    tracks.some((track) =>
-      track.some(([px, pz], i) => i > 0 && segmentDistance(x, z, track[i - 1], [px, pz]) < reach)
-    );
+    tracks.some((track, t) => {
+      const [x0, x1, z0, z1] = boxes[t];
+      if (x < x0 - reach || x > x1 + reach || z < z0 - reach || z > z1 + reach) return false;
+      return track.some(
+        ([px, pz], i) => i > 0 && segmentDistance(x, z, track[i - 1], [px, pz]) < reach
+      );
+    });
   // A gate where a track crosses a hedged boundary, across the track.
   const gates: HillDressGate[] = [];
   for (const track of tracks) {
@@ -765,6 +428,33 @@ export function hillDressLayout(): HillDressLayout {
     hillCanopyAt(x, z) < 0.3 &&
     !nearTrack(x, z, HILL_DRESS.track + 2.5) &&
     farmsteads.every((f) => Math.hypot(f.x - x, f.z - z) > 24);
+  if (END_HILLS) {
+    // Hedges run closer to the castle than the hill's own changes may: up to its court and its trail.
+    const turnC = Math.cos(castleRotation),
+      turnS = Math.sin(castleRotation);
+    const stairFoot = [
+      castle[0] + castleScale * (7.2 * turnC + 28 * turnS),
+      castle[2] + castleScale * (-7.2 * turnS + 28 * turnC),
+    ] as const;
+    const castleOrTown = (x: number, z: number) => {
+      if (Math.abs(Math.atan2(z, x) + 0.2) < 0.47) return hillKeepOut(x, z) > 0.9;
+      return (
+        Math.hypot(x - castle[0], z - castle[2]) < 50 ||
+        segmentDistance(x, z, castleTrailFoot, stairFoot) < 6
+      );
+    };
+    const hedges = layHillHedges(
+      (x, z) =>
+        castleOrTown(x, z) ||
+        hillCanopyAt(x, z) > 0.5 ||
+        nearTrack(x, z, HILL_DRESS.track + 0.9) ||
+        farmsteads.some((f) => Math.hypot(f.x - x, f.z - z) < 17)
+    );
+    gates.push(...hedges.gates);
+    growHillTrees(hedges, farmsteads, polar, open, plant);
+    dressLayout = { trees, farmsteads, gates, tracks, hedges };
+    return dressLayout;
+  }
   // Copses first: a stand of 18-26 crowns, the middle ones the largest.
   HILL_DRESS.copses.forEach(([angle, radius, spread, count], c) => {
     const [cx, cz] = polar(angle, radius);
@@ -816,6 +506,110 @@ export function hillDressLayout(): HillDressLayout {
   return dressLayout;
 }
 
+/** endHills: a form's sizes: smallest and largest `scale`, and the room it needs (m) for `scale` 1. */
+const FORM_SIZE: Record<GroveForm, readonly [number, number, number]> = {
+  oak: [1.6, 2.7, 1.7],
+  ash: [1.6, 2.5, 1.35],
+  lime: [1.5, 2.3, 1.45],
+  maple: [1.25, 2, 1.5],
+  thorn: [1.1, 1.7, 1.3],
+  bush: [0.8, 1.6, 0.8],
+};
+const pickForm = (roll: number, forms: ReadonlyArray<readonly [GroveForm, number]>) =>
+  forms.find(([, share]) => roll < share)![0];
+
+/**
+ * endHills: the hills' trees. Copses are a few big trees with smaller ones and bushes
+ * round them; along the hedges stand trees of every size at no even distance, some runs
+ * with none; a few old ones stand by themselves in the pastures.
+ */
+function growHillTrees(
+  hedges: HillHedges,
+  farmsteads: HillDressLayout['farmsteads'],
+  polar: (angle: number, radius: number) => [number, number],
+  open: (x: number, z: number) => boolean,
+  plant: (tree: HillDressTree) => void
+) {
+  const standing: Array<{ x: number; z: number; room: number }> = [];
+  const put = (x: number, z: number, form: GroveForm, size: number, key: number) => {
+    const [least, most, room] = FORM_SIZE[form];
+    const scale = least + (most - least) * size;
+    const own = room * scale;
+    if (standing.some((t) => Math.hypot(t.x - x, t.z - z) < (t.room + own) * 0.86)) return false;
+    standing.push({ x, z, room: own });
+    plant({ x, z, scale, tone: hash(key, 3, 81), form });
+    return true;
+  };
+  HILL_DRESS.copses.forEach(([angle, radius, spread, count], c) => {
+    const [cx, cz] = polar(angle, radius);
+    const big = Math.round(count * 0.55);
+    for (let n = 0, tries = 0; n < count + 3 && tries < count * 26; tries++) {
+      const key = c * 977 + tries;
+      const under = n >= big;
+      const a = hash(key, 1, 82) * Math.PI * 2;
+      const d = Math.sqrt(hash(key, 2, 82)) * spread * (under ? 1.12 : 0.86);
+      const x = cx + Math.cos(a) * d * 1.3,
+        z = cz + Math.sin(a) * d;
+      if (!open(x, z)) continue;
+      const form = under
+        ? pickForm(hash(key, 4, 82), [
+            ['maple', 0.3],
+            ['thorn', 0.6],
+            ['bush', 1],
+          ])
+        : pickForm(hash(key, 4, 82), [
+            ['oak', 0.5],
+            ['ash', 0.8],
+            ['lime', 1],
+          ]);
+      if (put(x, z, form, hash(key, 5, 82) * (under ? 1 : 0.5 + 0.5 * (1 - d / spread)), key)) n++;
+    }
+  });
+  farmsteads.forEach((f, i) => {
+    for (let n = 0; n < 7; n++) {
+      const key = 60000 + i * 50 + n;
+      const a = f.yaw + 0.9 + n * 0.85 + hash(i, n, 45) * 0.4,
+        d = 20 + hash(i, n, 46) * 9;
+      const x = f.x + Math.cos(a) * d,
+        z = f.z + Math.sin(a) * d;
+      if (hillKeepOut(x, z) > 0.02) continue;
+      put(x, z, (['lime', 'maple', 'ash', 'maple', 'oak', 'bush', 'thorn'] as const)[n], hash(key, 5, 82), key); // prettier-ignore
+    }
+  });
+  const from = hedges.lines.length;
+  hedges.lines.forEach((line, l) => {
+    // Metres to the next tree: now two together, now a long bare stretch.
+    let left = hash(l, 1, 83) * 24;
+    for (let i = 1; i < line.length; i++) {
+      left -= Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      if (left > 0) continue;
+      const key = (l + from) * 131 + i;
+      const [x, z] = line[i];
+      const share = hedgeTreeShare(x, z);
+      left = 6 + (0.4 + hash(key, 1, 83) ** 1.6 * 1.6) * (19 + 66 * (1 - share));
+      if (Math.hypot(x, z) < HILL_DRESS.ring[0] - 6 || Math.hypot(x, z) > HILL_DRESS.ring[1])
+        continue;
+      if (!open(x, z)) continue;
+      const form = pickForm(hash(key, 2, 83), [
+        ['oak', 0.36],
+        ['ash', 0.6],
+        ['maple', 0.78],
+        ['thorn', 0.94],
+        ['lime', 1],
+      ]);
+      put(x, z, form, hash(key, 4, 83) ** 1.3, key);
+    }
+  });
+  // Old trees left standing in the grass when a hedge was taken out.
+  for (let n = 0, stood = 0; n < 240 && stood < 16; n++) {
+    const [x, z] = polar(hash(n, 1, 84) * Math.PI * 2, 306 + hash(n, 2, 84) * 130);
+    const { id, edge } = holdingAt(x, z);
+    const { crop, turned } = holdingUse(id, Math.hypot(x, z));
+    if (edge < 9 || turned || hasRows(crop) || !open(x, z)) continue;
+    if (put(x, z, n % 3 ? 'oak' : 'lime', 0.5 + 0.5 * hash(n, 3, 84), n + 90000)) stood++;
+  }
+}
+
 function segmentDistance(
   x: number,
   z: number,
@@ -844,7 +638,8 @@ export interface HillDressPatch {
  * The dress texture, on the bake's grid. r: cover that casts (crowns and
  * buildings), soft-edged; g: signed track distance, 128 + 16 a metre (8 m);
  * b: 128 a garden, 255 a yard. Built with the hill's own trees, farmsteads
- * and tracks; the town adds its buildings, trees and gardens.
+ * and tracks; the town adds its buildings, trees and gardens. a (endHills):
+ * where a hedge stands, its openings left out.
  */
 const dressData = new Uint8Array(N * N * 4);
 const dressTexture = createLinearDataTexture(dressData, N, N);
@@ -885,11 +680,42 @@ function paintDressPatch(patch: HillDressPatch) {
   dressTexture.needsUpdate = true;
 }
 
+/** endHills: one piece of a standing hedge, into the dress texture's alpha. */
+function paintDressHedge(
+  a: { readonly x: number; readonly z: number; readonly width: number },
+  b: { readonly x: number; readonly z: number }
+) {
+  const half = a.width / 2 + 0.15;
+  const reach = half + TEXEL;
+  const cell = (v: number) => (v + EXTENT) / TEXEL - 0.5;
+  for (
+    let j = Math.ceil(cell(Math.min(a.z, b.z) - reach));
+    j <= cell(Math.max(a.z, b.z) + reach);
+    j++
+  )
+    for (
+      let i = Math.ceil(cell(Math.min(a.x, b.x) - reach));
+      i <= cell(Math.max(a.x, b.x) + reach);
+      i++
+    ) {
+      if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const d = segmentDistance(
+        -EXTENT + (i + 0.5) * TEXEL,
+        -EXTENT + (j + 0.5) * TEXEL,
+        [a.x, a.z],
+        [b.x, b.z]
+      );
+      const k = (j * N + i) * 4 + 3;
+      const cover = Math.min(1, Math.max(0, 0.5 + (half - d) / TEXEL));
+      dressData[k] = Math.max(dressData[k], cover * 255);
+    }
+}
+
 function paintDress() {
   if (dressPainted) return;
   dressPainted = true;
   for (let k = 0; k < N * N; k++) dressData[k * 4 + 1] = 255;
-  const { trees, farmsteads, tracks } = hillDressLayout();
+  const { trees, farmsteads, tracks, hedges } = hillDressLayout();
   // Signed distance to the nearest track, so bilinear sampling keeps the
   // centreline (an unsigned distance's kink rounds off between texels).
   const best = new Float32Array(N * N).fill(8);
@@ -914,7 +740,14 @@ function paintDress() {
         }
     }
   for (const tree of trees)
-    paintDressPatch({ x: tree.x, z: tree.z, radius: 2 * tree.scale * 0.9, kind: 'shade' });
+    paintDressPatch({
+      x: tree.x,
+      z: tree.z,
+      radius: tree.form ? groveShade(tree.form) * tree.scale : 2 * tree.scale * 0.9,
+      kind: 'shade',
+    });
+  for (const run of hedges?.runs ?? [])
+    for (let i = 1; i < run.length; i++) paintDressHedge(run[i - 1], run[i]);
   for (const f of farmsteads)
     paintDressPatch({ x: f.x, z: f.z, half: [14, 10], yaw: f.yaw, kind: 'yard' });
 }
@@ -930,6 +763,135 @@ export function hillDressMap() {
   paintDress();
   return dressUniform;
 }
+
+/**
+ * ART E7: the wheat seen from the yard, 300 to 600 m off. A field there is a few
+ * pixels deep, so tramlines 1 m wide and a hedge drawn as a line on the ground were
+ * both gone, and the haze turned the gold to peach: a sand dune. From afar the
+ * tramlines are drawn 14 m apart and wide enough to last, and a hedge stands: it hides
+ * the ground behind it for as far as its height does. The gold is deeper and yellower
+ * than close by, and takes a little less of the haze, which puts back what the air took.
+ * Nothing goes in the cache key: the switch is read once, for every hill alike.
+ */
+const WHEAT_FROM_AFAR = {
+  /** Metres from the eye over which all of it comes in. */
+  from: [150, 380],
+  tramlines: 14,
+  hedgeHeight: FIN_HILLS ? 3 : 2.4,
+  /** The longest shadow of sight behind a hedge, metres. */
+  reach: 13,
+  /** The gold's own correction comes in with the air it answers, further off. */
+  airFrom: [260, 540],
+  tone: FIN_HILLS ? [0.94, 0.95, 0.68] : [0.78, 0.9, 0.34],
+  air: FIN_HILLS ? 0.1 : 0.35,
+  /** The same two under a low orange sun, which turned the gold to salmon. */
+  toneLow: FIN_HILLS ? [0.8, 1.04, 0.36] : [0.74, 1.16, 0.1],
+  airLow: FIN_HILLS ? 0.15 : 0.55,
+} as const;
+// `artGold` leaves the colour step as the share of the haze the wheat is spared.
+const WHEAT_PARS = wheat ? 'float artGold = 0.0;\nfloat artAfar = 0.0;\n' : '';
+const WHEAT_ROWS = wheat
+  ? /* glsl */ `  {
+    artAfar = smoothstep(${WHEAT_FROM_AFAR.from.map((m) => m.toFixed(1)).join(', ')}, length(vViewPosition));
+    float sown = smoothstep(${FIN_HILLS ? '1.17, 1.27' : '1.2, 1.5'}, atmCrop.r / max(atmCrop.g, 1e-4)) * atmRows * (1.0 - atmTurned) * artAfar;
+    float bearing = texelFetch(uAtmHillField, ivec2(clamp(atmUV, 0.0, 0.9999) * ${N.toFixed(1)}), 0).b * 3.14159;
+    float run = dot(atmXZ, vec2(cos(bearing), sin(bearing))) / ${WHEAT_FROM_AFAR.tramlines.toFixed(1)};
+    atmAlbedo *= 1.0 - 0.34 * sown * atmHillStripe(run, 0.16) * (1.0 - smoothstep(0.2, 0.45, fwidth(run)));
+    artGold = sown * smoothstep(${WHEAT_FROM_AFAR.airFrom.map((m) => m.toFixed(1)).join(', ')}, length(vViewPosition))${SEASONS ? ' * (1.0 - uSeasonCrop.x) * (1.0 - uSeasonCrop.y) * (1.0 - uSeasonCold.y)' : ''};
+    float low = 0.0;
+    #if NUM_DIR_LIGHTS > 0
+      low = 1.0 - smoothstep(0.45, 0.85, directionalLights[0].color.g / max(directionalLights[0].color.r, 1e-4));
+    #endif
+    atmAlbedo *= mix(vec3(1.0), mix(vec3(${WHEAT_FROM_AFAR.tone.map((v) => v.toFixed(2)).join(', ')}),
+      vec3(${WHEAT_FROM_AFAR.toneLow.map((v) => v.toFixed(2)).join(', ')}), low), artGold);
+    artGold *= mix(${WHEAT_FROM_AFAR.air.toFixed(2)}, ${WHEAT_FROM_AFAR.airLow.toFixed(2)}, low);
+  }
+`
+  : '';
+/** After `atmLine`: a hedge between the eye and this ground, by two steps toward the eye. */
+const WHEAT_HEDGE = wheat
+  ? /* glsl */ `  float artStood = 0.0;
+  if (artAfar > 0.0) {
+    vec3 eye = normalize(cameraPosition - vAtmHillPos);
+    vec3 up = normalize(cross(dFdx(vAtmHillPos), dFdy(vAtmHillPos)));
+    float steep = dot(eye, up);
+    vec3 along = normalize(eye - up * steep + vec3(1e-5));
+    float reach = min(${WHEAT_FROM_AFAR.hedgeHeight.toFixed(1)} / max(abs(steep), 0.05), ${WHEAT_FROM_AFAR.reach.toFixed(1)});
+    float bent = atmHedgeD - atmField.r * 8.0;
+    float soft = min(length(dFdx(atmXZ)), length(dFdy(atmXZ))) * 0.75 + 0.2;
+    vec2 gx = dFdx(atmUV), gy = dFdy(atmUV);
+    float at = 0.0, near = atmHedgeD;
+    for (int i = 0; i < 2; i++) {
+      at = min(1.0, at + max(near - atmHalf * 0.5, 0.3) / reach);
+      near = textureGrad(uAtmHillField, atmUV + along.xz * at * reach / ${(EXTENT * 2).toFixed(1)}, gx, gy).r * 8.0 + bent;
+      float seen = (1.0 - smoothstep(atmHalf - soft, atmHalf + soft, near)) * (1.0 - smoothstep(0.8, 1.0, at));
+      if (seen > atmLine) {
+        atmLine = mix(atmLine, seen, artAfar);
+        artStood = (1.0 - at) * artAfar;
+      }
+    }
+  }
+`
+  : '';
+const WHEAT_HEDGE_TONE = wheat
+  ? `  atmHedgeTone *= 1.0 + ${FIN_HILLS ? '0.2' : '0.5'} * artStood;\n`
+  : '';
+const WHEAT_LAST = wheat
+  ? '  artGold *= (1.0 - atmHedge) * (1.0 - atmWood) * atmDressSward;\n'
+  : '';
+
+/**
+ * Half-width of a hedge as drawn (m), before `atmHedgeRow`'s third. finHills: 3 m of
+ * thorn close by and 3.6 m from afar, where it is darker too and does not fade: it is
+ * what holds the fields together, and it was gone from the station platform.
+ */
+const HEDGE_AFAR = 'smoothstep(110.0, 280.0, length(vViewPosition))';
+const HEDGE_HALF = FIN_HILLS
+  ? `mix(1.12, 1.4, ${HEDGE_AFAR})`
+  : HILL_COUNTRY.hedgeMetres.toFixed(2);
+const HEDGE_DARK = FIN_HILLS ? `  atmHedgeTone *= mix(0.9, 0.6, ${HEDGE_AFAR});\n` : '';
+
+/**
+ * endHills: inside the ring where hedges stand (`HILL_HEDGES.ring`) the painted band is a
+ * verge: long rough grass along the boundary, right through its openings, and bare shaded
+ * earth under the hedge itself (the dress texture's alpha).
+ */
+const END_VERGE = END_HILLS
+  ? /* glsl */ `  float endPaint = smoothstep(${(HILL_HEDGES.ring[1] - 4).toFixed(1)}, ${(HILL_HEDGES.ring[1] + 4).toFixed(1)}, length(atmXZ));
+  {
+    float endVerge = (1.0 - smoothstep(1.2, 3.4, atmField.r * 8.0 + (atmHillNoise(atmXZ * 0.31 + 2.9) - 0.5) * 2.2))
+      * (1.0 - endPaint);
+    vec3 endRank = mix(atmAlbedo * vec3(0.72, 0.78, 0.62), vec3(0.085, 0.105, 0.038), 0.55) * (0.8 + 0.4 * atmHillNoise(atmXZ * 1.1 + 5.2));
+    atmAlbedo = mix(atmAlbedo, endRank, endVerge * 0.7);
+    atmAlbedo = mix(atmAlbedo, vec3(0.028, 0.034, 0.016), smoothstep(0.25, 0.7, atmDress.a) * 0.85);
+    // The lawn's own tufts run on up the foot of the hill (meadowSward.ts), so the two have no seam.
+    float endTuft = (atmHillNoise(mat2(0.8, -0.6, 0.6, 0.8) * atmXZ * vec2(0.95, 1.2)) - 0.5) * (1.0 - smoothstep(0.3, 1.0, atmFp))
+      + (atmHillNoise(mat2(0.6, 0.8, -0.8, 0.6) * atmXZ * vec2(3.4, 2.5) + 3.1) - 0.5) * (1.0 - smoothstep(0.1, 0.34, atmFp));
+    float endGrass = max(1.0 - smoothstep(287.0, 318.0, length(atmXZ)), max(0.45, endVerge) * (1.0 - atmRows) * (1.0 - atmTurned));
+    atmAlbedo *= 1.0 + 0.9 * endTuft * endGrass;
+    atmHedge *= endPaint;
+    atmLine *= endPaint;
+  }
+`
+  : '';
+/**
+ * endHills: the lawn's green as the lawn is drawn. Read off the pictures at noon, at dusk and
+ * at night, the foot of the hill was the same third too dark and too brown along the line
+ * where the two meet, all round the valley's western side.
+ */
+const END_FOOT = END_HILLS
+  ? /* glsl */ `  if (uArtE1 > 0.0)
+    atmAlbedo *= mix(vec3(1.0), vec3(1.28, 1.5, 1.34), artFoot * (1.0 - smoothstep(0.2, 0.6, atmDress.a)));
+`
+  : '';
+/** endHills: a standing hedge's shade on the field, read where it stands and not where it is painted. */
+const END_HEDGE_SHADE = END_HILLS
+  ? /* glsl */ `    vec2 endOff = atmSunXZ * min(length(atmSunW.xz) / max(atmSunW.y, 0.05) * 1.9, 6.0) / ${(EXTENT * 2).toFixed(1)};
+    float endCast = max(smoothstep(0.2, 0.75, texture2D(uAtmHillDressMap, atmUV + endOff * 0.45).a),
+      smoothstep(0.2, 0.75, texture2D(uAtmHillDressMap, atmUV + endOff * 0.9).a));
+    atmAlbedo *= 1.0 - 0.5 * endCast * smoothstep(0.08, 0.3, atmSunW.y) * mix(0.3, 1.0, atmDay);
+`
+  : '';
 
 const COUNTRY_PARS_FRAGMENT = /* glsl */ `
 uniform sampler2D uAtmHillAlbedo;
@@ -953,7 +915,7 @@ float atmHillStripe(float c, float width) {
   return smoothstep(width * 0.5 + aa, width * 0.5 - aa, 0.5 - d);
 }
 float atmHillSward = 1.0;
-uniform float uTerBlade;
+${WHEAT_PARS}uniform float uTerBlade;
 uniform float uTerSheen;
 ${GRASS_BLADE_LEAN_GLSL}
 float atmHillHash(vec2 p) {
@@ -967,7 +929,7 @@ float atmHillNoise(vec2 p) {
   return mix(mix(atmHillHash(c), atmHillHash(c + vec2(1.0, 0.0)), f.x),
     mix(atmHillHash(c + vec2(0.0, 1.0)), atmHillHash(c + vec2(1.0)), f.x), f.y);
 }
-`;
+${HILL_FIELDS_PARS}`;
 
 const COUNTRY_COLOR = /* glsl */ `
 {
@@ -976,7 +938,7 @@ const COUNTRY_COLOR = /* glsl */ `
   vec4 atmCrop = texture2D(uAtmHillAlbedo, atmUV);
   vec4 atmField = texture2D(uAtmHillField, atmUV);
   vec4 atmDress = texture2D(uAtmHillDressMap, atmUV);
-  float atmTrackD = abs(atmDress.g * 255.0 - 128.0) / 16.0;
+${HILL_FIELDS_BEARING}  float atmTrackD = abs(atmDress.g * 255.0 - 128.0) / 16.0;
   float atmDressSward = 1.0;
   vec3 atmSunW = vec3(0.0, 1.0, 0.0);
   #if NUM_DIR_LIGHTS > 0
@@ -1039,7 +1001,7 @@ const COUNTRY_COLOR = /* glsl */ `
     // Headland: a grass margin by the hedge, then rows turned along it.
     float atmMargin = 1.0 - smoothstep(2.0, 2.6, atmEdgeD);
     float atmHead = smoothstep(2.0, 2.6, atmEdgeD) * (1.0 - smoothstep(6.2, 7.0, atmEdgeD));
-    float atmC1 = dot(atmXZ, atmRowDir) / 1.6;
+${HILL_FIELDS_ROWS}    float atmC1 = dot(atmXZ, atmRowDir) / 1.6;
     float atmC2 = dot(atmXZ, atmRowDir) / 4.8;
     float atmCh = atmEdgeD / 1.6;
     float atmMain = 0.2 * atmHillStripe(atmC1, 0.4) * (1.0 - smoothstep(0.17, 0.34, fwidth(atmC1)))
@@ -1073,12 +1035,12 @@ const COUNTRY_COLOR = /* glsl */ `
         * (1.0 - smoothstep(0.7, 1.3, atmFp)) * 0.32
       + smoothstep(0.6, 0.76, atmHillNoise(atmXZ * 0.55 + 4.2)) * (1.0 - smoothstep(0.3, 0.6, atmFp)) * 0.22
       + (atmHillNoise(atmXZ * 0.085 + 6.3) - 0.5) * 0.08 * (1.0 - smoothstep(2.5, 5.0, atmFp));
-    float atmSwardGrain = (atmHillNoise(atmXZ * 1.2 + 8.1) - 0.5) * (1.0 - smoothstep(0.15, 0.35, atmFp)) * 0.3;
+${HILL_FIELDS_PASTURE}    float atmSwardGrain = (atmHillNoise(atmXZ * 1.2 + 8.1) - 0.5) * (1.0 - smoothstep(0.15, 0.35, atmFp)) * 0.3;
     atmK *= mix(vec3(1.0), vec3(1.0 - atmClump + atmSwardGrain) * mix(vec3(1.0), vec3(0.92, 0.96, 0.86), max(atmClump, 0.0)),
       atmPasture);
     atmAlbedo *= mix(vec3(1.0), mix(vec3(1.0), atmK, atmDayW), uAtmFieldRows);
   }
-  // Hedge: drawn from its distance, never narrower than a pixel, thinned in
+${WHEAT_ROWS}  // Hedge: drawn from its distance, never narrower than a pixel, thinned in
   // tone (coverage) once it is narrower than that.
   float atmHedgeD = atmField.r * 8.0;
   // Close up a hedge's side is bushes, not a ruled line (atmHedgeForm).
@@ -1098,10 +1060,10 @@ const COUNTRY_COLOR = /* glsl */ `
   // HEDGEROW (atmHedgeRow): wider, with a ragged edge at 6 m and 2 m.
   atmHedgeD += ((atmHillNoise(atmXZ * 0.17 + 2.2) - 0.5) * 0.9 * (1.0 - smoothstep(0.35, 0.8, atmFp))
     + (atmHillNoise(atmXZ * 0.5 + 6.6) - 0.5) * 0.5 * (1.0 - smoothstep(0.12, 0.25, atmFp))) * uAtmHedgeRow;
-  float atmHalf = max(${HILL_COUNTRY.hedgeMetres.toFixed(2)} * mix(1.0, 1.3, uAtmHedgeRow), atmFp * 0.6);
+${HILL_FIELDS_HEDGE}  float atmHalf = max(${HEDGE_HALF} * mix(1.0, 1.3, uAtmHedgeRow), atmFp * 0.6);
   float atmAa = atmFp * mix(0.5, 0.75, uAtmHedgeForm);
   float atmLine = 1.0 - smoothstep(atmHalf - atmAa, atmHalf + atmAa, atmHedgeD);
-  // HEDGE TREES (atmHedgeTrees). Along about a third of hedge runs, crowns of
+${WHEAT_HEDGE}  // HEDGE TREES (atmHedgeTrees). Along about a third of hedge runs, crowns of
   // about 7 m swell out of the line, domed, lit on top, each with its shadow
   // across the field. Not stamped into the field as D-142's were: a crown
   // alone in a field read as a dark oval decal. Past 1.4 m a pixel the crowns
@@ -1119,11 +1081,11 @@ const COUNTRY_COLOR = /* glsl */ `
   // in a window (c3-noon farm). Under the moon it is a softer line still.
   float atmFar = smoothstep(250.0, 520.0, length(vViewPosition));
   float atmHedge = atmLine
-    * min(1.0, ${HILL_COUNTRY.hedgeMetres.toFixed(2)} / atmHalf)
+    * min(1.0, ${FIN_HILLS ? '1.82' : HILL_COUNTRY.hedgeMetres.toFixed(2)} / atmHalf)
     * mix(0.55 + 0.45 * atmHillNoise(atmXZ * 0.045), 0.85 + 0.15 * atmHillNoise(atmXZ * 0.045), uAtmHedgeRow)
-    * mix(1.0, 0.4, atmFar)
+    * mix(1.0, ${FIN_HILLS ? '1.0' : wheat ? '0.8' : '0.4'}, atmFar)
     * (1.0 - 0.35 * (1.0 - atmDay) * uAtmHedgeForm);
-  // Close up a hedge is a row of bushes: lumps of about 1.5 m along it,
+${END_VERGE}  // Close up a hedge is a row of bushes: lumps of about 1.5 m along it,
   // each lit on its sunward side through the relief below.
   float atmBush = atmHillNoise(atmXZ * 0.65 + 9.1);
   vec3 atmHedgeTone = mix(atmCrop.rgb * 0.5, vec3(0.036, 0.054, 0.024), 0.5)
@@ -1134,7 +1096,7 @@ const COUNTRY_COLOR = /* glsl */ `
   // a flat olive band, v14-noon village).
   atmHedgeTone = mix(atmHedgeTone, vec3(0.03, 0.056, 0.019) * (0.8 + 0.4 * atmBush)
     * (0.75 + 0.9 * atmHedgeTop * (0.5 + atmHillNoise(atmXZ * 0.4 + 3.3))), uAtmHedgeRow);
-  // The shadow of a 4 m crown, read from the boundary distance toward the
+${HILL_FIELDS_HEDGE_TONE}${WHEAT_HEDGE_TONE}${HEDGE_DARK}  // The shadow of a 4 m crown, read from the boundary distance toward the
   // sun (one more fetch), capped at four heights. Crowns only: the hedge
   // line casting too doubled every hedge.
   #if NUM_DIR_LIGHTS > 0
@@ -1163,8 +1125,8 @@ const COUNTRY_COLOR = /* glsl */ `
     float atmHedgeCast = (1.0 - smoothstep(atmHalf - atmAa, atmHalf + atmAa, atmHedgeCastD))
       * smoothstep(1.0, 2.5, length(atmHedgeOff) / atmFp)
       * smoothstep(0.12, 0.4, atmSunW.y) * mix(0.3, 1.0, atmDay) * mix(1.0, 0.5, atmFar);
-    atmAlbedo *= 1.0 - 0.55 * atmHedgeCast * uAtmHedgeRow;
-  }
+    atmAlbedo *= 1.0 - 0.55 * atmHedgeCast * uAtmHedgeRow${END_HILLS ? ' * endPaint' : ''};
+${END_HEDGE_SHADE}  }
   #endif
   atmAlbedo = mix(atmAlbedo, atmHedgeTone, atmHedge);
   // A crown seen from above is canopy lit from the sky, a step paler than
@@ -1208,14 +1170,19 @@ const COUNTRY_COLOR = /* glsl */ `
       // At most 7 m long, and fading out below 0.4 of sun height (look9 lake streaks).
       vec2 atmCoverOff = atmSunW.xz / max(length(atmSunW.xz), 1e-4)
         * min(length(atmSunW.xz) / max(atmSunW.y, 0.05) * ${HILL_DRESS.shadowHeight.toFixed(1)}, 7.0);
-      float atmCover = texture2D(uAtmHillDressMap, atmUV + atmCoverOff / ${(EXTENT * 2).toFixed(1)}).r;
-      atmShade = max(atmShade, 0.5 * smoothstep(0.15, 0.6, atmCover)
+${
+  // ART E2: the one read goes when E2 is on for good
+  HILL_SHADE_JOINED
+    ? joinedShadeGlsl((EXTENT * 2).toFixed(1))
+    : `      float atmCover = texture2D(uAtmHillDressMap, atmUV + atmCoverOff / ${(EXTENT * 2).toFixed(1)}).r;`
+}
+      atmShade = max(atmShade, 0.5 * ${HILL_SHADE_JOINED ? 'atmCast' : 'smoothstep(0.15, 0.6, atmCover)'}
         * smoothstep(0.12, 0.4, atmSunW.y) * mix(0.35, 1.0, atmDay));
     #endif
     atmAlbedo = mix(atmAlbedo, atmDressed * (1.0 - atmShade), uAtmHillDress);
     atmDressSward = 1.0 - (atmTrack + atmYard * (1.0 - atmTrack)) * uAtmHillDress;
   }
-  diffuseColor.rgb = atmAlbedo;
+${HILL_FIELDS_FOOT}${END_FOOT}${seasonHill(EXTENT * 2)}  diffuseColor.rgb = atmAlbedo;
   // 2.6 m of crown relief lit every crown on a shaded slope brighter than
   // the field round it: pale discs (c1-noon village).
   // A crown is a dome, rounded from its wood distance (metres in, up to 3):
@@ -1240,8 +1207,8 @@ const COUNTRY_COLOR = /* glsl */ `
     + atmCrownM * (atmCrownW - max(0.0, atmHedgeD - atmHalf)) * 1.1
       * smoothstep(1.5, 3.0, atmCrownW / atmFp)
     + (atmMottle - 0.5) * 0.22 * atmNear);
-  atmHillSward = (1.0 - atmWood) * (1.0 - atmHedge) * (1.0 - atmCrownM) * atmDressSward;
-}
+${HILL_FIELDS_HEDGE_RELIEF}  atmHillSward = (1.0 - atmWood) * (1.0 - atmHedge) * (1.0 - atmCrownM) * atmDressSward;
+${HILL_FIELDS_SWARD}${WHEAT_LAST}}
 `;
 
 const COUNTRY_NORMAL = /* glsl */ `
@@ -1252,11 +1219,11 @@ const COUNTRY_NORMAL = /* glsl */ `
   vec3 atmDx = dFdx(atmP), atmDy = dFdy(atmP);
   vec3 atmR1 = cross(atmDy, normal), atmR2 = cross(normal, atmDx);
   float atmDet = dot(atmDx, atmR1);
-  vec3 atmBumped = abs(atmDet) * normal - sign(atmDet)
-    * (dFdx(atmHillRelief) * atmR1 + dFdy(atmHillRelief) * atmR2);
+  vec2 atmDr = vec2(dFdx(atmHillRelief), dFdy(atmHillRelief));
+${HILL_FIELDS_SLOPE}  vec3 atmBumped = abs(atmDet) * normal - sign(atmDet) * (atmDr.x * atmR1 + atmDr.y * atmR2);
   float atmLen = length(atmBumped);
   if (abs(atmDet) > 1e-9 && atmLen > 1e-6) normal = atmBumped / atmLen;
-  // The sward stands toward a low sun as the lawn's does (groundCharacter.ts,
+${HILL_FIELDS_NORMAL}  // The sward stands toward a low sun as the lawn's does (groundCharacter.ts,
   // terBlade), so the hill foot and the meadow below it take one light.
   #if NUM_DIR_LIGHTS > 0
     float atmLean = atmHillSward * uTerBlade * ${GRASS_BLADE_LEAN.meadow.toFixed(3)};
@@ -1281,7 +1248,9 @@ export const HILL_BOUNCE = 0.45;
 // To 0.45 by 640 m: the mid ring's far slopes stand inside the far range's
 // foot from the farm camera and, at 0.32 by 520 m, read as a darker flat lens
 // against its paler flank (c4-gold farm).
-export const HILL_BACKDROP_AIR = [265, 640, 0.45] as const;
+// finHills: 0.22. A wooded crest at 400 m went to the sky's own tone from the gate, and
+// its trees, which stand up out of it, were left hanging.
+export const HILL_BACKDROP_AIR = [265, 640, FIN_HILLS ? 0.22 : 0.45] as const;
 /**
  * The air's colour and spread (term `atmHazeWarm`). The fog colour weighted
  * 0.85 / 1.0 / 1.15 by channel tinted the hills cyan over green fields (farm
@@ -1297,8 +1266,38 @@ export const HILL_HAZE_WARM = {
 /** The hills' air colour: the scene fog, greyed and warmed by `atmHazeWarm`. */
 export const HILL_AIR_COLOUR = /* glsl */ `mix(fogColor, mix(fogColor, vec3(dot(fogColor, vec3(0.2126, 0.7152, 0.0722))),
   ${HILL_HAZE_WARM.grey.toFixed(2)}) * vec3(${HILL_HAZE_WARM.tint.map((v) => v.toFixed(2)).join(', ')}), uAtmHazeWarm)`;
+/**
+ * finHills: and the fog chunk's own share is held back a little on the hills, their
+ * trees and their town alike, most where it is half way. At 480 m it took 0.63 of a
+ * hill and left no hill; in thick weather, where it takes nearly all, nothing changes.
+ * Like the backdrop's air it comes in up the slope (`foot`), so the join keeps the lawn's.
+ */
+/**
+ * endTown: under rain the fog chunk took 0.94 of the hill and its town, and left one pale
+ * sheet with a jagged top. In air that thick (density above any clear day's) hill, trees
+ * and houses keep three tenths of their own dark, so they stand slate grey under the cloud.
+ * It comes in up the slope, by the place itself and alike for ground, leaf and wall: while the
+ * ground had one ramp and the trees none, hedge and copse drew a ragged dark shore over it.
+ */
+const END_SHOWER_AIR = artOn('endTown')
+  ? /* glsl */ `  #ifdef FOG_EXP2
+  float hillOut = length(cameraPosition.xz + (vec4(vFogViewPosition, 0.0) * viewMatrix).xz);
+  hillHeld = min(hillHeld, vec3(mix(1.0, 0.7, smoothstep(0.0030, 0.0038, abs(fogDensity))
+    * smoothstep(250.0, 340.0, length(vFogViewPosition)) * smoothstep(283.0, 352.0, hillOut))));
+  #endif
+`
+  : '';
+const heldAirGlsl = (foot: string) =>
+  FIN_HILLS
+    ? /* glsl */ `
+{
+  vec3 hillClear = max(1.0 - fogFactor, vec3(0.02));
+  vec3 hillHeld = fogFactor * (1.0 - 0.6 * hillClear * smoothstep(250.0, 450.0, length(vFogViewPosition)) * ${foot});
+${END_SHOWER_AIR}  gl_FragColor.rgb = fogColor * hillHeld + (gl_FragColor.rgb - fogColor * fogFactor) / hillClear * (1.0 - hillHeld);
+}`
+    : '';
 const backdropAirGlsl = (foot: string) => /* glsl */ `
-#ifdef USE_FOG
+#ifdef USE_FOG${heldAirGlsl(foot)}
 gl_FragColor.rgb = mix(gl_FragColor.rgb, ${HILL_AIR_COLOUR}, smoothstep(${HILL_BACKDROP_AIR[0].toFixed(1)}, ${HILL_BACKDROP_AIR[1].toFixed(1)},
   length(vFogViewPosition)) * ${HILL_BACKDROP_AIR[2].toFixed(2)} * uAtmHillAir * ${foot}
   * mix(vec3(0.85, 1.0, 1.15), vec3(${HILL_HAZE_WARM.spread.map((v) => v.toFixed(2)).join(', ')}), uAtmHazeWarm));
@@ -1314,7 +1313,7 @@ export const HILL_BACKDROP_AIR_GLSL = backdropAirGlsl('1.0');
  */
 export const HILL_JOIN = [285, 390] as const;
 const COUNTRY_BACKDROP_AIR = backdropAirGlsl(
-  `mix(1.0, smoothstep(${HILL_JOIN[0].toFixed(1)}, ${HILL_JOIN[1].toFixed(1)}, length(vAtmHillPos.xz)), uAtmHillJoin)`
+  `mix(1.0, smoothstep(${HILL_JOIN[0].toFixed(1)}, ${HILL_JOIN[1].toFixed(1)}, length(vAtmHillPos.xz)), uAtmHillJoin)${wheat ? ' * (1.0 - artGold)' : ''}`
 );
 const COUNTRY_BOUNCE = /* glsl */ `
 // The lawn's grazing sheen (TerrainMaterial, terSheen) on the hills' sward.
@@ -1322,10 +1321,10 @@ reflectedLight.directDiffuse *= 1.0 + vec3(0.16, 0.15, 0.06)
   * pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 2.0) * atmHillSward * uTerSheen;
 #ifdef USE_FOG
 reflectedLight.indirectDiffuse += diffuseColor.rgb * ${HILL_AIR_COLOUR} * ${HILL_BOUNCE.toFixed(2)} * uAtmHillAir
-  * smoothstep(275.0, 350.0, length(vAtmHillPos.xz))
+  * smoothstep(275.0, 350.0, length(vAtmHillPos.xz)) * (1.0 - artFoot)
   * (0.6 + 0.4 * inverseTransformDirection(normal, viewMatrix).y);
 #endif
-`;
+${HILL_FIELDS_LIGHT}`;
 
 const inject = (source: string, anchor: string, addition: string) => {
   if (!source.includes(anchor)) throw new Error(`hillCountry: anchor ${anchor} missing`);
@@ -1358,17 +1357,30 @@ export function createHillCountryMaterial(name: string): THREE.MeshStandardMater
     shader.uniforms.uAtmHillDressMap = dressMap;
     shader.uniforms.uTerBlade = TER_BLADE;
     shader.uniforms.uTerSheen = visualTerm('terSheen');
+    injectHillFields(shader);
+    bindSeason(shader.uniforms);
     shader.vertexShader = inject(
       inject(shader.vertexShader, '#include <common>', 'varying vec3 vAtmHillPos;'),
       '#include <worldpos_vertex>',
       'vAtmHillPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
     );
-    let fragment = inject(shader.fragmentShader, '#include <common>', COUNTRY_PARS_FRAGMENT);
+    let fragment = inject(
+      shader.fragmentShader,
+      '#include <common>',
+      SEASON_PARS + SEASON_HILL_PARS + COUNTRY_PARS_FRAGMENT
+    );
     fragment = inject(fragment, '#include <color_fragment>', COUNTRY_COLOR);
     fragment = inject(fragment, '#include <normal_fragment_maps>', COUNTRY_NORMAL);
     fragment = inject(fragment, '#include <lights_fragment_end>', COUNTRY_BOUNCE);
     shader.fragmentShader = inject(fragment, '#include <fog_fragment>', COUNTRY_BACKDROP_AIR);
   };
-  material.customProgramCacheKey = () => HILL_COUNTRY_CACHE_KEY;
+  material.customProgramCacheKey = () =>
+    HILL_COUNTRY_CACHE_KEY +
+    hillFieldsKey() +
+    (HILL_SHADE_JOINED ? '_shade' : '') +
+    (FIN_HILLS ? '_patchwork1' : '') +
+    (END_HILLS ? '_hedged3' : '') +
+    (artOn('endTown') ? '_shower2' : '') +
+    SEASON_KEY;
   return material;
 }

@@ -1,4 +1,6 @@
+import { LIVE_SKY, showLiveSky } from './liveSky';
 import { toSimulationMinutes } from './simulationClock';
+import { SITE_LATITUDE_DEG } from './siteLatitude';
 
 export type AtmosphereWeather = 'clear' | 'cloudy' | 'rain' | 'storm';
 
@@ -217,6 +219,7 @@ export function sampleAtmosphere(
   target.precipitation = profile.precipitation;
   target.wind = profile.wind;
   target.fogDensity = profile.fogDensity;
+  if (LIVE_SKY.on) showLiveSky(simulationMinutes, target);
   return target;
 }
 
@@ -265,9 +268,18 @@ const SUN_KEY_SCALE = SUN_KEY_NOON / 3.1;
  */
 export const AMBIENT_DAY = 0.02;
 
-/** Site latitude: southern England and Benelux (London 51.5, Brussels 50.8). */
-export const SITE_LATITUDE_DEG = 51.5;
+export { SITE_LATITUDE_DEG };
 const SITE_LATITUDE = (SITE_LATITUDE_DEG * Math.PI) / 180;
+
+/**
+ * How low the sun stands, from its height alone: 0 while `solarElevation` is
+ * 0.52 or more, 1 from 0.08 down to the horizon and at any depth under it.
+ * `goldenHour` is this times the sun's visibility, so it falls after sunset;
+ * the colour of the light that is left does not (A19).
+ */
+export function lowSunShare(solarElevation: number): number {
+  return 1 - smoothstep(0.08, 0.52, Math.max(0, solarElevation));
+}
 
 export function sampleCelestial(
   atmosphere: AtmosphereState,
@@ -308,8 +320,7 @@ export function sampleCelestial(
   const moonVisibility = 1 - smoothstep(-0.04, 0.18, atmosphere.solarElevation);
   const visualDaylight = clamp01(atmosphere.daylight * atmosphere.lightMultiplier);
   const clearSkyFactor = 1 - atmosphere.cloudCoverage * 0.82;
-  const goldenHour =
-    sunVisibility * (1 - smoothstep(0.08, 0.52, Math.max(0, atmosphere.solarElevation)));
+  const goldenHour = sunVisibility * lowSunShare(atmosphere.solarElevation);
 
   const overcast = getOvercastWeight(atmosphere.cloudCoverage);
   // A closed deck (rain, storm) hides the disc, the moon and the stars outright;

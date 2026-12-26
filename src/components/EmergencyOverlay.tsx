@@ -58,12 +58,15 @@ export const EmergencyOverlay: React.FC = () => {
     releaseForkliftStop();
     const before = focusBeforeStop.current;
     focusBeforeStop.current = null;
-    const target =
-      before?.isConnected && !before.closest('[data-emergency-overlay]')
-        ? before
-        : (document.querySelector<HTMLElement>('button[data-dock-mode="safety"]') ??
-          document.querySelector<HTMLElement>('button[data-notification-bell]'));
-    target?.focus();
+    if (before && !before.closest('[data-stop-words]')) {
+      before.focus();
+      // Not where the stop took it away, as it does a card there is no room for.
+      if (document.activeElement === before) return;
+    }
+    (
+      document.querySelector<HTMLElement>('button[data-dock-mode="safety"]') ??
+      document.querySelector<HTMLElement>('button[data-notification-bell]')
+    )?.focus();
   };
   const accent = isDrill ? 'rgba(245, 158, 11, 0.82)' : 'rgba(239, 68, 68, 0.82)';
   const wash = isDrill ? 'rgba(245, 158, 11, 0.16)' : 'rgba(239, 68, 68, 0.24)';
@@ -111,7 +114,6 @@ export const EmergencyOverlay: React.FC = () => {
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
             className="pointer-events-none fixed inset-0 z-[60]"
-            data-emergency-overlay=""
           >
             {/* Flashing red border */}
             <motion.div
@@ -128,15 +130,29 @@ export const EmergencyOverlay: React.FC = () => {
                 boxShadow: `inset 0 0 0 4px ${accent}, inset 0 0 52px ${wash}`,
               }}
             />
+          </motion.div>
+        )}
 
-            {/* Explicit safety-state banner. Below the HUD row (48 px) on a
-                desktop: over it, it hid the programme and the commitment. On
-                a phone, below the bell row (its 48 px bell from the safe-area
-                top, StatusHUD compact): over it, it covered the bell. A
-                landscape phone is sm-wide but short: at top-16 it covered the
-                soundtrack card's controls, so there it drops to 7.5rem, compact,
-                clear of two lines of Portuguese guidance below it.
-                Working if both read while a stop or drill holds. */}
+        {/* The words stand over the view and under whatever the player opens: a
+            list, a menu, an inspector. In a compact layout they are the first
+            rows of the column under the clock and bell (src/index.css), so the
+            partner's question and the last result follow them. Here, on a
+            desktop: the title below the HUD row (48 px), and below the music
+            player too in a window under 80rem across, where it would reach over
+            its buttons; the guidance and Release above the dock. An open
+            workspace narrows that window from the right.
+            Working if both read while a stop or drill holds, at every size and
+            in either language. */}
+        {isEmergency && (
+          <motion.div
+            key="words"
+            data-stop-words={forkliftOnly && !isDrill ? 'forklifts' : ''}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
+            className="pointer-events-none fixed inset-0 z-[35]"
+          >
             {!sheetOpen && (
               <motion.div
                 initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
@@ -144,7 +160,7 @@ export const EmergencyOverlay: React.FC = () => {
                 transition={reduceMotion ? { duration: 0 } : undefined}
                 data-testid="emergency-banner"
                 aria-hidden="true"
-                className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 sm:top-16 [@media(min-width:640px)_and_(max-height:480px)]:top-[7.5rem]"
+                className="absolute left-1/2 top-16 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 [:where(html)_&]:top-[clamp(4rem,calc((80rem-100vw)*1000),8rem)]"
               >
                 <div
                   className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-white shadow-lg backdrop-blur-sm [@media(max-height:480px)]:py-1 ${
@@ -153,11 +169,11 @@ export const EmergencyOverlay: React.FC = () => {
                       : 'border-red-300 bg-red-700/95 shadow-red-500/40'
                   }`}
                 >
-                  <Icon className="w-5 h-5" aria-hidden="true" />
-                  <span className="font-bold text-sm uppercase tracking-wide [@media(max-height:480px)]:text-xs">
+                  <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="text-center font-bold text-sm uppercase tracking-wide [@media(max-height:480px)]:text-xs">
                     {title}
                   </span>
-                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                 </div>
               </motion.div>
             )}
@@ -168,11 +184,11 @@ export const EmergencyOverlay: React.FC = () => {
                 initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={reduceMotion ? { duration: 0 } : undefined}
-                className="absolute left-4 right-4 top-[calc(max(0.75rem,env(safe-area-inset-top))+7rem)] sm:bottom-28 sm:left-1/2 sm:right-auto sm:top-auto sm:-translate-x-1/2"
+                className="absolute bottom-28 left-1/2 w-max max-w-[calc(100%-2rem)] -translate-x-1/2"
               >
                 <div
                   aria-hidden="true"
-                  className="mx-auto max-w-md rounded-lg border border-slate-600 bg-slate-950/95 px-4 py-2 text-center text-xs text-slate-100 backdrop-blur-sm"
+                  className="mx-auto max-w-2xl rounded-lg border border-slate-600 bg-slate-950/95 px-4 py-2 text-center text-xs text-slate-100 backdrop-blur-sm"
                 >
                   {guidance}
                 </div>

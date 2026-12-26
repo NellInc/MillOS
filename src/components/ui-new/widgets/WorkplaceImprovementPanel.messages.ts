@@ -197,41 +197,41 @@ export const workplaceImprovementPanelMessages = defineMessages({
     modePilot: 'Preparação do piloto',
     governanceLabel: 'Governança da passagem de turno',
     openExperiment: 'Abrir o experimento de passagem de turno',
-    holdHeading: 'Relógio da planta parado para esta decisão',
+    holdHeading: 'Relógio do moinho parado para esta decisão',
     cancelExperiment: 'Cancelar o experimento de passagem de turno',
     resumeDeliberation: 'Retomar a deliberação com novo consentimento',
     seasonOpened: 'Temporada aberta. Use Turno e Acordo / Vozes para as decisões atuais.',
     pilotPlanningOnly:
       'A preparação do piloto continua apenas como planejamento. Use Jogo ou Oficina para um experimento local.',
     shiftHeading: 'O experimento de passagem de turno, turno {cycle}',
-    remediesLabel: 'Reparações da passagem de turno',
-    remediesHeading: 'De quem é a preocupação que precisa de reparação?',
-    adviser: 'Conselheiro',
+    remediesLabel: 'Soluções da passagem de turno',
+    remediesHeading: 'De quem é a preocupação que precisa de solução?',
+    adviser: 'Assessor',
     objectionLine: (p: ObjectionParams) =>
       `${p.role}: ${p.statement} (${pt(PT_OBJECTION_KIND, p.kind)}, aberta)`,
     reviewRemedy: (p: RemedyParams) =>
-      `Revisar reparação: ${p.role} (${pt(PT_OBJECTION_KIND, p.kind)})`,
+      `Revisar solução: ${p.role} (${pt(PT_OBJECTION_KIND, p.kind)})`,
     whichIdea: 'Qual ideia a equipe deve testar?',
     selected: 'Selecionada para este teste.',
     costLine: (p: CostLineParams) =>
       `${p.cost} créditos por um novo arranjo; ${
-        p.briefingMinutes ? `${p.briefingMinutes} minutos pagos de ritmo em espera; ` : ''
-      }${p.capacity}× do ritmo modelado.`,
+        p.briefingMinutes ? `${p.briefingMinutes} minutos remunerados com o ritmo em espera; ` : ''
+      }${p.capacity}× o ritmo simulado.`,
     reserveLine: 'Compra deste turno: {cost} créditos. Caixa antes das reservas: {cash}.',
     challengeAuthor: 'Autor da contestação',
     beginTurn: 'Inicie a vez de um participante',
     challengeSubject: 'Assunto da contestação',
     challengeKind: (p: KindParams) => pt(PT_CHALLENGE_KIND, p.kind),
     challengeProposal: 'Contestar esta proposta',
-    hearAdviser: 'Ouvir a resposta do conselheiro',
+    hearAdviser: 'Ouvir a resposta do assessor',
     challengeItem: (p: ChallengeItemParams) =>
       `${p.role} contestou ${pt(PT_CHALLENGE_OBJECT, p.kind)}; ${
         p.acknowledged ? 'resposta registrada' : 'resposta pendente'
       }.`,
     adviserResponse:
-      'Conselheiro: “Estas são premissas operacionais incertas. Os gastos continuam limitados, o trabalho continua qualificado e qualquer função pode devolver a linha ao ritmo estável. Não posso dispensar um limite nem encerrar a objeção de outra pessoa.”',
+      'Assessor: “Estas são premissas operacionais incertas. Os gastos continuam delimitados, o trabalho continua qualificado e qualquer função pode devolver a linha ao ritmo estável. Não posso dispensar um limite nem encerrar a objeção de outra pessoa.”',
     roleDecisionsHeading: 'Novas decisões das funções',
-    policyBallot: (p: BallotParams) => `Voto de política: ${pt(PT_BALLOT, p.status)}.`,
+    policyBallot: (p: BallotParams) => `Voto sobre o plano: ${pt(PT_BALLOT, p.status)}.`,
     ordinaryPayUnchanged: ' A remuneração normal não muda.',
     confirmUnderstanding: 'Confirmar entendimento da passagem de turno: {role}',
     approveHandoff: 'Aprovar a passagem de turno: {role}',
@@ -241,7 +241,7 @@ export const workplaceImprovementPanelMessages = defineMessages({
     approveAndRun: 'Aprovar e executar o teste de passagem de turno',
     arrangementStopped: 'Arranjo interrompido: ritmo normal pelo restante do turno acordado.',
     arrangementExpires: 'O arranjo expira no minuto 90.',
-    briefingInProgress: 'Briefing pago em andamento; ritmo da linha em espera.',
+    briefingInProgress: 'Briefing remunerado em andamento; ritmo da linha em espera.',
     stoppingRole: 'Função que interrompe',
     stopArrangement: 'Interromper o arranjo e manter o trabalho estável',
     endShiftNow: 'Encerrar agora este turno do experimento',
@@ -249,29 +249,29 @@ export const workplaceImprovementPanelMessages = defineMessages({
     watchPackingHandoff: 'Acompanhar a passagem de turno no ensaque',
     actualDispatch: 'Expedição real deste turno: ',
     kgValue: '{kg} kg',
-    workshopNoShipment: ' (a oficina não tem expedição da planta)',
+    workshopNoShipment: ' (a oficina em grupo não tem expedição do moinho)',
     commitmentRemaining: 'Compromisso total restante com o cliente: ',
     commitmentValue: (p: EvidenceParams) =>
       `${p.kg} kg; evidência ${p.evidence ? pt(PT_EVIDENCE, p.evidence) : ''}`,
     paidThisShift: 'Pago neste turno: ',
-    paidValue: '{wages} créditos; compra {spend}; caixa de fechamento {cash}',
-    retainedPay: 'Remuneração conquistada mantida: ',
-    retainedPayValue: '{wages} créditos; compensação {compensation}',
+    paidValue: '{wages} créditos; compra {spend}; caixa final {cash}',
+    retainedPay: 'Remuneração já ganha e mantida: ',
+    retainedPayValue: '{wages} créditos; pagamento da cobertura {compensation}',
     carryHeading: 'O que deve seguir para o próximo turno?',
     learningLabel: 'Revisão de aprendizado da passagem de turno',
     learningHeading: 'O que esta passagem de turno nos ensinou?',
-    hearForecastReview: 'Ouvir o conselheiro revisar a própria previsão',
-    adviserQuoteOpen: 'Conselheiro: “',
+    hearForecastReview: 'Ouvir o assessor revisar a própria previsão',
+    adviserQuoteOpen: 'Assessor: “',
     abstainedReview:
       'Eu não tinha evidência suficiente para prever. Este resultado não transforma fatos ausentes em uma previsão anterior.',
     forecastReview: (p: ForecastReviewParams) =>
-      `Presumi maquinário, qualidade e ritmo de relógio de ${p.speed}× fixos. A expedição real de ${p.kg} kg ${
+      `Considerei fixos o maquinário, a qualidade e o ritmo do relógio em ${p.speed}×. A expedição real de ${p.kg} kg ${
         p.within ? 'ficou dentro do' : 'excedeu o'
       } meu limite condicional. Mudanças nos dados ou no horário de coleta exigem uma nova explicação, nunca uma previsão editada retroativamente.`,
     teachingForecastReview:
-      'Aquela previsão didática mantida era ilustrativa. Novos testes no jogo registram fatos baseados na planta.',
+      'Aquela previsão didática mantida era ilustrativa. Novos testes no jogo registram fatos do próprio moinho.',
     adviserQuoteClose:
-      'O trabalho para o cliente, a remuneração conquistada e as reparações individuais continuam intactos.”',
+      'O trabalho para o cliente, a remuneração já ganha e as soluções individuais continuam intactos.”',
     reviewDecision: 'Decisão de revisão: {role}',
     chooseReviewDecision: 'Escolha uma decisão de revisão',
     verdictAdopt: 'Adotar, mantendo a compra com novo acordo',
@@ -283,8 +283,8 @@ export const workplaceImprovementPanelMessages = defineMessages({
     openNextShift: 'Abrir o próximo turno do experimento',
     closeExperiment: 'Encerrar o experimento de passagem de turno',
     earlierDecisions: 'Decisões anteriores e comprovantes mantidos',
-    originNote: 'Caixa de fechamento de origem: {cash} créditos.',
+    originNote: 'Caixa final na revisão de origem: {cash} créditos.',
     historyLine: (p: HistoryParams) =>
-      `Turno ${p.cycle}: ${p.proposal ? pt(PT_PROPOSAL, p.proposal) : 'sem proposta'}, ${pt(PT_VERDICT, p.verdict)}; expedido ${p.kg} kg, remuneração ${p.wages}, compra ${p.spend}, caixa de fechamento ${p.cash}.`,
+      `Turno ${p.cycle}: ${p.proposal ? pt(PT_PROPOSAL, p.proposal) : 'sem proposta'}, ${pt(PT_VERDICT, p.verdict)}; expedidos ${p.kg} kg, remuneração ${p.wages}, compra ${p.spend}, caixa final ${p.cash}.`,
   },
 });

@@ -160,7 +160,7 @@ export function NotesTab({ state }: { state: ChronicleState }) {
               >
                 {note.title}
                 {!state.readNotes.includes(note.id) && (
-                  <span className="ml-2 text-[11px] text-cyan-300">{t('m6')}</span>
+                  <span className="ml-2 text-[0.6875rem] text-cyan-300">{t('m6')}</span>
                 )}
               </summary>
               <div className="pb-3">
@@ -240,7 +240,7 @@ function QuizSection({
       <div ref={sectionRef}>
         <Section title={t('p19', { best })}>
           <div data-testid="quiz-mastery" className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-slate-300 tabular-nums">
+            <div className="flex items-center justify-between text-[0.6875rem] text-slate-300 tabular-nums">
               <span>{t('quizMasteryLabel')}</span>
               <span>
                 {t('quizMasteryCount', {

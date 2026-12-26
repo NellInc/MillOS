@@ -14,7 +14,15 @@ import {
 import { createLinearDataTexture } from '../../utils/textureGenerator';
 import { applyWorldSurface, resolveBatchSurfaceProfile } from '../../utils/worldSurface';
 import { StaticMeshBatch } from '../performance/StaticMeshBatch';
-import { LOAD_SCALE, PALLET_HEIGHT, PalletJack, SpillKit } from '../props/LoadingProps';
+import { floorOn } from '../../constants/floorFinish';
+import { millOn } from '../../constants/millFinish';
+import { HallBacks } from './hallBacks';
+import { LOAD_SCALE, PALLET_HEIGHT, PalletJack, SpillKit, LoadFilm } from '../props/LoadingProps';
+import { artOn } from '../../runtime/artSwitches';
+import { MILL_BANKS_ON } from '../../constants/millBank';
+import { HallStoredSacks } from './HallStoredSacks';
+import { PackingFlour } from './PackingFlour';
+import { WRAPPER_TABLE_TOP } from './hallSackPlan';
 import {
   HALL_CABLE_TRAYS,
   HALL_COLUMN_RISERS,
@@ -34,6 +42,12 @@ import {
   type HallHose,
   type HallProp,
 } from './hallDressingLayout';
+
+/** What the hall shows from behind and from below (`hallBacks.tsx`). ART finMills: goes, as true. */
+const HALL_BACKS = millOn(9);
+
+/** The mill's one printed sack on every stored pallet (`hallSackPlan.ts`). */
+const PRINTED_SACKS = artOn('B2');
 
 /**
  * THE HALL'S WORKING FLOOR (`hallDressingLayout.ts` says where, and why there).
@@ -86,16 +100,18 @@ const GALVANISED = new THREE.MeshStandardMaterial({
  * interior), and against the white silos behind the east glazing a grey
  * trunking vanished (rubric item 10). The lid is a shade lighter, so the
  * trunking reads as a box with a cover rather than one flat strip.
+ * ART A15: painted with the column it is screwed to; the orange goes when A15
+ * is on for good.
  */
 export const HALL_TRUNKING_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'hall-riser-trunking',
-  color: '#d9762f',
+  color: artOn('A15') ? '#4a626c' : '#d9762f',
   roughness: 0.55,
   metalness: 0,
 });
 export const HALL_TRUNKING_LID_MATERIAL = new THREE.MeshStandardMaterial({
   name: 'hall-riser-trunking-lid',
-  color: '#e6874a',
+  color: artOn('A15') ? '#587079' : '#e6874a',
   roughness: 0.5,
   metalness: 0,
 });
@@ -331,8 +347,18 @@ const ROD_X = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2);
 /** Unit cylinder along +Y. */
 const ROD_Y = new THREE.CylinderGeometry(1, 1, 1, 12);
 const CASTER = new THREE.CylinderGeometry(0.06, 0.06, 0.04, 12).rotateX(Math.PI / 2);
+/** A hose's sides and its steps along: fewer with the banks (B11), which need the triangles.
+ * ART B11: the right-hand values, here and on the reel, go when B11 is on for good. */
+const HOSE_SIDES = MILL_BANKS_ON ? 5 : 8;
+const HOSE_STEPS = MILL_BANKS_ON ? 8 : 12;
 /** A hose coil hung or wound in the local YZ plane. */
-const HOSE_COIL = new THREE.TorusGeometry(0.24, 0.045, 8, 28).rotateY(Math.PI / 2);
+const HOSE_COIL = new THREE.TorusGeometry(0.24, 0.045, HOSE_SIDES, MILL_BANKS_ON ? 20 : 28).rotateY(
+  Math.PI / 2
+);
+/** The reel's axle, hub, swivel and knob. */
+const HOSE_ROD = MILL_BANKS_ON
+  ? new THREE.CylinderGeometry(1, 1, 1, 10).rotateZ(Math.PI / 2)
+  : ROD_X;
 const HANGING_COIL = new THREE.TorusGeometry(0.2, 0.02, 6, 24).rotateY(Math.PI / 2);
 
 type V3 = readonly [number, number, number];
@@ -536,7 +562,12 @@ const HOSE_REEL_FRAME = mergeHallParts(
   ],
   'Hose reel A-frame'
 );
-const HOSE_DRUM_FLANGE = new THREE.CylinderGeometry(0.285, 0.285, 0.016, 24).rotateZ(Math.PI / 2);
+const HOSE_DRUM_FLANGE = new THREE.CylinderGeometry(
+  0.285,
+  0.285,
+  0.016,
+  MILL_BANKS_ON ? 20 : 24
+).rotateZ(Math.PI / 2);
 
 /** Braced A-frame industrial trestle with twin V-notch roll cradles for RollCradle. */
 const CRADLE_STAND = mergeHallParts(
@@ -889,20 +920,20 @@ const HoseReel: React.FC = () => (
       />
     ))}
     <Part
-      geometry={ROD_X}
+      geometry={HOSE_ROD}
       material={DARK_STEEL}
       position={[0, 0.45, 0]}
       scale={[0.45, 0.045, 0.045]}
     />
     <Part
-      geometry={ROD_X}
+      geometry={HOSE_ROD}
       material={DARK_STEEL}
       position={[0, 0.45, 0]}
       scale={[0.32, 0.175, 0.175]}
     />
     {/* Brass inlet swivel union on left axle */}
     <Part
-      geometry={ROD_X}
+      geometry={HOSE_ROD}
       material={BRASS}
       position={[-0.245, 0.45, 0]}
       scale={[0.075, 0.032, 0.032]}
@@ -912,7 +943,7 @@ const HoseReel: React.FC = () => (
     {/* Offset rewind crank arm & rubber knob on right axle */}
     <Part material={DARK_STEEL} position={[0.245, 0.45, 0.085]} scale={[0.022, 0.032, 0.18]} />
     <Part
-      geometry={ROD_X}
+      geometry={HOSE_ROD}
       material={RUBBER}
       position={[0.295, 0.45, 0.16]}
       scale={[0.095, 0.022, 0.022]}
@@ -1006,6 +1037,31 @@ const MotorControlCentre: React.FC = () => {
 const WRAPPER_TURNTABLE_GEO = new THREE.CylinderGeometry(0.9, 0.92, 0.08, 40);
 const WRAPPER_RIM_GEO = new THREE.CylinderGeometry(0.9, 0.9, 0.004, 40, 1, true);
 
+/** Real slatted timber pallet, its 5-tier load and the film sleeve round them. */
+// ART B2: goes when B2 is on for good, with its geometry and materials
+const WrappedBoxLoad: React.FC = () => (
+  <>
+    <Part
+      geometry={WRAPPED_PALLET_TIMBER}
+      material={PALLET_TIMBER}
+      position={[0, 0.08, 0]}
+      scale={[1, 1, 1]}
+    />
+    <Part
+      geometry={WRAPPED_LOAD_SACKS}
+      material={WRAPPED_SACK_MAT}
+      position={[0, 0.08, 0]}
+      scale={[1, 1, 1]}
+    />
+    <mesh
+      geometry={WRAPPED_LOAD_SLEEVE}
+      material={WRAPPED_FILM_SHEEN}
+      position={[0, 0.08, 0]}
+      renderOrder={2}
+    />
+  </>
+);
+
 /**
  * Turntable stretch wrapper with a multi-tier flour-sack pallet load wrapped in
  * glossy stretch film, dual-channel blue mast with pulley crown, pre-stretch
@@ -1081,26 +1137,12 @@ const PalletWrapper: React.FC = () => (
       position={[0.42, 1.21, -1.0]}
       scale={[0.045, 0.024, 0.024]}
     />
-    {/* Real slatted timber pallet with forklift tunnels */}
-    <Part
-      geometry={WRAPPED_PALLET_TIMBER}
-      material={PALLET_TIMBER}
-      position={[0, 0.08, 0]}
-      scale={[1, 1, 1]}
-    />
-    {/* Stacked 5-tier flour-sack load inside taut glossy stretch-film wrap sleeve */}
-    <Part
-      geometry={WRAPPED_LOAD_SACKS}
-      material={WRAPPED_SACK_MAT}
-      position={[0, 0.08, 0]}
-      scale={[1, 1, 1]}
-    />
-    <mesh
-      geometry={WRAPPED_LOAD_SLEEVE}
-      material={WRAPPED_FILM_SHEEN}
-      position={[0, 0.08, 0]}
-      renderOrder={2}
-    />
+    {PRINTED_SACKS ? (
+      // The load itself stands with the hall's others (`hallSackPlan.ts`).
+      <LoadFilm position={[0, WRAPPER_TABLE_TOP, 0]} />
+    ) : (
+      <WrappedBoxLoad />
+    )}
   </>
 );
 
@@ -1400,7 +1442,13 @@ const Hose: React.FC<{ hose: HallHose }> = ({ hose }) => {
     object.position.copy(end).addScaledVector(tangent, 0.05);
     object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
     return {
-      tube: new THREE.TubeGeometry(curve, hose.points.length * 12, hose.radius, 8, false),
+      tube: new THREE.TubeGeometry(
+        curve,
+        hose.points.length * HOSE_STEPS,
+        hose.radius,
+        HOSE_SIDES,
+        false
+      ),
       coupling: { position: object.position.toArray(), quaternion: object.quaternion.clone() },
     };
   }, [hose]);
@@ -1443,14 +1491,16 @@ const CableTray: React.FC<{ tray: HallCableTray }> = ({ tray }) => {
           scale={[0.03, 0.02, tray.width]}
         />
       ))}
-      {[-0.1, 0.09].map((dz, i) => (
-        <Part
-          key={dz}
-          material={CABLE}
-          position={[cx, tray.y + 0.02 + 0.03, tray.z + dz]}
-          scale={[length - 0.1, 0.06, i ? 0.16 : 0.18]}
-        />
-      ))}
+      {/* ART finMills: the two boxes go when finMills is on for good */}
+      {!HALL_BACKS &&
+        [-0.1, 0.09].map((dz, i) => (
+          <Part
+            key={dz}
+            material={CABLE}
+            position={[cx, tray.y + 0.02 + 0.03, tray.z + dz]}
+            scale={[length - 0.1, 0.06, i ? 0.16 : 0.18]}
+          />
+        ))}
       {tray.bracketX.map((x) => {
         const reach = tray.z + half + 0.02 - tray.postFaceZ;
         return (
@@ -1741,7 +1791,9 @@ export function createDustMask(size = DUST_TEXTURE_SIZE, shape?: HallDustPatch):
   const driftX = 0.8;
   const driftZ = 0.6;
   const hole = shape?.hole;
-  const reach = hole ? Math.min(shape.width / 2 - hole.halfX, shape.depth / 2 - hole.halfZ) : 0;
+  const beside = hole ? shape.width / 2 - hole.halfX : 0;
+  const before = hole ? shape.depth / 2 - hole.halfZ : 0;
+  const reach = beside > 0 ? Math.min(beside, before) : before;
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const u = (x + 0.5) / size - 0.5;
@@ -1841,20 +1893,23 @@ export function buildDustPatchGeometry(patch: HallDustPatch): THREE.BufferGeomet
   if (!hole) return FLAT_PLANE.clone().scale(patch.width, 1, patch.depth);
   const w = patch.width / 2;
   const d = patch.depth / 2;
-  const outline = new THREE.Shape([
-    new THREE.Vector2(-w, -d),
-    new THREE.Vector2(w, -d),
-    new THREE.Vector2(w, d),
-    new THREE.Vector2(-w, d),
-  ]);
-  outline.holes.push(
-    new THREE.Path([
-      new THREE.Vector2(-hole.halfX, -hole.halfZ),
-      new THREE.Vector2(-hole.halfX, hole.halfZ),
-      new THREE.Vector2(hole.halfX, hole.halfZ),
-      new THREE.Vector2(hole.halfX, -hole.halfZ),
-    ])
-  );
+  const sheet = (from: number, to: number) =>
+    new THREE.Shape([
+      new THREE.Vector2(-w, from),
+      new THREE.Vector2(w, from),
+      new THREE.Vector2(w, to),
+      new THREE.Vector2(-w, to),
+    ]);
+  const outline = hole.halfX < w ? [sheet(-d, d)] : [sheet(-d, -hole.halfZ), sheet(hole.halfZ, d)];
+  if (hole.halfX < w)
+    outline[0].holes.push(
+      new THREE.Path([
+        new THREE.Vector2(-hole.halfX, -hole.halfZ),
+        new THREE.Vector2(-hole.halfX, hole.halfZ),
+        new THREE.Vector2(hole.halfX, hole.halfZ),
+        new THREE.Vector2(hole.halfX, -hole.halfZ),
+      ])
+    );
   const geometry = new THREE.ShapeGeometry(outline);
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
@@ -1868,6 +1923,8 @@ export function buildDustPatchGeometry(patch: HallDustPatch): THREE.BufferGeomet
 function dustSets(): { key: string; patches: HallDustPatch[] }[] {
   const sets = new Map<string, HallDustPatch[]>();
   for (const patch of HALL_DUST) {
+    // ART B4: `PackingFlour` lies there instead; the packers' rings go when B4 is on for good.
+    if (artOn('B4') && patch.source.startsWith('packer')) continue;
     const key = patch.hole
       ? `ring:${patch.width}:${patch.depth}:${patch.hole.halfX}:${patch.hole.halfZ}`
       : 'open';
@@ -1935,6 +1992,7 @@ const HallDust: React.FC = () => {
       {sets.map(({ key, patches }) => (
         <DustSet key={key} setKey={key} patches={patches} />
       ))}
+      {artOn('B4') && <PackingFlour />}
     </group>
   );
 };
@@ -2093,13 +2151,16 @@ export const HallDressing: React.FC<{ revision: string | number | boolean }> = (
         {HALL_MCC_CONDUITS.map((bank) => (
           <ConduitBank key={bank.id} bank={bank} />
         ))}
+        {HALL_BACKS && <HallBacks />}
         {HALL_COLUMN_RISERS.map((riser) => (
           <ColumnRiser key={riser.id} riser={riser} />
         ))}
       </group>
     </StaticMeshBatch>
-    <HallSackStacks />
-    <HallContactShadows />
+    {/* ART B2: HallSackStacks goes when B2 is on for good */}
+    {PRINTED_SACKS ? <HallStoredSacks palletMaterial={PALLET_BOARDS} /> : <HallSackStacks />}
+    {/* ART finFloor: goes when finFloor is on for good (`floorContacts.ts`) */}
+    {!floorOn(1) && <HallContactShadows />}
     <HallDust />
   </group>
 );

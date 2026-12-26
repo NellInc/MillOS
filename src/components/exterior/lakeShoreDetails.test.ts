@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { LAKE_BANK_Y } from '../terrain/lakeBasin';
 import { createOrganicLakeBankGeometry } from './organicLakeGeometry';
 import {
   createLakeShoreDetails,
@@ -19,7 +20,7 @@ describe('concept lake shore details', () => {
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(bank, material);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = 0.08;
+    mesh.position.y = LAKE_BANK_Y;
     mesh.updateMatrixWorld();
     expect(details.roots).toHaveLength(60);
     for (const root of [
@@ -157,7 +158,7 @@ it('gives mineral stones asymmetry and actual bank contact rather than a floatin
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const ground = new THREE.Mesh(bank, material);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = 0.08;
+  ground.position.y = LAKE_BANK_Y;
   ground.updateMatrixWorld();
   const stone = createLakeShoreStone(0.35, 0.28, 0);
   const original = new THREE.SphereGeometry(1, 8, 5).scale(0.35, 0.22, 0.28);

@@ -5,7 +5,11 @@ import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS } from '../../utils/modelLoader';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { composeWorldSurface } from '../../utils/worldSurface';
+import { artOn } from '../../runtime/artSwitches';
 import { visualTerm } from '../../runtime/visualTerms';
+import { pubOn } from '../../constants/pubFinish';
+import { applyForgeFire } from '../village/mend/forgeFire';
+import { FLATS_HEAD, FLATS_LIVED, FLATS_WINDOWS } from './flatsWindows';
 
 /** Default-one, same-program visual control for the small office only. */
 export const OFFICE_INTERIOR_STRENGTH = { value: 1 };
@@ -342,15 +346,15 @@ export function applyApartmentFacade(material: THREE.MeshStandardMaterial) {
     shader.uniforms.frmFacadeRhythm = FACADE_RHYTHM_STRENGTH;
     shader.uniforms.frmOfficeGlass = OFFICE_GLASS_STRENGTH;
     shader.fragmentShader =
-      `uniform float frmFacadeRhythm;\nuniform float frmOfficeGlass;\n${shader.fragmentShader}`
+      `${FLATS_HEAD}uniform float frmFacadeRhythm;\nuniform float frmOfficeGlass;\n${shader.fragmentShader}`
         .replace(APARTMENT_GLASS_SKY_LINE, APARTMENT_GLASS_DEPTH)
         .replace(
           APARTMENT_GLASS_ROUGHNESS_LINE,
-          `${APARTMENT_GLASS_ROUGHNESS_LINE}${APARTMENT_FACADE_RHYTHM}`
+          `${APARTMENT_GLASS_ROUGHNESS_LINE}${APARTMENT_FACADE_RHYTHM}${FLATS_LIVED ? FLATS_WINDOWS : ''}`
         );
   };
   return composeWorldSurface(material, 'masonry', {
-    cacheKey: APARTMENT_FACADE_CACHE_KEY,
+    cacheKey: `${APARTMENT_FACADE_CACHE_KEY}${FLATS_LIVED ? '-lived-2' : ''}`,
     overrides: {
       macroPeriod: 6,
       macro: 0.12,
@@ -403,6 +407,8 @@ export const FORGE_HEAT_STRENGTH = { value: 1 };
 
 export function applyForgeWindows(material: THREE.MeshStandardMaterial) {
   applyVillageWindows(material, undefined, false, 'glass');
+  if (pubOn('fire')) return applyForgeFire(material, FORGE_HEAT_LEVEL, FORGE_HEAT_STRENGTH);
+  // ART finPub: goes when finPub is on for good, to the end of this function.
   const windows = material.onBeforeCompile;
   const windowKey = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -820,6 +826,17 @@ export function applyFarmWindows(
  */
 export const CASTLE_PAVING_STRENGTH = { value: 1 };
 export const CASTLE_PAVING_TILE = [0.5, 0.5, 0.75, 0.75] as const;
+/**
+ * ART F5: the delivered slab has one small picture of paving drawn out over all of its 48 metres:
+ * its stains came out as smears as long as a man, and its bumps bent the light along them. Under
+ * the metre-true flags lies that picture's middle tone (linear), flat, in its place.
+ */
+const CASTLE_PAVING_PLAIN = artOn('F5')
+  ? `if (castlePaving > 0.5) {
+         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.533, 0.552, 0.515), castlePavingStrength);
+         normal = normalize(mix(normal, nonPerturbedNormal, castlePavingStrength));
+       }`
+  : '';
 export function applyCastlePaving(material: THREE.MeshStandardMaterial) {
   const windows = material.onBeforeCompile;
   const windowKey = material.customProgramCacheKey.bind(material);
@@ -852,7 +869,7 @@ export function applyCastlePaving(material: THREE.MeshStandardMaterial) {
        vec2 seamAA = max(fwidth(vCastlePavingLocal), vec2(0.001));
        vec2 stoneEdge = smoothstep(vec2(0.003), vec2(0.006) + seamAA, seamDistance);
        float joint = 1.0 - stoneEdge.x * stoneEdge.y;
-       float stone = fract(sin(dot(floor(flag), vec2(127.1, 311.7))) * 43758.5453);
+       float stone = fract(sin(dot(floor(flag), vec2(127.1, 311.7))) * 43758.5453);${CASTLE_PAVING_PLAIN}
        // Derivatives run outside the non-uniform atlas branch. Relief is 0.45mm
        // in view metres, a shallow bevel rather than a displaced walking floor.
        float flagHeight = (1.0 - joint) * 0.00045 * castlePavingStrength;

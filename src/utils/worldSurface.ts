@@ -140,12 +140,24 @@
  */
 
 import * as THREE from 'three';
-import { injectCloudShadow } from '../shaders/skyClouds';
 import {
-  SURFACE_WETNESS,
-  WET_GROUND_GLSL,
-  WET_PUDDLE_REFLECTION_GLSL,
-} from '../shaders/surfaceWetness';
+  bindSeason,
+  SEASON_KEY,
+  SEASON_PARS,
+  SEASON_ROOF_PARS,
+  SEASON_ROOFS,
+  SEASONS,
+} from '../shaders/seasonShade';
+import { injectCloudShadow } from '../shaders/skyClouds';
+import { OLD_PUDDLE_GLSL, SURFACE_WETNESS, WET_GROUND_GLSL } from '../shaders/surfaceWetness';
+import {
+  WET_CLOSED_SKY_GLSL,
+  WET_FIELD_GLSL,
+  WET_FLAGS,
+  WET_MIRROR_GLSL,
+} from '../shaders/wetGround';
+import { applyRainCoat, RAIN_COAT_GLSL, RAINED_KEY, RAINED_WORK } from '../shaders/rainCoat';
+import { artOn } from '../runtime/artSwitches';
 import { visualTerm } from '../runtime/visualTerms';
 import { SHELTER_GLSL } from '../simulation/rainShelters';
 import {
@@ -154,10 +166,12 @@ import {
   SLAB_JOINT_PITCH,
   SLAB_JOINT_WIDTH,
 } from './concreteSlab';
+import { GROUND_GRAIN_GLSL, GROUND_GRAIN_STRENGTH, groundGrainKind } from './groundGrain';
 import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from './surfaceAgeing';
+import { CLOTH_WEAVE_GLSL, LATTICE_HASH_GLSL } from './surfaceClose';
 
 /** Bump BY HAND whenever the injected GLSL below changes. Never derive this. */
-const WORLD_SURFACE_PROGRAM_VERSION = 'v25';
+const WORLD_SURFACE_PROGRAM_VERSION = 'v28';
 
 /** Where a rib's crown sits within its pitch, 0-1 (the trapezoid in FRAGMENT_BODY). */
 export const RIB_CROWN_PHASE = 0.4;
@@ -302,7 +316,7 @@ float surfSeamIntegral( float u, float w ) {
 `;
 
 /** The program cache key every profile shares. Exported for the invariant test. */
-export const WORLD_SURFACE_CACHE_KEY = `millos_world_surface_${WORLD_SURFACE_PROGRAM_VERSION}`;
+export const WORLD_SURFACE_CACHE_KEY = `millos_world_surface_${WORLD_SURFACE_PROGRAM_VERSION}${SEASON_KEY}`;
 
 /**
  * The A/B kill switch, shared BY REFERENCE with every material this module
@@ -320,6 +334,8 @@ export const WORLD_SURFACE_CACHE_KEY = `millos_world_surface_${WORLD_SURFACE_PRO
  * and on within one page load (`__MILLOS_RUNTIME__.setVisualTerm`).
  */
 export const WORLD_SURFACE_STRENGTH: { value: number } = visualTerm('matSurface');
+/** Additional close relief, independent of the global surface isolation control. */
+export const SURFACE_DEPTH = { value: 0 };
 
 /**
  * Surface families. A profile is a bundle of uniform VALUES, not a program.
@@ -624,7 +640,9 @@ const SLAB_SURFACE_PROFILE = {
   macro: 0.2,
   mesoPeriod: 0.6,
   meso: 0.04,
-  reliefMetres: 0.004,
+  // endGround: a poured slab is level to a millimetre or two over this span.
+  // ART endGround: the 0.004 goes when endGround is on for good.
+  reliefMetres: artOn('endGround') ? 0.0012 : 0.004,
   mesoFadeMetres: 40,
   grime: 0,
   grimeHeight: 1,
@@ -785,7 +803,8 @@ export const WORLD_SURFACE_PROFILES = {
     macro: 0.2,
     mesoPeriod: 0.6,
     meso: 0.04,
-    reliefMetres: 0.004,
+    // endGround: rolled, as the slab is (ART: the 0.004 goes when it is on for good).
+    reliefMetres: artOn('endGround') ? 0.0015 : 0.004,
     mesoFadeMetres: 40,
     grime: 0,
     grimeHeight: 1,
@@ -1079,6 +1098,70 @@ export type WorldSurfaceProfileName = keyof typeof WORLD_SURFACE_PROFILES;
 export type WorldSurfaceOverrides = Partial<WorldSurfaceProfile> & {
   /** Opt an outdoor surface into rain darkening and sheen (`SURFACE_WETNESS`). */
   readonly weatherWet?: boolean;
+  /** How well level ground keeps standing water, 0 to 1 (`wetGround.ts`, art A8). */
+  readonly wetPools?: number;
+  /** Out of doors with its feet on the ground: snow lies on its low ledges too, or on its `soil` (art E17). */
+  readonly snows?: true | 'soil';
+};
+
+/** `userData` key of ground that rain reaches: how well it keeps standing water, 0 to 1. */
+export const WET_GROUND_KEY = 'millosWetGround';
+
+/**
+ * Tell the automatic paths that rain soaks this ground (art A8). On an albedo
+ * map it speaks for every surface laid with that tiling, clones included, and
+ * for a whole merge group, because the batcher keys groups on the map. On a
+ * plain material it speaks for that material. Read only while A8 is on.
+ */
+export function markWetGround<T extends THREE.Texture | THREE.Material>(target: T, pools = 0): T {
+  target.userData[WET_GROUND_KEY] = pools;
+  return target;
+}
+
+/** The `paving` profile with every dry term at rest: rain, and nothing else. */
+const RAIN_ONLY: WorldSurfaceOverrides = {
+  macro: 0,
+  meso: 0,
+  reliefMetres: 0,
+  mesoFadeMetres: 1,
+  roughBreakup: 0,
+  edgeRadius: 0,
+  edgeWearTint: 0,
+  edgeWearRough: 0,
+};
+
+/** The standing water a source asks for, or null for ground nobody marked (and with A8 off). */
+function wetGroundPools(source: THREE.Material): number | null {
+  if (SURFACE_WETNESS.look.value < 0.5) return null;
+  const marked =
+    source.userData[WET_GROUND_KEY] ??
+    (source as THREE.MeshStandardMaterial).map?.userData?.[WET_GROUND_KEY];
+  if (typeof marked === 'number') return marked;
+  // Ground its owner already finished: a merge keeps only the profile, so ask the uniforms.
+  const owned = (source as unknown as WorldSurfaceMaterial).userData.millosWorldSurface;
+  return owned?.uSurfWeatherWetness === RAINED_GROUND && owned.uSurfBevel.value.w > 0
+    ? owned.uSurfBevel.value.w
+    : null;
+}
+
+/** Finish marked ground with rain on top of `profile`, or with rain alone. */
+function applyWetGround(
+  target: THREE.Material,
+  profile: WorldSurfaceProfileName | null,
+  wetPools: number
+): WorldSurfaceProfileName {
+  applyWorldSurface(target, profile ?? 'paving', {
+    ...(profile ? null : RAIN_ONLY),
+    weatherWet: true,
+    wetPools,
+  });
+  return profile ?? 'paving';
+}
+
+/** A `ref` for ground outside every static batch: takes the rain while A8 is on. */
+export const soakGround = (material: THREE.Material | null): void => {
+  const pools = material ? wetGroundPools(material) : null;
+  if (material && pools !== null) applyWetGround(material, null, pools);
 };
 
 /** Independent same-page isolation of the opted-in wet finish. */
@@ -1112,6 +1195,34 @@ export function edgeRoundHeight(e: number, r: number): number {
   return -(r - Math.sqrt(Math.max(r * r - t1 * t1, 0)) + (t - t1));
 }
 const DRY_SURFACE_WEATHER = Object.freeze({ value: 0 });
+/** The wetness of ground that only takes the rain with A8 on, so switching A8 off dries it. */
+const RAINED_GROUND = {
+  get value() {
+    return SURFACE_WETNESS.look.value > 0.5 ? SURFACE_WETNESS.value : 0;
+  },
+};
+/** finSky: rain on what stands (`rainCoat.ts`), and flags that carry their own lie. */
+const RAINED_WALLS = artOn('finSky');
+/** endGround: the steep sides of ground that pools (a kerb, a coping, a bollard) wet as a wall does. */
+const WET_STEEP_GLSL =
+  RAINED_WALLS && artOn('endGround')
+    ? `
+      #if SURF_RAINED > 1
+      else {
+        diffuseColor.rgb = surfDryAlbedo;
+        roughnessFactor = surfDryRough;
+        millosRainCoat( diffuseColor.rgb, roughnessFactor, vSurfWorld, vSurfNormalW, uSurfWeatherWetness );
+      }
+      #endif`
+    : '';
+const FLAG_VARYING = RAINED_WALLS
+  ? `#if defined( SURF_RAINED ) && SURF_RAINED > 1
+varying vec2 vSurfFlag;
+#endif`
+  : '';
+/** What stands in the rain: marked by its owner, through every clone and merge. */
+const standsInRain = (material: THREE.Material): boolean =>
+  RAINED_WALLS && material.userData[RAINED_KEY] === true;
 const SURFACE_WEATHER_GLSL = WET_GROUND_GLSL.replaceAll(
   'uSurfaceWetness',
   'uSurfWeatherWetness'
@@ -1120,13 +1231,15 @@ const SURFACE_WEATHER_GLSL = WET_GROUND_GLSL.replaceAll(
 interface WorldSurfaceUniforms {
   readonly uSurfWeatherWetness: { value: number };
   readonly uSurfWeatherStrength: { value: number };
+  readonly uSurfDepth: { value: number };
   readonly uSurfStrength: { value: number };
   /** x grime, y dust, z edge, w macro amplitude. */
   readonly uSurfMask: { value: THREE.Vector4 };
   /** x meso amplitude, y meso frequency (1/m), z relief, w meso fade metres. */
   readonly uSurfDetail: { value: THREE.Vector4 };
   /** Cloth, skin, tilled ground. Uniform selectors keep the shared program. */
-  readonly uSurfFibre: { value: THREE.Vector3 };
+  /** `outdoors` rides the row's spare place: 1, snow lies on it at any height; 2, it is soil (E17). */
+  readonly uSurfFibre: { value: THREE.Vector3; readonly outdoors?: number };
   /** x datum Y, y grime height, z macro frequency (1/m), w object-space select. */
   readonly uSurfSpan: { value: THREE.Vector4 };
   readonly uSurfGrime: { value: THREE.Color };
@@ -1152,7 +1265,7 @@ interface WorldSurfaceUniforms {
   readonly uSurfFinish: { value: THREE.Vector4 };
   /** The finish term, `WORLD_SURFACE_FINISH_STRENGTH`, shared by reference. */
   readonly uMatFinish: { value: number };
-  /** x edge radius (m), y edge-wear albedo, z edge-wear roughness (profile values). */
+  /** x edge radius (m), y edge-wear albedo, z edge-wear roughness (profile values), w standing water kept. */
   readonly uSurfBevel: { value: THREE.Vector4 };
   /** The edge term, `WORLD_SURFACE_EDGE_STRENGTH`, shared by reference. */
   readonly uMatEdge: { value: number };
@@ -1233,6 +1346,7 @@ varying vec3 vSurfWorld;
 varying vec3 vSurfObject;
 varying vec3 vSurfNormalW;
 varying vec4 vSurfBox;
+${FLAG_VARYING}
 `;
 
 const VERTEX_ANCHOR = '#include <project_vertex>';
@@ -1284,18 +1398,61 @@ const vertexBody = (worldSource: 'transformed' | 'position'): string => /* glsl 
         : ( surfAbsN.y >= surfAbsN.z ? 2.0 : 3.0 ) )
   );
   vSurfNormalW = normalize( transformedNormal * mat3( viewMatrix ) );
+${
+  RAINED_WALLS
+    ? `  #if defined( SURF_RAINED ) && SURF_RAINED > 1
+    vSurfFlag = uv;
+  #endif`
+    : ''
+}
 `;
 
 const VERTEX_BODY = vertexBody('transformed');
 const VERTEX_BODY_REST = vertexBody('position');
+
+// WebGLUniforms uploads a flat vec4 array in one call. Read the live values
+// on binding, including dock relief, spout dust and the shared isolation
+// controls. Keep the scratch buffer on the compiled shader, out of userData
+// (which Three serialises when cloning a material).
+export function surfaceRows(u: WorldSurfaceUniforms) {
+  const rows = new Float32Array(14 * 4);
+  return {
+    get value() {
+      u.uSurfMask.value.toArray(rows, 0);
+      u.uSurfDetail.value.toArray(rows, 4);
+      u.uSurfFibre.value.toArray(rows, 8);
+      rows[11] = u.uSurfFibre.outdoors ?? 0;
+      u.uSurfSpan.value.toArray(rows, 12);
+      u.uSurfGrime.value.toArray(rows, 16);
+      u.uSurfDust.value.toArray(rows, 20);
+      u.uSurfBare.value.toArray(rows, 24);
+      u.uSurfSlab.value.toArray(rows, 28);
+      u.uSurfDeck.value.toArray(rows, 32);
+      u.uSurfFinish.value.toArray(rows, 36);
+      u.uSurfBevel.value.toArray(rows, 40);
+      u.uSurfClass.value.toArray(rows, 44);
+      rows[48] = u.uSurfStrength.value;
+      rows[49] = u.uSurfDepth.value;
+      rows[50] = u.uSurfRibNyquist.value;
+      rows[51] = u.uSurfWeatherStrength.value;
+      rows[52] = u.uMatFinish.value;
+      rows[53] = u.uMatEdge.value;
+      rows[54] = u.uMatSheen.value;
+      rows[55] = u.uMatClassTone.value;
+      return rows;
+    },
+  };
+}
 
 /**
  * The hash is deliberately transcendental-free. A `sin()`-based hash costs a
  * transcendental per corner - eight per noise sample, three samples per
  * fragment - on surfaces that cover most of the frame.
  */
-const FRAGMENT_PARS = /* glsl */ `
+const FRAGMENT_PARS = /* glsl */ `${SEASON_PARS}${SEASON_ROOF_PARS}
+#ifdef MILL_SEPARATE_SURFACE_FIELDS
 uniform float uSurfStrength;
+uniform float uSurfDepth;
 uniform vec4 uSurfMask;
 uniform vec4 uSurfDetail;
 uniform vec3 uSurfFibre;
@@ -1305,7 +1462,6 @@ uniform vec3 uSurfDust;
 uniform vec3 uSurfBare;
 uniform vec4 uSurfSlab;
 uniform vec4 uSurfDeck;
-uniform vec4 uSurfRib;
 uniform float uSurfRibNyquist;
 uniform vec4 uSurfFinish;
 uniform float uMatFinish;
@@ -1314,21 +1470,62 @@ uniform float uMatEdge;
 uniform vec4 uSurfClass;
 uniform float uMatSheen;
 uniform float uMatClassTone;
+uniform float uSurfWeatherStrength;
+#else
+uniform vec4 millSurfaceRows[14];
+#define uSurfMask millSurfaceRows[0]
+#define uSurfDetail millSurfaceRows[1]
+#define uSurfFibre millSurfaceRows[2].xyz
+#define uSurfSpan millSurfaceRows[3]
+#define uSurfGrime millSurfaceRows[4].xyz
+#define uSurfDust millSurfaceRows[5].xyz
+#define uSurfBare millSurfaceRows[6].xyz
+#define uSurfSlab millSurfaceRows[7]
+#define uSurfDeck millSurfaceRows[8]
+#define uSurfFinish millSurfaceRows[9]
+#define uSurfBevel millSurfaceRows[10]
+#define uSurfClass millSurfaceRows[11]
+#define uSurfStrength millSurfaceRows[12].x
+#define uSurfDepth millSurfaceRows[12].y
+#define uSurfRibNyquist millSurfaceRows[12].z
+#define uSurfWeatherStrength millSurfaceRows[12].w
+#define uMatFinish millSurfaceRows[13].x
+#define uMatEdge millSurfaceRows[13].y
+#define uMatSheen millSurfaceRows[13].z
+#define uMatClassTone millSurfaceRows[13].w
+#endif
+uniform vec4 uSurfRib;
 varying vec3 vSurfWorld;
 varying vec3 vSurfObject;
 varying vec3 vSurfNormalW;
 varying vec4 vSurfBox;
-uniform float uSurfWeatherStrength;
+${FLAG_VARYING}
 ${SURFACE_WEATHER_GLSL}
-${WET_PUDDLE_REFLECTION_GLSL}
+// Rain's text is long and compiles once a program, so only what rain reaches has
+// it (A8): SURF_RAINED is 1 for long grass, 2 for ground that can hold a pool.
+#ifdef SURF_RAINED
+${WET_FIELD_GLSL}
+#if SURF_RAINED > 1
+${WET_MIRROR_GLSL}
+#endif
+#else
+uniform float uWetLook;
+#endif
+${RAINED_WALLS ? RAIN_COAT_GLSL : ''}
+${OLD_PUDDLE_GLSL}
 bool surfRainSheltered( vec3 p ) {
 ${SHELTER_GLSL}
   return false;
 }
 ${CONCRETE_SLAB_GLSL}
+${GROUND_GRAIN_GLSL}
 ${RIB_INTEGRAL_GLSL}
 
+${LATTICE_HASH_GLSL}
 float surfHash( vec3 p ) {
+  // Callers here pass whole cells plus offsets in tenths.
+  if ( uArtA12.x > 0.5 ) return millosLatticeHash( ivec3( floor( p * 10.0 + 0.5 ) ) );
+  // ART A12: this hash goes when A12 is on for good. See surfaceClose.ts.
   p = fract( p * 0.3183099 + vec3( 0.71, 0.113, 0.419 ) );
   p *= 17.0;
   return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) );
@@ -1355,6 +1552,8 @@ const mat3 surfBasis = mat3(
 // boundaries. That matters here beyond looks: the relief term differentiates
 // this function, and a C0 field would put a visible crease on every cell edge.
 float surfNoise( vec3 p ) {
+  if ( uArtA12.x > 0.5 ) return millosLatticeNoise( p );
+  // ART A12: the rest goes when A12 is on for good.
   vec3 cell = floor( p );
   vec3 f = fract( p );
   f = f * f * ( 3.0 - 2.0 * f );
@@ -1514,7 +1713,10 @@ ${SHEEN_CLASS_GLSL}
   surfNear *= 1.0 - smoothstep( 0.16, 0.54, max( surfFoot.x, max( surfFoot.y, surfFoot.z ) ) );
   float surfMeso = ( surfMesoRaw - 0.5 ) * surfNear;
   vec2 surfWeaveSlope = vec2( 0.0 );
-  if ( uSurfFibre.x > 0.0 ) {
+  if ( uSurfFibre.x > 0.0 && uArtA12.y > 0.5 ) {
+${CLOTH_WEAVE_GLSL}
+  } else if ( uSurfFibre.x > 0.0 ) {
+    // ART A12: this branch goes when A12 is on for good.
     // Workwear twill on the rest pose. Fade the diagonal before the
     // threads become a pixel wide, including on foreshortened sleeves.
     float yarn = dot( vSurfObject, vec3( 64.0, 83.0, -58.0 ) ) + surfMesoRaw;
@@ -1656,7 +1858,7 @@ ${SHEEN_CLASS_GLSL}
   roughnessFactor = mix( roughnessFactor, 0.95, surfSoiled );
   // Only hard substrates expose polished edges. The previous shared
   // Fresnel path was turning wool and skin into conductors at grazing angles.
-  float surfHardEdge = surfEdge * ( 1.0 - uSurfFibre.x - uSurfFibre.y - uSurfRib.w );
+  float surfHardEdge = surfEdge * ( 1.0 - min( uSurfFibre.x, 1.0 ) - uSurfFibre.y - uSurfRib.w );
   roughnessFactor = clamp( mix( roughnessFactor, 0.32, surfHardEdge * surfClsRim ), 0.04, 1.0 );
   metalnessFactor = clamp( mix( metalnessFactor, 1.0, surfHardEdge * 0.5 * surfClsRimMetal ), 0.0, 1.0 );
 ${AGEING_BODY_GLSL}
@@ -1724,17 +1926,100 @@ ${EDGE_BODY_GLSL}
   // proved it.
   vec2 surfDh = vec2( dFdx( surfMesoRaw ), dFdy( surfMesoRaw ) )
     * ( uSurfDetail.z * surfNear * surfKill )
+    * ( 1.0 + 0.38 * uSurfDepth * ( 1.0 - smoothstep( 0.074, 0.105, uSurfDetail.z * uSurfDetail.y ) ) )
     + vec2( dFdx( surfRibHeight ), dFdy( surfRibHeight ) )
     + vec2( dFdx( surfHardHeight ), dFdy( surfHardHeight ) )
     + vec2( dFdx( surfEdgeHeight ), dFdy( surfEdgeHeight ) );
 
   surfDh += surfWeaveSlope * ( 0.00014 * surfKill );
+  // Dust settles in the shallow troughs of the same metre-scale field.
+  // The normal and the cavity fade out together below pixel resolution.
+  float cavity = uSurfDepth * surfNear * surfKill * ( 1.0 - smoothstep( 0.25, 0.5, surfMesoRaw ) );
+  diffuseColor.rgb *= 1.0 - 0.095 * cavity;
+  roughnessFactor = mix( roughnessFactor, 1.0, 0.085 * cavity );
   normal = surfPerturbNormal( -vViewPosition, normal, surfDh );
+  // ART D13: chips and pores by your feet (groundGrain.ts), where a pixel can hold them.
+  float surfGrainPx = max( surfFoot.x, max( surfFoot.y, surfFoot.z ) ) / uSurfDetail.y;
+  if ( uGroundGrain > 0.0 && uSurfFibre.z > 1.5 && surfUp > 0.8 && surfGrainPx < 0.014 ) {
+    vec3 surfGrainTint;
+    float surfGrainRough;
+    vec2 surfGrainSlope;
+    millosGroundGrain( vSurfWorld.xz, uSurfFibre.z, surfGrainPx, surfGrainTint, surfGrainRough, surfGrainSlope );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), surfGrainTint, uGroundGrain );
+    roughnessFactor = clamp( roughnessFactor + surfGrainRough * uGroundGrain, 0.04, 1.0 );
+    surfGrainSlope *= uGroundGrain;
+    normal = normalize( normal - mat3( viewMatrix ) * vec3( surfGrainSlope.x, 0.0, surfGrainSlope.y ) );
+  }
   // Independent of the static finish kill switch and evaluated in world space.
   float surfPuddleMask = 0.0;
   float surfWetFilm = 0.0;
+  float surfWetFoot = 0.0;
+  #if defined( SURF_RAINED ) && SURF_RAINED > 1
+  // Derivatives need uniform control flow, so the pixel's size is taken here.
+  if ( uWetLook > 0.5 && uSurfWeatherWetness > 0.0 ) {
+    vec2 surfWetFw = fwidth( vSurfWorld.xz );
+    surfWetFoot = max( surfWetFw.x, surfWetFw.y );
+  }
+  #endif
   if ( uSurfWeatherStrength > 0.0 && uSurfWeatherWetness > 0.0 && !surfRainSheltered( vSurfWorld ) ) {
+    vec3 surfDryAlbedo = diffuseColor.rgb;
+    float surfDryRough = roughnessFactor;
     surfWetGround( diffuseColor.rgb, roughnessFactor );
+    float surfWetFlat = smoothstep( 0.72, 0.94, vSurfNormalW.y );
+    if ( uWetLook > 0.5 ) {
+      // Rain as wetGround.ts has it. Level stone and concrete soak and wear a
+      // thin film; ground that keeps water (uSurfBevel.w) also pools it.
+      #ifdef SURF_RAINED
+      #if SURF_RAINED > 1
+      if ( surfWetFlat * uSurfClass.x > 0.0 ) {
+        surfWetFilm = surfWetFlat * uSurfClass.x * smoothstep( 0.15, 0.78, uSurfWeatherWetness );
+        millosWetSoak( surfDryAlbedo, 1.0, 0.0, uSurfWeatherWetness );
+        diffuseColor.rgb = mix( diffuseColor.rgb, surfDryAlbedo, surfWetFlat * uSurfClass.x );
+        float surfWetHold = uSurfBevel.w * ( 1.0 - uSurfSpan.w );
+        float surfWetSlab = step( 0.001, uSurfSlab.x );
+        float surfWetSunk = millosWetUneven( surfWetHold, surfWetSlab );
+        float surfWetLoose = step( 0.7, surfWetHold ) * step( surfWetHold, 0.85 ) * ( 1.0 - surfWetSlab );
+        vec2 surfPools = millosWetPools( vSurfWorld.xz, surfWetFoot, uSurfWeatherWetness,
+          surfWetHold, surfWetSlab );
+${
+  RAINED_WALLS
+    ? `        if ( abs( uSurfBevel.w - ${WET_FLAGS.hold.toFixed(2)} ) < 0.004 && vSurfFlag.x > 3.5 ) {
+          surfPools = millosWetFlags( vSurfWorld.xz, vSurfFlag, surfWetFoot, uSurfWeatherWetness );
+          diffuseColor.rgb *= millosWetFlagKeep( vSurfFlag.x, surfPools.y, uSurfWeatherWetness );
+        }`
+    : ''
+}
+        surfPuddleMask = surfPools.x * surfWetFlat;
+        surfDryRough *= mix( 1.0, mix( WET_FILM_ROUGHNESS, WET_FLAG_ROUGHNESS,
+          surfWetSunk * ( 1.0 - surfWetLoose ) ), surfWetFilm );
+        surfDryRough = mix( surfDryRough, min( surfDryRough, WET_MARGIN_ROUGHNESS ), surfPools.y );
+        // Gravel and cobble (0.8 in markWetGround) drain, so no sheet lies over them to shine.
+        // Flags shed most of it down their joints.
+        surfWetFilm *= ( 1.0 - ${RAINED_WALLS ? '0.20' : '0.45'} * surfWetSunk ) * ( 1.0 - 0.9 * surfWetLoose );
+        roughnessFactor = mix( roughnessFactor, surfDryRough, surfWetFlat * uSurfClass.x );
+        diffuseColor.rgb *= 1.0 - WET_BED_SHADE * surfPuddleMask;
+        roughnessFactor = mix( roughnessFactor, 0.05, surfPuddleMask );
+        normal = normalize( mix( normal, nonPerturbedNormal, surfPuddleMask ) );
+      } else
+      #endif
+      if ( uSurfRib.w > 0.0 ) {
+        // Long grass wets as the sward under it does: darker, never varnished.
+        millosWetSoak( surfDryAlbedo, 1.0, 1.0, uSurfWeatherWetness );
+        diffuseColor.rgb = surfDryAlbedo;
+        roughnessFactor = surfDryRough;
+      }${WET_STEEP_GLSL}
+${
+  RAINED_WALLS
+    ? `      #else
+      // Walls, roofs, boards: rainCoat.ts.
+      diffuseColor.rgb = surfDryAlbedo;
+      roughnessFactor = surfDryRough;
+      millosRainCoat( diffuseColor.rgb, roughnessFactor, vSurfWorld, vSurfNormalW, uSurfWeatherWetness );`
+    : ''
+}
+      #endif
+    } else {
+    // ART A8: this branch goes when A8 is on for good.
     // Horizontal rain-puddle pooling & wet-film sheen: upward-facing aprons,
     // paving, cobbles, and flat roofs collect smooth specular puddles that
     // flatten micro-relief and catch elongated golden lamp, Mill curtain-wall,
@@ -1752,8 +2037,9 @@ ${EDGE_BODY_GLSL}
       roughnessFactor = mix( roughnessFactor, 0.05, surfPuddle );
       normal = normalize( mix( normal, nonPerturbedNormal, surfPuddle * 0.90 ) );
     }
+    }
   }
-`;
+${SEASON_ROOFS}`;
 
 const FRAGMENT_ANCHOR = '#include <normal_fragment_maps>';
 
@@ -1834,7 +2120,25 @@ const BOUNCE_BODY = /* glsl */ `
     reflectedLight.indirectDiffuse *= 1.0 + surfKill *
       (vec3(0.34,0.41,0.50) * nap * nap + vec3(0.27) * hem);
   }
-  if ( surfWetFilm > 0.0 || surfPuddleMask > 0.0 ) {
+  if ( uWetLook > 0.5 ) {
+    #if defined( SURF_RAINED ) && SURF_RAINED > 1
+    if ( surfWetFilm > 0.0 ) {
+      // three has already laid the sky on this fragment; what stands in front of it goes over that.
+      #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+        vec3 surfWetSky = radiance;
+      #elif defined( USE_FOG )
+        vec3 surfWetSky = fogColor;
+      #else
+        vec3 surfWetSky = vec3( 0.032, 0.048, 0.072 );
+      #endif
+      millosWetMirror(
+        vSurfWorld, vec3( 0.0, 1.0, 0.0 ), normalize( geometryViewDir * mat3( viewMatrix ) ),
+        surfPuddleMask, surfWetFilm, surfWetFoot, surfWetSky, reflectedLight.indirectSpecular
+      );
+    }
+    #endif${WET_CLOSED_SKY_GLSL && `\n    if ( uSurfWeatherStrength > 0.0 ) ${WET_CLOSED_SKY_GLSL}`}
+  } else if ( surfWetFilm > 0.0 || surfPuddleMask > 0.0 ) {
+    // ART A8: this branch goes when A8 is on for good.
     #ifdef USE_FOG
       vec3 surfPuddleRaw = max( fogColor, vec3( 0.028, 0.044, 0.068 ) );
     #else
@@ -1900,11 +2204,31 @@ function buildWorldSurfaceUniforms(
   overrides: WorldSurfaceOverrides
 ): WorldSurfaceUniforms {
   const settings: WorldSurfaceProfile = { ...WORLD_SURFACE_PROFILES[profile], ...overrides };
+  // No profile sets `indoorBounce`, so `=== 0` is never true and `weatherWet` alone
+  // has never reached a pixel. A8 brings it to the ground and the long grass; the
+  // walls and roofs that ask for it stay dry until somebody has looked at them wet.
+  // finSky has: `rainCoat.ts`.
+  const rained =
+    overrides.weatherWet === true &&
+    SURFACE_WETNESS.look.value > 0.5 &&
+    (overrides.wetPools !== undefined || profile === 'vegetation');
+  const coated =
+    !rained && RAINED_WALLS && overrides.weatherWet === true && profile !== 'exteriorSlab';
   const weatherWet =
-    profile === 'exteriorSlab' || (overrides.weatherWet === true && settings.indoorBounce === 0);
+    rained ||
+    coated ||
+    profile === 'exteriorSlab' ||
+    (overrides.weatherWet === true && settings.indoorBounce === 0);
   return {
-    uSurfWeatherWetness: weatherWet ? SURFACE_WETNESS : DRY_SURFACE_WEATHER,
+    uSurfWeatherWetness: rained
+      ? RAINED_GROUND
+      : coated
+        ? RAINED_WORK
+        : weatherWet
+          ? SURFACE_WETNESS
+          : DRY_SURFACE_WEATHER,
     uSurfWeatherStrength: weatherWet ? WORLD_SURFACE_WEATHER_STRENGTH : DRY_SURFACE_WEATHER,
+    uSurfDepth: SURFACE_DEPTH,
     uSurfStrength: WORLD_SURFACE_STRENGTH,
     uSurfMask: {
       value: new THREE.Vector4(settings.grime, settings.dust, settings.edge, settings.macro),
@@ -1915,6 +2239,13 @@ function buildWorldSurfaceUniforms(
         profile === 'skin' ? 1 : 0,
         settings.tilled ? 1 : 0
       ),
+      // Whoever sent a still thing out in the rain has said that it stands out of doors.
+      outdoors:
+        !SEASONS || settings.objectSpace !== 0
+          ? 0
+          : overrides.snows === 'soil'
+            ? 2
+            : Number(overrides.weatherWet === true || overrides.snows === true),
     },
     uSurfDetail: {
       value: new THREE.Vector4(
@@ -1976,7 +2307,7 @@ function buildWorldSurfaceUniforms(
         settings.edgeRadius ?? 0,
         settings.edgeWearTint ?? 0,
         settings.edgeWearRough ?? 0,
-        0
+        overrides.wetPools ?? (profile === 'exteriorSlab' ? 1 : 0)
       ),
     },
     uMatEdge: WORLD_SURFACE_EDGE_STRENGTH,
@@ -2015,6 +2346,16 @@ function buildWorldSurfaceUniforms(
   };
 }
 
+/** Give what rain reaches the text that wets it (A8). Nothing with A8 off. */
+function defineRained(material: THREE.Material, uniforms: WorldSurfaceUniforms): void {
+  if (SURFACE_WETNESS.look.value < 0.5 || uniforms.uSurfWeatherStrength === DRY_SURFACE_WEATHER)
+    return;
+  // What stands takes its short text without a define, so no program is new.
+  if (uniforms.uSurfWeatherWetness === RAINED_WORK) return;
+  const grass = uniforms.uSurfClass.value.x === 0;
+  material.defines = { ...material.defines, SURF_RAINED: grass ? 1 : 2 };
+}
+
 /** The GLSL edit, applied to a shader three is about to compile. */
 function injectWorldSurface(
   shader: THREE.WebGLProgramParametersWithUniforms,
@@ -2022,6 +2363,10 @@ function injectWorldSurface(
   worldRest: boolean
 ): void {
   Object.assign(shader.uniforms, uniforms);
+  shader.uniforms.millSurfaceRows = surfaceRows(uniforms);
+  shader.uniforms.uWetLook = SURFACE_WETNESS.look;
+  shader.uniforms.uGroundGrain = GROUND_GRAIN_STRENGTH;
+  bindSeason(shader.uniforms);
   injectCloudShadow(shader);
   const body = worldRest ? VERTEX_BODY_REST : VERTEX_BODY;
   shader.vertexShader = shader.vertexShader
@@ -2058,7 +2403,12 @@ export function applyWorldSurface<T extends THREE.Material>(
   // permanently deaf to the A/B toggle. Checking that the recorded strength IS
   // the shared object is the one test a JSON round-trip cannot pass.
   if (surfaceMaterial.userData.millosWorldSurface?.uSurfStrength === WORLD_SURFACE_STRENGTH) {
-    return material;
+    // Materials spread from one shared definition also share its `userData`, so a
+    // finished sibling's record is not this one's: without the hook, take a copy.
+    if (SURFACE_WETNESS.look.value < 0.5 || Object.hasOwn(material, 'onBeforeCompile')) {
+      return material;
+    }
+    material.userData = { ...material.userData };
   }
   // NEVER overwrite someone else's injection. `onBeforeCompile` is a single
   // slot: assigning here would silently delete the floor's expansion-joint
@@ -2075,11 +2425,25 @@ export function applyWorldSurface<T extends THREE.Material>(
   }
 
   const uniforms = buildWorldSurfaceUniforms(profile, overrides);
+  uniforms.uSurfFibre.value.z ||= groundGrainKind(material, profile);
+  defineRained(material, uniforms);
   material.onBeforeCompile = (shader) => injectWorldSurface(shader, uniforms, false);
   material.customProgramCacheKey = () => WORLD_SURFACE_CACHE_KEY;
   material.needsUpdate = true;
   surfaceMaterial.userData.millosWorldSurface = uniforms;
   surfaceMaterial.userData.millosWorldSurfaceProfile = profile;
+  if (uniforms.uSurfWeatherWetness === RAINED_WORK) material.userData[RAINED_KEY] = true;
+  return material;
+}
+
+/**
+ * Keep the cloth finish but weave it only below `height` metres at rest, or
+ * nowhere: hair, leather and tape are not woven (A12). One value in the `x` of
+ * `uSurfFibre`, which reads 1 for cloth that is woven all over.
+ */
+export function weaveOnlyBelow<T extends THREE.Material>(material: T, height = 0): T {
+  const uniforms = (material as unknown as WorldSurfaceMaterial).userData.millosWorldSurface;
+  if (uniforms && uniforms.uSurfFibre.value.x > 0) uniforms.uSurfFibre.value.x = 2 + height;
   return material;
 }
 
@@ -2146,6 +2510,7 @@ export function composeWorldSurface<T extends THREE.Material>(
 
   const host = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
   const uniforms = buildWorldSurfaceUniforms(profile, options.overrides ?? {});
+  defineRained(material, uniforms);
   material.onBeforeCompile = (shader, renderer) => {
     host?.call(material, shader, renderer);
     injectWorldSurface(shader, uniforms, options.worldRest ?? false);
@@ -2421,9 +2786,14 @@ export function resolveBatchSurfaceProfile(
  */
 export function applyDeclinedWorldSurface(material: THREE.Material): string | null {
   const profile = resolveSurfaceProfile(material);
+  const pools = wetGroundPools(material);
+  if (pools !== null && !hasWorldSurface(material)) {
+    const applied = applyWetGround(material, profile, pools);
+    return hasWorldSurface(material) ? applied : null;
+  }
   if (!profile) return null;
   if (hasWorldSurface(material)) return null;
-  applyWorldSurface(material, profile);
+  applyWorldSurface(material, profile, standsInRain(material) ? { weatherWet: true } : {});
   // `applyWorldSurface` silently declines a material that already owns someone
   // else's injection, so confirm rather than assume - a tally that counts
   // declines as successes is the shape of bug this repo keeps paying for.
@@ -2450,7 +2820,18 @@ export function applyBatchWorldSurface(
   source: THREE.Material
 ): string | null {
   const profile = resolveBatchSurfaceProfile(source);
-  if (!profile) return null;
-  applyWorldSurface(target, profile);
+  const pools = wetGroundPools(source);
+  if (pools !== null) return applyWetGround(target, profile, pools);
+  if (!profile) {
+    // finSky: a photographed board keeps its own finish, and still gets wet.
+    if (standsInRain(source)) applyRainCoat(target);
+    return null;
+  }
+  const owned = (source as unknown as WorldSurfaceMaterial).userData.millosWorldSurface;
+  applyWorldSurface(target, profile, {
+    ...(standsInRain(source) ? { weatherWet: true } : null),
+    // A merge keeps only the profile, so ask the owner's uniforms (E17).
+    ...(owned?.uSurfFibre.outdoors ? { snows: true } : null),
+  });
   return profile;
 }

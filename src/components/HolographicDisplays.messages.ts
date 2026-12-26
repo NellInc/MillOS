@@ -69,7 +69,7 @@ export const holographicDisplaysMessages = defineMessages({
     qualityUnavailable: 'Qualidade indisponível',
     quality: 'Qualidade: {quality}%',
     packingTitle: 'ZONA 4: ENSAQUE',
-    outputUnavailable: 'Produção indisponível',
+    outputUnavailable: 'Sem dados de produção',
     bagsPerMin: '{value} sacos/min',
     totalUnavailable: 'Total indisponível',
     totalBags: (p: { total: string | number }) =>

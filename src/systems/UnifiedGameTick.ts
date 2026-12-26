@@ -12,7 +12,9 @@
 
 import { useEffect } from 'react';
 import { centralTick, TICK_PRIORITY } from './CentralTickSystem';
-import { resetUnitWork, stepUnitWork } from './unitService';
+import { checkpointPlant } from './plantCheckpoint';
+import { commitPlantStep, onPlantRollback } from './plantStep';
+import { resetUnitWork, serviceAwaitingCrew, stepUnitWork } from './unitService';
 import { lineOverdrive, OVERDRIVE_WEAR_SLOPE } from '../simulation/machineLoad';
 import { grainPurchaseCost, grainValueOnSite } from '../simulation/grainPrice';
 import type { TickContext } from './CentralTickSystem';
@@ -48,7 +50,8 @@ import {
   type BreakdownType,
 } from '../stores/breakdownStore';
 import { buildIntakeFacts, type ArrivedLot } from './intakeRuntime';
-import { actOnMetIncidents } from './incidentRuntime';
+import { actOnMetIncidents, endRepairedBearings } from './incidentRuntime';
+import { expectedFailureWear, failsFromWear, shippingRoadRate } from './unsettledRuntime';
 import { useUIStore } from '../stores/uiStore';
 import { useSafetyStore } from '../stores/safetyStore';
 import { useAnnouncementsStore } from '../stores/announcementsStore';
@@ -63,6 +66,7 @@ import {
   incidentHoldsMachineWarning,
 } from '../stores/operationsCampaignStore';
 import { meterFlow } from '../simulation/shiftMeter';
+import { metersWork } from '../simulation/millTerms';
 import { getSiteDemandKw } from '../utils/energyCalculations';
 import { sanitizeGameSpeed } from '../stores/persistenceMigrations';
 import { bagsPerGameHour, plantSecondsForGameSeconds } from '../simulation/pace';
@@ -84,14 +88,20 @@ import { temperAt, TEMPER_REST_MINUTES } from '../chronicle/temper';
 import { stampPenaltyFor, type LotStampContext } from '../simulation/lotQuality';
 import { formatFixed, getLocale, translate } from '../i18n';
 import { celebrateCampaignResults, openOrderIds } from './campaignResults';
+import { activeContract, announceSettledContract } from './contractResults';
 import { unifiedGameTickMessages as msg } from './UnifiedGameTick.messages';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { nothingDueYet } from '../simulation/shiftReview';
 import { readPlantClock } from '../utils/timeFormatting';
 import { harvestSource } from '../simulation/farmHarvest';
-import { incidentAlertCopy } from '../stores/incidentText';
+import { incidentAlertCopy, incidentDescription } from '../stores/incidentText';
 import { dispatchHoldAlertCopy } from '../stores/dispatchBlockText';
-import { registerTickHooks, stepPartnerProposals } from './partnerProposalRuntime';
+import {
+  holdPartnerProposals,
+  registerTickHooks,
+  stepPartnerProposals,
+} from './partnerProposalRuntime';
+import { stepPlayRhythm } from './playRhythm';
 import { usePartnerProposalStore } from '../stores/partnerProposalStore';
 import { dispatchHoldsTruck } from '../simulation/dispatchProposal';
 import { isBenchmarkRuntime } from '../runtime/runtimeMode';
@@ -639,7 +649,7 @@ function applyCampaignIncidentConsequence(incident: OperationalIncident): void {
     id: `campaign-${incident.id}`,
     type: incident.severity === 'critical' ? 'critical' : 'warning',
     title: incident.title,
-    message: translate(msg, 'incidentAlert', { description: incident.description }),
+    message: translate(msg, 'incidentAlert', { description: incidentDescription(incident) }),
     machineId: incident.affectedMachineId ?? undefined,
     timestamp: new Date(),
     acknowledged: false,
@@ -891,7 +901,8 @@ function gameMinutesToWearBreakdown(
     unitOverdrive(load, lineRate) *
     (wearMultiplier > 0 ? wearMultiplier : 1);
   if (!(ratePerGameSecond > 0)) return Number.POSITIVE_INFINITY;
-  return Math.max(0, wearConfig.breakdownThreshold - wear) / ratePerGameSecond / 60;
+  const failsAt = expectedFailureWear(machineId, wearConfig.breakdownThreshold, wear);
+  return Math.max(0, failsAt - wear) / ratePerGameSecond / 60;
 }
 
 /** Open work orders for the campaign context, naming the oldest one. */
@@ -995,7 +1006,7 @@ function updateMachineTruth(
   // Status based on wear (truth)
   let newStatus = machine.status;
   let breakdown = false;
-  if (newWear >= wearConfig.breakdownThreshold) {
+  if (failsFromWear(machine, baseWear, newWear)) {
     newStatus = 'critical';
     breakdown = true;
   } else if (newWear >= wearConfig.warningThreshold && machine.status === 'running') {
@@ -1056,7 +1067,23 @@ function releaseScadaHoldWhenLocal(): void {
  * the old rule ('default'). It is an argument, not state,
  * so no save carries it.
  */
-function unifiedGameTick(
+function unifiedGameTick(...args: Parameters<typeof advancePlant>): void {
+  // The live watch owns recovery. Standalone measurement runs have no watch,
+  // no autosave and surface any failure directly to their caller.
+  if (!centralTick.guardingPlant || args[0].gameSpeed === 0) return advancePlant(...args);
+  commitPlantStep(() => {
+    checkpointPlant();
+    const tick = captureUnifiedTickState();
+    const locale = _holdNoticeLocale;
+    onPlantRollback(() => {
+      restoreUnifiedTickState(tick);
+      _holdNoticeLocale = locale;
+    });
+    advancePlant(...args);
+  });
+}
+
+function advancePlant(
   ctx: TickContext,
   // Benchmarks keep the truck rule they were measured with (inert, plan 3.4).
   shipmentPolicy: ShipmentPolicy = isBenchmarkRuntime() ? 'default' : DEFAULT_SHIPMENT_POLICY,
@@ -1184,9 +1211,11 @@ function unifiedGameTick(
     .getState()
     .incidents.filter((incident) => incident.phase !== 'resolved' && !incident.effectApplied)
     .forEach(applyCampaignIncidentConsequence);
-  // A plant incident ends at its stated minute; a Chronicle incident met on
-  // its own route runs the answer it took (plan item 3.5).
+  // A plant incident ends at its stated minute, a hot bearing with its mill's
+  // repair; a Chronicle incident met on its own route runs the answer it took
+  // (plan item 3.5).
   useOperationsCampaignStore.getState().endPlantIncidents();
+  endRepairedBearings();
   if (!isBenchmarkRuntime()) actOnMetIncidents(TICK_HOOKS);
   // An incident's warning lasts until it is mitigated, in either SCADA mode;
   // with SCADA on nothing else would lift it short of maintenance. A unit
@@ -1530,7 +1559,7 @@ function unifiedGameTick(
       _pendingReceivingDelayMinutes = 0;
     }
   }
-  truckSchedule.tickArrivals((deltaSeconds * safeGameSpeed) / 60);
+  truckSchedule.tickArrivals((deltaSeconds * safeGameSpeed) / 60, shippingRoadRate());
 
   // 4b. Advance the material-flow simulation (grain -> mills -> sifters -> packers).
   // This tick was orphaned when ConveyorSystem was modularized (a5d0c21) — the
@@ -1595,7 +1624,7 @@ function unifiedGameTick(
     sieveTotal += Math.max(0, Math.min(100, unit.metrics.efficiency));
     sieveCount++;
   }
-  const capacityWork = campaignStore.shiftMetrics.book?.active
+  const capacityWork = metersWork(campaignStore.shiftMetrics.book)
     ? { packed: 0, premium: 0 }
     : undefined;
   flowStore.tickMaterialFlow(
@@ -2036,6 +2065,7 @@ function unifiedGameTick(
   const finishedAvailability = getFinishedGoodsAvailability(latestFlow, executionMaterial);
   const lastReportBefore = useOperationsCampaignStore.getState().reports.at(-1)?.id;
   const openBefore = openOrderIds();
+  const contractBefore = activeContract();
   useOperationsCampaignStore.getState().tickCampaign(deltaSeconds * safeGameSpeed, {
     // A save taken between 00:00 and 06:00 under the old per-day key closes
     // one short Night report on its first tick after upgrading; the campaign
@@ -2050,6 +2080,7 @@ function unifiedGameTick(
     meterFlow: isBenchmarkRuntime() ? undefined : meterFlow(flowStore, latestFlow),
     averageQuality: latestProduction.metrics.quality,
     wasteKg: latestFlow.wasteKg,
+    recalledGrainCost: latestFlow.recalledGrainCost,
     storageUtilization: getStorageUtilization(),
     shippingDocked: latestTrucks.shipping.truckDocked,
     receivingDocked: latestTrucks.receiving.truckDocked,
@@ -2075,7 +2106,10 @@ function unifiedGameTick(
   useChronicleStore.getState().observe(replayActive || improvementActive);
   announceClosedShift(lastReportBefore);
   // A replay re-runs the past: its deliveries are not this session's results.
-  if (!replayActive) celebrateCampaignResults(openBefore, lastReportBefore);
+  if (!replayActive) {
+    celebrateCampaignResults(openBefore, lastReportBefore);
+    announceSettledContract(contractBefore);
+  }
   // Workshops advance only through facilitator inputs. They must not acquire a
   // clock, pay or apparent shipment evidence from unrelated plant activity.
   if (useWorkplaceStore.getState().workplace.mode === 'game') {
@@ -2104,6 +2138,8 @@ function unifiedGameTick(
   // (so P holds them and pace scales them), compared an hour on. It keeps its
   // state in its own saved store, none here. Benchmarks, replays and trials
   // are not play: nothing is raised and nothing expires in them.
+  if (improvementActive && !replayActive && !isBenchmarkRuntime())
+    holdPartnerProposals((deltaSeconds * safeGameSpeed) / 60);
   if (!replayActive && !improvementActive && !isBenchmarkRuntime())
     stepPartnerProposals({
       qualityOf: productPathQuality,
@@ -2148,8 +2184,8 @@ function unifiedGameTick(
     // Copy breakdowns before async (since we reuse the array)
     const breakdownsCopy = _breakdowns.map((b) => ({ ...b }));
     breakdownsCopy.forEach(({ id, name, machineType, breakdownType }) => {
-      // A roller mill that fails with its wear warning ignored (no service,
-      // or its service answered "run on") overheats a bearing: a plant
+      // A roller mill that fails with its wear warning ignored (no service
+      // asked for or booked, or its service answered "run on") overheats a bearing: a plant
       // incident with the partner's two answers (plan item 3.5).
       const overheats =
         measure.plantIncidents !== false &&
@@ -2157,7 +2193,12 @@ function unifiedGameTick(
         !replayActive &&
         !improvementActive &&
         machineType === 'ROLLER_MILL' &&
-        wearWarningIgnored(useBreakdownStore.getState().predictiveAlerts, id);
+        !serviceAwaitingCrew(id) &&
+        wearWarningIgnored(
+          useBreakdownStore.getState().predictiveAlerts,
+          id,
+          useBreakdownStore.getState().maintenanceSchedule
+        );
       const breakdown = useBreakdownStore.getState().triggerBreakdown(id, name, breakdownType);
       if (!breakdown) return;
       if (overheats)
@@ -2189,6 +2230,10 @@ function unifiedGameTick(
       });
     });
   }
+
+  // 6. What the player asked of the clock (playRhythm.ts), after everything
+  // this tick did, so a question or a fault acts on the tick that raised it.
+  if (!replayActive && !isBenchmarkRuntime()) stepPlayRhythm();
 }
 
 // ============================================================
@@ -2291,6 +2336,11 @@ export function restoreUnifiedTickState(state: ReturnType<typeof captureUnifiedT
 export function useUnifiedGameTick(): void {
   useEffect(() => {
     resetUnifiedTickState();
+    // A scene drawn again after an error keeps its plant: a truck still at the
+    // dock has made its delivery, and the departures so far have been counted.
+    const { receiving, shipping } = useTruckScheduleStore.getState().truckSchedule;
+    _lastReceivingTransferReady = receiving.transferReady;
+    _lastShippingDepartureCount = shipping.departureCount;
     centralTick.register('unified-game-tick', unifiedGameTick, TICK_PRIORITY.CRITICAL);
     return () => {
       centralTick.unregister('unified-game-tick');

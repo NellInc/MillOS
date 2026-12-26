@@ -37,6 +37,8 @@ export interface PlanForecast {
   packedHighKg: number | null;
   /** The order the shipped bound is for: the one the adviser rehearsed. */
   boundOrderId: string | null;
+  /** Canonical name at forecast time, translated when the player reads it. */
+  boundCustomer: string | null;
   /**
    * What of that order leaves in the shift: none is promised; at most its
    * remainder and its product's loadable and packed stock (null when the
@@ -82,41 +84,44 @@ export interface ForecastInput {
   waits?: Partial<Record<WorkplacePlanId, { bench: number; service: number }>>;
 }
 
-/** Kilograms of `credited` the projection has leaving within the shift, `activeId` served first. */
-function seasonShipped(
+/** All loads and the season's share use the same schedule and shift boundary. */
+function shiftShipments(
   input: ForecastInput,
   activeId: string | null,
   credited: readonly string[]
-): number {
+) {
   const minute = Number.isFinite(input.minute) ? (input.minute as number) : 0;
   const owed = input.orders.filter(open);
   const { shipments } = projectDock(
-    owed.map((order) => {
-      const requiredKg = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
-      const shippedKg = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
-      return {
-        remainingKg: Math.max(0, requiredKg - shippedKg),
-        dueAtMinute: order.dueAtMinute,
-        priority: order.priority,
-        product: order.recipe.finishedMaterial as 'flour' | 'semolina',
-        reachable: true,
-        active: order.id === activeId,
-        latePerKgHour: order.latePenaltyPerKgHour,
-      };
-    }),
+    owed.map((order) => ({
+      remainingKg: order.requiredKg - order.shippedKg,
+      dueAtMinute: order.dueAtMinute,
+      priority: order.priority,
+      product: order.recipe.finishedMaterial,
+      reachable: true,
+      active: order.id === activeId,
+      latePerKgHour: order.latePenaltyPerKgHour,
+    })),
     input.dock,
     minute
   );
-  return owed.reduce(
-    (sum, order, i) =>
-      credited.includes(order.id)
-        ? sum +
-          (shipments[i] ?? [])
-            .filter((leg) => leg.at <= minute + FORECAST_MINUTES + 1e-9)
-            .reduce((n, leg) => n + leg.kg, 0)
-        : sum,
-    0
-  );
+  let expectedKg = 0;
+  let seasonKg = 0;
+  // A truck can serve several orders. The dock schedules each truck at a distinct minute.
+  const departures = new Set<number>();
+  shipments.forEach((legs, i) => {
+    for (const leg of legs) {
+      if (leg.at > minute + FORECAST_MINUTES + 1e-9) continue;
+      departures.add(leg.at);
+      expectedKg += leg.kg;
+      if (credited.includes(owed[i].id)) seasonKg += leg.kg;
+    }
+  });
+  return {
+    expectedKg,
+    departures: departures.size,
+    seasonKg: input.seasonOrderIds?.length ? seasonKg : null,
+  };
 }
 
 const open = (order: CustomerOrder) =>
@@ -126,7 +131,7 @@ const open = (order: CustomerOrder) =>
   Number.isFinite(order.shippedKg) &&
   order.requiredKg > order.shippedKg;
 
-/** Trucks leaving within `minutes`, from the next one on the dock's turn. */
+/** Nominal truck slots within `minutes`, before demand, road delays or stock waits. */
 export function departuresWithin(dock: ResequenceDock, minutes = FORECAST_MINUTES): number {
   const safeMinutes = Number.isFinite(minutes) ? minutes : FORECAST_MINUTES;
   const cycle = Math.max(1, Number.isFinite(dock.cycleMinutes) ? dock.cycleMinutes : 81);
@@ -144,15 +149,6 @@ export function forecastPlans(
   plans: readonly WorkplacePlanId[] = ['steady', 'resequence', 'cover']
 ): PlanForecast[] {
   const abstains = !!input.advice.reasonToAbstain;
-  const owedKg = input.orders.filter(open).reduce((sum, order) => {
-    const remaining = order.requiredKg - order.shippedKg;
-    return sum + (Number.isFinite(remaining) && remaining > 0 ? remaining : 0);
-  }, 0);
-  const departures = departuresWithin(input.dock);
-  const capacity = Math.max(
-    1,
-    Number.isFinite(input.dock.capacityKg) ? input.dock.capacityKg : 5000
-  );
   const stock = input.dock.stock;
   const evidence = input.advice.evidence;
   const product = evidence.finishedMaterial;
@@ -176,7 +172,8 @@ export function forecastPlans(
     abstains || evidence.remainingOrderKg === null || !Number.isFinite(evidence.remainingOrderKg)
       ? null
       : Math.max(0, Math.min(evidence.remainingOrderKg, loadableKg + safePackedHigh));
-  const expectedKg = Math.max(0, Math.min(owedKg, departures * capacity));
+  const boundCustomer =
+    input.orders.find((order) => order.id === evidence.orderId)?.customer ?? null;
   const shippedLowKg = 0;
   const sequence = resequenceTarget(input.orders);
   const seasonIds = input.seasonOrderIds ?? [];
@@ -199,14 +196,13 @@ export function forecastPlans(
       packedLowKg: abstains ? null : input.advice.packedLowKg,
       packedHighKg: abstains ? null : input.advice.packedHighKg,
       boundOrderId: evidence.orderId,
+      boundCustomer,
       shippedLowKg,
       shippedHighKg,
-      expectedKg,
-      departures,
+      ...shiftShipments(input, firstOrderId, credited),
       changesDispatch:
         planId === 'resequence' && !!sequence && sequence.targetOrderId !== input.activeOrderId,
       firstOrderId,
-      seasonKg: seasonIds.length ? seasonShipped(input, firstOrderId, credited) : null,
       benchWaitMinutes,
       serviceWaitMinutes,
       abstain: input.advice.reasonToAbstain,

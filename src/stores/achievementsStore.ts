@@ -22,7 +22,12 @@ export interface Achievement {
   id: string;
   name: string;
   description: string;
-  category: 'production' | 'safety' | 'efficiency' | 'bilateral' | 'social' | 'learning';
+  /**
+   * 'record' is the mill's own: what a plant nobody touches earns by itself.
+   * Every other group holds what a person did. Working if a run with no input
+   * unlocks nothing outside 'record' (achievementsStore.handsOff test).
+   */
+  category: 'production' | 'safety' | 'efficiency' | 'bilateral' | 'social' | 'learning' | 'record';
   icon: string;
   unlocked: boolean;
   unlockedAt?: Date;
@@ -47,10 +52,17 @@ export interface Achievement {
    * Absent means the original rule.
    */
   basis?: AchievementBasis;
+  /**
+   * What the player has started and the plant has yet to finish: a unit whose
+   * service they asked for, the orders open when they took a programme early.
+   * Saved with the achievement, so a reload in between loses nothing. Absent
+   * when nothing is waiting; read it through `awaitedOf`.
+   */
+  awaiting?: string[][];
 }
 
-/** The rules that replaced an achievement's original count (plan 1.14). */
-export type AchievementBasis = 'line-rate' | 'deferrals';
+/** The rules that replaced an achievement's original count (plan 1.14, GP4). */
+export type AchievementBasis = 'line-rate' | 'deferrals' | 'own-services';
 
 /** Achievements whose progress is the number of bags produced. */
 export const BAG_ACHIEVEMENT_IDS: readonly string[] = ['first-bag', 'century', 'thousand'];
@@ -130,7 +142,35 @@ const ACHIEVEMENT_COPY: Record<string, AchievementCopyKeys> = {
     description: 'independentJudgementDescription',
   },
   'master-miller': { name: 'masterMillerName', description: 'masterMillerDescription' },
+  'first-hand-delivery': {
+    name: 'firstHandDeliveryName',
+    description: 'firstHandDeliveryDescription',
+  },
+  'first-meadow-shift': {
+    name: 'firstMeadowShiftName',
+    description: 'firstMeadowShiftDescription',
+  },
+  'first-drill-prediction': {
+    name: 'firstDrillPredictionName',
+    description: 'firstDrillPredictionDescription',
+  },
+  'first-early-programme': {
+    name: 'firstEarlyProgrammeName',
+    description: 'firstEarlyProgrammeDescription',
+  },
+  'first-contract-met': {
+    name: 'firstContractMetName',
+    description: 'firstContractMetDescription',
+  },
 };
+
+/** What an achievement waits for, with anything a damaged save left in it dropped. */
+export const awaitedOf = (achievement: Achievement | undefined): string[][] =>
+  Array.isArray(achievement?.awaiting)
+    ? achievement.awaiting.filter(
+        (ids) => Array.isArray(ids) && ids.length > 0 && ids.every((id) => typeof id === 'string')
+      )
+    : [];
 
 const achievementCopy = (id: string): { name: string; description: string } | null => {
   if (!Object.prototype.hasOwnProperty.call(ACHIEVEMENT_COPY, id)) return null;
@@ -153,7 +193,8 @@ export const achievementCopyNow = (id: string): { name: string; description: str
 /**
  * Re-resolve copy in the active language, and give a locked achievement its
  * current mark: a save keeps the target it was written with (Full Capacity's
- * old 90). A locked achievement saved under another rule (`basis`) restarts
+ * old 90). An older save's group is the one it had then, so it takes today's:
+ * the plant's own milestones moved to 'record'. A locked achievement saved under another rule (`basis`) restarts
  * from 0, since its bar counted something else; an earned one stays earned.
  * A bar already at the new mark is earned. Returns the same object when
  * nothing changed.
@@ -165,16 +206,25 @@ const localizeAchievement = (achievement: Achievement): Achievement => {
     ? achievement.target
     : (definition?.target ?? achievement.target);
   const rebased = !achievement.unlocked && !!definition && definition.basis !== achievement.basis;
+  const category = definition?.category ?? achievement.category;
   const sameCopy =
     !copy || (copy.name === achievement.name && copy.description === achievement.description);
   const progressFinite = Number.isFinite(achievement.progress);
-  if (sameCopy && target === achievement.target && !rebased && progressFinite) return achievement;
+  if (
+    sameCopy &&
+    category === achievement.category &&
+    target === achievement.target &&
+    !rebased &&
+    progressFinite
+  )
+    return achievement;
   const safeProgress = progressFinite ? Math.max(0, achievement.progress) : 0;
   const progress = rebased ? 0 : Math.min(safeProgress, target);
   const earned = !achievement.unlocked && progress >= target;
   const next: Achievement = {
     ...achievement,
     ...copy,
+    category,
     target,
     progress,
     ...(earned ? { unlocked: true, unlockedAt: new Date() } : {}),
@@ -195,10 +245,10 @@ const createDefaultAchievements = (): Achievement[] =>
   }));
 
 const achievementDefinitions: AchievementDefinition[] = [
-  // Production achievements
+  // The mill's own record: bags packed
   {
     id: 'first-bag',
-    category: 'production',
+    category: 'record',
     icon: 'Package',
     unlocked: false,
     progress: 0,
@@ -206,7 +256,7 @@ const achievementDefinitions: AchievementDefinition[] = [
   },
   {
     id: 'century',
-    category: 'production',
+    category: 'record',
     icon: 'Package',
     unlocked: false,
     progress: 0,
@@ -214,7 +264,7 @@ const achievementDefinitions: AchievementDefinition[] = [
   },
   {
     id: 'thousand',
-    category: 'production',
+    category: 'record',
     icon: 'Package',
     unlocked: false,
     progress: 0,
@@ -232,7 +282,7 @@ const achievementDefinitions: AchievementDefinition[] = [
   },
   {
     id: 'zero-incidents',
-    category: 'safety',
+    category: 'record',
     icon: 'ShieldCheck',
     unlocked: false,
     progress: 0,
@@ -256,6 +306,7 @@ const achievementDefinitions: AchievementDefinition[] = [
     unlocked: false,
     progress: 0,
     target: 10,
+    basis: 'own-services',
   },
 
   // Bilateral alignment achievements
@@ -354,7 +405,7 @@ const achievementDefinitions: AchievementDefinition[] = [
   // locked (appendMissingAchievements).
   {
     id: 'first-on-time-delivery',
-    category: 'production',
+    category: 'record',
     icon: 'Truck',
     unlocked: false,
     progress: 0,
@@ -362,7 +413,7 @@ const achievementDefinitions: AchievementDefinition[] = [
   },
   {
     id: 'first-a-shift',
-    category: 'efficiency',
+    category: 'record',
     icon: 'Award',
     unlocked: false,
     progress: 0,
@@ -394,7 +445,7 @@ const achievementDefinitions: AchievementDefinition[] = [
   },
   {
     id: 'first-season',
-    category: 'social',
+    category: 'record',
     icon: 'CalendarRange',
     unlocked: false,
     progress: 0,
@@ -447,6 +498,49 @@ const achievementDefinitions: AchievementDefinition[] = [
     unlocked: false,
     progress: 0,
     target: 6,
+  },
+
+  // Things only a person does (GP4, FH5), each earned once by the event its
+  // store records.
+  {
+    id: 'first-hand-delivery',
+    category: 'production',
+    icon: 'Forklift',
+    unlocked: false,
+    progress: 0,
+    target: 1,
+  },
+  {
+    id: 'first-meadow-shift',
+    category: 'social',
+    icon: 'Footprints',
+    unlocked: false,
+    progress: 0,
+    target: 1,
+  },
+  {
+    id: 'first-drill-prediction',
+    category: 'safety',
+    icon: 'Route',
+    unlocked: false,
+    progress: 0,
+    target: 1,
+  },
+  {
+    id: 'first-early-programme',
+    category: 'production',
+    icon: 'CalendarPlus',
+    unlocked: false,
+    progress: 0,
+    target: 1,
+  },
+  {
+    id: 'first-contract-met',
+    category: 'production',
+    icon: 'FileCheck',
+    unlocked: false,
+    progress: 0,
+    target: 1,
   },
 ];
 
@@ -511,6 +605,17 @@ export const useAchievementsStore = create<AchievementsStore>()(
       get().achievements.filter((a) => a.category === category),
   }))
 );
+
+/** Replace what a locked achievement waits for (see `Achievement.awaiting`). */
+export const setAwaited = (achievementId: string, awaiting: readonly string[][]): void =>
+  useAchievementsStore.setState((state) => {
+    const target = state.achievements.find((a) => a.id === achievementId);
+    if (!target || target.unlocked || (awaiting.length === 0 && !target.awaiting)) return state;
+    const next = { ...target };
+    if (awaiting.length > 0) next.awaiting = awaiting.map((ids) => [...ids]);
+    else delete next.awaiting;
+    return { achievements: state.achievements.map((a) => (a === target ? next : a)) };
+  });
 
 // Achievements are stored with resolved copy so every reader of `a.name` works
 // unchanged; a language switch re-resolves it in place, keeping progress.

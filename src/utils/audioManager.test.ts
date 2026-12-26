@@ -490,6 +490,53 @@ describe('forklift hydraulic lifecycle', () => {
   });
 });
 
+describe('the partner’s question tone', () => {
+  let manager: typeof import('./audioManager').audioManager;
+
+  beforeEach(async () => {
+    vi.stubGlobal('AudioContext', MockAudioContext);
+    vi.stubGlobal('requestIdleCallback', vi.fn());
+    MockAudioContext.instances = [];
+    vi.resetModules();
+    manager = (await import('./audioManager')).audioManager;
+    manager.muted = false;
+    manager.volume = 0.5;
+    await manager.resume();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const peak = (gain: MockGainNode) =>
+    Math.max(...vi.mocked(gain.gain.linearRampToValueAtTime).mock.calls.map(([level]) => level));
+
+  it('is one note, once for two questions in a tick, and softer than the win bell', () => {
+    const context = () => MockAudioContext.instances[0];
+    const before = context().oscillators.length;
+    manager.playQuestionTone();
+    manager.playQuestionTone();
+    expect(context().oscillators).toHaveLength(before + 1);
+    const note = peak(context().gains.at(-1)!);
+    // The mock context has no delay line, so the bell plays into a plain node.
+    vi.spyOn(
+      manager as unknown as { getPAReverbChain: () => unknown },
+      'getPAReverbChain'
+    ).mockReturnValue({ inputGain: new MockGainNode() });
+    const gains = context().gains.length;
+    manager.playCycleBell();
+    const bell = context()
+      .gains.slice(gains)
+      .filter((gain) => vi.mocked(gain.gain.linearRampToValueAtTime).mock.calls.length > 0)
+      .map(peak);
+    expect(note).toBeGreaterThan(0);
+    expect(note).toBeLessThan(Math.max(...bell) / 2);
+  });
+
+  it('is silent muted', () => {
+    manager.muted = true;
+    manager.playQuestionTone();
+    expect(MockAudioContext.instances[0]?.oscillators ?? []).toHaveLength(0);
+  });
+});
+
 describe('ambient one-shot schedulers', () => {
   let manager: typeof import('./audioManager').audioManager;
 
@@ -866,6 +913,65 @@ describe('Web Audio lifecycle, finite params, PA voice, and stopAll cleanup', ()
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('keeps an empty berth silent, idles on hold and stops when the truck leaves', () => {
+    const dock = manager.createDockAudio('shipping-truck');
+    const start = vi.spyOn(manager, 'startTruckEngine');
+    const motion = vi.spyOn(manager, 'updateTruckEngine');
+    const count = () => manager.getDiagnostics().activeNodes;
+    const initial = count();
+    dock.update(false, 8, 66, false, false, true);
+    expect(count()).toBe(initial);
+    dock.update(true, 8, 66, true, true, false);
+    dock.update(true, 8, 65, true, true, true);
+    expect(start).toHaveBeenCalledOnce();
+    expect(count()).toBe(initial + 2);
+    dock.idle();
+    expect(motion).toHaveBeenLastCalledWith('shipping-truck', false);
+    expect(count()).toBe(initial + 1);
+    dock.update(false, 8, 65, false, false, false);
+    expect(count()).toBe(initial);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the delayed air brake and shutter catch with their own visit', () => {
+    const shipping = manager.createDockAudio('shipping-truck');
+    const receiving = manager.createDockAudio('receiving-truck');
+    const brake = vi.spyOn(manager, 'playAirBrake');
+    const ctx = MockAudioContext.instances[0];
+    shipping.update(true, 8, 66, false, false, true);
+    receiving.update(true, -8, -66, false, false, true);
+    shipping.playTruckArrival();
+    shipping.playDoorOpen();
+    receiving.playTruckArrival();
+    shipping.stop();
+    shipping.update(true, 8, 66, false, false, true);
+    vi.advanceTimersByTime(700);
+    expect(brake).toHaveBeenCalledTimes(1);
+    expect(brake).toHaveBeenCalledWith('receiving-truck');
+    const voices = ctx.oscillators.length + ctx.bufferSources.length;
+    vi.advanceTimersByTime(4000);
+    expect(ctx.oscillators.length + ctx.bufferSources.length).toBe(voices);
+  });
+
+  it('places water on the correct side of the listener even when turning in place', () => {
+    const panner = Object.assign(new MockAudioNode(), { pan: audioParam() });
+    Object.assign(MockAudioContext.instances[0], { createStereoPanner: () => panner });
+    manager.updateCameraPosition(105, 1.6, -80);
+    manager.startOutdoorAmbient();
+    const turn = (x: number) => {
+      manager.updateListener(x, 0, -1, 0);
+      return panner.pan.setTargetAtTime.mock.calls.at(-1)?.[0];
+    };
+    expect(turn(1)).toBeGreaterThan(0.5);
+    expect(turn(-1)).toBeLessThan(-0.5);
+    manager.updateCameraPosition(115, 1.6, -80);
+    expect(turn(1)).toBeCloseTo(0);
+    manager.updateCameraPosition(125, 1.6, -80);
+    expect(turn(1)).toBeLessThan(-0.5);
+    manager.stopOutdoorAmbient();
+    expect(panner.disconnect).toHaveBeenCalledOnce();
   });
 
   it('recreates a closed AudioContext and ignores updates while closed', () => {

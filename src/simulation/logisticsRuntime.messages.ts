@@ -5,6 +5,6 @@ export const logisticsRuntimeMessages = defineMessages({
     fleetNotReady: 'Wait for both forklifts to finish loading into the scene.',
   },
   'pt-BR': {
-    fleetNotReady: 'Aguarde até que as duas empilhadeiras terminem de carregar na cena.',
+    fleetNotReady: 'Aguarde até que as duas empilhadeiras apareçam na cena.',
   },
 });

@@ -8,7 +8,12 @@ import {
   upperFirst,
 } from '../i18n';
 import { EVENT_DECK, getEventDeck } from './eventDeck';
-import { currentWording, legacyResults } from './legacyWording';
+import {
+  currentWording,
+  legacyEventTexts,
+  legacyResults,
+  legacyRungEffects,
+} from './legacyWording';
 import { stewardDeckMessages } from './stewardDeck.messages';
 import { HISTORY_NOTES, getHistoryNotes } from './history';
 import { ERAS, getEras, IMPROVEMENTS, getImprovements } from './plans';
@@ -117,6 +122,7 @@ const staticRules: Array<[NoticeKind, Key, Key]> = [
   ['ledger', 't0', 'b0'],
   ['ledger', 't1', 'b1'],
   ['ledger', 't1', 'shortfallBody'],
+  ['ledger', 'fundShort', 'shortfallBody'],
   ['ledger', 't2', 'b2'],
   ['ledger', 't3', 'b3'],
   ['ledger', 't4', 'b4'],
@@ -283,16 +289,21 @@ function carriedBody(
     first,
     ladder.raw.rungs.flatMap((rung, index): Option[] => {
       const local = ladder.local.rungs[index];
-      const raw = { ladder: ladder.raw.label, rung: lower(rung.label), effect: rung.effectText };
-      const translated = {
-        ladder: ladder.local.label,
-        rung: lower(local.label),
-        effect: local.effectText,
-      };
       return [
-        ['carried', raw, translated],
-        ['carriedAbstain', raw, translated],
-      ];
+        { raw: rung.effectText, local: local.effectText },
+        ...legacyRungEffects(ladder.raw.id, index),
+      ].flatMap((effect): Option[] => {
+        const raw = { ladder: ladder.raw.label, rung: lower(rung.label), effect: effect.raw };
+        const translated = {
+          ladder: ladder.local.label,
+          rung: lower(local.label),
+          effect: effect.local,
+        };
+        return [
+          ['carried', raw, translated],
+          ['carriedAbstain', raw, translated],
+        ];
+      });
     })
   );
   if (head === null) return null;
@@ -632,6 +643,7 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
         for (const [title, body, lower] of [
           ['snag', 'snagBody', true],
           ['installed', 'installedBody', false],
+          ['installed', 'installedNoUpkeepBody', false],
           ['planned', 'plannedBody', false],
           ['notCommissioned', 'notCommissionedBody', false],
         ] as const)
@@ -666,6 +678,8 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
       if (!local) continue;
       if (notice.relatedId !== null && /^event-\d+$/.test(notice.relatedId)) {
         add(event.title, event.text, local.title, local.text);
+        for (const old of legacyEventTexts(event.id))
+          add(event.title, old.raw, local.title, old.local);
         // retireMootEvents: taken off the desk without its default applied.
         for (const body of ['mootCrop', 'mootRuling'] as const)
           add(
@@ -709,7 +723,9 @@ function localizedCurrentNotice(notice: ChronicleNotice): ChronicleNotice {
           const outcomes = [
             ...withChangeForms(choice.effect.result, translated.effect.result, choice.effect),
             // What the answer did in a save from before its effect changed.
-            ...legacyResults(event.id, choice.id),
+            ...legacyResults(event.id, choice.id).flatMap((old) =>
+              withChangeForms(old.raw, old.local, choice.effect)
+            ),
             ...(choice.variants ?? []).flatMap((variant, index) => {
               const localVariant = translated.variants?.[index];
               return localVariant

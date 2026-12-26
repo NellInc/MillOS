@@ -8,7 +8,8 @@ export const gameInterfaceMessages = defineMessages({
     introGrainContent:
       'Grain enters the silos, passes through milling and sifting, and leaves as packed flour.',
     introFlourTitle: "Protect the day's flour",
-    introFlourContent: 'Keep packing on pace for the programme commitment.',
+    introFlourContent:
+      "Answer your AI partner's questions. Only flour that leaves the dock counts.",
     introKeyboardHint: 'Press ? for controls.',
     introLookTitle: 'Look first, touch second',
     introLookContent: 'Select any machine for its status, buffers, and maintenance record.',
@@ -21,7 +22,8 @@ export const gameInterfaceMessages = defineMessages({
     introGrainContent:
       'O grão entra nos silos, passa pela moagem e pelo peneiramento e sai como farinha ensacada.',
     introFlourTitle: 'Proteja a farinha do dia',
-    introFlourContent: 'Mantenha o ensaque no ritmo do compromisso do programa.',
+    introFlourContent:
+      'Responda às perguntas do seu parceiro de IA. Só conta a carga que sai da doca.',
     introKeyboardHint: 'Pressione ? para ver os controles.',
     introLookTitle: 'Primeiro observe, depois mexa',
     introLookContent:

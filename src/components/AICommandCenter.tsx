@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bot,
-  Brain,
   TrendingUp,
   Target,
   Settings,
@@ -26,6 +25,8 @@ import { AISettingsModal } from './AISettingsModal';
 import { JevAdvisoryPanel } from './ui/JevAdvisoryPanel';
 import { OnDeviceOperatorRecord } from './ui/OnDeviceOperatorRecord';
 import { ActionPlanTimeline } from './ui/ActionPlanTimeline';
+import { DecisionAuthorTag, decisionAuthor } from './ui/DecisionAuthorTag';
+import { ModelFailureLine } from './ui/ModelFailureLine';
 import { DecisionHistoryPanel } from './ui/DecisionHistoryPanel';
 import { StrategicPriorityCards } from './ui/StrategicPriorityCards';
 import { dispatchFocusMachine } from '../utils/millosNavigation';
@@ -33,6 +34,7 @@ import { VCLDebugPanel } from './ui/VCLDebugPanel';
 import { VCLDiffPanel } from './ui/VCLDiffPanel';
 import { DecisionReplay } from './ui/DecisionReplay';
 import { handleRovingKeyDown } from '../utils/rovingFocus';
+import { formatPlantStamp } from '../utils/timeFormatting';
 import {
   getDecisionTypeIcon,
   getDecisionStatusIcon,
@@ -44,6 +46,7 @@ import { alertText } from '../i18n/alertCopy';
 import { aiCommandCenterMessages } from './AICommandCenter.messages';
 import { PartnerProposalCards } from './PartnerProposalCards';
 import { pendingProposalFocus, subscribeProposalFocus } from './proposalCardFocus';
+import { useAISettingsRequest } from './aiSettingsRoute';
 
 interface AICommandCenterProps {
   isOpen: boolean;
@@ -52,9 +55,6 @@ interface AICommandCenterProps {
 }
 
 // Sparkline component for trend visualization
-// Note: Currently unused but kept for future feature expansion
-
-// Confidence adjustment indicator component
 // Note: Currently unused but kept for future feature expansion
 
 export const AICommandCenter: React.FC<AICommandCenterProps> = ({
@@ -167,6 +167,13 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
         ? t('modeHybrid')
         : t('modeHeuristic');
   const [showAISettings, setShowAISettings] = useState(false);
+  const openSettings = useCallback(() => setShowAISettings(true), []);
+  useAISettingsRequest(openSettings);
+  // The plan speaks about the plant when the model was asked, which can be a while ago.
+  const planAsOf = useAIConfigStore((state) =>
+    state.strategic.legacyPriorities.length > 0 ? state.strategic.asOf : undefined
+  );
+  const planStamp = formatPlantStamp(planAsOf);
 
   // Accept and Reject remove the pressed button with the card's pending state.
   // Focus then moves to that card's Inspect button instead of the page body,
@@ -230,24 +237,23 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
   if (embedded) {
     return (
       <>
-        <div className="h-full flex flex-col bg-transparent" data-testid="ai-command-center">
+        <div
+          className="h-full flex flex-col overflow-y-auto overscroll-contain bg-transparent"
+          data-testid="ai-command-center"
+        >
           {/* Compact Header for embedded mode */}
           <div className="p-3 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.06] to-transparent">
-            <div className="flex items-center gap-2 text-cyan-300 mb-2">
-              <span className="rounded-lg border border-cyan-300/25 bg-cyan-400/12 p-1.5">
-                <Brain className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-              </span>
-              <span className="font-bold tracking-[-0.015em] text-sm text-white">{t('title')}</span>
+            <div className="flex flex-wrap items-center gap-2 text-cyan-300 mb-2">
               {/* Fixed width container prevents layout jitter */}
               <span
-                className={`text-xs ml-1 w-16 ${isThinking ? 'motion-safe:animate-pulse' : 'invisible'}`}
+                className={`text-xs ml-1 min-w-16 ${isThinking ? 'motion-safe:animate-pulse' : 'invisible'}`}
               >
                 {t('reviewing')}
               </span>
               {/* AI Settings Button */}
               <button
                 type="button"
-                onClick={() => setShowAISettings(true)}
+                onClick={openSettings}
                 aria-label={t('settingsLabel', { mode: modeLabel })}
                 className="millos-well ml-auto min-h-11 flex items-center gap-1.5 px-2.5 py-1 rounded-xl transition-colors motion-reduce:transition-none hover:border-cyan-300/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
@@ -303,6 +309,9 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 )}
               </div>
             </div>
+            <div className="mt-2 empty:hidden">
+              <ModelFailureLine onOpenSettings={openSettings} />
+            </div>
             {/* Emergency Drill Banner */}
             {emergencyDrillMode && (
               <div className="mt-2 px-2.5 py-1.5 bg-red-500/20 rounded-xl border border-red-400/35 motion-safe:animate-pulse">
@@ -313,7 +322,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               </div>
             )}
             {/* Context: Weather & Shift */}
-            <div className="mt-2 flex items-center justify-between text-xs text-slate-300">
+            <div className="mt-2 flex flex-wrap items-center justify-between text-xs text-slate-300">
               <span className={capitalizeIn(locale)}>
                 {t('weather', { value: weather })} | {t('runWindow', { value: currentShift })}
               </span>
@@ -331,7 +340,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
               // Icon and label on one line in either language: an equal third
               // was too narrow for "Recomendações", which wrapped under its icon.
-              className="millos-well flex gap-1 rounded-xl p-1"
+              className="millos-well flex flex-wrap gap-1 rounded-xl p-1"
             >
               <button
                 type="button"
@@ -341,7 +350,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 aria-controls="ai-command-tabpanel"
                 tabIndex={activeTab === 'decisions' ? 0 : -1}
                 onClick={() => setActiveTab('decisions')}
-                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   activeTab === 'decisions'
                     ? 'border border-cyan-300/35 bg-cyan-500/20 text-cyan-100'
                     : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
@@ -359,7 +368,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 aria-controls="ai-command-tabpanel"
                 tabIndex={activeTab === 'strategic' ? 0 : -1}
                 onClick={() => setActiveTab('strategic')}
-                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   activeTab === 'strategic'
                     ? 'border border-amber-300/35 bg-amber-500/20 text-amber-100'
                     : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
@@ -376,7 +385,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                 aria-controls="ai-command-tabpanel"
                 tabIndex={activeTab === 'advisory' ? 0 : -1}
                 onClick={() => setActiveTab('advisory')}
-                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`min-h-11 inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   activeTab === 'advisory'
                     ? 'border border-cyan-300/35 bg-cyan-500/20 text-cyan-100'
                     : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
@@ -402,7 +411,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
             // Focus lands here when the control a player pressed leaves the panel.
             tabIndex={-1}
             aria-labelledby={`ai-${activeTab}-tab`}
-            className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-48 flex-1 overflow-y-auto overscroll-contain p-3 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {/* Kept mounted while another tab shows, so a tab switch keeps the typed
                 incident, the consent, the key (page memory only) and a request in flight. */}
@@ -410,6 +419,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               hidden={activeTab !== 'advisory'}
               className={activeTab === 'advisory' ? 'space-y-2' : 'hidden'}
             >
+              <p className="text-sm text-slate-200">{t('adviceOnly')}</p>
               <JevAdvisoryPanel
                 // Worded as the bell shows it now, not in the language it was filed in.
                 latestAlert={
@@ -422,6 +432,9 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
               <>
                 {/* The partner's proposals: the floor decisions, each priced (plan 3.0). */}
                 <PartnerProposalCards />
+                {listedDecisions.length > 0 && (
+                  <h3 className="pt-3 text-sm font-semibold text-white">{t('recommendations')}</h3>
+                )}
                 {listedDecisions.map((decision: AIDecision) => {
                   // A card the engine filed reads in the language active now.
                   const text = decisionCardText(decision, locale);
@@ -434,7 +447,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                     <div
                       key={decision.id}
                       className={`millos-card rounded-xl border p-2.5 ${
-                        decision.status === 'completed'
+                        decision.status === 'completed' && decisionAuthor(decision) !== 'model'
                           ? 'border-green-500/20'
                           : decision.status === 'in_progress'
                             ? 'border-blue-500/30'
@@ -449,28 +462,31 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                            <span className="millos-well text-[10px] px-1.5 py-0.5 rounded-md text-slate-200 uppercase">
+                            <span className="millos-well text-xs px-1.5 py-0.5 rounded-md text-slate-200 uppercase">
                               {t('decisionType', { value: decision.type })}
                             </span>
                             <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
+                              className={`text-xs px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
                             >
                               {t('priority', { value: decision.priority })}
                             </span>
+                            <DecisionAuthorTag
+                              decision={decision}
+                              className="text-xs text-slate-200"
+                            />
                             <div className="flex items-center gap-1 ml-auto">
-                              {getDecisionStatusIcon(decision.status, 'xs')}
+                              {decisionAuthor(decision) !== 'model' &&
+                                getDecisionStatusIcon(decision.status, 'xs')}
                             </div>
                           </div>
                           <p className="text-xs text-white font-medium">{text.action}</p>
-                          <p className="text-[11px] text-slate-300 mt-0.5">{text.reasoning}</p>
-                          <div className="flex items-center gap-2 text-[11px] text-green-400 mt-1">
+                          <p className="text-xs text-slate-300 mt-0.5">{text.reasoning}</p>
+                          <div className="flex items-center gap-2 text-xs text-green-400 mt-1">
                             <TrendingUp className="w-3 h-3" aria-hidden="true" />
                             <span>{text.impact}</span>
                           </div>
                           {decision.response && (
-                            <p
-                              className={`mt-1 text-[11px] ${capitalizeIn(locale)} text-slate-300`}
-                            >
+                            <p className={`mt-1 text-xs ${capitalizeIn(locale)} text-slate-300`}>
                               {t('response', { value: decision.response.disposition })}
                             </p>
                           )}
@@ -478,17 +494,17 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                           {decision.status === 'superseded' &&
                           decision.response?.disposition === 'deferred'
                             ? text.outcome && (
-                                <p className="mt-0.5 text-[11px] text-slate-300">{text.outcome}</p>
+                                <p className="mt-0.5 text-xs text-slate-300">{text.outcome}</p>
                               )
                             : text.note && (
-                                <p className="mt-0.5 text-[11px] text-slate-300">{text.note}</p>
+                                <p className="mt-0.5 text-xs text-slate-300">{text.note}</p>
                               )}
                           <div className="mt-2 flex flex-wrap gap-1">
                             <button
                               type="button"
                               id={`ai-inspect-${decision.id}`}
                               onClick={() => setSelectedDecision(decision)}
-                              className="millos-well inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-[11px] text-cyan-200 transition-colors motion-reduce:transition-none hover:border-cyan-300/35 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                              className="millos-well inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs text-cyan-200 transition-colors motion-reduce:transition-none hover:border-cyan-300/35 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                             >
                               <Eye className="h-3 w-3" aria-hidden="true" />
                               {t('inspectEvidence')}
@@ -499,7 +515,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                 data-testid="ai-decision-locate"
                                 aria-label={t('locateMachine', { machine: targetMachineName })}
                                 onClick={() => dispatchFocusMachine(decision.machineId!)}
-                                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-cyan-300/35 bg-cyan-400/12 px-2.5 text-[11px] text-cyan-100 transition-colors motion-reduce:transition-none hover:bg-cyan-400/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-cyan-300/35 bg-cyan-400/12 px-2.5 text-xs text-cyan-100 transition-colors motion-reduce:transition-none hover:bg-cyan-400/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                               >
                                 <MapPin className="h-3 w-3" aria-hidden="true" />
                                 {t('locateButton')}
@@ -513,7 +529,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                     setRefocusDecisionId(decision.id);
                                     applyDecisionEffects(decision, 'accepted');
                                   }}
-                                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 text-[11px] text-emerald-300 transition-colors motion-reduce:transition-none hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 text-xs text-emerald-300 transition-colors motion-reduce:transition-none hover:bg-emerald-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                                 >
                                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                   {t('accept')}
@@ -526,7 +542,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                       setRefocusDecisionId(decision.id);
                                       recordDecisionResponse(decision.id, 'deferred');
                                     }}
-                                    className="inline-flex min-h-11 items-center gap-1 rounded-md bg-amber-500/15 px-2.5 text-[11px] text-amber-300 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                                    className="inline-flex min-h-11 items-center gap-1 rounded-md bg-amber-500/15 px-2.5 text-xs text-amber-300 transition-colors motion-reduce:transition-none hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                                   >
                                     <Clock3 className="h-3 w-3" aria-hidden="true" />
                                     {t('defer')}
@@ -538,7 +554,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                                     setRefocusDecisionId(decision.id);
                                     recordDecisionResponse(decision.id, 'rejected');
                                   }}
-                                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-red-500/15 px-2.5 text-[11px] text-red-300 transition-colors motion-reduce:transition-none hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-red-500/15 px-2.5 text-xs text-red-300 transition-colors motion-reduce:transition-none hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                                 >
                                   <XCircle className="h-3 w-3" aria-hidden="true" />
                                   {t('reject')}
@@ -552,10 +568,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
                   );
                 })}
                 {aiDecisions.length > 15 && (
-                  <p
-                    className="text-center text-[11px] tabular-nums text-slate-300 py-1"
-                    role="status"
-                  >
+                  <p className="text-center text-xs tabular-nums text-slate-300 py-1" role="status">
                     {t('showingDecisions', { count: formatFixed(aiDecisions.length, 0) })}
                   </p>
                 )}
@@ -569,11 +582,17 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
             ) : (
               /* Strategic Tab Content */
               <div className="space-y-3">
-                <VCLDebugPanel />
+                {planStamp && (
+                  <p className="text-xs tabular-nums text-slate-300" data-testid="plan-as-of">
+                    {t('planAsOf', { time: planStamp })}
+                  </p>
+                )}
                 <StrategicPriorityCards />
                 <ActionPlanTimeline />
                 <DecisionHistoryPanel />
                 <VCLDiffPanel />
+                {/* The protocol's own readout: last, under everything about the plant. */}
+                <VCLDebugPanel />
               </div>
             )}
           </div>

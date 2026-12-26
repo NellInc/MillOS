@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
 import {
   keyedText,
   registerAlertCatalog,
@@ -21,6 +22,10 @@ import { useAIConfigStore } from '../../stores/aiConfigStore';
 import { DEFAULT_WEBGPU_MODEL_LABEL } from '../../utils/webgpuClient';
 import { handleRovingKeyDown } from '../../utils/rovingFocus';
 import { jevAdvisoryPanelMessages } from './JevAdvisoryPanel.messages';
+
+// Only the typed incident follows the player across workspaces and layout
+// changes. Reload clears it. Keys, consent and requests stay with the form.
+const useIncidentDraft = create<string>(() => '');
 
 const JEV_PANEL_CATALOG = 'jevAdvisoryPanel';
 registerAlertCatalog(JEV_PANEL_CATALOG, jevAdvisoryPanelMessages);
@@ -51,7 +56,8 @@ export function JevAdvisoryPanel({ latestAlert }: { latestAlert?: string }) {
   const ready = (consented: boolean, key: string) =>
     local || (consented && isAdvisoryKeyValid(provider, key));
   const [apiKey, setApiKey] = useState('');
-  const [text, setText] = useState('');
+  const text = useIncidentDraft();
+  const setText = useIncidentDraft.setState;
   const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<JevAdvice | null>(null);

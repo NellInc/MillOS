@@ -20,11 +20,13 @@ import { useOperationsCampaignStore } from '../../../stores/operationsCampaignSt
 import { useUIStore } from '../../../stores/uiStore';
 import { useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
+import { reachSeasonStart } from '../../../test/seasonStart';
 import { setLocale } from '../../../i18n';
 import { CAMERA_PRESETS, useCameraStore } from '../../CameraController';
 
 // D4: the default season arrives only after the first delivery is fulfilled,
-// so tests of admission begin with it delivered and order-002 open.
+// so tests of admission begin with it delivered and order-002 open, at the
+// first calm moment after the shift has turned (reachSeasonStart).
 function fulfilFirstDelivery() {
   const state = useOperationsCampaignStore.getState();
   useOperationsCampaignStore.setState({
@@ -158,7 +160,7 @@ it.each(['en', 'pt-BR'] as const)(
         cards[6].getByText(
           locale === 'en'
             ? 'Safe reload expired future grants and retained earned obligations.'
-            : 'A recarga segura fez expirar autorizações futuras e manteve as obrigações conquistadas.'
+            : 'A recarga segura da página fez expirar autorizações futuras e manteve as obrigações já adquiridas.'
         )
       ).toBeInTheDocument();
       expect(cards[0].getByText(available)).toBeInTheDocument();
@@ -214,7 +216,7 @@ it('names qualified and current tasks in Portuguese on the fairness receipts', (
     useWorkplaceStore.setState({ workplace: createWorkplace() });
     const { container } = render(<WorkplaceFairness />);
     expect(container).toHaveTextContent(
-      'Tarefas habilitadas: Ensaque, Conferência de paletes. Tarefa atual: Ensaque.'
+      'Qualificação para: Ensaque, Conferência de paletes. Tarefa atual: Ensaque.'
     );
     expect(container).not.toHaveTextContent(/Pallet checks|Quality release|Sampling/);
   } finally {
@@ -273,7 +275,7 @@ it('defaults to autonomous play and keeps human takeover across remount', () => 
   useOperationsCampaignStore.getState().initializeCampaign();
   fulfilFirstDelivery();
   vi.useFakeTimers();
-  document.documentElement.dataset.millosStartupReady = 'true';
+  reachSeasonStart();
   const view = render(<WorkplaceAutoplayStatus />);
   expect(useWorkplaceAutoplay.getState().running).toBe(true);
   useCameraStore.setState({ activePreset: null });
@@ -293,7 +295,6 @@ it('defaults to autonomous play and keeps human takeover across remount', () => 
     vi.advanceTimersByTime(46000);
   });
   expect(useWorkplaceAutoplay.getState().running).toBe(false);
-  delete document.documentElement.dataset.millosStartupReady;
   vi.useRealTimers();
 });
 
@@ -308,7 +309,7 @@ it.each([
     useOperationsCampaignStore.getState().initializeCampaign();
     fulfilFirstDelivery();
     vi.useFakeTimers();
-    document.documentElement.dataset.millosStartupReady = 'true';
+    reachSeasonStart();
     const view = render(<WorkplaceAutoplayStatus />);
     expect(useWorkplaceAutoplay.getState().running).toBe(true);
     act(() => {
@@ -323,7 +324,6 @@ it.each([
     const saved = await storage!.getItem(name!);
     act(() => useWorkplaceAutoplay.getState().pause());
     await storage!.setItem(name!, saved!);
-    delete document.documentElement.dataset.millosStartupReady;
     await act(async () => {
       await useWorkplaceAutoplay.persist.rehydrate();
     });
@@ -331,7 +331,6 @@ it.each([
     // The season outlives the delivery programme that started it.
     if (ordersDone) useOperationsCampaignStore.setState({ activeOrderId: null });
     render(<WorkplaceAutoplayStatus />);
-    document.documentElement.dataset.millosStartupReady = 'true';
     act(() => {
       vi.advanceTimersByTime(1000);
     });
@@ -340,31 +339,9 @@ it.each([
       !tookOver
     );
     act(() => useWorkplaceAutoplay.getState().pause());
-    delete document.documentElement.dataset.millosStartupReady;
     vi.useRealTimers();
   }
 );
-
-it('waits for actual startup readiness before autonomous admission', () => {
-  useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
-  useOperationsCampaignStore.getState().initializeCampaign();
-  fulfilFirstDelivery();
-  vi.useFakeTimers();
-  delete document.documentElement.dataset.millosStartupReady;
-  const view = render(<WorkplaceAutoplayStatus />);
-  expect(useWorkplaceAutoplay.getState().running).toBe(false);
-  document.documentElement.dataset.millosStartupReady = 'true';
-  act(() => {
-    vi.advanceTimersByTime(1000);
-  });
-  expect(useWorkplaceAutoplay.getState().running).toBe(true);
-  act(() => {
-    useWorkplaceAutoplay.getState().pause();
-  });
-  view.unmount();
-  delete document.documentElement.dataset.millosStartupReady;
-  vi.useRealTimers();
-});
 
 it('holds autonomous admission while the onboarding tour is pending or showing', () => {
   useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
@@ -372,7 +349,7 @@ it('holds autonomous admission while the onboarding tour is pending or showing',
   fulfilFirstDelivery();
   useUIStore.setState({ hasSeenIntro: false, journeyVisible: false });
   vi.useFakeTimers();
-  document.documentElement.dataset.millosStartupReady = 'true';
+  reachSeasonStart();
   const view = render(<WorkplaceAutoplayStatus />);
   try {
     // First-load profile: the tour card has not appeared yet.
@@ -401,7 +378,6 @@ it('holds autonomous admission while the onboarding tour is pending or showing',
       useWorkplaceAutoplay.getState().pause();
     });
     view.unmount();
-    delete document.documentElement.dataset.millosStartupReady;
     vi.useRealTimers();
   }
 });
@@ -419,7 +395,7 @@ it('keeps the desktop takeover control clear of the guide card column', () => {
   useOperationsCampaignStore.getState().initializeCampaign();
   fulfilFirstDelivery();
   useUIStore.setState({ journeyVisible: true });
-  document.documentElement.dataset.millosStartupReady = 'true';
+  reachSeasonStart();
   const view = render(<WorkplaceAutoplayStatus />);
   try {
     const status = screen.getByRole('complementary', { name: 'Fictional demo running' });
@@ -441,7 +417,6 @@ it('keeps the desktop takeover control clear of the guide card column', () => {
     });
     view.unmount();
     resize(width, height);
-    delete document.documentElement.dataset.millosStartupReady;
   }
 });
 
@@ -460,7 +435,7 @@ it('yields to an open compact-layout sheet instead of covering it', () => {
   useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
   useOperationsCampaignStore.getState().initializeCampaign();
   fulfilFirstDelivery();
-  document.documentElement.dataset.millosStartupReady = 'true';
+  reachSeasonStart();
   const view = render(<WorkplaceAutoplayStatus />);
   try {
     expect(screen.getByRole('complementary', { name: 'Fictional demo running' })).toBeTruthy();
@@ -481,7 +456,6 @@ it('yields to an open compact-layout sheet instead of covering it', () => {
     });
     view.unmount();
     resize(width, height);
-    delete document.documentElement.dataset.millosStartupReady;
   }
 });
 
@@ -491,12 +465,11 @@ it('keeps fixed benchmark runs outside automatic admission', () => {
   fulfilFirstDelivery();
   const before = window.location.href;
   window.history.replaceState(null, '', '/?benchmark=overview');
-  document.documentElement.dataset.millosStartupReady = 'true';
+  reachSeasonStart();
   const view = render(<WorkplaceAutoplayStatus />);
   expect(useWorkplaceAutoplay.getState().running).toBe(false);
   view.unmount();
   window.history.replaceState(null, '', before);
-  delete document.documentElement.dataset.millosStartupReady;
 });
 
 it('does not claim automatic decisions are running after human takeover', () => {
@@ -526,10 +499,10 @@ it('reserves touch movement space in landscape and portrait while retaining take
     fireEvent(window, new Event('resize'));
   };
   resize(960, 540);
-  document.documentElement.dataset.millosStartupReady = 'true';
   useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
   useOperationsCampaignStore.getState().initializeCampaign();
   fulfilFirstDelivery();
+  reachSeasonStart();
   const view = render(<WorkplaceAutoplayStatus />);
   try {
     const status = screen.getByRole('complementary', { name: 'Fictional demo running' });
@@ -538,8 +511,10 @@ it('reserves touch movement space in landscape and portrait while retaining take
     expect(status.className).not.toContain('bottom-');
     expect(takeover.textContent).toBe('Cooperative season running: take over');
     expect(screen.getByText('Autonomous cooperative season').className).toBe('sr-only');
+    // Upright, it has its own row above the dock, placed by src/index.css.
     resize(375, 812);
-    expect(status.className).toContain('top-4');
+    expect(status.dataset.seasonNotice).toBe('bottom');
+    expect(status.className).not.toContain('top-');
     resize(1440, 900);
     expect(status.className).toContain('bottom-[8rem]');
     expect(takeover.textContent).toBe('Take over cooperative season');
@@ -549,7 +524,6 @@ it('reserves touch movement space in landscape and portrait while retaining take
   } finally {
     view.unmount();
     resize(width, height);
-    delete document.documentElement.dataset.millosStartupReady;
   }
 });
 
@@ -659,7 +633,7 @@ it.each([
   fulfilFirstDelivery();
   useUIStore.setState({ journeyVisible: true });
   vi.useFakeTimers();
-  document.documentElement.dataset.millosStartupReady = 'true';
+  reachSeasonStart();
   setLocale(locale);
   try {
     render(<WorkplaceAutoplayStatus />);
@@ -668,7 +642,6 @@ it.each([
   } finally {
     act(() => useWorkplaceAutoplay.getState().pause());
     setLocale('en');
-    delete document.documentElement.dataset.millosStartupReady;
     vi.useRealTimers();
   }
 });

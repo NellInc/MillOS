@@ -77,6 +77,7 @@ import {
   useForkliftDriveStore,
 } from '../stores/forkliftDriveStore';
 import { forkliftCargoStation, resetForkliftCargoStations } from '../stores/forkliftCargoStore';
+import { useHandDeliveries } from '../stores/handDelivery';
 import { useTruckScheduleStore } from '../stores/truckScheduleStore';
 import { FORKLIFT_PALLET_REACH_METRES } from './models/ForkliftModel';
 import { FORKLIFT_INSERT_METRES } from '../simulation/vehicles/forkliftWork';
@@ -201,6 +202,61 @@ function runOperation(participant: Participant): { frames: number; largestStep: 
 // the existing pick, and the drop at the store completes the trip, moving one
 // station pallet through the real stores.
 describe('a driver works a pallet trip', () => {
+  it('sounds each direction of manual travel once and releases on pause, end stop and exit', () => {
+    vi.spyOn(audioManager, 'initialized', 'get').mockReturnValue(true);
+    vi.spyOn(audioManager, 'startForkliftEngine').mockImplementation(() => undefined);
+    const lift = vi.spyOn(audioManager, 'playHydraulicLift').mockImplementation(() => undefined);
+    const lower = vi.spyOn(audioManager, 'playHydraulicLower').mockImplementation(() => undefined);
+    const stop = vi.spyOn(audioManager, 'stopHydraulic');
+    mountDriving();
+    manualForkliftInput.lift = 1;
+    runFrames(10);
+    expect(lift).toHaveBeenCalledExactlyOnceWith('forklift-2', expect.any(Number));
+    useGameSimulationStore.setState({ gameSpeed: 0 });
+    runFrames(3);
+    expect(stop).toHaveBeenCalledExactlyOnceWith('forklift-2');
+    useGameSimulationStore.setState({ gameSpeed: STANDARD_GAME_SPEED });
+    runFrames(3);
+    expect(lift).toHaveBeenCalledTimes(2);
+    manualForkliftInput.lift = -1;
+    runFrames(90);
+    expect(lower).toHaveBeenCalledExactlyOnceWith('forklift-2', expect.any(Number));
+    expect(stop).toHaveBeenCalledTimes(2);
+    manualForkliftInput.lift = 1;
+    runFrames(2);
+    useForkliftDriveStore.getState().exit();
+    runFrames(2);
+    expect(stop).toHaveBeenCalledTimes(3);
+  });
+
+  it('knocks once each time a pallet changes hands, never on refused work', () => {
+    vi.spyOn(audioManager, 'initialized', 'get').mockReturnValue(true);
+    vi.spyOn(audioManager, 'startForkliftEngine').mockImplementation(() => undefined);
+    const participant = mountDriving();
+    const contacts: boolean[] = [];
+    vi.spyOn(audioManager, 'playPalletContact').mockImplementation((id, pickingUp) => {
+      if (id !== 'forklift-2') return;
+      expect(participant.capture().hasCargoRef).toBe(pickingUp);
+      contacts.push(pickingUp);
+    });
+    runFrames(150);
+    standAt(participant, workStart('pickup'));
+    useForkliftDriveStore.getState().requestWork();
+    runFrames(1);
+    expect(useForkliftDriveStore.getState().workRefusal).toBe('forksLow');
+    expect(contacts).toEqual([]);
+    manualForkliftInput.lift = 1;
+    runFrames(90);
+    manualForkliftInput.lift = 0;
+    useForkliftDriveStore.getState().requestWork();
+    runOperation(participant);
+    expect(contacts).toEqual([true]);
+    standAt(participant, workStart('dropoff'));
+    useForkliftDriveStore.getState().requestWork();
+    runOperation(participant);
+    expect(contacts).toEqual([true, false]);
+  });
+
   it('picks the pallet off the receiving deck and sets it down at the packing-line store', () => {
     const participant = mountDriving();
     // The trailer puts its pallet out on the deck tail while the driver waits.
@@ -242,6 +298,7 @@ describe('a driver works a pallet trip', () => {
     expect(useForkliftDriveStore.getState().drivenId).toBe('forklift-2');
 
     // At the store, the drop completes the trip, counted as the trip it replaces.
+    const byHand = useHandDeliveries.getState().count;
     const recordVehicle = vi.spyOn(useLogisticsLayoutStore.getState(), 'recordVehicle');
     standAt(participant, workStart('dropoff'));
     expect(useForkliftDriveStore.getState().workOffer).toBe('dropoff');
@@ -253,6 +310,28 @@ describe('a driver works a pallet trip', () => {
     expect(participant.capture().hasCargoRef).toBe(false);
     expect(store.station.present).toBe(true);
     expect(recordVehicle).toHaveBeenCalledWith('receiving', 0, true);
+    // A pallet delivered by hand, once (GP4).
+    expect(useHandDeliveries.getState().count).toBe(byHand + 1);
+  });
+
+  it('counts no hand delivery when the driver steps down and the autopilot sets it down', () => {
+    const participant = mountDriving();
+    runFrames(150);
+    standAt(participant, workStart('pickup'));
+    manualForkliftInput.lift = 1;
+    runFrames(90);
+    manualForkliftInput.lift = 0;
+    useForkliftDriveStore.getState().requestWork();
+    runOperation(participant);
+    standAt(participant, workStart('dropoff'));
+    const byHand = useHandDeliveries.getState().count;
+    expect(useForkliftDriveStore.getState().requestWork()).toBe(true);
+    runFrames(5);
+    useForkliftDriveStore.getState().exit();
+    for (let i = 0; i < 1200 && participant.capture().hasCargoRef; i++) runFrames(1);
+    expect(participant.capture().hasCargoRef).toBe(false);
+    expect(forkliftCargoStation('forklift-2', 'dropoff')!.station.present).toBe(true);
+    expect(useHandDeliveries.getState().count).toBe(byHand);
   });
 
   it('offers nothing away from a station, so the activation steps the driver down', () => {

@@ -1,9 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setLocale } from '../../../i18n';
+import { createTranslator, setLocale } from '../../../i18n';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
 import { useQCLabStore } from '../../../stores/qcLabStore';
+import { qcLabStoreMessages } from '../../../stores/qcLabStore.messages';
+import { orderTrailMessages } from './OrderTrail.messages';
 import { BatchGenealogySection } from './OverviewPanel';
+import { overviewPanelMessages } from './OverviewPanel.messages';
 
 /**
  * Batch Genealogy printed each batch's disposition reason as the text stored
@@ -63,7 +66,7 @@ describe('Batch Genealogy reasons across a language switch', () => {
     act(() => setLocale('pt-BR'));
     expect(
       row('batch-a').getByText(
-        'contamination-00001: Retenção de qualidade direcionada aplicada manualmente'
+        'contamination-00001: Retenção de qualidade aplicada manualmente ao lote'
       )
     ).toBeInTheDocument();
   });
@@ -90,6 +93,40 @@ describe('Batch Genealogy reasons across a language switch', () => {
     act(() => setLocale('pt-BR'));
     expect(row('batch-b').getByText(`Teste ${result.id}: A`)).toBeInTheDocument();
     expect(row('batch-a').getByText(`Material recolhido conforme ${alertId}`)).toBeInTheDocument();
+  });
+
+  it('says a failed test in words in Portuguese, never the raw FAIL', () => {
+    const qc = useQCLabStore.getState();
+    qc.startQCTest('packer-0', { batchId: 'batch-b' });
+    const result = qc.completeQCTest({
+      machineId: 'packer-0',
+      batchId: 'batch-b',
+      grade: 'FAIL',
+      moistureContent: 18,
+      proteinLevel: 12,
+      ashContent: 0.5,
+      particleSize: 150,
+      passed: false,
+    });
+    render(<BatchGenealogySection />);
+    expect(row('batch-b').getByText(`Test ${result.id}: FAIL`)).toBeInTheDocument();
+    act(() => setLocale('pt-BR'));
+    expect(row('batch-b').getByText(`Teste ${result.id}: Reprovado`)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\bFAIL\b/);
+
+    const grade = 'FAIL';
+    const lab = createTranslator(qcLabStoreMessages, 'pt-BR');
+    expect(lab('auditNoteHeld', { grade })).toBe('Reprovado: material retido para investigação.');
+    expect(lab('auditNoteHeld', { grade: 'C' })).toBe(
+      'Classe C: material retido para investigação.'
+    );
+    expect(lab('retestReason', { id: 'qc-2', grade })).toBe('Reteste qc-2: Reprovado');
+    const overview = createTranslator(overviewPanelMessages, 'pt-BR');
+    expect(overview('labGrade', { grade })).toBe('Reprovado');
+    expect(overview('labGrade', { grade: 'B' })).toBe('Classe B');
+    const trail = createTranslator(orderTrailMessages, 'pt-BR');
+    expect(trail('lab', { id: 'qc-2', grade })).toBe('Laboratório qc-2 · Reprovado');
+    expect(createTranslator(overviewPanelMessages, 'en')('labGrade', { grade })).toBe('Grade FAIL');
   });
 
   it('renders the dispatch and inherited reasons the material ledger writes', () => {

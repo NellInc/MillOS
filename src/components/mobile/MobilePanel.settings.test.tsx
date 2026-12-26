@@ -122,3 +122,15 @@ it('gives the settings sheet the tall height and a single padding', () => {
   expect(panelRoot).toHaveClass('p-4');
   expect(panelRoot?.parentElement).not.toHaveClass('p-4');
 });
+
+// The side panel's footer, where a player on a computer finds this, is not on a phone.
+it('lets a phone player send a note from the compact sheet, and come back to it', () => {
+  const onClose = vi.fn();
+  render(<MobilePanel isVisible content="settings" onClose={onClose} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Send a note' }));
+  const dialog = screen.getByRole('dialog', { name: 'Send a note' });
+  expect(within(dialog).getByRole('textbox', { name: 'Your note' })).toHaveFocus();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Send a note' })).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+});

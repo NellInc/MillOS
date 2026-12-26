@@ -1,8 +1,21 @@
+import { onPlantRollback } from '../systems/plantStep';
+
 /** In-memory, component-owned continuation state for the synthetic replay lab. */
 interface ReplayParticipant<T> {
   capture: () => T;
   restore: (state: T) => void;
 }
+/**
+ * What a scene part hands over is data all the way down: a function anywhere in
+ * it cannot be copied, and the copy failing means no save is written at all. The
+ * flour laboratory's bench once stopped every save that way.
+ * Working if a part that hands over a function does not compile.
+ */
+type SavedData<T> = T extends (...args: never[]) => unknown
+  ? never
+  : T extends object
+    ? { [K in keyof T]: SavedData<T[K]> }
+    : T;
 const participants = new Map<string, ReplayParticipant<unknown>>();
 export const REQUIRED_REPLAY_PARTICIPANTS = [
   'trucks',
@@ -14,7 +27,10 @@ export const REQUIRED_REPLAY_PARTICIPANTS = [
   'app-controls',
 ] as const;
 
-export function registerReplayParticipant<T>(id: string, participant: ReplayParticipant<T>) {
+export function registerReplayParticipant<T>(
+  id: string,
+  participant: ReplayParticipant<T> & { capture: () => NoInfer<SavedData<T>> }
+) {
   const owner = participant as ReplayParticipant<unknown>;
   participants.set(id, owner);
   return () => {
@@ -82,8 +98,13 @@ export function notifyReplayRecordChanged(): void {
   });
 }
 export function advanceReplayClock(milliseconds: number) {
-  if (clock && Number.isFinite(milliseconds) && milliseconds > 0)
+  if (clock && Number.isFinite(milliseconds) && milliseconds > 0) {
+    const previous = { ...clock };
+    onPlantRollback(() => {
+      clock = previous;
+    });
     clock.milliseconds += milliseconds;
+  }
 }
 export const workplaceSimulationNow = () => (clock ? clock.epoch + clock.milliseconds : Date.now());
 export function workplaceSimulationRandom() {

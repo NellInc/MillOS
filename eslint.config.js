@@ -43,6 +43,17 @@ const MILLOS_SYNTAX_RULES = [
     message:
       'Allocation inside useFrame runs every frame and feeds the GC. Hoist a module-level reusable instance.',
   },
+  {
+    selector:
+      ':matches(Literal[value=/text-\\[[0-9.]+px\\]/], TemplateElement[value.raw=/text-\\[[0-9.]+px\\]/])',
+    message:
+      'Text sized in px ignores the interface scale (Settings). Write it in rem: text-[0.6875rem] is 11 px at 100%.',
+  },
+  {
+    selector:
+      ':matches(Literal[value=/text-\\[0?\\.(?:[0-5][0-9]*|6(?:[0-7][0-9]*)?)rem\\]/], TemplateElement[value.raw=/text-\\[0?\\.(?:[0-5][0-9]*|6(?:[0-7][0-9]*)?)rem\\]/])',
+    message: 'Interface text is never under 11 px at 100%: text-[0.6875rem] is the smallest.',
+  },
 ];
 
 const NO_EMOJI_RULES = [

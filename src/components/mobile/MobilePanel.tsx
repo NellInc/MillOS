@@ -28,8 +28,11 @@ import {
   Truck,
   ScrollText,
   Info,
+  MessageSquare,
 } from 'lucide-react';
 import { AboutModal } from '../AboutModal';
+import { NoteDialog } from '../feedback/NoteDialog';
+import { noteDialogMessages } from '../feedback/NoteDialog.messages';
 import { handleRovingKeyDown } from '../../utils/rovingFocus';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { ChroniclePanel } from '../chronicle/ChroniclePanel';
@@ -50,8 +53,12 @@ import { openProgramme } from '../../stores/programmeCommitment';
 import { usePartnerProposalStore } from '../../stores/partnerProposalStore';
 import { SafetyPanel } from '../ui-new/panels/SafetyPanel';
 import { SettingsPanel } from '../ui-new/panels/SettingsPanel';
+import { MODAL_SELECTOR } from '../ui/useModalDialogOpen';
 import { JevAdvisoryPanel } from '../ui/JevAdvisoryPanel';
 import { OnDeviceOperatorRecord } from '../ui/OnDeviceOperatorRecord';
+import { DecisionAuthorTag } from '../ui/DecisionAuthorTag';
+import { ModelFailureLine } from '../ui/ModelFailureLine';
+import { useAISettingsRequest } from '../aiSettingsRoute';
 import { WorkplaceLab } from '../ui-new/widgets/WorkplaceLab';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
@@ -63,6 +70,7 @@ import {
   type Translator,
 } from '../../i18n';
 import { mobilePanelMessages } from './MobilePanel.messages';
+import { useAnswerInView } from './useAnswerInView';
 import { aiCommandCenterMessages } from '../AICommandCenter.messages';
 import { AISettingsModal } from '../AISettingsModal';
 import { PartnerProposalCards } from '../PartnerProposalCards';
@@ -73,6 +81,7 @@ import { useRunningThroughput } from '../../hooks/useRunningThroughput';
 import { paceMessages } from '../../simulation/pace.messages';
 
 import { OperationsPlayCard, PaceHoldNote, ShiftDebrief } from '../ui-new/onboarding/PlayableShift';
+import { PlayRhythmChoices } from '../ui-new/hud/PlayRhythmChoices';
 import {
   BatchGenealogySection,
   EnergyTariffSection,
@@ -122,7 +131,7 @@ const reducedPanelVariants = {
 
 // Get icon for panel header
 const getPanelIcon = (mode: DockMode) => {
-  const iconClass = 'w-5 h-5';
+  const iconClass = 'w-5 h-5 shrink-0';
   switch (mode) {
     case 'production':
     case 'overview':
@@ -349,12 +358,12 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             <span className="text-lg font-mono tabular-nums font-bold text-white">
               {formatClockMinute(clockMinute)}
             </span>
-            <span className={`text-[10px] text-slate-300 ${capitalizeIn(locale)}`}>
+            <span className={`text-[0.6875rem] text-slate-300 ${capitalizeIn(locale)}`}>
               {formatShift(currentShift, t)}
             </span>
           </div>
           <span
-            className={`text-[10px] font-bold ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
+            className={`text-[0.6875rem] font-bold ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
           >
             {gameSpeed === 0 ? t('paused') : formatPaceRatio(gameSpeed)}
           </span>
@@ -378,7 +387,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
               }}
               aria-label={pace(`pace${value}`)}
               aria-pressed={chosenPace === value}
-              className={`flex-1 min-w-0 min-h-11 py-1.5 rounded text-[10px] font-bold flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`flex-1 min-w-0 min-h-11 py-1.5 rounded text-[0.6875rem] font-bold flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 chosenPace === value ? 'bg-orange-700 text-white' : 'bg-slate-700 text-white/70'
               }`}
             >
@@ -393,11 +402,12 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             </button>
           ))}
         </div>
+        <PlayRhythmChoices onRefused={() => setPaceRefusal((count) => count + 1)} />
         <PaceHoldNote refusal={paceRefusal} />
       </div>
 
-      {/* Production Metrics - 2x2 grid. At the 10 px label floor, four to a
-          row leaves 64.5 px at 390 px and 'THROUGHPUT' needs 70.6 px; from
+      {/* Production Metrics - 2x2 grid. At the 11 px label floor, four to a
+          row leaves 64.5 px at 390 px and 'THROUGHPUT' needs 77.7 px; from
           640 px four fit at 127 px each. */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         <MiniMetric
@@ -430,7 +440,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
 
       {/* Machine Status */}
       <div className="bg-slate-800/50 rounded-lg p-2">
-        <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1.5">
+        <div className="text-[0.6875rem] text-slate-300 uppercase tracking-wider mb-1.5">
           {t('machines')}
         </div>
         <div className="grid grid-cols-4 gap-1">
@@ -445,7 +455,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
       <div className="grid grid-cols-2 gap-2">
         {programme && (
           <div className="bg-slate-800/50 rounded-lg p-2">
-            <div className="flex justify-between text-[10px] mb-1">
+            <div className="flex justify-between text-[0.6875rem] mb-1">
               <span className="text-slate-300">{t('programme')}</span>
               {/* One decimal, rounded down, as the desktop Overview: a
                   programme one kilogram short never reads 100%. */}
@@ -461,7 +471,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
                 }}
               />
             </div>
-            <div className="text-[10px] tabular-nums text-slate-300 mt-1">
+            <div className="text-[0.6875rem] tabular-nums text-slate-300 mt-1">
               {t('programmeTonnes', {
                 shipped: formatFixed(programme.shippedT, 1),
                 committed: formatFixed(programme.committedT, 1),
@@ -473,7 +483,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
         {/* Safety Score: the whole row when no programme is open */}
         <div className={`bg-slate-800/50 rounded-lg p-2 ${programme ? '' : 'col-span-2'}`}>
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-slate-300">{t('safety')}</span>
+            <span className="text-[0.6875rem] text-slate-300">{t('safety')}</span>
             <span
               className={`text-sm font-bold font-mono tabular-nums ${
                 safetyScore > 90
@@ -486,7 +496,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
               {formatFixed(safetyScore, 0)}%
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-1 text-[10px]">
+          <div className="grid grid-cols-2 gap-1 text-[0.6875rem]">
             <div className="text-slate-300">
               {t('safetyStops')}{' '}
               <span className="text-slate-300">
@@ -506,10 +516,10 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
       {/* Total Production */}
       <div className="rounded-lg border border-cyan-500/20 bg-cyan-950/20 p-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+          <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-cyan-300">
             {t('operationsCampaign')}
           </span>
-          <span className="font-mono text-[10px] text-slate-300">
+          <span className="font-mono text-[0.6875rem] text-slate-300">
             {t('ordersProgress', {
               done: formatFixed(
                 campaignOrders.filter((order) => order.status === 'fulfilled').length,
@@ -519,7 +529,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             })}
           </span>
         </div>
-        <div className="mt-1 grid grid-cols-2 gap-2 text-[10px]">
+        <div className="mt-1 grid grid-cols-2 gap-2 text-[0.6875rem]">
           <div className="text-slate-300">
             {t('activeIncidents')}{' '}
             <span className="font-semibold text-amber-300">
@@ -536,7 +546,7 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
             </span>
           </div>
         </div>
-        <div className="mt-1.5 rounded bg-slate-950/35 p-1.5 text-[10px]">
+        <div className="mt-1.5 rounded bg-slate-950/35 p-1.5 text-[0.6875rem]">
           <div className="flex items-center justify-between gap-2">
             <span className={`${capitalizeIn(locale)} text-cyan-200`}>
               {formatStage(campaignExecution.stage, t)}
@@ -558,14 +568,14 @@ const OverviewContent: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
           </div>
         </div>
         {leadConstraint && (
-          <p className="mt-1.5 text-[10px] text-amber-100">
+          <p className="mt-1.5 text-[0.6875rem] text-amber-100">
             {leadConstraint.label}: {leadConstraint.detail}
           </p>
         )}
       </div>
 
       <div className="text-center py-2 bg-gradient-to-r from-cyan-900/20 to-blue-900/20 rounded-lg border border-cyan-500/20">
-        <div className="text-[10px] text-slate-300">{t('totalBags')}</div>
+        <div className="text-[0.6875rem] text-slate-300">{t('totalBags')}</div>
         <div className="text-xl font-bold font-mono tabular-nums text-cyan-400">
           {formatGrouped(totalBagsProduced)}
         </div>
@@ -598,7 +608,9 @@ const MiniMetric: React.FC<{
         {icon}
       </div>
       <div className={`text-sm font-bold font-mono tabular-nums ${colorClass}`}>{value}</div>
-      <div className="break-words text-[10px] leading-tight text-slate-300 uppercase">{label}</div>
+      <div className="break-words text-[0.6875rem] leading-tight text-slate-300 uppercase">
+        {label}
+      </div>
     </div>
   );
 };
@@ -622,7 +634,7 @@ const MachineStatusBadge: React.FC<{ label: string; count: number; color: string
   return (
     <div className={`${badgeColor} rounded py-1 text-center`}>
       <div className="text-sm font-bold tabular-nums">{formatFixed(count, 0)}</div>
-      <div className="break-words text-[10px] leading-tight uppercase">{label}</div>
+      <div className="break-words text-[0.6875rem] leading-tight uppercase">{label}</div>
     </div>
   );
 };
@@ -632,7 +644,9 @@ const MachineStatusBadge: React.FC<{ label: string; count: number; color: string
 // language, the tour, simulation resets, graphics, motion, sound and captions.
 const SettingsContent: React.FC = () => {
   const t = useT(mobilePanelMessages);
+  const tNote = useT(noteDialogMessages);
   const [showAbout, setShowAbout] = React.useState(false);
+  const [showNote, setShowNote] = React.useState(false);
   const productionSpeed = useProductionStore((s) => s.productionSpeed);
   const setProductionSpeed = useProductionStore((s) => s.setProductionSpeed);
   const showZones = useUIStore((s) => s.showZones);
@@ -663,7 +677,7 @@ const SettingsContent: React.FC = () => {
       />
       {/* The side panel's footer, About's only door, is not shown on a phone:
           the disclaimer and the PA voice's licence credit were out of reach. */}
-      <div className="px-4 pb-4">
+      <div className="space-y-2 px-4 pb-4">
         <button
           type="button"
           onClick={() => setShowAbout(true)}
@@ -672,6 +686,14 @@ const SettingsContent: React.FC = () => {
           <Info className="h-4 w-4" aria-hidden="true" />
           {t('aboutMillOS')}
         </button>
+        <button
+          type="button"
+          onClick={() => setShowNote(true)}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 text-sm text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          <MessageSquare className="h-4 w-4" aria-hidden="true" />
+          {tNote('sendNote')}
+        </button>
       </div>
       {/* At the body: inside the sheet (a transformed, scrolling box) the
           modal's fixed centring was the sheet's, and it was clipped by it. */}
@@ -679,6 +701,7 @@ const SettingsContent: React.FC = () => {
         <AboutModal isOpen={showAbout} onClose={() => setShowAbout(false)} theme="dark" />,
         document.body
       )}
+      <NoteDialog isOpen={showNote} onClose={() => setShowNote(false)} />
     </>
   );
 };
@@ -696,6 +719,8 @@ const AIContent: React.FC = () => {
   const latestAlert = useUIStore((s) => s.alerts[0]);
   const [activeTab, setActiveTab] = React.useState<'decisions' | 'advisory'>('decisions');
   const [showAISettings, setShowAISettings] = React.useState(false);
+  const openSettings = React.useCallback(() => setShowAISettings(true), []);
+  useAISettingsRequest(openSettings);
   // Five rows fit the sheet, so cards still waiting for an answer come first
   // (a returned deferral ahead of the rest, as on the desktop): newer settled
   // cards must not push an unanswered one out of reach.
@@ -779,7 +804,7 @@ const AIContent: React.FC = () => {
           role="tablist"
           aria-label={t('aiViews')}
           onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
-          className="flex flex-1 gap-2"
+          className="flex flex-1 flex-wrap gap-2"
         >
           {(['decisions', 'advisory'] as const).map((tab) => (
             <button
@@ -791,7 +816,7 @@ const AIContent: React.FC = () => {
               aria-controls="mobile-ai-tabpanel"
               tabIndex={activeTab === tab ? 0 : -1}
               onClick={() => setActiveTab(tab)}
-              className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 flex-1 rounded-lg px-2 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 activeTab === tab ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-800 text-slate-300'
               }`}
             >
@@ -801,13 +826,14 @@ const AIContent: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={() => setShowAISettings(true)}
+          onClick={openSettings}
           aria-label={t('aiSettings')}
           className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
+      <ModelFailureLine onOpenSettings={openSettings} />
       <div
         id="mobile-ai-tabpanel"
         role="tabpanel"
@@ -854,21 +880,25 @@ const AIContent: React.FC = () => {
                       tabIndex={-1}
                       className="bg-slate-800/50 rounded-lg p-2 flex items-start gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
-                      {getStatusIcon(decision.status)}
+                      {!decision.id.startsWith('strategic-') && getStatusIcon(decision.status)}
                       <div className="flex-1 min-w-0">
                         {/* Whole, wrapped: cut with an ellipsis, a card could
                             not be judged before answering it. The impact line
                             says what accepting does, as the desktop card does. */}
                         <div className="text-xs text-white break-words">{text.action}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-300 break-words">
+                        <div className="mt-0.5 text-[0.6875rem] text-slate-300 break-words">
                           {text.reasoning}
                         </div>
-                        <div className="mt-1 flex items-start gap-1 text-[11px] text-green-400">
+                        <div className="mt-1 flex items-start gap-1 text-[0.6875rem] text-green-400">
                           <TrendingUp className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="break-words">{text.impact}</span>
                         </div>
+                        <DecisionAuthorTag
+                          decision={decision}
+                          className="mt-1 text-[0.6875rem] text-slate-300"
+                        />
                         {decision.status === 'pending' && text.note && (
-                          <div className="mt-0.5 text-[10px] text-slate-300">{text.note}</div>
+                          <div className="mt-0.5 text-[0.6875rem] text-slate-300">{text.note}</div>
                         )}
                         {decision.status === 'pending' && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -941,11 +971,11 @@ const MetricCard: React.FC<{
   <div className="bg-slate-800/50 rounded-lg p-2">
     <div className="flex items-center gap-1 text-slate-300 mb-1">
       {icon}
-      <span className="text-[10px]">{label}</span>
+      <span className="text-[0.6875rem]">{label}</span>
     </div>
-    <div className="text-lg font-bold tabular-nums text-white">
+    <div className="flex flex-wrap items-baseline gap-x-1 text-lg font-bold tabular-nums text-white">
       {value}
-      <span className="text-xs text-slate-300 ml-1">{unit}</span>
+      <span className="text-xs text-slate-300">{unit}</span>
     </div>
   </div>
 );
@@ -1014,7 +1044,7 @@ const SCADAContent: React.FC = () => {
         />
       </div>
       <div className="millos-card rounded-xl border-cyan-300/25 p-2.5">
-        <div className="flex items-center justify-between text-[10px]">
+        <div className="flex items-center justify-between text-[0.6875rem]">
           <span className="uppercase text-slate-300">{t('executionRoute')}</span>
           <span className={`${capitalizeIn(locale)} text-cyan-200`}>
             {formatStage(campaignExecution.stage, t)}
@@ -1030,7 +1060,7 @@ const SCADAContent: React.FC = () => {
               : t('noProduct'),
           })}
         </div>
-        <div className="mt-1 text-[10px] text-slate-300">
+        <div className="mt-1 text-[0.6875rem] text-slate-300">
           {t('qcStatus', {
             released: Boolean(campaignExecution.qualityReleased),
             kg: formatGrouped(Math.round(campaignExecution.releasedFinishedKg)),
@@ -1072,13 +1102,13 @@ const ManagementContent: React.FC = () => {
           <div className="text-sm font-bold tabular-nums text-emerald-300">
             {formatFixed(activeAssets, 0)}
           </div>
-          <div className="text-[10px] text-slate-300">{t('activeAssets')}</div>
+          <div className="text-[0.6875rem] text-slate-300">{t('activeAssets')}</div>
         </div>
         <div className="millos-well rounded-xl p-2.5 text-center">
           <div className="text-sm font-bold tabular-nums text-cyan-300">
             {formatGrouped(Math.round(shownThroughput))}
           </div>
-          <div className="text-[10px] text-slate-300">{t('bagsPerHour')}</div>
+          <div className="text-[0.6875rem] text-slate-300">{t('bagsPerHour')}</div>
         </div>
         <div className="millos-well rounded-xl p-2.5 text-center">
           <div
@@ -1090,7 +1120,7 @@ const ManagementContent: React.FC = () => {
           >
             {formatFixed(openIncidents, 0)}
           </div>
-          <div className="text-[10px] text-slate-300">{t('openIncidents')}</div>
+          <div className="text-[0.6875rem] text-slate-300">{t('openIncidents')}</div>
         </div>
       </div>
     </div>
@@ -1119,10 +1149,10 @@ const getPanelContent = (mode: DockMode | null, onClose?: () => void) => {
   }
 };
 
-// Phones play landscape only, where the old 33vh of the SCADA sheet was about
-// 129 px with the header, and the AI sheet's bare 70vh overshot 100dvh past
-// the 100 px bottom offset, so every sheet takes the capped tall height.
-// Working if SCADA and AI read in full on an 844x390 phone.
+// On a landscape phone the old 33vh of the SCADA sheet was about 129 px with
+// the header, and the AI sheet's bare 70vh overshot 100dvh past the 100 px
+// bottom offset, so every sheet takes the capped tall height, upright too.
+// Working if SCADA and AI read in full on an 844x390 and a 390x844 phone.
 const SHEET_MAX_HEIGHT = 'min(70dvh, calc(100dvh - 116px - env(safe-area-inset-bottom)))';
 // Sheets that carry a whole desktop panel pad themselves, so the sheet adds no
 // second p-4 around them. Working if Settings and Chronicle have one padding.
@@ -1136,6 +1166,14 @@ const SELF_PADDED_SHEETS: ReadonlySet<DockMode> = new Set<DockMode>([
  * Mobile panel component - a bottom sheet capped by SHEET_MAX_HEIGHT
  * Shows simplified versions of sidebar content
  */
+const SHEET_KEYS: Readonly<Record<string, DockMode>> = {
+  i: 'ai',
+  o: 'scada',
+  n: 'overview',
+  l: 'safety',
+  m: 'chronicle',
+};
+
 export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, onClose }) => {
   // Close world inspection on hide, before the panel's exit animation unmounts.
   // Working if no cutaway survives behind a closed compact panel.
@@ -1145,6 +1183,8 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
   React.useEffect(() => closePanelLessons, []);
   const panelRef = React.useRef<HTMLElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  useAnswerInView(bodyRef, isVisible && content !== null);
   const reducedMotion = useReducedMotion();
   const t = useT(mobilePanelMessages);
 
@@ -1169,7 +1209,18 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
         e.defaultPrevented ||
         e.isComposing ||
         e.keyCode === 229 ||
-        (eventDialog && eventDialog !== panelRef.current)
+        (eventDialog && eventDialog !== panelRef.current) ||
+        document.querySelectorAll(MODAL_SELECTOR).length > 1
+      )
+        return;
+      // Keep Tab trapped even inside an editor. Text, IME and child dialogs
+      // own their other keys. Only sheet navigation is allowed through here.
+      if (
+        e.key !== 'Tab' &&
+        e.target instanceof Element &&
+        e.target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-owns-keys]'
+        )
       )
         return;
       if (e.key === 'Escape') {
@@ -1177,7 +1228,16 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
         onClose();
         return;
       }
-      if (e.key !== 'Tab' || !panelRef.current) return;
+      if (e.key !== 'Tab') {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+        const key = e.key.toLowerCase();
+        if (!Object.hasOwn(SHEET_KEYS, key)) return;
+        e.preventDefault();
+        if (content === SHEET_KEYS[key]) onClose();
+        else useMobileControlStore.getState().openMobilePanel(SHEET_KEYS[key]);
+        return;
+      }
+      if (!panelRef.current) return;
 
       const focusable = Array.from(
         panelRef.current.querySelectorAll<HTMLElement>(
@@ -1264,11 +1324,11 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
             aria-modal="true"
           >
             <div
-              className={`flex flex-col max-h-[min(70dvh,calc(100dvh-116px-env(safe-area-inset-bottom)))] millos-glass millos-glass-thick rounded-2xl overflow-hidden`}
+              className={`flex flex-col max-h-[min(70dvh,calc(100dvh-116px-env(safe-area-inset-bottom)))] millos-glass millos-glass-thick rounded-2xl overflow-clip`}
             >
               {/* Header */}
               <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-cyan-200/15 bg-gradient-to-r from-cyan-400/[0.06] to-transparent">
-                <div className="flex items-center gap-2 text-white">
+                <div className="flex min-w-0 items-center gap-2 text-white">
                   {getPanelIcon(content)}
                   <span className="font-semibold tracking-[-0.015em]">
                     {getPanelTitle(content, t)}
@@ -1285,9 +1345,11 @@ export const MobilePanel: React.FC<MobilePanelProps> = ({ isVisible, content, on
                 </button>
               </div>
 
-              {/* Content */}
+              {/* Content. `relative` keeps its screen-reader-only texts inside it; placed
+                  by the sheet, they let a jump scroll the header away. */}
               <div
-                className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${SELF_PADDED_SHEETS.has(content) ? '' : 'p-4'}`}
+                ref={bodyRef}
+                className={`relative flex-1 min-h-0 overflow-y-auto overscroll-contain ${SELF_PADDED_SHEETS.has(content) ? '' : 'p-4'}`}
               >
                 {getPanelContent(content, onClose)}
               </div>

@@ -79,12 +79,18 @@ describe('the result line on the desktop HUD', () => {
   });
 });
 
-describe('the result line on the phone', () => {
-  // Under the bell it sat behind the music player (top 4rem, z-40).
-  it('sits below the music player', () => {
+// Fixed places of its own put it under the player, then under a stop's guidance,
+// wherever words wrapped. It is a row of the column under the clock and the bell
+// now (src/index.css, data-upright-stack), after whatever a stop says.
+// Working if nothing but the rows above decides where it stands.
+describe('the result line on a phone, and in a small window', () => {
+  it.each([false, true])('is a row of the column (a stop holding: %s)', (stopped) => {
+    useSafetyStore.setState({ forkliftEmergencyStop: stopped });
     render(<HudResult compact />);
     raise(fulfilled);
     const line = screen.getByTestId('hud-result').parentElement!;
-    expect(line.className).toMatch(/\+7\.25rem/);
+    expect(line).toHaveAttribute('data-hud-notes');
+    expect(line.className).toMatch(/\brelative\b/);
+    expect(line.className).not.toMatch(/\bfixed\b|(^|[\s:])(top|bottom)-/);
   });
 });

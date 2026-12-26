@@ -17,13 +17,16 @@ import {
   useOrbitTargetAcrossWalk,
 } from './components/FirstPersonController';
 import ErrorBoundary, { RecoverableFeatureBoundary } from './components/ErrorBoundary';
+import { WayBackButton } from './components/WayBackButton';
 import { LoadingScreen } from './components/LoadingScreen';
+import { PageTroubleCard } from './components/PageTroubleCard';
 import { StartupReadiness } from './components/StartupReadiness';
 import { beginStartupTask, getStartupSnapshot } from './utils/startupReadiness';
 import { MachineData } from './types';
 import type { ForkliftData } from './components/ForkliftSystem';
 import { audioManager } from './utils/audioManager';
 import { gpuResourceManager } from './utils/GPUResourceManager';
+import { watchView } from './utils/viewLoss';
 import { disposeKTX2Loader, initKTX2Loader } from './utils/textureCompression';
 import { disposeDracoLoader } from './utils/dracoLoader';
 import { getGPUSettings } from './utils/resourcePersistence';
@@ -48,20 +51,28 @@ if (import.meta.env.DEV) {
   devWindow.useGraphicsStore = useGraphicsStore;
   devWindow.useFPSStore = useFPSStore;
 }
-import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useKeyboardShortcuts, usePanelWorkspace } from './hooks/useKeyboardShortcuts';
+import { useInterfaceScale } from './hooks/useInterfaceScale';
 import { useMobileDetection } from './hooks/useMobileDetection';
 import { useWalkingTouch } from './hooks/useDragLook';
 import { canvasDpr, useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useAdaptiveResolutionStore } from './stores/adaptiveResolutionStore';
 import { TouchLookHandler } from './components/mobile/TouchLookHandler';
 import { MobileFirstPersonController } from './components/mobile/MobileFirstPersonController';
+import { UprightLens } from './components/mobile/UprightLens';
+import { useRideStore } from './components/camera/rideStore';
+import { OpeningFilm, OpeningSkip } from './components/camera/OpeningFilm';
+import { useOpeningFilm } from './components/camera/openingScene';
+import { useArtSwitch } from './runtime/useArtSwitch';
 import { useGeometryNaNDetector } from './components/SafeGeometry';
+import { MillTourCamera, MillTourControls } from './components/MillTour';
+import { useMillTour } from './components/millTourPath';
 import { RuntimeController } from './components/RuntimeController';
 import { getRuntimeMode } from './runtime/runtimeMode';
 import { CAMERA_DEPTH } from './constants/renderLayers';
 import { ORBIT_POLAR_LIMITS } from './utils/cameraNavigation';
 import { SITE_LAYOUT } from './constants/siteLayout';
-import { importWithBoundedRetry, recoverableLazy } from './utils/recoverableLazy';
+import { importWithBoundedRetry, isLoadFailure, recoverableLazy } from './utils/recoverableLazy';
 import { restoreSessionScopedQuality } from './utils/adaptiveQuality';
 import { installAtmosphericFogChunks } from './shaders/atmosphericFog';
 import { installPunctualLightCulling } from './shaders/punctualLightCulling';
@@ -77,7 +88,9 @@ import { afterSharedTextureBake, startSharedTextureBake } from './utils/sharedTe
 import { preloadAuthoredSite } from './components/millSceneDeferredLayers';
 import { startPlantClockAnchors } from './stores/historicalPlaybackStore';
 import { useT } from './i18n';
+import { forkliftPoint } from './utils/forkliftPoint';
 import { appMessages } from './App.messages';
+import { walkKeyMessages } from './components/walkKeys.messages';
 
 // MUST run before any fog-enabled material compiles a program. Three.js
 // snapshots shader chunk source at compile time, so a program already built
@@ -88,7 +101,7 @@ import { appMessages } from './App.messages';
 installAtmosphericFogChunks();
 installPunctualLightCulling();
 // After punctual compaction: extends its single-line point incident macro.
-installInteriorLighting();
+installInteriorLighting(useGraphicsStore.getState().graphics.enableHybridLighting);
 // Defines the `low` tier's tone curve (`RENDERER_TONE_MAPPING`) and the lifted
 // operator the composer's tone mapping calls; see `DISPLAY_TOE`.
 installDisplayToeToneMapping();
@@ -155,6 +168,13 @@ const DeferredOperationalUI = recoverableLazy(() =>
   import('./components/DeferredOperationalUI').then((module) => ({
     default: module.DeferredOperationalUI,
   }))
+);
+/** Riding along with something that moves (art entry H3). */
+const Ride = recoverableLazy(() =>
+  import('./components/camera/Ride').then((module) => ({ default: module.Ride }))
+);
+const RideControls = recoverableLazy(() =>
+  import('./components/camera/RideControls').then((module) => ({ default: module.RideControls }))
 );
 
 /** A useful, lightweight first frame while the complete authored world hydrates. */
@@ -248,6 +268,7 @@ const App: React.FC = () => {
   // DEV: Detect PlaneGeometry NaN errors and log them
   useGeometryNaNDetector();
   const t = useT(appMessages);
+  const walkKeys = useT(walkKeyMessages);
 
   // Mobile detection for touch controls
   const device = useMobileDetection();
@@ -263,12 +284,7 @@ const App: React.FC = () => {
     () => document.documentElement.dataset.sceneReady === 'true'
   );
   const setFpsMode = useUIStore((state) => state.setFpsMode);
-  const uiScale = useUIStore((state) => state.uiScale);
-
-  useEffect(() => {
-    const safeScale = Number.isFinite(uiScale) && uiScale > 0 ? uiScale : 1;
-    document.documentElement.style.setProperty('--ui-scale', safeScale.toString());
-  }, [uiScale]);
+  useInterfaceScale();
 
   useEffect(() => {
     if (!showOperationalUI || deferredUIReady) return;
@@ -316,10 +332,11 @@ const App: React.FC = () => {
   // New UI handles panels via Dock/Sidebar, but we still need some state for selection
   const [selectedMachine, setSelectedMachine] = useState<MachineData | null>(null);
   const [selectedForklift, setSelectedForklift] = useState<ForkliftData | null>(null);
+  useEffect(() => {
+    forkliftPoint.selectedId = selectedForklift?.id ?? null;
+  }, [selectedForklift]);
 
-  // AI/SCADA panel state - synced bidirectionally with GameInterface via props
-  const [showAIPanel, setShowAIPanel] = useState(false);
-  const [showSCADAPanel, setShowSCADAPanel] = useState(false);
+  const { showAIPanel, setShowAIPanel, showSCADAPanel, setShowSCADAPanel } = usePanelWorkspace();
 
   const [audioInitialized, setAudioInitialized] = useState(false);
   const [qualityNotification, setQualityNotification] = useState<string | null>(null);
@@ -353,6 +370,12 @@ const App: React.FC = () => {
   const screenPixelRatio = useDevicePixelRatio();
   // Session-only; 1 unless Adaptive Resolution is on and has lowered it.
   const adaptiveResolutionFactor = useAdaptiveResolutionStore((state) => state.factor);
+  const touring = useMillTour((s) => s.shot >= 0);
+  const opening = useOpeningFilm((s) => s.stage !== 'off');
+  const canRide = useArtSwitch('H3') && !touring && !opening;
+  const riding = useRideStore((s) => s.riding !== null);
+  // A picture run places the camera itself, and hands it over for a flight only.
+  const filmsFlight = useCameraStore((s) => runtimeMode.artMode && s.isAnimating);
   const fpsMode = useUIStore((state) => state.fpsMode);
   const touchControls = useWalkingTouch(fpsMode, device);
   const [showFpsInstructions, setShowFpsInstructions] = useState(false);
@@ -363,10 +386,7 @@ const App: React.FC = () => {
     orbitControlsRef,
     SITE_LAYOUT.cameras.overview.target
   );
-  const glRef = useRef<THREE.WebGLRenderer | null>(null);
-  const webglHandlersRef = useRef<{ lost: (event: Event) => void; restored: () => void } | null>(
-    null
-  );
+  const stopWatchingViewRef = useRef<(() => void) | null>(null);
 
   // Memoized callbacks
   // The whole scene selection: the dock, I and the workspace event clear it as
@@ -454,9 +474,11 @@ const App: React.FC = () => {
     }
   }, [isMobile, isLandscape, setFpsMode]);
 
-  // Lock mobile devices to landscape orientation
+  // Lock mobile devices to landscape orientation, unless the player has chosen
+  // to play upright (RotateDeviceOverlay): choosing it releases the lock.
+  const playUpright = useUIStore((state) => state.playUpright);
   useEffect(() => {
-    if (!isMobile) return;
+    if (!isMobile || playUpright) return;
 
     const lockLandscape = async () => {
       try {
@@ -490,7 +512,7 @@ const App: React.FC = () => {
         // Ignore unlock errors
       }
     };
-  }, [isMobile]);
+  }, [isMobile, playUpright]);
 
   // Use custom hook for keyboard shortcuts
   useKeyboardShortcuts({
@@ -522,7 +544,8 @@ const App: React.FC = () => {
         .then(() => {
           audioManager.startAmbientSounds();
           audioManager.startOutdoorAmbient(); // Birds, wind, distant traffic
-          audioManager.startPASystem(); // PA announcements and shift bells
+          // HudResult rings for actual wins. Leave the ambient PA timer off so
+          // a random bell cannot masquerade as a completed delivery.
           audioManager.startCompressorCycling(); // Industrial air compressor cycling
           audioManager.startMetalClanks(); // Random metal clanks from factory floor
           audioManager.startMusic(); // Background music (respects musicEnabled setting)
@@ -549,6 +572,9 @@ const App: React.FC = () => {
     if (audioInitialized || runtimeMode.benchmark) return undefined;
     return audioManager.onFirstUnmutedGesture(initializeAudio);
   }, [audioInitialized, initializeAudio, runtimeMode.benchmark]);
+  const startSound = useCallback(() => {
+    if (!audioManager.muted) initializeAudio();
+  }, [initializeAudio]);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -574,12 +600,7 @@ const App: React.FC = () => {
   // Cleanup WebGL context listeners and GPU resources on unmount
   useEffect(() => {
     return () => {
-      const gl = glRef.current;
-      const handlers = webglHandlersRef.current;
-      if (gl?.domElement && handlers) {
-        gl.domElement.removeEventListener('webglcontextlost', handlers.lost);
-        gl.domElement.removeEventListener('webglcontextrestored', handlers.restored);
-      }
+      stopWatchingViewRef.current?.();
       gpuResourceManager.disposeAll();
     };
   }, []);
@@ -694,6 +715,11 @@ const App: React.FC = () => {
     prevSelectedMachineRef.current = selectedMachine;
   }, [selectedMachine]);
 
+  // A crash of the scene itself can be the saved game's, and then every reload
+  // meets it. One for want of a file or of a graphics context is not.
+  const [sceneFault, setSceneFault] = useState(false);
+  const wayBack = sceneFault && !runtimeMode.benchmark && <WayBackButton />;
+
   // WebGL context loss fallback component
   const WebGLErrorFallback = (
     <div className="fixed inset-0 flex items-center justify-center bg-slate-950">
@@ -733,6 +759,7 @@ const App: React.FC = () => {
           </svg>
           {t('reloadApplication')}
         </button>
+        {wayBack && <div className="mt-3">{wayBack}</div>}
       </div>
     </div>
   );
@@ -741,9 +768,11 @@ const App: React.FC = () => {
     <div className="relative w-full h-full bg-slate-950">
       <LoadingScreen
         webglUnavailable={adapter === 'unavailable'}
+        wayBack={wayBack}
         minimumLoadTimeMs={runtimeMode.benchmark ? 0 : 700}
         recoveryDelayMs={30000}
       />
+      <PageTroubleCard />
 
       {/* Skip links for keyboard navigation - WCAG 2.1 AA */}
       <div className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-4 focus-within:left-4 focus-within:z-[100] focus-within:flex focus-within:flex-col focus-within:gap-2">
@@ -763,7 +792,7 @@ const App: React.FC = () => {
 
       {/* 3D Canvas keyboard accessibility notice - visible to screen readers */}
       <div role="note" aria-label={t('keyboardNoteLabel')} className="sr-only">
-        {t('keyboardNote')}
+        {t('keyboardNote', { act: walkKeys('act') })}
       </div>
 
       {showOperationalUI && !deferredUIReady && <StartupInterface />}
@@ -771,6 +800,8 @@ const App: React.FC = () => {
         <RecoverableFeatureBoundary
           featureName={t('operationsControls')}
           fallbackClassName="fixed left-4 top-4 z-30 max-w-md"
+          // Settings, the pace buttons and their way on from a bad save are all inside.
+          wayBack={<WayBackButton />}
         >
           <Suspense fallback={<StartupInterface />}>
             <DeferredOperationalUI
@@ -802,8 +833,23 @@ const App: React.FC = () => {
       )}
 
       {/* 3D Canvas with Error Boundary */}
-      <main id="main-content" className="absolute inset-0 z-0" aria-label={t('mainLabel')}>
+      {touring && <MillTourControls />}
+      {canRide && (
+        <ErrorBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <RideControls />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      <main
+        id="main-content"
+        // The opening film lies over the controls, and under the loading cover.
+        style={touring || opening ? { zIndex: touring ? 2147483600 : 9998 } : undefined}
+        className="absolute inset-0 z-0"
+        aria-label={t('mainLabel')}
+      >
         <h1 className="sr-only">{t('pageHeading')}</h1>
+        {opening && <OpeningSkip onGesture={startSound} />}
         <ErrorBoundary
           key={adapter === 'high-performance' ? 'primary' : 'secondary'}
           fallbackRender={({ error }) =>
@@ -814,7 +860,9 @@ const App: React.FC = () => {
               : WebGLErrorFallback
           }
           onError={(error) => {
-            if (!getStartupSnapshot().opened && /creating WebGL context/i.test(error.message))
+            if (!/creating WebGL context/i.test(error.message))
+              setSceneFault(!isLoadFailure(error));
+            else if (!getStartupSnapshot().opened)
               setAdapter(adapter === 'high-performance' ? 'default' : 'unavailable');
           }}
         >
@@ -876,19 +924,8 @@ const App: React.FC = () => {
               canvasQuality
             )}
             onCreated={({ gl }) => {
-              const previousGl = glRef.current;
-              const previousHandlers = webglHandlersRef.current;
-              if (previousGl?.domElement && previousHandlers) {
-                previousGl.domElement.removeEventListener(
-                  'webglcontextlost',
-                  previousHandlers.lost
-                );
-                previousGl.domElement.removeEventListener(
-                  'webglcontextrestored',
-                  previousHandlers.restored
-                );
-              }
-              glRef.current = gl;
+              // A rebuilt canvas: the old one's loss is deliberate, so stop watching it.
+              stopWatchingViewRef.current?.();
               gl.domElement.dataset.millosFpsEntry = 'true';
 
               // ONE TONE CURVE ON BOTH PATHS.
@@ -917,25 +954,7 @@ const App: React.FC = () => {
                 // GPU management initialization failed - continue without it
               }
 
-              const handleContextLost = (event: Event) => {
-                event.preventDefault();
-                gpuResourceManager.handleContextLost();
-                gpuResourceManager.debugLog();
-              };
-              const handleContextRestored = () => {
-                gpuResourceManager.handleContextRestored();
-                // Only reload if resource recreation fails
-                const usage = gpuResourceManager.getMemoryUsage();
-                if (usage.total.count === 0) {
-                  window.location.reload();
-                }
-              };
-              webglHandlersRef.current = {
-                lost: handleContextLost,
-                restored: handleContextRestored,
-              };
-              gl.domElement.addEventListener('webglcontextlost', handleContextLost);
-              gl.domElement.addEventListener('webglcontextrestored', handleContextRestored);
+              stopWatchingViewRef.current = watchView(gl.domElement);
             }}
           >
             {/* OptimizedSkySystem is the single owner of sky, fog, and celestial time.
@@ -1021,7 +1040,7 @@ const App: React.FC = () => {
                          * moon target lies above the camera, beyond the player
                          * orbit range. A disabled control still clamps on update.
                          */
-                        enabled={!runtimeMode.benchmark}
+                        enabled={!runtimeMode.benchmark && !touring && !opening}
                         maxPolarAngle={runtimeMode.benchmark ? Math.PI : ORBIT_POLAR_LIMITS.max}
                         minPolarAngle={runtimeMode.benchmark ? 0 : ORBIT_POLAR_LIMITS.min}
                         minDistance={runtimeMode.benchmark ? 0.25 : 15}
@@ -1051,15 +1070,31 @@ const App: React.FC = () => {
             <SpatialAudioTracker />
             <FPSTracker />
 
-            {!fpsMode && !runtimeMode.benchmark && (
-              <CameraController
-                orbitControlsRef={orbitControlsRef}
-                autoRotateEnabled={autoRotate && !selectedMachine}
-              />
-            )}
+            {touring && <MillTourCamera />}
+            {opening && <OpeningFilm controls={orbitControlsRef} />}
+            {!fpsMode &&
+              (!runtimeMode.benchmark || filmsFlight) &&
+              !touring &&
+              !riding &&
+              !opening && (
+                <CameraController
+                  orbitControlsRef={orbitControlsRef}
+                  autoRotateEnabled={autoRotate && !selectedMachine}
+                />
+              )}
 
             {/* Mobile touch-to-look handler (inside Canvas for R3F access) */}
-            {isMobile && !fpsMode && <TouchLookHandler orbitControlsRef={orbitControlsRef} />}
+            {isMobile && !fpsMode && !touring && !opening && (
+              <TouchLookHandler orbitControlsRef={orbitControlsRef} />
+            )}
+            {canRide && (
+              <ErrorBoundary fallback={null}>
+                <Suspense fallback={null}>
+                  <Ride controls={orbitControlsRef} />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+            {device.isUpright && !fpsMode && !touring && !runtimeMode.benchmark && <UprightLens />}
 
             <RuntimeController
               adaptiveEnabled={enableAdaptiveQuality}

@@ -21,7 +21,8 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { CropAttributes } from '../chronicle/types';
 import type { ShipmentLoad } from '../simulation/shipmentPlan';
-import { spoutMachineKey, type SpoutMachine } from '../components/flow/spoutRoutes';
+import { grainInShipped } from '../simulation/grainPrice';
+import { spoutMachineKey, type SpoutMachine } from '../simulation/spoutRuns';
 import {
   canonicalProcessMachines,
   resolveMaterialTransport,
@@ -325,6 +326,11 @@ export interface MaterialFlowState {
   receivedKg: number;
   wasteKg: number;
   /**
+   * The grain cost of the product recalls have scrapped so far. The books take
+   * it off stock held (operationsCampaignStore), as they do for what ships.
+   */
+  recalledGrainCost: number;
+  /**
    * Bran and middlings discharged from the roller mills to the millfeed
    * system. A conserved co-product, not waste: it is sold as feed.
    */
@@ -458,6 +464,8 @@ export interface MaterialFlowState {
   isMachineUnfed: (machineId: string) => boolean;
   /** True once a full feed window of this session is on record. */
   hasFeedRecord: () => boolean;
+  /** Restore short-lived sampling cursors alongside a previous state root. */
+  checkpointFlowWindows: () => () => void;
   getConveyorLoad: (segmentId: string) => number;
   getTotalInputBuffer: (machineId: string) => number;
   getTotalOutputBuffer: (machineId: string) => number;
@@ -716,6 +724,12 @@ function mergeProductBatchContributions(
   return [...merged.entries()].map(([batchId, amount]) => ({ batchId, amount }));
 }
 
+type WrittenOffFields =
+  | 'machineBuffers'
+  | 'wasteKg'
+  | 'recalledGrainCost'
+  | 'wasteSourceContributions';
+
 /**
  * A recall is terminal, so the recalled mass is scrapped where it sits: drained
  * from packer output the way shipFinishedGoods drains it, and booked as waste
@@ -724,13 +738,14 @@ function mergeProductBatchContributions(
  * and the batch reads 'recalled' with no available mass.
  */
 function writeOffRecalledMass(
-  state: Pick<MaterialFlowState, 'machineBuffers' | 'wasteKg' | 'wasteSourceContributions'>,
+  state: Pick<MaterialFlowState, WrittenOffFields>,
   productionBatches: ProductionBatch[],
   batchIds: ReadonlySet<string>
-): Pick<MaterialFlowState, 'machineBuffers' | 'wasteKg' | 'wasteSourceContributions'> | null {
+): Pick<MaterialFlowState, WrittenOffFields> | null {
   if (batchIds.size === 0) return null;
   const machineBuffers = new Map(state.machineBuffers);
   let wasteKg = state.wasteKg;
+  let recalledGrainCost = state.recalledGrainCost;
   let wasteSourceContributions = state.wasteSourceContributions;
   machineBuffers.forEach((buffer, machineId) => {
     if (!buffer.outputBuffer.some((m) => m.productBatches?.some((p) => batchIds.has(p.batchId))))
@@ -756,6 +771,7 @@ function writeOffRecalledMass(
         sourceContributions = subtractSourceContributions(sourceContributions, sources);
         wasteSourceContributions = mergeSourceContributions(wasteSourceContributions, sources);
         wasteKg += writtenOff;
+        recalledGrainCost += grainInShipped([{ type: material.type, amount: writtenOff }]);
         batch.availableKg -= writtenOff;
         batch.writtenOffKg = (batch.writtenOffKg ?? 0) + writtenOff;
         if (batch.availableKg <= GENEALOGY_EPSILON_KG) batch.availableKg = 0;
@@ -772,7 +788,7 @@ function writeOffRecalledMass(
       outputBuffer: outputBuffer.filter((material) => material.amount > GENEALOGY_EPSILON_KG),
     });
   });
-  return { machineBuffers, wasteKg, wasteSourceContributions };
+  return { machineBuffers, wasteKg, recalledGrainCost, wasteSourceContributions };
 }
 
 /** Below this, a recalled lot's remaining genealogy is rounding, not stock. */
@@ -1435,6 +1451,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
       initialInventoryKg: INITIAL_INVENTORY_KG,
       receivedKg: 0,
       wasteKg: 0,
+      recalledGrainCost: 0,
       byproductKg: 0,
       shippedKg: 0,
       manifests: [],
@@ -1449,6 +1466,25 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
       batchSequence: 0,
       processSequence: 0,
       simulationTime: 0,
+
+      // Only the live plant requests a checkpoint. Mill School and rehearsal
+      // stores can advance on their own, without a tick or recovery dependency.
+      checkpointFlowWindows: () => {
+        // A sample's map is immutable. Retain the short list, including the
+        // oldest sample a failed tick might evict.
+        const window = feedWindow.slice();
+        const seconds = feedWindowSeconds;
+        const session = feedWindowSession;
+        const retained = retentionSession;
+        const at = retentionAt;
+        return () => {
+          feedWindow = window;
+          feedWindowSeconds = seconds;
+          feedWindowSession = session;
+          retentionSession = retained;
+          retentionAt = at;
+        };
+      },
 
       tickMaterialFlow: (
         deltaSeconds,
@@ -1690,6 +1726,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
         const processedKgByMachine = new Map<string, number>();
         let flourProducedThisTick = 0;
         let wasteThisTick = 0;
+        let recalledGrainCostThisTick = 0;
 
         const appendPackedBatch = (
           packerId: string,
@@ -1936,6 +1973,9 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
                       packed.writtenOffSources
                     );
                     wasteThisTick += packed.writtenOffKg;
+                    recalledGrainCostThisTick += grainInShipped([
+                      { type, amount: packed.writtenOffKg },
+                    ]);
                     wasteSourceContributions = mergeSourceContributions(
                       wasteSourceContributions,
                       packed.writtenOffSources
@@ -2220,6 +2260,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
           currentFlowRate: instantFlowRate,
           currentPackerFlowRate: instantPackerFlowRate,
           wasteKg: state.wasteKg + wasteThisTick,
+          recalledGrainCost: state.recalledGrainCost + recalledGrainCostThisTick,
           byproductKg: state.byproductKg + byproductThisTick,
           productionBatches: boundedProductionBatches,
           batchSequence,
@@ -2855,6 +2896,7 @@ function createMaterialFlowInitializer(snapshot?: MaterialFlowData) {
           initialInventoryKg: INITIAL_INVENTORY_KG,
           receivedKg: 0,
           wasteKg: 0,
+          recalledGrainCost: 0,
           byproductKg: 0,
           shippedKg: 0,
           manifests: [],

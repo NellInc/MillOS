@@ -40,7 +40,7 @@ export const loadingScreenMessages = defineMessages({
     countFiles: '{done} de {total} arquivos',
     countParts: '{done} de {total} partes',
     countShaders: '{done} de {total}',
-    countFrames: '{done} de {total} quadros no tempo',
+    countFrames: '{done} de {total} quadros a tempo',
     dialogLabel: 'Carregando o MillOS',
     heading: 'AQUECENDO OS ROLOS',
     progressLabel: 'Carregando o MillOS',

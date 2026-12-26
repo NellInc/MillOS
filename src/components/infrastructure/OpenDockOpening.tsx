@@ -10,8 +10,11 @@ import {
   composeWorldSurface,
   type WorldSurfaceOverrides,
 } from '../../utils/worldSurface';
+import { artOn } from '../../runtime/artSwitches';
+import { useArtSwitch } from '../../runtime/useArtSwitch';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { applyFloorPaintWear } from '../../textures/factoryFloorMacro';
+import { applyWornPaint, coatOver, WORN_PAINT } from '../../textures/workedFloor';
 import {
   ROOF_PITCH,
   ROOF_PURLIN_CLEARANCE,
@@ -19,6 +22,10 @@ import {
   ROOF_PURLIN_SECTION,
   roofDeckTopAt,
 } from './OptimizedFactoryInfrastructure';
+import { DockEnd } from './DockEnd';
+import { ArchBadge, MillSign } from '../truckbay/MillSign';
+import type { SignSpec } from '../truckbay/millSigns';
+import type { DockId } from '../truckbay/dockServiceMotion';
 
 interface OpenDockOpeningProps {
   position: [number, number, number];
@@ -447,17 +454,64 @@ float halStripe = 0.0;
 /** Program key of the threshold paint (stripes and wear). */
 export const DOCK_HAZARD_PAINT_CACHE_KEY = 'hal-dock-hazard-paint-v1';
 
-composeWorldSurface(
-  applyFloorPaintWear(HAZARD_PAINT_YELLOW, {
-    wear: visualTerm('halPaintWear'),
+/**
+ * `endFloor`: a keep-clear box laid out in paint, in place of a sheet of bright yellow: a
+ * border 10 cm wide and slanting bars, with the bare slab between them. Metres in the band's
+ * own plane; the coat's wear (`applyWornPaint`) goes through all of it.
+ */
+const KEEP_CLEAR = {
+  colour: '#b88c2a',
+  border: 0.1,
+  bar: 0.13,
+  /** Middle to middle, across the bars. */
+  pitch: 0.52,
+  /** Paint this trodden is nowhere a whole coat. */
+  thin: 0.2,
+} as const;
+const KEEP_CLEAR_GLSL = /* glsl */ `
+{
+  vec2 kcQ = vHalPq.xy + ( wfNoise( vHalPw.xz, 0.03, 0.0 ) - 0.5 ) * 0.008;
+  vec2 kcE = vHalPq.zw - abs( kcQ );
+  float kcT = ( kcQ.x + kcQ.y ) * 0.70710678;
+  float kcF = max( fwidth( vHalPq.x ) + fwidth( vHalPq.y ), 1e-5 );
+  float kcB = ( fract( kcT / ${KEEP_CLEAR.pitch} + 0.5 ) - 0.5 ) * ${KEEP_CLEAR.pitch};
+  float kcEdge = min( kcE.x, kcE.y ) - ${KEEP_CLEAR.border / 2};
+  float kcPaint = max( halLine( kcEdge, ${KEEP_CLEAR.border}, kcF ), halLine( kcB, ${KEEP_CLEAR.bar}, kcF * 0.70710678 ) );
+  wpCoat *= kcPaint;
+  wpThin = max( wpThin, ${KEEP_CLEAR.thin} );
+}`;
+
+const keepClearPaint = () => {
+  HAZARD_PAINT_YELLOW.color.set(KEEP_CLEAR.colour);
+  // Paint has no light of its own: that is what made it the brightest thing in the hall.
+  HAZARD_PAINT_YELLOW.emissiveIntensity = 0;
+  HAZARD_PAINT_YELLOW.roughness = WORN_PAINT.roughness + 0.12;
+  return applyWornPaint(coatOver(HAZARD_PAINT_YELLOW), {
     plane: 'xy',
-    cacheKey: DOCK_HAZARD_PAINT_CACHE_KEY,
-    beforeColor: HAZARD_STRIPE_GLSL,
-    afterEmissive: 'totalEmissiveRadiance *= 1.0 - halStripe;',
-  }),
-  'signage',
-  { cacheKey: DOCK_HAZARD_PAINT_CACHE_KEY, overrides: { weatherWet: true } }
-);
+    cacheKey: 'end-dock-keep-clear-v1',
+    beforeColor: KEEP_CLEAR_GLSL,
+  });
+};
+
+// ART endFloor: the second call goes when endFloor is on for good, with HAZARD_STRIPE_GLSL
+if (artOn('endFloor'))
+  composeWorldSurface(keepClearPaint(), 'signage', {
+    cacheKey: 'end-dock-keep-clear-v1',
+    overrides: { weatherWet: true },
+  });
+else
+  composeWorldSurface(
+    // ART B17: `applyFloorPaintWear` goes when B17 is on for good
+    (artOn('B17') ? applyWornPaint : applyFloorPaintWear)(HAZARD_PAINT_YELLOW, {
+      wear: visualTerm('halPaintWear'),
+      plane: 'xy',
+      cacheKey: DOCK_HAZARD_PAINT_CACHE_KEY,
+      beforeColor: HAZARD_STRIPE_GLSL,
+      afterEmissive: 'totalEmissiveRadiance *= 1.0 - halStripe;',
+    }),
+    'signage',
+    { cacheKey: DOCK_HAZARD_PAINT_CACHE_KEY, overrides: { weatherWet: true } }
+  );
 
 /** Shared unit box: one geometry for every rectangular member on the dock. */
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -732,11 +786,47 @@ export function dockHoodBraces(width: number, height: number) {
   });
 }
 
+/** A dock's name in the arch, in the mill's green, gilt and cream (art report A15). */
+const archSigns = new Map<string, SignSpec>();
+const archSign = (label: string): SignSpec => {
+  let sign = archSigns.get(label);
+  if (!sign)
+    archSigns.set(
+      label,
+      (sign = {
+        width: 5.8,
+        height: 1.3,
+        // Its back seats 5 mm over the clamps, as the plate's did.
+        depth: 0.15,
+        lines: [{ text: label.toUpperCase(), height: 0.6, y: 0 }],
+      })
+    );
+  return sign;
+};
+
 /** The frame is 2 m inside the facade. Clamp the boards on opposite sides
  * of the central mullion at 2 + 0.31 m. Each bolt seats 5 mm inside both
  * panels. An indoor label behind the same sheet of glass loses its middle
  * letters to the mullion, even when the outside of the sign reads clearly. */
 export function DockLabelBoard({ height, label }: { height: number; label: string }) {
+  // ART A15: the blue board and its two Texts go when A15 or D14 is on for good.
+  if (artOn('A15'))
+    return (
+      <group position={[0, height + 2.5, 2.31]}>
+        {/* A signwritten board on each side of the glass, on the same two clamps. */}
+        {[-0.34, 0.34].map((y) => (
+          <mesh
+            key={y}
+            geometry={UNIT_BOX}
+            material={MATERIALS.flange}
+            scale={[0.2, 0.28, 0.36]}
+            position={[0, y, 0]}
+          />
+        ))}
+        <MillSign sign={archSign(label)} position={[0, 0, 0.25]} />
+        <MillSign sign={archSign(label)} position={[0, 0, -0.25]} rotation={[0, Math.PI, 0]} />
+      </group>
+    );
   return (
     <group position={[0, height + 2.5, 2.31]}>
       <mesh
@@ -929,7 +1019,7 @@ function HoodFrameBoxes({
  * Creates a walkthrough/see-through loading dock entrance
  * that visually communicates the exterior beyond.
  */
-export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
+const SteelDockOpening: React.FC<OpenDockOpeningProps> = ({
   position,
   width = 20,
   height = 20,
@@ -1099,8 +1189,74 @@ export const OpenDockOpening: React.FC<OpenDockOpeningProps> = ({
         </group>
       )}
 
-      <DockLabelBoard height={height} label={label} />
+      {/* ART D14: DockLabelBoard goes when D14 is on for good. */}
+      {artOn('D14') ? (
+        <ArchBadge position={[0, height + 2.5, 2.31]} />
+      ) : (
+        <DockLabelBoard height={height} label={label} />
+      )}
     </group>
+  );
+};
+
+/**
+ * The same opening filled in: a brick dock end with folding doors (`DockEnd`),
+ * the threshold paint, the free and taken lamps by the truck door, and the name
+ * board over the header.
+ */
+const BrickDockOpening: React.FC<OpenDockOpeningProps & { dock: DockId }> = ({
+  position,
+  rotation = 0,
+  width = 20,
+  height = 20,
+  label = 'DOCK',
+  dock,
+}) => {
+  const docked = useTruckScheduleStore((state) => state.truckSchedule[dock].truckDocked);
+  return (
+    <group position={position} rotation={[0, rotation, 0]}>
+      <DockEnd dock={dock} />
+      <mesh
+        position={[0, FLOOR_LAYERS.safetyMain, -0.75]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        scale={[width + 2, 1.5, 1]}
+        geometry={UNIT_PLANE}
+        material={HAZARD_PAINT_YELLOW}
+        userData={{ noStaticBatch: true }}
+        dispose={null}
+      />
+      <group position={[-2.95, 2.6, -0.02]} userData={{ dynamic: true }}>
+        <mesh geometry={UNIT_BOX} material={MATERIALS.housing} scale={[0.24, 0.52, 0.12]} />
+        <mesh
+          geometry={LAMP_SPHERE}
+          material={docked ? LAMP_MATERIALS.greenDark : LAMP_MATERIALS.greenLit}
+          position={[0, -0.12, -0.05]}
+          scale={0.55}
+        />
+        <mesh
+          geometry={LAMP_SPHERE}
+          material={docked ? LAMP_MATERIALS.redLit : LAMP_MATERIALS.redDark}
+          position={[0, 0.12, -0.05]}
+          scale={0.55}
+        />
+      </group>
+      {/* ART D14: DockLabelBoard goes when D14 is on for good. */}
+      {artOn('D14') ? (
+        <ArchBadge position={[0, height + 2.5, 2.31]} />
+      ) : (
+        <DockLabelBoard height={height} label={label} />
+      )}
+    </group>
+  );
+};
+
+export const OpenDockOpening: React.FC<OpenDockOpeningProps> = (props) => {
+  // ART B14: SteelDockOpening and the choice go when B14 is on for good.
+  const filled = useArtSwitch('B14');
+  return filled && props.dock ? (
+    <BrickDockOpening {...props} dock={props.dock} />
+  ) : (
+    <SteelDockOpening {...props} />
   );
 };
 

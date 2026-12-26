@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { palletLineSolids } from '../../constants/palletLineLayout';
 import React from 'react';
 import * as THREE from 'three';
 import { END_OF_LINE_CRAFT, END_OF_LINE_MATERIALS } from './endOfLineCraft';
@@ -18,6 +19,7 @@ import {
 } from '../../constants/siteLayout';
 import { createConveyorObstacles, createMachineObstacles } from '../../constants/factoryObstacles';
 import { COMMUNITY_ROSTER } from '../../simulation/communityLife';
+import { setVisualTerm } from '../../runtime/visualTerms';
 import {
   END_OF_LINE_FOOTPRINTS,
   EOL_INFEED,
@@ -53,7 +55,9 @@ describe('packing end-of-line cell', () => {
       expect(cell.minZ).toBeGreaterThan(FACTORY_BOUNDS.minZ);
       expect(cell.maxZ).toBeLessThan(FACTORY_BOUNDS.maxZ);
       // The infeed may butt the roller line; nothing may enter any belt.
-      for (const belt of conveyors)
+      // The arm and the lift stand in the cell's own plot (B1).
+      const own = new Set(palletLineSolids().map(({ id }) => id));
+      for (const belt of conveyors.filter(({ id }) => !own.has(id)))
         expect(meets(cell, belt), `${cell.id} / ${belt.id}`).toBe(false);
       for (const machine of machines)
         expect(meets(cell, machine), `${cell.id} / ${machine.id}`).toBe(false);
@@ -266,7 +270,17 @@ describe('delivered end-of-line fabrication', () => {
     }
   });
 
+  it('leaves its sacks and loads to the sack line, and keeps the pallet magazine (B2)', () => {
+    const cell = EndOfLineCell({}) as React.ReactElement<{ children: React.ReactNode }>;
+    const drawn = React.Children.toArray(cell.props.children).map((child) =>
+      React.isValidElement(child) && typeof child.type === 'function' ? child.type.name : ''
+    );
+    expect(drawn).toEqual(['', 'EndOfLineSacks', 'EmptyPalletStack']);
+  });
+
+  // The old cell stays in the code behind B2.
   it('preserves the actual original sack, load and pallet-magazine mounts', () => {
+    setVisualTerm('artB2', 0);
     const elements: React.ReactElement<Record<string, unknown>>[] = [];
     const local = new Set(['Infeed', 'Palletiser', 'Wrapper']);
     const visit = (node: React.ReactNode) =>
@@ -278,6 +292,7 @@ describe('delivered end-of-line fabrication', () => {
         else visit(child.props.children as React.ReactNode);
       });
     visit(EndOfLineCell({}));
+    setVisualTerm('artB2', 1);
     const sacks = elements.filter((e) => e.props.geometry === getFlourSackGeometry());
     const p = EOL_PALLETISER,
       cx = (p.minX + p.maxX) / 2,

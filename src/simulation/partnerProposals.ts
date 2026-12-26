@@ -5,9 +5,11 @@
  * A floor decision arrives as the AI partner's proposal: two or more answers,
  * each priced, one marked as the partner's choice, and a window on the game
  * clock. An answer the player gives runs. A window that closes unanswered
- * runs the partner's choice. An hour later the record prices every answer
- * again, with the same function that priced the buttons, on what the plant
- * did meanwhile.
+ * runs the partner's choice, except where the answer would commit the mill to
+ * something new: there silence leaves things as they are, and the record says
+ * nobody answered (`unansweredOptionId`). An hour later the record prices
+ * every answer again, with the same function that priced the buttons, on what
+ * the plant did meanwhile.
  *
  * This file is pure: no store reads, no clock, no Math.random. The plant is
  * handed in as plain facts (`PlantWorld`); what an answer does is returned as
@@ -18,6 +20,7 @@
  * later measures. Any chance a kind needs is seeded through `seededUnit`.
  */
 
+import { beforeForfeit, loadingGrace } from './orderExpiry';
 import { dispatchKind, sanitizeDispatchFacts, type DispatchFacts } from './dispatchProposal';
 import type { CropAttributes } from '../chronicle/types';
 import { intakeKind, sanitizeIntakeFacts, type IntakeFacts } from './intakeProposal';
@@ -29,6 +32,18 @@ import {
   type IncidentFacts,
   type IncidentWorldEntry,
 } from './incidentProposal';
+import {
+  capacityKind,
+  meetsTerms,
+  sanitizeCapacityFacts,
+  type CapacityFacts,
+  type CapacityOffer,
+  type CapacityWorld,
+} from './capacityProposal';
+import { createSizeKind, sanitizeSizeFacts, type SizeFacts, type SizeWorld } from './sizeProposal';
+import type { OrderGrowth } from './programmes';
+import { mandates, type Booking, type Buyer, type Mandate } from './millTerms';
+import { isRoadPace, minutesOnRoad, readRoad, type DockRoad, type RoadPace } from './unsettled';
 
 /** Parts named as breakdownStore's PartsInventory names them. */
 export type PartName = 'bearings' | 'belts' | 'filters' | 'motors' | 'sensors';
@@ -65,8 +80,10 @@ export interface OptionPrice {
   waitMinutes?: number;
   /** The open orders' minimums the stamp falls below, strictest first. */
   belowMinimums?: number[];
-  /** Orders this answer would make late (the early programme, plan wave 3d). */
+  /** Orders this answer would make late or put at risk (the early programme, plan wave 3d). */
   lateOrders?: number;
+  /** Of those, the ones forecast to leave after their due time; absent on an older price. */
+  leavingLate?: number;
   /**
    * Late deliveries its own schedule projects (the early programme): the
    * shift's grade allows none for an A, one for a B, two for a C.
@@ -91,7 +108,10 @@ export interface OptionPrice {
   truckDelay?: { chance: number; minutes: number };
 }
 
-export type ProposalDecider = 'operator' | 'agent' | 'partner';
+/** `nobody`: the window closed on a card whose silence is its own answer. */
+export type ProposalDecider = 'operator' | 'agent' | 'partner' | 'nobody';
+/** Those who can answer a card. */
+export type ProposalAnswerer = 'operator' | 'agent';
 export type ProposalStatus = 'open' | 'resolved' | 'withdrawn';
 export type Delegation = 'ask' | 'decide';
 
@@ -159,6 +179,10 @@ export interface ServiceFacts {
   alertId: string;
   wear: number;
   breakdownWear: number;
+  /** In an unsettled mill, the wear it may fail between; `breakdownWear` is the middle (unsettled.ts). */
+  failsBetween?: [number, number];
+  /** That range has been narrowed by a reading at the unit. */
+  failsRead?: boolean;
   /** Wear a game minute at the unit's present load (the tick's own rate). */
   wearPerMinute: number;
   /** The part Maintain takes (breakdownStore servicePart); null when none is free. */
@@ -202,6 +226,9 @@ export interface CommitmentOrder {
   product: 'flour' | 'semolina';
   /** Its late rate, money a kilogram a game hour (the ledger's); absent before plan wave 3d. */
   latePerKgHour?: number;
+  /** The rush order's buyer and recipe, for the card's words only; absent on older saves. */
+  customer?: string;
+  recipeId?: string;
 }
 
 /**
@@ -269,6 +296,10 @@ export interface ProposalFactsByKind {
   incident: IncidentFacts;
   /** Plan item 7.7: how a wet year's wheat is tempered (src/simulation/temperProposal.ts). */
   temper: TemperFacts;
+  /** FE1: a buyer's capacity contract brought to the player (src/simulation/capacityProposal.ts). */
+  capacity: CapacityFacts;
+  /** GW1: a programme just taken, as it is or larger (src/simulation/sizeProposal.ts). */
+  size: SizeFacts;
 }
 export type ProposalKind = keyof ProposalFactsByKind;
 export const PROPOSAL_KIND_IDS: readonly ProposalKind[] = [
@@ -280,6 +311,8 @@ export const PROPOSAL_KIND_IDS: readonly ProposalKind[] = [
   'intake',
   'incident',
   'temper',
+  'capacity',
+  'size',
 ];
 
 /**
@@ -329,8 +362,8 @@ export const DELEGATION_EVIDENCE: Record<
   dispatch: { otherBetter: null, otherWorse: 'q-dispatch-hold' },
   // Judged as the partner chooses (review 2): nothing late first, then net
   // over waiting. Answering every offer "wait" at demand 1, the record ranked
-  // an answer other than the partner's 11 times in 88 (taking best 3, waiting
-  // 84, one tie); always taking at demand 2, waiting was better in 14 of 14.
+  // an answer other than the partner's 10 times in 88 (taking best 2, waiting
+  // 84, two ties); always taking at demand 2, waiting was better in 14 of 14.
   // On arm totals, taking exactly when its price puts no order at risk nets
   // 44,615 against 38,507 never taking (+16%), none late, ten A. (Judged on
   // net alone, as before, the record called taking better 40 times in 88.)
@@ -365,6 +398,23 @@ export const DELEGATION_EVIDENCE: Record<
   // temper after the turn (+2,634), which the record did not rank best. So the
   // partner decides and tells: the card has one right answer here.
   temper: { otherBetter: null, otherWorse: 'floor:tw-standard' },
+  // Measured on 24 December (MILLOS_PLANT_CONTRACTS_OUT, ten shifts an arm;
+  // labels carry 'contracts:', and that block checks them). Nothing signed
+  // nets 42,593; the advice followed, 45,930 (15 of 18 met); every card
+  // signed, 46,065 (16 of 21); every arm ships and grades alike. Card by card
+  // both answers win: the record ranked the other answer above the advice 3
+  // times of 20 ('k-advice') and the advice best 18 of 21 ('k-sign'). On net,
+  // signing whatever is offered does as well as the advice, so this is close
+  // to one right answer. It is asked all the same: decided, the partner would
+  // sign liabilities in a plant nobody is playing, and move its net.
+  capacity: { otherBetter: 'contracts:k-advice', otherWorse: 'contracts:k-sign' },
+  // Measured over ten shifts (plantMeasure MILLOS_PLANT_SIZE_OUT). Larger every
+  // time with no programme taken early: 4 times in 11 the record judged the
+  // answer it had not marked better, and three of those programmes did leave on
+  // time; 2 orders late in all, net 49,394. Larger every time with the early
+  // ones left to it: 11 late, grades down to D, net 45,817. Only as it
+  // advised, 3 times in 16: none late, ten A, 43,752; no answer, 42,593.
+  size: { otherBetter: 'size:card-larger-wait', otherWorse: 'size:card-larger' },
 };
 
 /** A kind's default delegation, from DELEGATION_EVIDENCE. */
@@ -391,6 +441,12 @@ export interface ProposalResolution {
    * 'no-part' when no part was free, 'stopped' during a stop or a drill.
    */
   refusal?: 'no-part' | 'stopped';
+  /**
+   * The service it answers with is booked and has not begun. Cleared when it
+   * begins; a unit that fails first makes `ran` false. Its record waits for
+   * either. Absent otherwise, and on saves from before it was kept.
+   */
+  booked?: boolean;
 }
 
 export interface ProposalComparison {
@@ -398,8 +454,19 @@ export interface ProposalComparison {
   /** Every option priced again on the outcome facts, in option order. */
   prices: PricedOption[];
   chosenOptionId: string;
-  /** The cheapest answer by the outcome prices; null when they tie. */
+  /** Best ranked answer, or null on a tie or a costs-only comparison. */
   bestOptionId: string | null;
+  /** In an unsettled mill: the partner's mark, the road met, and what an answer was expected to give (whole pounds and minutes). */
+  expected?: {
+    marked?: string;
+    pace: RoadPace;
+    option: string;
+    net: number;
+    late: number;
+    minutes: number;
+  };
+  /** A unit run on in one: game minutes it lasted, and the least and most expected. */
+  lasted?: { minutes: number; from: number; to: number };
 }
 
 export interface PartnerProposal<K extends ProposalKind = ProposalKind> {
@@ -412,6 +479,18 @@ export interface PartnerProposal<K extends ProposalKind = ProposalKind> {
   /** The options as priced when raised, in the order they are shown. */
   options: PricedOption[];
   defaultOptionId: string;
+  /**
+   * The standing instruction that picked `defaultOptionId`, so the card can
+   * name it. Absent when the partner's own rule picked it, and on a card saved
+   * before this was kept.
+   */
+  instruction?: Mandate;
+  /**
+   * Set where `defaultOptionId` is the answer the player and the partner agreed
+   * on for this kind (partnerMemory.ts): the answer the partner's own rule
+   * would have marked instead.
+   */
+  agreed?: string;
   /** The facts it was raised on. */
   facts: ProposalFactsByKind[K];
   /** The plant session it belongs to; another session's proposal is dropped. */
@@ -435,7 +514,9 @@ export interface ProposalReason {
     | 'reasonForfeit'
     | 'reasonIntake'
     | 'reasonIncident'
-    | 'reasonTemper';
+    | 'reasonTemper'
+    | 'reasonCapacity'
+    | 'reasonSize';
   params: Record<string, string | number>;
 }
 
@@ -458,10 +539,25 @@ export interface PlantUnitFacts extends Omit<ServiceFacts, 'alertId'> {
   serviceRefused?: { reason: 'stopped' | 'no-part'; count: number } | null;
   /** True while a stop or a drill holds the plant (a service is refused). */
   stopped?: boolean;
+  /** True while a service asked for waits to run: for the quiet spell, or for the crew's return. */
+  serviceBooked?: boolean;
+  /** True while the unit is offline for its service. */
+  inService?: boolean;
 }
 
+/**
+ * Whether a service has begun on a unit since it stood at `wear`: it is offline
+ * for one now, or its wear, which only a service or a repair lowers, has come down.
+ */
+export const servicedSince = (
+  unit: Pick<PlantUnitFacts, 'inService' | 'wear'>,
+  wear: number
+): boolean => unit.inService === true || unit.wear < wear - 1e-6;
+
 export interface PlantWorld {
-  mandate?: import('./millTerms').Mandate;
+  mandate?: Mandate;
+  /** The answers agreed with the player, by kind (partnerMemory.ts); marked where no instruction decides. */
+  agreements?: Partial<Record<ProposalKind, string>>;
   peakTariff?: boolean;
   sessionId: string;
   /** Campaign game minutes elapsed. */
@@ -522,6 +618,16 @@ export interface PlantWorld {
     raise: TemperFacts | null;
     outcome: { base: number; openMinimums: number[] } | null;
   } | null;
+  /**
+   * The buyers' capacity contracts (FE1), each forecast on the plant as it
+   * stands; null while none can be signed, absent where a caller builds a
+   * world without them.
+   */
+  capacity?: CapacityWorld | null;
+  /** The contracts settled, and the unsigned offers measured to their end, for the records. */
+  capacitySettled?: { signed: readonly Booking[]; unsigned: readonly Booking[] };
+  /** The programme taken last, while its size can still change (GW1); null or absent when none can. */
+  size?: SizeWorld | null;
 }
 
 /** What an answer does, carried out by the runtime. */
@@ -540,7 +646,9 @@ export type ProposalEffect =
     }
   | { type: 'refuse-lot'; deliveryIndex: number; fee: number }
   | { type: 'respond-incident'; incidentId: string; response: string }
-  | { type: 'temper'; option: TemperOptionId; kwh: number; cost: number; key?: string };
+  | { type: 'temper'; option: TemperOptionId; kwh: number; cost: number; key?: string }
+  | { type: 'sign-capacity' | 'watch-capacity'; buyer: Buyer; call: boolean }
+  | { type: 'grow-programme'; programmeNumber: number; orders: OrderGrowth[] };
 
 /** An open proposal the plant answered without the card. */
 export type ProposalSettlement =
@@ -553,6 +661,18 @@ export interface ProposalKindDefinition<K extends ProposalKind> {
   /** Option ids in the order they are shown. */
   optionIds: readonly string[];
   defaultOptionId: string;
+  /**
+   * What a closed window runs when nobody answered; absent, the partner's own
+   * choice. For an answer that would commit the mill to something new: the
+   * card still marks what the partner advises, but silence signs nothing.
+   */
+  unansweredOptionId?: string;
+  /**
+   * Every fact the plant hands over is a new matter, whatever its subject: a lot
+   * docks once, and its number starts again with each charter. Without this a
+   * second charter's lot was taken for the first one's, and its wheat was lost.
+   */
+  alwaysNew?: true;
   /**
    * Proposals that should be raised now, by subject, with their facts.
    * `settled` holds `kind:subject` of proposals already answered whose records
@@ -591,6 +711,12 @@ export interface ProposalKindDefinition<K extends ProposalKind> {
    * so the partner is never a strawman that always takes the same answer.
    */
   chooseDefault?(options: readonly PricedOption[], facts: ProposalFactsByKind[K]): string;
+  /**
+   * Game minutes after the answer its record is written; absent, an hour
+   * (COMPARISON_DELAY_MINUTES). For a kind whose answers are only known at
+   * another moment, as a contract's are at its deadline.
+   */
+  comparesAfterMinutes?(proposal: PartnerProposal<K>): number;
 }
 
 const ZERO_PRICE: OptionPrice = {
@@ -628,6 +754,14 @@ export function minutesToFailure(
 // ---------------------------------------------------------------------------
 // The two kinds
 // ---------------------------------------------------------------------------
+
+/**
+ * The offer is another size than the card's: a new shift orders its own
+ * tonnes (programmes.ts). What the card prices is then no longer what taking
+ * it books, so the card goes and the offer is raised again.
+ */
+const resized = (offer: { committedKg: number } | null, facts: { committedKg: number }): boolean =>
+  !!offer && Math.abs(finite(offer.committedKg) - finite(facts.committedKg)) > 1;
 
 const programmeKind: ProposalKindDefinition<'programme'> = {
   kind: 'programme',
@@ -692,7 +826,7 @@ const programmeKind: ProposalKindDefinition<'programme'> = {
       };
     // Nothing to accept any more (a challenge started, the plant was reset).
     if (!world.programme.canAccept) return { type: 'withdrawn' };
-    return null;
+    return resized(world.programme.offer, proposal.facts) ? { type: 'withdrawn' } : null;
   },
   outcome(proposal, world) {
     // An hour on, the stock the plant then had ready is what a hold would
@@ -801,8 +935,12 @@ const serviceKind: ProposalKindDefinition<'service'> = {
         minimumServiceWear: _min,
         serviceRefused,
         stopped,
+        serviceBooked,
+        inService: _offline,
         ...facts
       } = unit;
+      // Its service is already asked for: there is nothing left to ask.
+      if (serviceBooked) continue;
       const earlier = forAlert(openWearAlertId);
       if (earlier.length === 0 && !serviceRefused) {
         raised.push({
@@ -875,11 +1013,11 @@ const serviceKind: ProposalKindDefinition<'service'> = {
     if (!unit) return { type: 'withdrawn' };
     // The failure came first: nothing is left to decide.
     if (unit.brokenDown) return { type: 'withdrawn' };
-    // The prediction closed with the unit running: it was serviced by hand
-    // (Maintain, or a booked service completed).
-    if (unit.openWearAlertId !== proposal.facts.alertId)
+    // Serviced by hand (Maintain), or booked in the maintenance panel.
+    if (unit.serviceBooked || servicedSince(unit, proposal.facts.wear))
       return { type: 'answered', optionId: 'service', decidedBy: 'operator' };
-    return null;
+    // The prediction closed with nothing done to the unit: no one answered.
+    return unit.openWearAlertId === proposal.facts.alertId ? null : { type: 'withdrawn' };
   },
   outcome(proposal, world) {
     // From the decision's branch point (the wear it was raised at), with what
@@ -978,6 +1116,15 @@ export interface DockState {
   lineKgPerMinute?: number;
   lineProduct?: 'flour' | 'semolina' | null;
   forfeitAfterMinutes?: number;
+  /** Only the truck actually observed in the yard can defer a forfeit. */
+  load?: {
+    status: 'ready' | 'loading';
+    loadedKg: number;
+    materialType: 'flour' | 'semolina';
+    docked: boolean;
+  };
+  /** The road as the partner has it, in an unsettled mill (unsettled.ts); absent in a settled one. */
+  road?: DockRoad;
 }
 
 /** Estimate departure from the truck's current phase in the yard. */
@@ -1050,6 +1197,10 @@ type ProjectedOrder = Pick<
 export interface DockProjection {
   /** Per order, in the order given: the minute its last kilogram leaves; null when it does not in the horizon or cannot be made. */
   completesAt: (number | null)[];
+  /** The unshipped balance is either forfeited at this minute or still outstanding. */
+  forfeitedAt: (number | null)[];
+  forfeitedKg: number[];
+  outstandingKg: number[];
   /** Orders that leave later than their due less the margin (lateMarginMinutes, at risk), or are forfeited. */
   lateOrders: number;
   /** Late order-minutes past the due, each order's capped at its forfeit. */
@@ -1093,8 +1244,23 @@ export function projectDock(
     | 'lineKgPerMinute'
     | 'lineProduct'
     | 'forfeitAfterMinutes'
+    | 'load'
+    | 'road'
   >,
-  minute: number
+  minute: number,
+  /**
+   * The truck leaves short once no more of its product is being packed or on
+   * the bench, as the dock does (UnifiedGameTick, plan.ready). Absent, it waits
+   * for a full load across the line's changeover, which reads a small order
+   * behind another product as leaving up to 40 minutes later than it does. The
+   * partner's prices were fitted and measured on that reading, so only the
+   * goal tracker's outlook (dockOutlook.ts) and the programme's size
+   * (sizeProposal.ts) ask for this one. The early programme's card was tried
+   * with it (26 December, ten shifts following the card): at the line's usual
+   * rate 55 orders on time against 52, none late; at rates 1 and 1.2 four and
+   * three late against none and one, each called safe. So it stays careful.
+   */
+  leavesShort = false
 ): DockProjection {
   const P = DOCK_PROJECTION;
   const safeMinute = finite(minute);
@@ -1117,16 +1283,39 @@ export function projectDock(
   const from = (i: number) => finite(orders[i].availableFromMinute ?? -Infinity, -Infinity);
   // The line's schedule: stock covers the queue in order, the rest is packed.
   const rate = finite(dock.lineKgPerMinute ?? 0, 0);
-  const unlimited = !dock.stock || !(rate > 0);
+  const unlimited = !dock.stock || dock.lineKgPerMinute === undefined;
   const tested = { flour: 0, semolina: 0 } as Record<Product, number>;
   const bench = { flour: 0, semolina: 0 } as Record<Product, number>;
   for (const product of ['flour', 'semolina'] as const) {
     tested[product] = Math.max(0, finite(dock.stock?.[product]?.tested ?? 0));
     bench[product] = Math.max(0, finite(dock.stock?.[product]?.bench ?? 0));
   }
+  const load = dock.load;
+  const aboard =
+    load &&
+    (load.status === 'ready' || (load.status === 'loading' && load.docked)) &&
+    finite(load.loadedKg) > 1e-6
+      ? load
+      : undefined;
+  // A load is still in released stock until dispatch. Count it exactly once.
+  if (aboard) tested[aboard.materialType] = Math.max(tested[aboard.materialType], aboard.loadedKg);
   const segments: { product: Product; start: number; end: number; kg: number }[] = [];
-  if (!unlimited) {
-    const cover = { flour: tested.flour + bench.flour, semolina: tested.semolina + bench.semolina };
+  const shipped = { flour: 0, semolina: 0 } as Record<Product, number>;
+  const planLine = (at: number) => {
+    if (unlimited || rate <= 0) return;
+    // After a cancellation keep what was already packed (including material
+    // still on the bench), then release all future work to the remaining queue.
+    while (segments.length && segments[segments.length - 1].start >= at) segments.pop();
+    const last = segments[segments.length - 1];
+    if (last && last.end > at) {
+      last.end = at;
+      last.kg = (at - last.start) * rate;
+    }
+    const cover = {
+      flour: tested.flour + bench.flour - shipped.flour,
+      semolina: tested.semolina + bench.semolina - shipped.semolina,
+    };
+    for (const segment of segments) cover[segment.product] += segment.kg;
     // Orders taken later are packed after the ones open now.
     const queue = [
       ...indices.filter((i) => orders[i].active),
@@ -1134,11 +1323,12 @@ export function projectDock(
         .filter((i) => !orders[i].active)
         .sort((a, b) => from(a) - from(b) || queueOrder(a, b)),
     ];
-    let t = safeMinute;
-    let product = dock.lineProduct ?? null;
+    let t = at;
+    let product = last?.product ?? dock.lineProduct ?? null;
     for (const i of queue) {
       const p = orders[i].product;
-      const covered = from(i) > safeMinute ? 0 : Math.min(left[i], cover[p]);
+      if (!open(i)) continue;
+      const covered = from(i) > at ? 0 : Math.min(left[i], Math.max(0, cover[p]));
       cover[p] -= covered;
       const need = left[i] - covered;
       if (need <= 1e-6) continue;
@@ -1148,7 +1338,8 @@ export function projectDock(
       segments.push({ product: p, start: t, end: t + need / rate, kg: need });
       t += need / rate;
     }
-  }
+  };
+  planLine(safeMinute);
   const lag = P.benchLagMinutes;
   const available = (product: Product, at: number) => {
     if (unlimited) return Infinity;
@@ -1166,6 +1357,7 @@ export function projectDock(
   const loadableAt = (product: Product, kg: number, from: number): number | null => {
     if (available(product, from) >= kg - 1e-6) return from;
     let kgSoFar = tested[product] + bench[product];
+    if (kgSoFar >= kg - 1e-6) return Math.max(from, safeMinute + lag);
     let at: number | null = null;
     for (const s of segments) {
       if (s.product !== product) continue;
@@ -1177,20 +1369,85 @@ export function projectDock(
     }
     return at === null ? null : Math.max(from, at);
   };
-  const shipped = { flour: 0, semolina: 0 } as Record<Product, number>;
+  /**
+   * The minute the truck at the dock from `at` has all it will get without
+   * another changeover: the end of the product's run then being packed or
+   * tested, or of the next one when nothing is there to load yet.
+   */
+  const endOfRun = (product: Product, at: number, stocked: boolean): number => {
+    let end = bench[product] > 0 && at < safeMinute + lag ? safeMinute + lag : -Infinity;
+    for (const s of segments) {
+      if (s.product !== product || s.end + lag <= at) continue;
+      if (stocked ? s.start > Math.max(at, end) : end > -Infinity && s.start > end) break;
+      end = Math.max(end, s.end + lag);
+    }
+    return end;
+  };
   let active = indices.find((i) => orders[i].active) ?? null;
-  let slot = safeMinute + Math.max(0, finite(dock.nextTruckInMinutes));
-  for (let truck = 0; truck < P.maxTrucks; truck++) {
+  // A truck's gap is on the road; its time in the yard is not.
+  const onRoad = (from: number, booked: number) =>
+    minutesOnRoad(dock.road, from, booked, P.arrivalToDepartureMinutes);
+  let slot = safeMinute + onRoad(safeMinute, Math.max(0, finite(dock.nextTruckInMinutes)));
+  const bound = (i: number) => dueMinute(i) + forfeitAfter;
+  const forfeitedAt: (number | null)[] = orders.map(() => null);
+  const forfeitedKg = orders.map(() => 0);
+  const forfeit = (i: number, at: number) => {
+    forfeitedAt[i] = at;
+    forfeitedKg[i] = left[i];
+    left[i] = 0;
+  };
+  // A genuinely loaded truck can finish its turn past the bound. A future
+  // truck cannot earn that exception merely because we forecast a departure.
+  const expires = orders.map((_, i) => bound(i));
+  const grace = indices.filter((i) => {
+    if (!aboard || beforeForfeit(slot, bound(i)) || from(i) > safeMinute) return false;
+    const otherTaker = orders.some(
+      (order, j) =>
+        order.product === orders[i].product &&
+        order.remainingKg > 0 &&
+        from(j) <= Math.max(safeMinute, bound(i)) &&
+        beforeForfeit(Math.max(safeMinute, bound(i)), bound(j))
+    );
+    if (
+      !loadingGrace(
+        orders[i].product,
+        aboard,
+        aboard.docked,
+        otherTaker,
+        Math.max(safeMinute, bound(i)),
+        bound(i),
+        P.cycleMinutes
+      )
+    )
+      return false;
+    expires[i] += P.cycleMinutes;
+    return beforeForfeit(slot, expires[i]);
+  });
+  let truck = 0;
+  while (truck < P.maxTrucks) {
     const unfilled = indices.filter(open);
     if (unfilled.length === 0) break;
+    const nextExpiry = unfilled.reduce((at, i) => Math.min(at, expires[i]), Infinity);
+    const expireThrough = (at: number) => {
+      if (!Number.isFinite(nextExpiry) || beforeForfeit(at, nextExpiry)) return false;
+      for (const i of unfilled) if (expires[i] === nextExpiry) forfeit(i, nextExpiry);
+      planLine(Math.max(safeMinute, nextExpiry));
+      slot = Math.max(slot, nextExpiry);
+      return true;
+    };
+    if (expireThrough(slot)) continue;
     const owed = unfilled.filter((i) => from(i) <= slot);
     if (owed.length === 0) {
       // Nothing taken yet to carry: the next truck comes once it is.
       slot = Math.min(...unfilled.map(from));
       continue;
     }
-    if (active === null || !open(active)) active = [...owed].sort(queueOrder)[0];
-    const product = orders[active].product;
+    if (active === null || !owed.includes(active)) active = [...owed].sort(queueOrder)[0];
+    const current =
+      truck === 0 && aboard && owed.some((i) => orders[i].product === aboard.materialType)
+        ? aboard
+        : undefined;
+    const product = current?.materialType ?? orders[active].product;
     const ofProduct = owed
       .filter((i) => orders[i].product === product)
       .sort(
@@ -1198,8 +1455,10 @@ export function projectDock(
           dueMinute(a) - dueMinute(b) ||
           priorityRank(orders[a].priority) - priorityRank(orders[b].priority)
       );
+    // An observed load is already aboard, even if it exceeds the nominal
+    // capacity used for subsequent turns (e.g. an older fleet configuration).
     const payload = Math.min(
-      capacity,
+      Math.max(capacity, current?.loadedKg ?? 0),
       ofProduct.reduce((sum, i) => sum + left[i], 0)
     );
     // It leaves once loaded; while more of its product is still to be packed
@@ -1207,12 +1466,29 @@ export function projectDock(
     const full = loadableAt(product, shipped[product] + payload, slot);
     const lastPacked = segments.reduce(
       (last, s) => (s.product === product ? Math.max(last, s.end + lag) : last),
-      -Infinity
+      bench[product] > 0 ? safeMinute + lag : -Infinity
     );
-    const ready = Math.min(full ?? Math.max(slot, lastPacked), slot + P.maxWaitMinutes);
+    const waits = leavesShort
+      ? Math.min(
+          full ?? Infinity,
+          Math.max(
+            slot,
+            endOfRun(product, slot, available(product, slot) - shipped[product] > 1e-6)
+          )
+        )
+      : (full ?? Math.max(slot, lastPacked));
+    const fixedLoad = current && (current.status === 'ready' || grace.length > 0);
+    const ready = fixedLoad ? slot : Math.min(waits, slot + P.maxWaitMinutes);
     const departs = ready > slot ? ready + P.loadedToDepartureMinutes : slot;
-    const carried = Math.min(payload, Math.max(0, available(product, ready) - shipped[product]));
-    if (carried <= 1e-6) break;
+    if (expireThrough(departs)) continue;
+    const carried = Math.min(
+      payload,
+      fixedLoad ? current.loadedKg : Math.max(0, available(product, ready) - shipped[product])
+    );
+    if (carried <= 1e-6) {
+      if (expireThrough(Infinity)) continue;
+      break;
+    }
     shipped[product] += carried;
     let room = carried;
     for (const i of ofProduct) {
@@ -1223,7 +1499,12 @@ export function projectDock(
       shipments[i].push({ at: departs, kg: take });
       if (!open(i)) completesAt[i] = departs;
     }
-    slot = departs + cycle;
+    if (truck === 0 && grace.length) {
+      for (const i of grace) if (open(i)) forfeit(i, departs);
+      planLine(departs);
+    }
+    ++truck;
+    slot = departs + onRoad(departs, cycle);
   }
   let lateOrders = 0;
   let lateDeliveries = 0;
@@ -1234,37 +1515,41 @@ export function projectDock(
   orders.forEach((order, i) => {
     if (!order.reachable || Math.max(0, finite(order.remainingKg)) <= 1e-6) return;
     const due = order.dueAtMinute;
-    const bound = due + forfeitAfter;
+    if (open(i) && Number.isFinite(expires[i])) forfeit(i, expires[i]);
     const ratePerHour = Math.max(0, finite(order.latePerKgHour ?? 0));
     const done = completesAt[i];
-    const forfeited =
-      done === null ? Number.isFinite(bound) : Number.isFinite(bound) && done > bound;
-    if (done === null && !forfeited) return;
-    finishAt = Math.max(finishAt, forfeited ? bound : (done ?? safeMinute));
+    const forfeited = forfeitedAt[i] !== null;
+    const terminal = done ?? forfeitedAt[i];
+    if (terminal === null) return;
+    finishAt = Math.max(finishAt, terminal);
     if (!Number.isFinite(due)) return;
     if ((done ?? Infinity) > due - P.lateMarginMinutes + 1e-6 || forfeited) lateOrders += 1;
     if ((done ?? Infinity) > due + 1e-6 || forfeited) lateDeliveries += 1;
-    lateMinutes += Math.max(0, Math.min(done ?? bound, bound) - due);
+    lateMinutes += Math.max(0, terminal - due);
     // The ledger's accrual: what is still owed, hour by hour, past due.
     let owed = Math.max(0, finite(order.remainingKg));
     let at = due;
     for (const shipment of shipments[i]) {
-      const until = Math.min(shipment.at, bound);
+      const until = shipment.at;
       if (until > at) {
         lateCost += (owed * ratePerHour * (until - at)) / 60;
         at = until;
       }
-      if (shipment.at > bound) break;
       owed -= shipment.kg;
     }
     if (forfeited) {
-      if (bound > at) lateCost += (owed * ratePerHour * (bound - at)) / 60;
+      if (terminal > at) lateCost += (owed * ratePerHour * (terminal - at)) / 60;
       lateCost += (owed * ratePerHour * forfeitAfter) / 60;
       forfeitKg += owed;
     }
   });
   return {
     completesAt,
+    forfeitedAt,
+    forfeitedKg,
+    outstandingKg: orders.map((order, i) =>
+      order.reachable ? left[i] : Math.max(0, finite(order.remainingKg))
+    ),
     lateOrders,
     lateMinutes: Math.round(lateMinutes * 10) / 10,
     lateCost: round2(lateCost),
@@ -1314,6 +1599,8 @@ const offeredOnDock = (orders: readonly CommitmentOrder[], takenAt: number): Doc
 export interface CommitmentImpact {
   /** Orders the take makes late or puts at risk, beyond the dock as it stands. */
   lateOrders: number;
+  /** Of those, the ones that leave after their due time. */
+  leavingLate: number;
   lateMinutes: number;
   /** Late charges and forfeit fees taking adds over waiting; never negative. */
   lateCost: number;
@@ -1359,6 +1646,7 @@ export function commitmentImpact(
   const extraCost = take.lateCost - wait.lateCost;
   return {
     lateOrders: Math.max(0, take.lateOrders - before.lateOrders),
+    leavingLate: Math.max(0, take.lateDeliveries - before.lateDeliveries),
     lateMinutes: Math.max(0, Math.round((take.lateMinutes - before.lateMinutes) * 10) / 10),
     lateCost: Math.max(0, round2(extraCost)),
     forfeitKg: Math.max(0, take.forfeitKg - before.forfeitKg),
@@ -1403,6 +1691,7 @@ function commitmentPrice(optionId: string, facts: CommitmentFacts): OptionPrice 
     kg,
     minutes: impact.lateMinutes,
     lateOrders: impact.lateOrders,
+    leavingLate: impact.leavingLate,
     net: impact.net,
     lateDeliveries: impact.lateDeliveries.take,
   };
@@ -1474,10 +1763,15 @@ const commitmentKind: ProposalKindDefinition<'commitment'> = {
     if (
       !world.commitment?.offer ||
       world.commitment.offer.programmeCount !== proposal.facts.programmeCount ||
-      !world.commitment.canTakeEarly
+      !world.commitment.canTakeEarly ||
+      resized(world.commitment.offer, proposal.facts)
     )
       return { type: 'withdrawn' };
-    return null;
+    // The running programme was made larger since (the size card): this price
+    // no longer holds, and the offer is raised again on the dock as it stands.
+    const owed = (dock: DockState) => dock.orders.reduce((sum, o) => sum + o.remainingKg, 0);
+    const [asked, now] = [proposal.facts.dock, world.commitment.dock];
+    return asked && now && owed(now) > owed(asked) + 1 ? { type: 'withdrawn' } : null;
   },
   outcome(proposal, world) {
     // An hour on, on the dock as it then stood, priced by the same function.
@@ -1634,6 +1928,8 @@ export const PROPOSAL_KINDS: { [K in ProposalKind]: ProposalKindDefinition<K> } 
   intake: intakeKind,
   incident: incidentKind,
   temper: temperKind,
+  capacity: capacityKind,
+  size: createSizeKind({ projectDock, marginPerKg: MEASURED_MARGIN_PER_KG }),
 };
 
 const definition = <K extends ProposalKind>(kind: K) =>
@@ -1690,14 +1986,17 @@ export function settleProposal(
   );
 }
 
-/** New cards honour the standing instruction at issue. Open offers keep their quoted choice. */
-export function mandatedChoice(
+/**
+ * New cards honour the standing instruction at issue. Open offers keep their
+ * quoted choice. Null when no instruction decides: the partner's own rule does.
+ */
+export function instructedChoice(
   mandate: PlantWorld['mandate'],
   kind: ProposalKind,
   options: readonly PricedOption[],
   fallback: string,
   peakTariff = false
-) {
+): string | null {
   if (kind === 'commitment') {
     if (mandate === 'energy' && peakTariff) return 'wait';
     if (mandate === 'reserve') return 'wait';
@@ -1707,14 +2006,71 @@ export function mandatedChoice(
   if (kind === 'intake' && (mandate === 'quality' || mandate === 'growers')) {
     // Growers keep the lot, even if only a less demanding buyer can take it.
     // Quality favours the strongest mix without paying to reject sound grain.
-    if (mandate === 'quality' && fallback === 'refuse') return fallback;
+    if (mandate === 'quality' && fallback === 'refuse') return null;
     const routes = options.filter((o) => o.id !== 'refuse');
-    return (
-      routes.sort((a, b) => (b.price.quality ?? 0) - (a.price.quality ?? 0))[0]?.id ?? fallback
-    );
+    return routes.sort((a, b) => (b.price.quality ?? 0) - (a.price.quality ?? 0))[0]?.id ?? null;
   }
-  return fallback;
+  return null;
 }
+
+/** The answer a new card marks: the instruction's where one decides, else the partner's own. */
+export const mandatedChoice = (
+  mandate: PlantWorld['mandate'],
+  kind: ProposalKind,
+  options: readonly PricedOption[],
+  fallback: string,
+  peakTariff = false
+): string => instructedChoice(mandate, kind, options, fallback, peakTariff) ?? fallback;
+
+/**
+ * An open card marked again for new prices, as raiseProposals marked it: by
+ * its own instruction where one decides, by what was agreed, or by the partner.
+ * An instruction the new prices leave undecided comes off the card, so it is
+ * never named as the reason for a mark the partner made.
+ */
+export function markAgain<P extends PartnerProposal>(
+  proposal: P,
+  options: PricedOption[],
+  facts: P['facts']
+): P {
+  const def = definition(proposal.kind) as unknown as ProposalKindDefinition<ProposalKind>;
+  const own = def.chooseDefault?.(options, facts) ?? def.defaultOptionId;
+  const card = { ...proposal, options, facts };
+  if (proposal.agreed !== undefined) return { ...card, agreed: own };
+  const instructed = instructedChoice(proposal.instruction, proposal.kind, options, own, true);
+  const marked = { ...card, defaultOptionId: instructed ?? own };
+  if (instructed === null) delete marked.instruction;
+  return marked;
+}
+
+/**
+ * An open contract card on a new forecast, once that moves the advice: a truck
+ * gone since the card was raised no longer counts towards it, and the card went
+ * on advising to sign. The same card while the advice stands.
+ */
+export function repriceOnForecast<P extends PartnerProposal>(
+  proposal: P,
+  offers: readonly CapacityOffer[]
+): P {
+  if (proposal.kind !== 'capacity' || proposal.status !== 'open') return proposal;
+  const before = proposal.facts as CapacityFacts;
+  const now = offers.find(
+    (offer) =>
+      offer.buyer === before.buyer &&
+      offer.repeat === before.repeat &&
+      offer.call === before.call &&
+      offer.targetKg === before.targetKg
+  );
+  if (!now || meetsTerms(now) === meetsTerms(before)) return proposal;
+  const facts = { ...before, workKg: now.workKg, workKwh: now.workKwh };
+  return markAgain(proposal, priceAll('capacity', facts), facts as P['facts']);
+}
+
+/** The partner's own mark on a card; undefined where an instruction made it. */
+export const partnersMark = (
+  proposal: Pick<PartnerProposal, 'agreed' | 'instruction' | 'defaultOptionId'>
+): string | undefined =>
+  proposal.agreed ?? (proposal.instruction ? undefined : proposal.defaultOptionId);
 
 /** New proposals the plant calls for now, given every proposal already raised. */
 export function raiseProposals(
@@ -1732,9 +2088,13 @@ export function raiseProposals(
   for (const kind of PROPOSAL_KIND_IDS) {
     const def = definition(kind) as unknown as ProposalKindDefinition<ProposalKind>;
     for (const { subject, facts } of def.raise(world, history, settled)) {
-      if (subjects.has(`${kind}:${subject}`)) continue;
+      if (!def.alwaysNew && subjects.has(`${kind}:${subject}`)) continue;
       subjects.add(`${kind}:${subject}`);
       const options = priceAll(kind, facts);
+      const own = def.chooseDefault?.(options, facts) ?? def.defaultOptionId;
+      const instructed = instructedChoice(world.mandate, kind, options, own, world.peakTariff);
+      const answer = instructed === null ? world.agreements?.[kind] : undefined;
+      const agreed = options.some((option) => option.id === answer) ? answer : undefined;
       raised.push({
         id: nextId(raised.length),
         kind,
@@ -1742,13 +2102,9 @@ export function raiseProposals(
         raisedAtMinute: world.minute,
         windowMinutes: def.windowMinutes,
         options,
-        defaultOptionId: mandatedChoice(
-          world.mandate,
-          kind,
-          options,
-          def.chooseDefault?.(options, facts) ?? def.defaultOptionId,
-          world.peakTariff
-        ),
+        defaultOptionId: instructed ?? agreed ?? own,
+        ...(instructed !== null && world.mandate ? { instruction: world.mandate } : {}),
+        ...(agreed !== undefined ? { agreed: own } : {}),
         facts,
         sessionId: world.sessionId,
         status: 'open',
@@ -1773,6 +2129,25 @@ export const isExpired = (
   proposal: Pick<PartnerProposal, 'raisedAtMinute' | 'windowMinutes' | 'status'>,
   minute: number
 ) => proposal.status === 'open' && minute >= closesAtMinute(proposal);
+
+/**
+ * The answer a closing window runs: the one booked, else the kind's answer to
+ * silence, else the partner's choice. The card, the handover and the tick all
+ * read it here, so what is announced is what runs.
+ */
+export const choiceAtClose = (
+  proposal: Pick<PartnerProposal, 'kind' | 'bookedIntake' | 'defaultOptionId'>
+): string =>
+  proposal.bookedIntake?.optionId ??
+  definition(proposal.kind).unansweredOptionId ??
+  proposal.defaultOptionId;
+
+/** Who a closed window's answer is down to. */
+export const decidedAtClose = (
+  proposal: Pick<PartnerProposal, 'kind' | 'bookedIntake'>
+): ProposalDecider =>
+  proposal.bookedIntake?.decidedBy ??
+  (definition(proposal.kind).unansweredOptionId === undefined ? 'partner' : 'nobody');
 
 /** The proposal resolved with `optionId`. Pure: the caller has already run (or tried) its effect. */
 export function resolveProposal<P extends PartnerProposal>(
@@ -1806,12 +2181,23 @@ export function recordNamesBest(proposal: Pick<PartnerProposal, 'kind' | 'facts'
   return def?.judged?.(proposal as PartnerProposal<ProposalKind>) ?? true;
 }
 
-/** True once an hour has passed since it resolved and it has no comparison yet. */
-export const comparisonDue = (proposal: PartnerProposal, minute: number) =>
+/** True once an hour (or its kind's own time) has passed since it resolved and it has no comparison yet. */
+export const comparisonDue = (proposal: PartnerProposal, minute: number) => {
+  const due = comparedAtMinute(proposal);
+  return due !== null && minute >= due;
+};
+
+/** The campaign minute an answer's record is written at; null with nothing to come, or no time known (booked). */
+export const comparedAtMinute = (proposal: PartnerProposal): number | null =>
   proposal.status === 'resolved' &&
   !proposal.comparison &&
-  !!proposal.resolution &&
-  minute >= proposal.resolution.atMinute + COMPARISON_DELAY_MINUTES;
+  proposal.resolution &&
+  !proposal.resolution.booked
+    ? proposal.resolution.atMinute +
+      ((
+        definition(proposal.kind) as unknown as ProposalKindDefinition<ProposalKind>
+      ).comparesAfterMinutes?.(proposal) ?? COMPARISON_DELAY_MINUTES)
+    : null;
 
 /**
  * Lower is better: a grade risk first, then money, then parts, then minutes
@@ -1829,9 +2215,17 @@ function priceRank(price: OptionPrice): [number, number, number, number, number]
   ];
 }
 
-function cheaper(a: OptionPrice, b: OptionPrice): number {
-  const [x, y] = [priceRank(a), priceRank(b)];
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+/** An answer's rank by its kind's own rule, term by term, lower better. */
+export function answerRank(kind: ProposalKind, option: PricedOption): number[] {
+  const def = definition(kind) as unknown as ProposalKindDefinition<ProposalKind>;
+  return def.rank?.(option.id, option.price) ?? priceRank(option.price);
+}
+
+/** Below zero where `a` is the better answer: the one reading of better, for the record and the tally. */
+export function compareAnswers(kind: ProposalKind, a: PricedOption, b: PricedOption): number {
+  const [x, y] = [answerRank(kind, a), answerRank(kind, b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++)
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
   return 0;
 }
 
@@ -1848,13 +2242,7 @@ export function compareProposal<P extends PartnerProposal>(
   const def = definition(proposal.kind) as unknown as ProposalKindDefinition<ProposalKind>;
   const outcome = def.outcome(proposal as PartnerProposal<ProposalKind>, world);
   const prices = priceAll(proposal.kind, outcome as ProposalFactsByKind[typeof proposal.kind]);
-  const order = (a: PricedOption, b: PricedOption) => {
-    if (!def.rank) return cheaper(a.price, b.price);
-    const [x, y] = [def.rank(a.id, a.price), def.rank(b.id, b.price)];
-    for (let i = 0; i < Math.max(x.length, y.length); i++)
-      if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
-    return 0;
-  };
+  const order = (a: PricedOption, b: PricedOption) => compareAnswers(proposal.kind, a, b);
   const sorted = [...prices].sort(order);
   const judged = def.judged?.(proposal as PartnerProposal<ProposalKind>) ?? true;
   const best = judged && sorted.length > 1 && order(sorted[0], sorted[1]) < 0 ? sorted[0].id : null;
@@ -1898,6 +2286,7 @@ function sanitizePrice(value: unknown): OptionPrice | null {
   if (Array.isArray(value.belowMinimums) && value.belowMinimums.every(isNumber))
     price.belowMinimums = [...value.belowMinimums];
   if (isNumber(value.lateOrders)) price.lateOrders = value.lateOrders;
+  if (isNumber(value.leavingLate)) price.leavingLate = value.leavingLate;
   if (isNumber(value.net)) price.net = value.net;
   if (isNumber(value.lateDeliveries)) price.lateDeliveries = value.lateDeliveries;
   if (value.held === 'no-part') price.held = 'no-part';
@@ -1959,6 +2348,10 @@ export function sanitizeProposal(value: unknown): PartnerProposal | null {
     sessionId: value.sessionId,
     status: value.status as ProposalStatus,
   };
+  if ((mandates as readonly unknown[]).includes(value.instruction))
+    proposal.instruction = value.instruction as Mandate;
+  if (typeof value.agreed === 'string' && def.optionIds.includes(value.agreed))
+    proposal.agreed = value.agreed;
   const resolution = value.resolution;
   const booking = value.bookedIntake;
   if (
@@ -1975,7 +2368,7 @@ export function sanitizeProposal(value: unknown): PartnerProposal | null {
     isRecord(resolution) &&
     typeof resolution.optionId === 'string' &&
     def.optionIds.includes(resolution.optionId) &&
-    ['operator', 'agent', 'partner'].includes(resolution.decidedBy as string) &&
+    ['operator', 'agent', 'partner', 'nobody'].includes(resolution.decidedBy as string) &&
     isNumber(resolution.atMinute)
   )
     proposal.resolution = {
@@ -1986,6 +2379,7 @@ export function sanitizeProposal(value: unknown): PartnerProposal | null {
       ...(resolution.refusal === 'no-part' || resolution.refusal === 'stopped'
         ? { refusal: resolution.refusal }
         : {}),
+      ...(resolution.booked === true && kind === 'service' ? { booked: true } : {}),
     };
   // A resolved proposal without a readable resolution cannot be compared.
   if (proposal.status === 'resolved' && !proposal.resolution) return null;
@@ -1997,8 +2391,38 @@ export function sanitizeProposal(value: unknown): PartnerProposal | null {
         atMinute: comparison.atMinute,
         prices,
         chosenOptionId: comparison.chosenOptionId,
-        bestOptionId: typeof comparison.bestOptionId === 'string' ? comparison.bestOptionId : null,
+        // Discard historical arithmetic verdicts at the save boundary.
+        bestOptionId:
+          recordNamesBest(proposal) && typeof comparison.bestOptionId === 'string'
+            ? comparison.bestOptionId
+            : null,
       };
+    const { expected, lasted } = comparison;
+    if (
+      proposal.comparison &&
+      isRecord(expected) &&
+      isRoadPace(expected.pace) &&
+      typeof expected.option === 'string' &&
+      isNumber(expected.net) &&
+      isNumber(expected.late) &&
+      isNumber(expected.minutes)
+    )
+      proposal.comparison.expected = {
+        ...(typeof expected.marked === 'string' ? { marked: expected.marked } : {}),
+        pace: expected.pace,
+        option: expected.option,
+        net: expected.net,
+        late: expected.late,
+        minutes: expected.minutes,
+      };
+    if (
+      proposal.comparison &&
+      isRecord(lasted) &&
+      isNumber(lasted.minutes) &&
+      isNumber(lasted.from) &&
+      isNumber(lasted.to)
+    )
+      proposal.comparison.lasted = { minutes: lasted.minutes, from: lasted.from, to: lasted.to };
   }
   return proposal;
 }
@@ -2069,6 +2493,23 @@ function sanitizeDock(value: unknown): DockState | null {
   )
     dock.lineProduct = value.lineProduct;
   if (isNumber(value.forfeitAfterMinutes)) dock.forfeitAfterMinutes = value.forfeitAfterMinutes;
+  const load = value.load;
+  if (
+    isRecord(load) &&
+    (load.status === 'ready' || load.status === 'loading') &&
+    (load.materialType === 'flour' || load.materialType === 'semolina') &&
+    isNumber(load.loadedKg) &&
+    load.loadedKg > 0 &&
+    typeof load.docked === 'boolean'
+  )
+    dock.load = {
+      status: load.status,
+      loadedKg: load.loadedKg,
+      materialType: load.materialType,
+      docked: load.docked,
+    };
+  const road = readRoad(value.road);
+  if (road) dock.road = road;
   return dock;
 }
 
@@ -2082,6 +2523,9 @@ function sanitizeFacts<K extends ProposalKind>(
   if (kind === 'intake') return sanitizeIntakeFacts(value) as ProposalFactsByKind[K] | null;
   if (kind === 'incident') return sanitizeIncidentFacts(value) as ProposalFactsByKind[K] | null;
   if (kind === 'temper') return sanitizeTemperFacts(value) as ProposalFactsByKind[K] | null;
+  if (kind === 'capacity') return sanitizeCapacityFacts(value) as ProposalFactsByKind[K] | null;
+  if (kind === 'size')
+    return sanitizeSizeFacts(value, sanitizeDock) as ProposalFactsByKind[K] | null;
   if (kind === 'forfeit') {
     if (
       typeof value.orderId !== 'string' ||
@@ -2126,6 +2570,8 @@ function sanitizeFacts<K extends ProposalKind>(
         priority: entry.priority as CommitmentOrder['priority'],
         product: entry.product as CommitmentOrder['product'],
         ...(isNumber(entry.latePerKgHour) ? { latePerKgHour: entry.latePerKgHour } : {}),
+        ...(typeof entry.customer === 'string' ? { customer: entry.customer } : {}),
+        ...(typeof entry.recipeId === 'string' ? { recipeId: entry.recipeId } : {}),
       });
     }
     const facts: CommitmentFacts = {
@@ -2212,6 +2658,13 @@ function sanitizeFacts<K extends ProposalKind>(
     facts.openMinimums = [...value.openMinimums];
   for (const key of ['servicePartPrice', 'failurePartsPrice', 'serviceMinutes'] as const)
     if (isNumber(value[key])) facts[key] = value[key] as number;
+  if (
+    Array.isArray(value.failsBetween) &&
+    value.failsBetween.length === 2 &&
+    value.failsBetween.every(isNumber)
+  )
+    facts.failsBetween = [value.failsBetween[0], value.failsBetween[1]];
+  if (value.failsRead === true) facts.failsRead = true;
   if (isNumber(value.minutesToQuiet) || value.minutesToQuiet === null)
     facts.minutesToQuiet = value.minutesToQuiet as number | null;
   if (value.reoffered === true) facts.reoffered = true;

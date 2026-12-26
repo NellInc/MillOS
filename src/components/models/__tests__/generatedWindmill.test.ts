@@ -266,6 +266,7 @@ describe('actual windmill section and cache ownership', () => {
     const shaders = [part.material, part.depth].map((item) => {
       const shader = {
         vertexShader: '#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>',
+        fragmentShader: '#include <common>',
         uniforms: {},
       };
       item.onBeforeCompile(
