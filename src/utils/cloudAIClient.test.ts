@@ -505,7 +505,7 @@ describe('CloudAIClient browser BYOK contract', () => {
     expect(bodies[1].prompt_cache_options).toBeUndefined();
   });
 
-  it('recommends Gemini 4 Helium, Haiku 5.5, and Luna 6, direct and through OpenRouter', () => {
+  it('recommends Gemini 4 Helium (xhigh backup), Haiku 5.5, and Luna 6, direct and through OpenRouter', () => {
     const recommended = (Object.keys(CLOUD_MODELS) as (keyof typeof CLOUD_MODELS)[]).filter(
       (backend) => CLOUD_MODELS[backend].recommended
     );

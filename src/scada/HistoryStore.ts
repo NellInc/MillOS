@@ -58,8 +58,6 @@ const DEFAULT_CONFIG: HistoryStoreConfig = {
 };
 
 const INDEXED_DB_OPERATION_TIMEOUT_MS = 10_000;
-/** Rows one cleanup transaction removes: a small part of the timeout on a slow disk. */
-const CLEANUP_BATCH_ROWS = 2_000;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const MAX_QUERY_POINTS = 100_000;
 const MAX_BUFFER_SIZE = 100_000;
@@ -1215,36 +1213,11 @@ export class HistoryStore {
     ]);
   }
 
-  /**
-   * A day's play leaves more old rows than one transaction can delete before
-   * the timeout, whose abort puts every one of them back, so the database only
-   * ever grew. Each batch commits by itself, and between two a flush can write
-   * and a close or a clear can stop the rest.
-   */
   private async deleteBefore(
     db: IDBDatabase,
     storeName: 'tagHistory' | 'alarmHistory',
     cutoff: number
   ): Promise<void> {
-    const epoch = this.lifecycleEpoch;
-    let deleted: number;
-    do {
-      deleted = await this.deleteBatchBefore(db, storeName, cutoff);
-    } while (
-      deleted >= CLEANUP_BATCH_ROWS &&
-      this.db === db &&
-      epoch === this.lifecycleEpoch &&
-      !this.activeClear
-    );
-  }
-
-  /** Removes the oldest rows up to the cutoff, one batch of them; how many went. */
-  private async deleteBatchBefore(
-    db: IDBDatabase,
-    storeName: 'tagHistory' | 'alarmHistory',
-    cutoff: number
-  ): Promise<number> {
-    let deleted = 0;
     const transaction = db.transaction(storeName, 'readwrite');
     const store = transaction.objectStore(storeName);
     const index = store.index('timestamp');
@@ -1257,8 +1230,7 @@ export class HistoryStore {
       if (cursor) {
         try {
           cursor.delete();
-          deleted += 1;
-          if (deleted < CLEANUP_BATCH_ROWS) cursor.continue();
+          cursor.continue();
         } catch {
           try {
             transaction.abort();
@@ -1270,7 +1242,6 @@ export class HistoryStore {
     };
 
     await this.waitForTransaction(transaction, `cleanup ${storeName}`);
-    return deleted;
   }
 
   /**

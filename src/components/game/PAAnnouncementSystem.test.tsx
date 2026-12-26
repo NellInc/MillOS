@@ -222,21 +222,6 @@ describe('PAAnnouncementSystem caption lifecycle', () => {
     expect(container).not.toHaveClass('top-20');
   });
 
-  it('stands beside an open Chronicle decision, not over its title', async () => {
-    enqueueAnnouncement();
-    render(<PAAnnouncementSystem />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    // The widest is centred and 32rem wide: 16rem of it lie left of the middle.
-    const beside = 'lg:[body:has([data-chronicle-card])_&]:';
-    expect(document.querySelector('[data-safety-offset]')).toHaveClass(
-      `${beside}left-3!`,
-      `${beside}translate-x-0!`,
-      `${beside}w-[max(16rem,calc(50vw-17.5rem))]!`
-    );
-  });
-
   it('keeps the desktop PA below the 48px status bar and caps its width on the container', async () => {
     enqueueAnnouncement();
     render(<PAAnnouncementSystem />);

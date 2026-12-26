@@ -133,22 +133,22 @@ export const workplaceReplayMessages = defineMessages({
       pick({ advice: 'somente recomendação', bounded: 'execução delimitada' }, p.value),
 
     recordedLocally: 'Estado da reprodução mantido até a página ser recarregada.',
-    forgotten: 'Ponto salvo e relatórios da reprodução descartados.',
+    forgotten: 'Ponto de controle e relatórios da reprodução descartados.',
     noChange: 'Nenhuma alteração.',
     reportDownloaded: 'Relatório da execução com dados ocultados baixado localmente.',
 
-    title: 'Reprodução pareada do moinho',
-    pauseForCapture: 'Pausar o moinho para a captura',
-    capturePaused: 'Capturar o moinho pausado',
-    startGuided: 'Iniciar a reprodução guiada do moinho',
+    title: 'Reprodução pareada da planta',
+    pauseForCapture: 'Pausar a planta para a captura',
+    capturePaused: 'Capturar a planta pausada',
+    startGuided: 'Iniciar a reprodução guiada da planta',
     checkpointLine:
-      'Ponto salvo: {customer}, {remaining} kg pendentes; estoque de origem {source} kg. {stamp}; cenário nº {seed}. Falhas: {faults}.',
+      'Ponto de controle: {customer}, {remaining} kg pendentes; estoque de origem {source} kg. {stamp}; semente {seed}. Falhas: {faults}.',
     none: 'nenhuma',
     faultLine: '{machine}: {type}',
-    replayCharter: 'Reproduzir com estatuto: {profile}',
-    retainReview: 'Manter a revisão da execução real até recarregar a página',
-    forget: 'Descartar o ponto salvo e os relatórios da reprodução',
-    noCheckpoint: 'Nenhum ponto salvo ainda.',
+    replayCharter: 'Reproduzir estatuto: {profile}',
+    retainReview: 'Manter a revisão da execução real até recarregar',
+    forget: 'Descartar o ponto de controle e os relatórios da reprodução',
+    noCheckpoint: 'Nenhum ponto de controle ainda.',
     unequalHorizons:
       'Horizontes desiguais: o tempo decorrido, o tempo de acordo ou os turnos diferem.',
     discussEvidence: 'Discutir as evidências reais da reprodução',
@@ -156,25 +156,24 @@ export const workplaceReplayMessages = defineMessages({
 
     runLabel: 'Execução real: {profile}',
     charterLine:
-      'Estatuto final: escolha do trabalho, {autonomy}; governança, {governance}; autoridade da IA, {ai}. Práticas: {practices}.',
+      'Estatuto de encerramento: escolha do trabalho, {autonomy}; governança, {governance}; autoridade da IA, {ai}. Práticas: {practices}.',
     shiftPlans: 'Planos dos turnos: {plans}.',
     shiftPlanItem: 'turno {number}, {title}',
     dispatchHeading: 'Expedição real e horizonte',
     dispatchLine: (p: DispatchParams) =>
-      `${p.dispatched} kg expedidos; ${p.remaining} kg restantes do compromisso total. Meta acordada ${p.target} kg; adiados ${p.deferred} kg. ${p.shifts} ${p.shiftCount === 1 ? 'turno' : 'turnos'}; ${p.elapsed} minutos decorridos; ${p.agreement} minutos de acordo.`,
-    plantAccounts: 'Contas do moinho, em libras esterlinas',
+      `${p.dispatched} kg expedidos; ${p.remaining} kg pendentes do compromisso integral. Meta acordada ${p.target} kg; adiados ${p.deferred} kg. ${p.shifts} ${p.shiftCount === 1 ? 'turno' : 'turnos'}; ${p.elapsed} minutos decorridos; ${p.agreement} minutos de acordo.`,
+    plantAccounts: 'Contas da planta, em libras esterlinas',
     revenueLine: 'Receita £{revenue}; custos £{costs}.',
     workplaceCredits: 'Créditos do local de trabalho',
-    creditsLine:
-      'Remuneração {wages}; pagamento da cobertura {compensation}; melhorias {improvements}.',
-    conservationHeading: 'Balanço de material e genealogia',
+    creditsLine: 'Remuneração {wages}; compensação {compensation}; melhorias {improvements}.',
+    conservationHeading: 'Conservação e genealogia',
     conservationLine: (p: ConservationParams) =>
       `Erro de material ${p.material} kg; erro de genealogia ${p.genealogy} kg; ${p.manifests} ${p.manifestCount === 1 ? 'romaneio' : 'romaneios'} de expedição.`,
     conductLine:
       'Recusas respeitadas {refusals}; promessas cumpridas {promises}. Objeções acumuladas resolvidas {resolved} de {raised}. Objeções abertas no turno atual {open}.',
-    burdensSummary: 'Carga de trabalho dos cooperados e comprovantes públicos',
+    burdensSummary: 'Cargas dos cooperados e comprovantes públicos',
     memberLine:
-      '{role}: trabalho extra {extra} min; descanso {rest} min; tempo de recuperação concedido {recovery} min, devido {owed} min; já ganhos {earned}, pagamento da cobertura {compensation} créditos; recusa {refusal}.',
+      '{role}: extra {extra} min; descanso {rest} min; recuperação concedida {recovery} min, devida {owed} min; ganhos {earned}, compensação {compensation} créditos; recusa {refusal}.',
     refusalRespected: 'respeitada',
     refusalNotRecorded: 'não registrada como respeitada',
     shiftNumber: 'Turno {number}',

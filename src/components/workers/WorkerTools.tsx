@@ -6,8 +6,6 @@ import React from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { artOn } from '../../runtime/artSwitches';
-import { heldClipboard } from './heldClipboard';
 import { SHARED_WORKER_MATERIALS } from './SharedWorkerMaterials';
 import type { ToolType } from './workerTypes';
 
@@ -243,15 +241,6 @@ function createBreadProofingTray() {
   return geometry;
 }
 
-// The corners and the green screen markings move rigidly with the wrist.
-// Bake their offsets once so each material takes one draw per tablet.
-function tabletParts(parts: THREE.BufferGeometry[]) {
-  const merged = mergeGeometries(parts);
-  for (const part of parts) part.dispose();
-  if (!merged) throw new Error('Tablet fittings require matching attributes');
-  return merged;
-}
-
 // === SHARED TOOL GEOMETRIES (module-level cache) ===
 // These geometries are created once and shared across all workers to reduce memory and creation overhead
 export const WORKER_TOOL_GEOMETRIES = {
@@ -265,20 +254,10 @@ export const WORKER_TOOL_GEOMETRIES = {
   tablet: {
     body: new RoundedBoxGeometry(0.1, 0.14, 0.01, 1, 0.004),
     screen: new RoundedBoxGeometry(0.085, 0.12, 0.002, 1, 0.0008),
-    greenMarks: tabletParts([
-      new THREE.BoxGeometry(0.06, 0.004, 0.001).translate(0, 0.02, 0.008),
-      new THREE.BoxGeometry(0.014, 0.032 * 0.65, 0.001).translate(-0.022, -0.0376, 0.0078),
-      new THREE.BoxGeometry(0.014, 0.032 * 0.8, 0.001).translate(0.022, -0.0352, 0.0078),
-    ]),
+    indicator: new THREE.BoxGeometry(0.06, 0.004, 0.001),
     header: new THREE.BoxGeometry(0.076, 0.014, 0.001),
     bar: new THREE.BoxGeometry(0.014, 0.032, 0.001),
-    bumpers: tabletParts(
-      [-0.064, 0.064].flatMap((y) =>
-        [-0.044, 0.044].map((x) =>
-          new RoundedBoxGeometry(0.016, 0.016, 0.0115, 1, 0.003).translate(x, y, 0)
-        )
-      )
-    ),
+    bumper: new RoundedBoxGeometry(0.016, 0.016, 0.0115, 1, 0.003),
   },
   radio: {
     body: createWorkerRadioBody(),
@@ -353,21 +332,7 @@ export function createWorkerHandheldMount(model: THREE.Object3D, tool: ToolType)
   return { position, rotation, scale: [0.88, 0.88, 0.88] as THREE.Vector3Tuple };
 }
 
-const Clipboard: React.FC = React.memo(() =>
-  artOn('endYard') ? <HeldClipboard /> : <ClipboardInParts />
-);
-Clipboard.displayName = 'Clipboard';
-
-/** The same clipboard in one draw (endYard): there are a dozen about, and each cost nine. */
-const HeldClipboard: React.FC = () => {
-  const { geometry, material } = heldClipboard(WORKER_TOOL_GEOMETRIES.clipboard);
-  return (
-    <mesh name="held-clipboard-assembly" geometry={geometry} material={material} dispose={null} />
-  );
-};
-
-// ART endYard: goes when endYard is on for good.
-const ClipboardInParts: React.FC = () => (
+const Clipboard: React.FC = React.memo(() => (
   <group name="held-clipboard-assembly">
     <mesh
       geometry={WORKER_TOOL_GEOMETRIES.clipboard.board}
@@ -404,7 +369,8 @@ const ClipboardInParts: React.FC = () => (
       material={SHARED_WORKER_MATERIALS.darkGray}
     />
   </group>
-);
+));
+Clipboard.displayName = 'Clipboard';
 
 const Tablet: React.FC = React.memo(() => (
   <group name="held-tablet-assembly">
@@ -423,18 +389,38 @@ const Tablet: React.FC = React.memo(() => (
       material={SHARED_WORKER_MATERIALS.white}
     />
     <mesh
-      geometry={WORKER_TOOL_GEOMETRIES.tablet.greenMarks}
+      position={[0, 0.02, 0.008]}
+      geometry={WORKER_TOOL_GEOMETRIES.tablet.indicator}
       material={SHARED_WORKER_MATERIALS.safetyGreen}
     />
-    <mesh
-      position={[0, -0.032, 0.0078]}
-      geometry={WORKER_TOOL_GEOMETRIES.tablet.bar}
-      material={SHARED_WORKER_MATERIALS.safetyGreenBright}
-    />
-    <mesh
-      geometry={WORKER_TOOL_GEOMETRIES.tablet.bumpers}
-      material={SHARED_WORKER_MATERIALS.mediumGray}
-    />
+    {[
+      { x: -0.022, sy: 0.65 },
+      { x: 0, sy: 1.0 },
+      { x: 0.022, sy: 0.8 },
+    ].map(({ x, sy }, i) => (
+      <mesh
+        key={i}
+        position={[x, -0.032 + 0.016 * (sy - 1), 0.0078]}
+        scale={[1, sy, 1]}
+        geometry={WORKER_TOOL_GEOMETRIES.tablet.bar}
+        material={
+          i === 1 ? SHARED_WORKER_MATERIALS.safetyGreenBright : SHARED_WORKER_MATERIALS.safetyGreen
+        }
+      />
+    ))}
+    {[
+      [-0.044, 0.064],
+      [0.044, 0.064],
+      [-0.044, -0.064],
+      [0.044, -0.064],
+    ].map(([bx, by], i) => (
+      <mesh
+        key={`bumper-${i}`}
+        position={[bx, by, 0]}
+        geometry={WORKER_TOOL_GEOMETRIES.tablet.bumper}
+        material={SHARED_WORKER_MATERIALS.mediumGray}
+      />
+    ))}
   </group>
 ));
 Tablet.displayName = 'Tablet';

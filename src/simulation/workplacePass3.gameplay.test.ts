@@ -69,7 +69,7 @@ describe('Workplace lane, third pass', () => {
     }).state;
     expect(
       workplaceAlternatives(withoutBudget).find((p) => p.id === 'resequence')!.constraint
-    ).toBe('Enable Team budget first.');
+    ).toBe('Enable the shared budget practice first.');
     setLocale('pt-BR');
     expect(workplaceAlternatives(withoutRest).find((p) => p.id === 'cover')!.constraint).toBe(
       'Ative primeiro a prática Descanso protegido.'

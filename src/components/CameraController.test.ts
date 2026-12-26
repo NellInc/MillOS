@@ -26,10 +26,6 @@ vi.mock('@react-three/fiber', () => ({
     touchHarness.frame = callback;
   },
 }));
-// A jump that melts into the next picture (art entry H1) has no canvas here: the cut comes at once.
-vi.mock('./camera/viewDissolve', () => ({
-  dissolveView: (_gl: unknown, _now: unknown, atCut: () => void) => atCut(),
-}));
 
 describe('camera animation ownership', () => {
   afterEach(() => {
@@ -55,7 +51,7 @@ describe('camera animation ownership', () => {
 
   it('uses authored preset lenses and restores the legacy lens for arbitrary focus', () => {
     useCameraStore.getState().setPreset(0);
-    expect(useCameraStore.getState().targetFov).toBe(51);
+    expect(useCameraStore.getState().targetFov).toBe(45);
     useCameraStore.getState().setPreset(1);
     expect(useCameraStore.getState().targetFov).toBe(55);
     useCameraStore.getState().setPreset(2);

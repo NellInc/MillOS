@@ -45,7 +45,7 @@ const asked = (id: string) => ({
   id: `partner-proposal-${id}`,
   type: 'info' as const,
   title: 'Partner proposal',
-  message: 'R.M. 101 is worn. Partner: service now. You have 30 game minutes to answer.',
+  message: 'R.M. 101 is worn. Partner: service now. You have 30 min to answer.',
   timestamp: new Date(),
   acknowledged: false,
 });
@@ -150,14 +150,10 @@ describe('an asked card’s bell row', () => {
       .getByRole('dialog', { name: 'Notifications' })
       .querySelectorAll('[data-alert-row]');
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent(
-      'Partner: Isolate the roller mill. You have 5 game minutes to answer.'
-    );
-    expect(rows[1]).toHaveTextContent('Partner: Isolate the roller mill.');
-    expect(rows[1]).not.toHaveTextContent(/minutes to answer/);
-    expect(rows[2]).toHaveTextContent(
-      `You have ${service.windowMinutes - 10} game minutes to answer.`
-    );
+    expect(rows[0]).toHaveTextContent('Partner: Isolate the mill. You have 5 min to answer.');
+    expect(rows[1]).toHaveTextContent('Partner: Isolate the mill.');
+    expect(rows[1]).not.toHaveTextContent(/min to answer/);
+    expect(rows[2]).toHaveTextContent(`You have ${service.windowMinutes - 10} min to answer.`);
   });
 
   // Seen at 844 x 390 (landscape phone, touch): the list showed one notice per

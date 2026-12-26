@@ -1,7 +1,5 @@
 import { SITE_LAYOUT, CONVEYOR_LAYOUT, conveyorBounds } from './siteLayout';
 import { MachineType, type MachineData } from '../types';
-import { millFloorSize } from './millBank';
-import { sackLineSolids } from './sackLineLayout';
 
 export interface FactoryObstacle {
   readonly id: string;
@@ -67,12 +65,7 @@ export function createMachineObstacles(
     SITE_LAYOUT.machineDimensions.rollerMill
   ).forEach((anchor) => {
     obstacles.push(
-      createCentredObstacle(
-        anchor.id,
-        anchor.position,
-        millFloorSize(anchor.size),
-        clearancePadding
-      )
+      createCentredObstacle(anchor.id, anchor.position, anchor.size, clearancePadding)
     );
   });
 
@@ -116,14 +109,12 @@ export function createMachineObstacles(
 
 /** Every navigation mode shares the rendered belt envelopes. */
 export function createConveyorObstacles(): FactoryObstacle[] {
-  const belts = Object.values(CONVEYOR_LAYOUT).map((conveyor) => ({
+  return Object.values(CONVEYOR_LAYOUT).map((conveyor) => ({
     id: conveyor.id,
     ...conveyorBounds(conveyor),
     minY: 0,
     maxY: 1.5,
   }));
-  // B2: the packers' spurs, and the lift, table and arm at the belt's end.
-  return [...belts, ...sackLineSolids()];
 }
 
 /** Conservative dock-platform envelopes shared by every navigation mode. */

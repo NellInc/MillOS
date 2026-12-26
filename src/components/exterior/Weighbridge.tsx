@@ -57,8 +57,6 @@ import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/r
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { positionRegistry } from '../../utils/positionRegistry';
-import { yardBlue } from '../../utils/yardLivery';
-import { getStartupSnapshot } from '../../utils/startupReadiness';
 import { SceneText as Text } from '../shared/SceneText';
 import {
   EXTERIOR_LAMP_LENS_MATERIAL,
@@ -127,7 +125,7 @@ const C = {
   black: '#1d1d1d',
   wall: '#d7d1c0',
   base: '#9a9586',
-  trim: yardBlue('#2f5149'),
+  trim: '#2f5149',
   roof: '#3b4446',
   frame: '#e9e8e2',
   door: '#2f5a53',
@@ -1279,10 +1277,6 @@ const WeightReadout: React.FC = () => {
   const [kg, setKg] = useState(0);
   const shown = useRef(0);
   useFrame(() => {
-    // Each new number is a new shape, and a new shape makes the loading cover
-    // wait again: a lorry rolling over the deck held it for seconds.
-    const startup = getStartupSnapshot();
-    if (!startup.ready && !startup.opened) return;
     const next = weighbridgeReadingKg(
       positionRegistry.get('shipping-truck-cab'),
       positionRegistry.get('shipping-truck-trailer')
@@ -1295,9 +1289,8 @@ const WeightReadout: React.FC = () => {
   return (
     <group position={[DISPLAY.x, 0, DISPLAY.z]} rotation={[0, DISPLAY.yaw, 0]} userData={DYNAMIC}>
       <Text
-        // Five figures inside the 1.3 m face: at 0.34 the first one hung in the air beside it.
-        position={[0.28, DISPLAY.height + 0.3, 0.195]}
-        fontSize={0.27}
+        position={[0.12, DISPLAY.height + 0.3, 0.195]}
+        fontSize={0.34}
         color="#ff4a26"
         anchorX="right"
         anchorY="middle"
@@ -1306,8 +1299,8 @@ const WeightReadout: React.FC = () => {
         {String(kg)}
       </Text>
       <Text
-        position={[0.34, DISPLAY.height + 0.27, 0.195]}
-        fontSize={0.16}
+        position={[0.2, DISPLAY.height + 0.26, 0.195]}
+        fontSize={0.2}
         color="#ff4a26"
         anchorX="left"
         anchorY="middle"

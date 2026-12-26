@@ -3,19 +3,6 @@ import * as THREE from 'three';
 import { batchLightBlocks, installCasterCache, pageStaticMerge } from './passBatches';
 import { setVisualTerm } from '../../runtime/visualTerms';
 
-/** How many faces a packet draws of each wall, by the wall's left edge. */
-function facesDrawn({ geometry }: THREE.Mesh): Record<number, number> {
-  const { index, drawRange, attributes } = geometry;
-  const found: Record<number, number> = {};
-  for (let i = drawRange.start; i < drawRange.start + drawRange.count; i += 3) {
-    const corners = [0, 1, 2].map((k) => index!.getX(i + k));
-    if (new Set(corners).size < 3) continue;
-    const left = Math.min(...corners.map((v) => attributes.position.getX(v)));
-    found[left] = (found[left] ?? 0) + 1;
-  }
-  return found;
-}
-
 it('packs exact stone streams and visible trees into the sun draw only, including a failed pass', () => {
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
@@ -66,10 +53,8 @@ it('packs exact stone streams and visible trees into the sun draw only, includin
           return;
         }
         expect(stone.intersectsFrustum(frustum)).toBe(true);
-        // Both sides of each: the depth draw leaves out the one turned to the sun.
-        expect(facesDrawn(stone)).toEqual(
-          visits === 2 ? { [-2]: 2048, 0: 2048, 2: 2048 } : { [-2]: 2048, 2: 2048 }
-        );
+        expect(stone.geometry.drawRange.count).toBe(3072 * (visits === 2 ? 3 : 2));
+        expect(stone.geometry.index!.getX(3072)).toBe(visits === 2 ? 3 : 6);
         expect(grove.intersectsFrustum(frustum)).toBe(true);
         expect(grove.count).toBe(1);
         expect(grove.material).toBe(forest.material);

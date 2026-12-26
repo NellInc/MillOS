@@ -77,7 +77,7 @@ describe('hill country', () => {
     }
   });
 
-  it('injects at anchors three still ships, with a stable program key', BAKE_TIMEOUT, () => {
+  it('injects at anchors three still ships, with a stable program key', () => {
     const material = createHillCountryMaterial('test');
     const shader = {
       uniforms: {},
@@ -91,11 +91,7 @@ describe('hill country', () => {
     // v7: the hedge edge noise fades by its footprint (c6-noon lake).
     // v8: field rows, hedgerows and the dress texture (round 4).
     // v9: shadows capped and faded at low sun (look9 lake 17.25).
-    // foot1: the lawn runs up into the hills (art E1). shade: a shadow on the near hills reaches the foot of what casts it (art E2).
-    // patchwork1: hedges, corn and pasture as one patchwork (finHills).
-    expect(material.customProgramCacheKey()).toBe(
-      'millos-atm-hill-country-v9-foot1_shade_patchwork1'
-    );
+    expect(material.customProgramCacheKey()).toBe('millos-atm-hill-country-v9');
     expect(shader.fragmentShader).toContain('terBladeLean(normal, atmGeometric');
     expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse += diffuseColor.rgb');
     for (const term of ['FieldCrop', 'HedgeForm', 'HedgeTrees', 'HillJoin', 'HazeWarm'])

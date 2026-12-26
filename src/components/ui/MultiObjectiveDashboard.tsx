@@ -340,15 +340,13 @@ export const MultiObjectiveDashboard: React.FC = () => {
                   <TrendingDown className="w-3 h-3 text-red-400" aria-hidden="true" />
                 ) : null}
               </div>
-              <p className="text-[0.6875rem] text-slate-300 uppercase">
+              <p className="text-[11px] text-slate-300 uppercase">
                 {t(OBJECTIVE_LABEL_KEYS[obj.label])}
               </p>
               <p className={`text-sm font-mono tabular-nums font-bold ${colorClasses.text}`}>
                 {formatGrouped(obj.value)}
                 {obj.unit && (
-                  <span className="text-[0.6875rem] font-normal text-slate-300 ml-0.5">
-                    {obj.unit}
-                  </span>
+                  <span className="text-[11px] font-normal text-slate-300 ml-0.5">{obj.unit}</span>
                 )}
               </p>
               {/* Progress bar */}
@@ -361,7 +359,7 @@ export const MultiObjectiveDashboard: React.FC = () => {
                 />
               </div>
               {obj.targetLines.map((line) => (
-                <p key={line} className="text-[0.6875rem] text-slate-300 mt-0.5 tabular-nums">
+                <p key={line} className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
                   {line}
                 </p>
               ))}

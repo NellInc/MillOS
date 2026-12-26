@@ -3,7 +3,6 @@ import { GeneratedGeometrySurface } from '../models/GeneratedGeometrySurface';
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { applySeasonGrowth, applySeasonRoofs } from '../../shaders/seasonShade';
 import { injectCloudShadow } from '../../shaders/skyClouds';
 import { bakeTownLight, townShading } from './townLight';
 import { createColorDataTexture } from '../../utils/textureGenerator';
@@ -13,22 +12,14 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getExteriorLampLevel } from '../exterior/ExteriorLighting';
 import { sampleAtmosphere } from '../../simulation/atmosphere';
-import { LIVE_SKY } from '../../simulation/liveSky';
 import { sampleFoothillGroundHeight } from './foothillGround';
-import { artOn } from '../../runtime/artSwitches';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import {
   ATM_HAZE_WARM,
-  END_HILLS,
   HILL_BACKDROP_AIR_GLSL,
   addHillDressPatches,
   hillDressLayout,
-  hillSownAt,
 } from './hillCountry';
-import { firShadePatches, HILL_SHADE_JOINED } from './hillShade';
-import { buildPlantations } from './hillWoods';
-import { buildHillGrove } from './hillGrove';
-import { MOOR_RANGE } from './moorRange';
 import {
   TOWN_CROWN,
   TOWN_LAMP,
@@ -47,8 +38,6 @@ import {
   makeOrchardSpray,
   makeHillSash,
 } from './hillTown';
-import { buildTerraces } from './hillTerraces';
-import { applyTownEvening, setTownHour } from './townEvening';
 import { composeWorldSurface } from '../../utils/worldSurface';
 import {
   RIDGE_ALPINE_PROFILE,
@@ -569,7 +558,6 @@ applyNearCityAerial(CITY_BODY_MATERIAL, true);
 applyNearCityAerial(CITY_PLINTH_MATERIAL, true);
 applyNearCityAerial(CITY_ROOF_MATERIAL, false);
 applyNearCityAerial(CITY_PITCHED_ROOF_MATERIAL, false);
-applySeasonRoofs(CITY_PITCHED_ROOF_MATERIAL);
 applyNearCityAerial(CITY_WINDOW_MATERIAL, false);
 applyNearCityAerial(CITY_MECHANICAL_MATERIAL, false);
 applyNearCityAerial(CITY_STACK_MATERIAL, false);
@@ -588,12 +576,9 @@ for (const material of NEAR_CITY_MASONRY)
     cacheKey: `${NEAR_CITY_AERIAL_CACHE_KEY}-stone-v1`,
   });
 
-// finHills: spruce, dark and of one age; the teal and the gold go when it is on for good.
-const UPLAND_COLOURS = (
-  MOOR_RANGE
-    ? ['#2c4632', '#334f38', '#283f30', '#38533c']
-    : ['#446b60', '#547d61', '#30656b', '#336254', '#998e41']
-).map((tone) => new THREE.Color(tone));
+const UPLAND_COLOURS = ['#446b60', '#547d61', '#30656b', '#336254', '#998e41'].map(
+  (tone) => new THREE.Color(tone)
+);
 
 // Three different needle fans grow through each other. They stay in world
 // space rather than turning to face the camera. The coloured, opaque texels
@@ -732,7 +717,6 @@ const UPLAND_NEEDLES = new THREE.MeshStandardMaterial({
   roughness: 1,
 });
 applyNearCityAerial(UPLAND_NEEDLES, false, 5);
-applySeasonGrowth(UPLAND_NEEDLES, 'needle');
 
 // Outward, tilted normals on each side keep skylight on the crown, even
 // looking uphill. Twelve triangles per tree, shared across the whole valley.
@@ -802,8 +786,6 @@ export function buildUplandWood(buildings: readonly NearCityBuildingSpec[]) {
         Math.hypot(x - castle.position[0], z - castle.position[2]) < clearance
       )
         continue;
-      // ART E7: no fir stands out in the wheat; those in its hedge stay.
-      if (hillSownAt(x, z, 2.5)) continue;
       const y = sampleFoothillGroundHeight(x, z);
       if (y < 1.3) continue;
       const height = (12.42 - 5.7 * r) * (0.67 + 0.64 * deterministicNoise(key, 68));
@@ -830,7 +812,6 @@ export function buildUplandWood(buildings: readonly NearCityBuildingSpec[]) {
       (row < 6 && Math.cos(a * 44 + row * 0.33) > 0.72)
     )
       continue;
-    if (hillSownAt(x, z, 2.5)) continue;
     const y = sampleFoothillGroundHeight(x, z);
     if (y < 4) continue;
     const height = 7 + 11 * deterministicNoise(i, 73);
@@ -1188,15 +1169,12 @@ export function buildNearCityTown(
     formed.trees,
     hillDressLayout(),
     groundAt,
-    NEAR_CITY_FORM.churchLot,
-    artOn('endTown') ? (town) => buildTerraces(town, groundAt) : undefined
+    NEAR_CITY_FORM.churchLot
   );
   addHillDressPatches(town.patches);
   return town;
 }
 const HILL_TOWN_MATERIAL = createHillTownMaterial();
-applySeasonRoofs(HILL_TOWN_MATERIAL);
-applyTownEvening(HILL_TOWN_MATERIAL);
 const HILL_FOLIAGE_MATERIAL = createHillFoliageMaterial();
 const TOWN_TREE_TINTS = [
   new THREE.Color('#f2f6e8'),
@@ -1214,19 +1192,6 @@ export const NearHorizonCity: React.FC = () => {
   const oldTownRef = useRef<THREE.Group>(null);
   const townMeshRef = useRef<THREE.Mesh>(null);
   const townTreesRef = useRef<THREE.InstancedMesh>(null);
-  // endHills: the trees, bushes and hedges in one mesh, in the instanced crowns' place.
-  const grove = useMemo(
-    () =>
-      END_HILLS
-        ? buildHillGrove(
-            town.trees,
-            [...(hillDressLayout().hedges?.runs ?? []), ...(town.hedges ?? [])],
-            sampleFoothillGroundHeight
-          )
-        : null,
-    [town]
-  );
-  const groveRef = useRef<THREE.Mesh>(null);
   const capacity = useMemo(() => {
     const most = (pick: (layout: NearCityLayout) => readonly unknown[]) =>
       Math.max(...layouts.map((layout) => pick(layout).length));
@@ -1248,17 +1213,7 @@ export const NearHorizonCity: React.FC = () => {
   const equipmentRef = useRef<THREE.InstancedMesh>(null);
   const stacksRef = useRef<THREE.InstancedMesh>(null);
   const treesRef = useRef<THREE.InstancedMesh>(null);
-  // finHills: two planted blocks. `buildUplandWood` goes when it is on for good.
-  const wood = useMemo(
-    () =>
-      MOOR_RANGE
-        ? buildPlantations(sampleFoothillGroundHeight)
-        : buildUplandWood(layouts[1].buildings),
-    [layouts]
-  );
-  useLayoutEffect(() => {
-    if (HILL_SHADE_JOINED) addHillDressPatches(firShadePatches(wood));
-  }, [wood]);
+  const wood = useMemo(() => buildUplandWood(layouts[1].buildings), [layouts]);
   const woodRef = useRef<THREE.InstancedMesh>(null);
   const initialLightLevel = getExteriorLampLevel(useGameSimulationStore.getState().gameTime);
   const lightTargetRef = useRef(initialLightLevel);
@@ -1455,8 +1410,7 @@ export const NearHorizonCity: React.FC = () => {
     const treeMesh = townTreesRef.current;
     const townMesh = townMeshRef.current;
     const oldTown = oldTownRef.current;
-    const groveMesh = groveRef.current;
-    if (!(treeMesh || groveMesh) || !townMesh || !oldTown) return;
+    if (!treeMesh || !townMesh || !oldTown) return;
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
     const rotation = new THREE.Quaternion();
@@ -1467,15 +1421,12 @@ export const NearHorizonCity: React.FC = () => {
       const showDress = visualTerm('atmHillDress').value > 0.5;
       oldTown.visible = !showTown;
       townMesh.visible = showTown || showDress;
-      if (groveMesh) groveMesh.visible = showTown || showDress;
-      if (!treeMesh) return;
       town.trees.forEach((tree, index) => {
         const shown = tree.dress ? showDress : showTown;
         position.set(tree.x, tree.y - 0.25, tree.z);
         rotation.setFromAxisAngle(up, tree.tone * Math.PI * 2);
         const s = shown ? tree.scale : 0;
-        const wide = s * (tree.wide ?? 1);
-        scale.set(wide, s * (tree.tall ?? 0.92 + 0.16 * tree.tone), wide);
+        scale.set(s, s * (0.92 + 0.16 * tree.tone), s);
         treeMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
         treeMesh.setColorAt(index, TOWN_TREE_TINTS[Math.floor(tree.tone * 4) % 4]);
       });
@@ -1492,20 +1443,13 @@ export const NearHorizonCity: React.FC = () => {
     cityWeather(useGameSimulationStore.getState().weather);
     return useGameSimulationStore.subscribe((state) => {
       lightTargetRef.current = getExteriorLampLevel(state.gameTime);
-      setTownHour(state.gameTime); // E12: how many windows are lit at this hour.
-      // The clock writes this store all day: while the sky lives, the frame loop has the say.
-      if (!LIVE_SKY.on) cityWeather(state.weather);
+      cityWeather(state.weather);
     });
   }, []);
 
   const lastEmissiveRef = useRef(Number.NaN);
 
   useFrame((_, delta) => {
-    // E10: the town greys and wets with the sky, not at the word for it.
-    if (LIVE_SKY.on) {
-      CITY_CLEAR_AIR.value = getRidgeClearAir(LIVE_SKY.cloudCoverage);
-      CITY_RAIN.value = Math.min(1, LIVE_SKY.precipitation * 1.2);
-    }
     const target = lightTargetRef.current;
     if (Math.abs(lightLevelRef.current - target) < 1e-4) {
       lightLevelRef.current = target;
@@ -1534,23 +1478,12 @@ export const NearHorizonCity: React.FC = () => {
         material={HILL_TOWN_MATERIAL}
         renderOrder={RENDER_ORDER.cityNear}
       />
-      {grove ? (
-        <mesh
-          ref={groveRef}
-          name="near-city-town-trees"
-          geometry={grove}
-          material={HILL_FOLIAGE_MATERIAL}
-          renderOrder={RENDER_ORDER.cityNear}
-        />
-      ) : (
-        // ART endHills: goes when endHills is on for good, with `TOWN_CROWN`.
-        <instancedMesh
-          ref={townTreesRef}
-          name="near-city-town-trees"
-          args={[TOWN_CROWN, HILL_FOLIAGE_MATERIAL, town.trees.length]}
-          renderOrder={RENDER_ORDER.cityNear}
-        />
-      )}
+      <instancedMesh
+        ref={townTreesRef}
+        name="near-city-town-trees"
+        args={[TOWN_CROWN, HILL_FOLIAGE_MATERIAL, town.trees.length]}
+        renderOrder={RENDER_ORDER.cityNear}
+      />
       <instancedMesh
         ref={woodRef}
         name="upland-firs"

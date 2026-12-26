@@ -18,8 +18,7 @@ import { getFlourPalletGeometry } from '../../utils/flourSacks';
 import { stagingBounds } from '../../simulation/layoutPlanning';
 
 it('keeps the source and every optical-face corner outside the opaque mast', () => {
-  const mast = SHIPPING_TASK_MAST_TOP_WORLD;
-  const horizontal = new THREE.Vector3(...light.aimWorld).sub(mast);
+  const horizontal = new THREE.Vector3(...light.aimWorld).sub(new THREE.Vector3(30, 14, 85));
   horizontal.y = 0;
   horizontal.normalize();
   for (const x of [-0.775, 0.775])
@@ -29,20 +28,18 @@ it('keeps the source and every optical-face corner outside the opaque mast', () 
         .add(SHIPPING_TASK_PIVOT_WORLD);
       // A separating plane outside the pole's circumscribed radius is also
       // outside every face of its real eight-sided taper.
-      expect(corner.sub(mast).dot(horizontal)).toBeGreaterThan(0.12);
+      expect(corner.sub(new THREE.Vector3(30, 14, 85)).dot(horizontal)).toBeGreaterThan(0.12);
     }
   expect(
-    Math.hypot(SHIPPING_TASK_SOURCE_WORLD.x - mast.x, SHIPPING_TASK_SOURCE_WORLD.z - mast.z)
+    Math.hypot(SHIPPING_TASK_SOURCE_WORLD.x - 30, SHIPPING_TASK_SOURCE_WORLD.z - 85)
   ).toBeGreaterThan(0.12);
 });
 
 it('aims the whole head from a bracket seated in the real dock-transformed pole top', () => {
-  // Clear of the gatehouse's front (finYard).
-  const mast = SHIPPING_TASK_MAST_TOP_WORLD;
-  expect(mast.toArray()).toEqual([27.8, 14, 85]);
+  expect(SHIPPING_TASK_MAST_TOP_WORLD.toArray()).toEqual([30, 14, 85]);
   expect(SHIPPING_TASK_PIVOT_WORLD.distanceTo(SHIPPING_TASK_MAST_TOP_WORLD)).toBeCloseTo(0.5, 8);
   const bracketCentre = new THREE.Vector3(...SHIPPING_TASK_BRACKET_LOCAL).add(
-    new THREE.Vector3(mast.x, 0, mast.z)
+    new THREE.Vector3(30, 0, 85)
   );
   const halfArm = new THREE.Vector3(0, SHIPPING_TASK_BRACKET_LENGTH / 2, 0).applyQuaternion(
     SHIPPING_TASK_BRACKET_ORIENTATION
@@ -51,7 +48,7 @@ it('aims the whole head from a bracket seated in the real dock-transformed pole 
     bracketCentre
       .clone()
       .sub(halfArm)
-      .distanceTo(new THREE.Vector3(mast.x, 13.95, mast.z))
+      .distanceTo(new THREE.Vector3(30, 13.95, 85))
   ).toBeLessThan(1e-8);
   const housingContact = bracketCentre
     .clone()

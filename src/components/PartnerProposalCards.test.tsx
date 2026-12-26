@@ -5,13 +5,7 @@ import { AICommandCenter } from './AICommandCenter';
 import { useProductionStore } from '../stores/productionStore';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import { usePartnerProposalStore } from '../stores/partnerProposalStore';
-import { useGameSimulationStore } from '../stores/gameSimulationStore';
-import {
-  raiseProposals,
-  compareProposal,
-  resolveProposal,
-  type PlantWorld,
-} from '../simulation/partnerProposals';
+import { raiseProposals, type PlantWorld } from '../simulation/partnerProposals';
 import { setLocale } from '../i18n';
 
 vi.mock('../utils/onDeviceOperator', async (importOriginal) => ({
@@ -59,7 +53,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  setLocale('en');
   usePartnerProposalStore.getState().reset();
 });
 
@@ -96,44 +89,9 @@ describe('the partner’s proposals in the AI Command Center', () => {
     render(<AICommandCenter isOpen onClose={() => {}} embedded />);
     // Service is "manutenção" across the interface, as the Inspector says it.
     expect(screen.getByRole('button', { name: /Fazer manutenção agora/ })).toBeInTheDocument();
-    const service = screen.getByRole('group', { name: 'Manutenção de máquina' });
+    const service = screen.getByRole('group', { name: 'Manutenção da unidade' });
     fireEvent.click(within(service).getByRole('button', { name: 'Decidir e avisar' }));
     expect(usePartnerProposalStore.getState().delegation.service).toBe('decide');
+    setLocale('en');
   });
-});
-
-it('shows both hour-later costs without counting historical service winners', () => {
-  const [service] = usePartnerProposalStore.getState().proposals;
-  const record = compareProposal(
-    resolveProposal(service, 'service', 'partner', 0, true),
-    world,
-    60
-  );
-  usePartnerProposalStore.getState().restoreSaved({
-    proposals: [{ ...record, comparison: { ...record.comparison!, bestOptionId: 'service' } }],
-  });
-  render(<AICommandCenter isOpen onClose={() => {}} embedded />);
-  const ledger = screen.getByTestId('partner-hindsight-ledger');
-  expect(ledger).toHaveTextContent('Costs only');
-  expect(ledger).toHaveTextContent('Service now');
-  expect(ledger).toHaveTextContent('Run on');
-  expect(ledger).toHaveTextContent('£66.75');
-  expect(ledger).toHaveTextContent('44.5 min offline');
-  expect(ledger).not.toHaveTextContent(/Tied|matched best/i);
-});
-
-it('updates real time at the chosen pace and holds the deadline on pause', () => {
-  const previous = useGameSimulationStore.getState().gameSpeed;
-  try {
-    useGameSimulationStore.setState({ gameSpeed: 30 });
-    render(<AICommandCenter isOpen onClose={() => {}} embedded />);
-    const card = screen.getByTestId('partner-proposal-proposal-00001');
-    expect(card).toHaveTextContent('60 real seconds');
-    act(() => useGameSimulationStore.setState({ gameSpeed: 120 }));
-    expect(card).toHaveTextContent('15 real seconds');
-    act(() => useGameSimulationStore.setState({ gameSpeed: 0 }));
-    expect(card).toHaveTextContent('Clock paused');
-  } finally {
-    act(() => useGameSimulationStore.setState({ gameSpeed: previous }));
-  }
 });

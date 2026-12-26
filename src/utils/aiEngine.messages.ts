@@ -44,15 +44,12 @@ export const aiEngineMessages = defineMessages({
     deferralLapsed: (p: { hours: string }) =>
       `Deferred and not taken up within ${p.hours} plant ${isOne(p.hours) ? 'hour' : 'hours'}; superseded. A fresh card follows if the condition holds.`,
     completedModified: 'Completed after operator modification',
-    cardRetired: 'Withdrawn: the AI no longer files cards like this.',
+    cardRetired: 'Withdrawn: cards of this kind changed nothing when accepted.',
     strategicReasoningFallback: 'Strategic analysis complete.',
     strategicAction: 'Strategic: {priority}',
     strategicAdditionalPriorities: 'Additional priorities: {priorities}',
     strategicRecorded: 'Strategic guidance recorded for the tactical controller.',
     chatgptRequestFailed: 'ChatGPT request failed.',
-    // The AI panel's line when the last request gave no plan.
-    modelNoAnswer: 'The AI model did not answer.',
-    modelUnreadable: 'The AI model’s answer could not be read.',
     // Agreed adjustments (aiAccommodation.ts, D-058). What a person asked for,
     // never a diagnosis; no number about anyone.
     accessAlertAction: 'Alarm sent as light and vibration as well as sound',
@@ -98,20 +95,20 @@ export const aiEngineMessages = defineMessages({
     coordinationAction: 'Demanda de rota de serviço em {machine}',
     coordinationReasoning:
       'O planejador de rotas detectou demanda de equipamento em {machineId} com {load}% de carga.',
-    coordinationImpact: 'Só um aviso: aceitar não muda nada no moinho.',
-    maintenanceAction: 'Passar {machine} para alerta se estiver em estado crítico',
+    coordinationImpact: 'Só um aviso: aceitar não muda nada na planta.',
+    maintenanceAction: 'Voltar {machine} para alerta se estiver em estado crítico',
     maintenanceReasoning:
       'A telemetria indica {temperature} °C, vibração de {vibration} mm/s e {wear}% de desgaste.',
     maintenanceImpact:
-      'Não programa manutenção. Uma máquina desgastada ou em pane continua parada; numa emergência, o retorno espera o fim da parada.',
+      'Não programa manutenção. Uma unidade desgastada ou em pane continua parada; numa emergência, o retorno espera a liberação.',
     safetyAction: 'Colocar {machine} em estado seguro',
     safetyReasoning:
       'A camada de segurança autônoma detectou uma condição de limite ou de teste que exige isolamento.',
-    safetyImpact: 'A máquina para se estiver operando; se já estiver parada, continua como está.',
+    safetyImpact: 'Para a unidade se estiver operando; uma já parada continua como está.',
     predictionAction: 'Anomalia estatística detectada em {machine}',
     predictionReasoning:
       'A análise de tendência combina {temperature} °C, vibração de {vibration} mm/s, {load}% de carga e {wear}% de desgaste.',
-    predictionImpact: 'Só um aviso: aceitar não muda nada no moinho.',
+    predictionImpact: 'Só um aviso: aceitar não muda nada na planta.',
     optimizationAction: 'Reduzir o ritmo da linha em 2% pela carga em {machine}',
     optimizationReasoning:
       'A linha opera com {load}% de carga e {efficiency}% de eficiência local.',
@@ -119,25 +116,23 @@ export const aiEngineMessages = defineMessages({
     completedAutomatic: 'Concluída pela camada de controle autônoma',
     completedConfirmed: 'Concluída após confirmação do controle',
     deferralReturned: (p: { hours: string; lapse: string }) =>
-      `Adiada por ${p.hours} ${isOne(p.hours) ? 'hora' : 'horas'} de jogo e de volta para decisão. Expira se ficar mais ${p.lapse} ${isOne(p.lapse) ? 'hora' : 'horas'} de jogo.`,
+      `Adiada por ${p.hours} ${isOne(p.hours) ? 'hora' : 'horas'} de planta e de volta para decisão. Expira se ficar mais ${p.lapse} ${isOne(p.lapse) ? 'hora' : 'horas'} de planta.`,
     deferralLapsed: (p: { hours: string }) =>
-      `Adiada e não retomada em ${p.hours} ${isOne(p.hours) ? 'hora' : 'horas'} de jogo; substituída. Um novo cartão vem se a condição continuar.`,
+      `Adiada e não retomada em ${p.hours} ${isOne(p.hours) ? 'hora' : 'horas'} de planta; substituída. Um novo cartão vem se a condição continuar.`,
     completedModified: 'Concluída após modificação do operador',
-    cardRetired: 'Retirado: a IA não emite mais cartões deste tipo.',
+    cardRetired: 'Retirado: cartões deste tipo não mudavam nada quando aceitos.',
     strategicReasoningFallback: 'Análise estratégica concluída.',
     strategicAction: 'Estratégia: {priority}',
     strategicAdditionalPriorities: 'Prioridades adicionais: {priorities}',
     strategicRecorded: 'Orientação estratégica registrada para o controlador tático.',
     chatgptRequestFailed: 'A solicitação ao ChatGPT falhou.',
-    modelNoAnswer: 'O modelo de IA não respondeu.',
-    modelUnreadable: 'Não foi possível ler a resposta do modelo de IA.',
     accessAlertAction: 'Alarme enviado também como luz e vibração, além do som',
     accessAlertReasoningDrill:
-      'O simulado de verificação das rotas de saída acionou o alarme. Como combinado com a supervisão do turno, quem opera o moinho de rolos leste recebe todo alarme como luz e vibração: todos os sinalizadores visuais do galpão e a lâmpada do posto dessa pessoa estão piscando, e o pager confirmou a entrega.',
+      'A verificação das rotas de saída acionou o alarme. Como combinado com a supervisão do turno, quem opera o moinho de rolos leste recebe todo alarme como luz e vibração: todos os sinalizadores visuais do galpão e a lâmpada do seu posto estão piscando, e o pager confirmou a entrega.',
     accessAlertReasoningEmergency:
-      'Uma emergência acionou o alarme. Como combinado com a supervisão do turno, quem opera o moinho de rolos leste recebe todo alarme como luz e vibração: todos os sinalizadores visuais do galpão e a lâmpada do posto dessa pessoa estão piscando, e o pager confirmou a entrega.',
+      'Uma emergência acionou o alarme. Como combinado com a supervisão do turno, quem opera o moinho de rolos leste recebe todo alarme como luz e vibração: todos os sinalizadores visuais do galpão e a lâmpada do seu posto estão piscando, e o pager confirmou a entrega.',
     accessAlertReasoningForklift:
-      'A parada de emergência das empilhadeiras acionou o alarme. Como combinado com a supervisão do turno, quem opera o moinho de rolos leste recebe todo alarme como luz e vibração: todos os sinalizadores visuais do galpão e a lâmpada do posto dessa pessoa estão piscando, e o pager confirmou a entrega.',
+      'A parada de emergência das empilhadeiras acionou o alarme. Como combinado com a supervisão do turno, quem opera o moinho de rolos leste recebe todo alarme como luz e vibração: todos os sinalizadores visuais do galpão e a lâmpada do seu posto estão piscando, e o pager confirmou a entrega.',
     accessAlertImpact:
       'Ninguém precisa ouvir o alarme para saber que ele está tocando. Os avisos urgentes sempre aparecem legendados na tela, e os demais enquanto as legendas estiverem ligadas, como vêm por padrão.',
     accessEgressClearFront:
@@ -165,20 +160,20 @@ export const aiEngineMessages = defineMessages({
     accessEgressAltWest: 'Rota de saída de serviço oeste: verificada pela alternativa sem degraus',
     accessEgressAltEast: 'Rota de saída de serviço leste: verificada pela alternativa sem degraus',
     accessEgressAlternativeReasoningWest:
-      'Uma empilhadeira parada está na rota sem degraus desta zona. A zona é verificada pela alternativa combinada, a rota sem degraus da porta de serviço oeste, que está livre.',
+      'Uma empilhadeira parada está na rota sem degraus desta zona. Ela é verificada pela alternativa combinada, a rota sem degraus da porta de serviço oeste, que está livre.',
     accessEgressAlternativeReasoningEast:
-      'Uma empilhadeira parada está na rota sem degraus desta zona. A zona é verificada pela alternativa combinada, a rota sem degraus da porta de serviço leste, que está livre.',
+      'Uma empilhadeira parada está na rota sem degraus desta zona. Ela é verificada pela alternativa combinada, a rota sem degraus da porta de serviço leste, que está livre.',
     accessEgressClearReasoningFront:
-      'Conferido antes de a zona ser verificada: a rota sem degraus pelo corredor leste até a porta sem degrau ao lado da doca de expedição, e o ponto de refúgio do lado de fora dessa porta, estão livres de veículos parados. A plataforma da doca fica um metro acima, então esta porta é a saída de todos.',
+      'Conferido antes de a zona ser verificada: a rota sem degraus pela passarela leste até a porta nivelada ao lado da doca de expedição, e o ponto de refúgio do lado de fora dessa porta, estão livres de veículos parados. A plataforma da doca fica um metro acima, então esta porta é a saída de todos.',
     accessEgressClearReasoningBack:
-      'Conferido antes de a zona ser verificada: a rota sem degraus pelo corredor leste até a porta sem degrau ao lado da doca de recebimento, e o ponto de refúgio do lado de fora dessa porta, estão livres de veículos parados. A plataforma da doca fica um metro acima, então esta porta é a saída de todos.',
+      'Conferido antes de a zona ser verificada: a rota sem degraus pela passarela leste até a porta nivelada ao lado da doca de recebimento, e o ponto de refúgio do lado de fora dessa porta, estão livres de veículos parados. A plataforma da doca fica um metro acima, então esta porta é a saída de todos.',
     accessEgressBlockedReasoning:
       'Há veículos parados na rota sem degraus desta zona e na sua alternativa. Uma zona só é verificada com uma saída sem degraus, então ela segue sem verificação; as pessoas mantêm suas posições seguras, e ENCERRAR SIMULADO continua disponível.',
     accessEgressImpact:
       'As saídas ficam verificadas em rotas sem degraus para todas as pessoas que trabalham aqui.',
-    accessQuietAction: 'Purga da linha de ar movida das {from} para as {to}',
+    accessQuietAction: 'Purga da linha de ar movida de {from} para {to}',
     accessQuietReasoning:
-      'A sala silenciosa está reservada das {from} às {to} por quem opera a linha de ensaque e pediu a sala para as pausas. A purga faz barulho suficiente para chegar lá dentro, então ela roda quando a reserva termina.',
-    accessQuietImpact: 'A pausa continua silenciosa, e a purga ainda acontece hoje.',
+      'A sala silenciosa está reservada de {from} a {to} por quem opera a embalagem e pediu a sala para os intervalos. A purga faz barulho suficiente para chegar lá dentro, então ela roda quando a reserva termina.',
+    accessQuietImpact: 'O intervalo continua silencioso, e a purga ainda acontece hoje.',
   },
 });

@@ -21,33 +21,3 @@ export const forkliftWorkMessages = defineMessages({
     tooFast: 'Reduza a velocidade ao mínimo primeiro',
   },
 });
-
-/** In the cab: why it is not moving when asked (forkliftDriveStore driverHold). */
-export const driverHoldMessages = defineMessages({
-  en: {
-    pedestrian: 'Giving way to pedestrian',
-    obstacle: 'No way through here',
-    vehicle: 'Another vehicle is in the way',
-  },
-  'pt-BR': {
-    pedestrian: 'Dando passagem a pedestre',
-    obstacle: 'Não dá para passar por aqui',
-    vehicle: 'Há outro veículo no caminho',
-  },
-});
-
-/** Beside a forklift that will not take the player, where Drive would be. */
-export const boardingRefusalMessages = defineMessages({
-  en: {
-    working: '{tag} is handling a load',
-    changing: '{tag} is changing operators',
-    noStepDown: '{tag} has no safe place here for its operator to step down',
-    operatorStays: 'The operator is staying aboard {tag}',
-  },
-  'pt-BR': {
-    working: '{tag} está movimentando uma carga',
-    changing: '{tag} está trocando de operador',
-    noStepDown: '{tag} não tem aqui um lugar seguro para o operador descer',
-    operatorStays: 'O operador vai continuar na {tag}',
-  },
-});

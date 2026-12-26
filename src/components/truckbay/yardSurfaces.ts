@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
 import { PROCEDURAL_TEXTURES } from '../../utils/sharedMaterials';
-import { TARMAC_NORMAL_PER_TILE, generateTarmacNormal } from '../../textures/tarmacNormal';
-import { generateConcrete } from '../../textures/concrete';
-import { artOn } from '../../runtime/artSwitches';
+import { generateTarmacNormal } from '../../textures/tarmacNormal';
 import { YARD_PAVING_TINT } from '../terrain/terrainTypes';
-import { markSurfaceSubstrate, markWetGround, PINNED_PROFILE_KEY } from '../../utils/worldSurface';
+import { markSurfaceSubstrate, PINNED_PROFILE_KEY } from '../../utils/worldSurface';
 
 /**
  * THE TRUCK-YARD GROUND STACK. Yard, dock apron and approach road all sit on
@@ -82,37 +80,14 @@ const YARD_TARMAC_MAP = markSurfaceSubstrate(
 // `YARD_PAVING_TINT` (= `YARD_CONCRETE_GAIN`). The terrain's hardstanding
 // channel uses the same map and the same colour object, so the two never seam.
 const YARD_TARMAC_ROUGHNESS = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 18, 18);
-// endGround: broomed and worn concrete is flat to a few tenths of a millimetre, so the
-// slab takes a third of what the chippings of a road do.
-// ART endGround: the 1 and the 0.32 go when endGround is on for good.
-const FINER = TARMAC_NORMAL_PER_TILE;
-const YARD_RELIEF = artOn('endGround') ? 0.13 : 0.32;
-const YARD_TARMAC_NORMAL = cloneYardTexture(YARD_TARMAC_NORMAL_BASE, 18 * FINER, 18 * FINER);
-const YARD_TARMAC_NORMAL_SCALE = new THREE.Vector2(YARD_RELIEF, YARD_RELIEF);
-// ART A8: the terrain's road channel holds water as well as this.
-const ROAD_TARMAC_MAP = markWetGround(
-  cloneYardTexture(PROCEDURAL_TEXTURES.tarmacColor, 4, 28),
-  0.62
-);
+const YARD_TARMAC_NORMAL = cloneYardTexture(YARD_TARMAC_NORMAL_BASE, 18, 18);
+const YARD_TARMAC_NORMAL_SCALE = new THREE.Vector2(0.32, 0.32);
+const ROAD_TARMAC_MAP = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacColor, 4, 28);
 const ROAD_TARMAC_ROUGHNESS = cloneYardTexture(PROCEDURAL_TEXTURES.tarmacRoughness, 4, 28);
-const ROAD_TARMAC_NORMAL = cloneYardTexture(
-  YARD_TARMAC_NORMAL_BASE,
-  // A stone is as long as it is wide: the tile is 4 m by 4.3 m.
-  FINER === 1 ? 4 : 14,
-  FINER === 1 ? 28 : 105
-);
+const ROAD_TARMAC_NORMAL = cloneYardTexture(YARD_TARMAC_NORMAL_BASE, 4, 28);
 const ROAD_TARMAC_NORMAL_SCALE = new THREE.Vector2(0.4, 0.4);
 const APRON_CONCRETE_MAP = markSurfaceSubstrate(
-  // finPaving: the shared concrete is drawn as tiles 40 cm across. An apron is poured,
-  // and its real joints are the slab profile's.
-  // ART finPaving: the tiled one goes when finPaving is on for good.
-  cloneYardTexture(
-    artOn('finPaving')
-      ? generateConcrete(256, 256, false, false)
-      : PROCEDURAL_TEXTURES.concreteColor,
-    6,
-    5
-  ),
+  cloneYardTexture(PROCEDURAL_TEXTURES.concreteColor, 6, 5),
   'slab'
 );
 const APRON_CONCRETE_ROUGHNESS = cloneYardTexture(PROCEDURAL_TEXTURES.concreteRoughness, 6, 5);

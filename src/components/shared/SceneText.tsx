@@ -3,7 +3,6 @@ import { forwardRef, useCallback, useRef } from 'react';
 import type { ComponentProps, ComponentRef } from 'react';
 import * as THREE from 'three';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
-import { artOn } from '../../runtime/artSwitches';
 import { cullDistantPaint } from '../performance/DistanceLod';
 
 /**
@@ -186,8 +185,6 @@ export function sceneTextLegible(
   return sceneTextEmPixels(fontSize, distance, bufferRows, fovDegrees) >= threshold;
 }
 
-const GROUND_PAINT = { receiveShadow: true, fillOpacity: 0.78, outlineOpacity: 0.78 } as const;
-
 type SceneTextProps = ComponentProps<typeof Text> & {
   surface?: SceneTextSurface;
 };
@@ -219,12 +216,9 @@ export const SceneText = forwardRef<ComponentRef<typeof Text>, SceneTextProps>(f
     [ref, fontSize]
   );
 
-  // finPaving: letters painted on the ground lie in the shade it lies in, and wear thin.
-  const paint = surface === 'painted-ground' && artOn('finPaving') ? GROUND_PAINT : undefined;
   return (
     <Text
       ref={attachRef}
-      {...paint}
       {...props}
       material={material ?? SCENE_TEXT_MATERIALS[surface]}
       depthOffset={props.depthOffset ?? sceneTextDepthOffset(surface)}

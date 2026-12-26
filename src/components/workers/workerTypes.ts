@@ -1,8 +1,4 @@
 /** Role cues and stable per-person variation for the shared authored bodies. */
-import { artOn } from '../../runtime/artSwitches';
-import { dressForWork } from './workerWardrobe';
-import { FACES, type FaceLook } from './face/faceLooks';
-import { CAST } from './workerCast';
 
 /** Analytic route-owned seat support, in current actor-root metres/radians.
  * Working if a turning/moving root leaves fully supported boots at the seat.
@@ -23,16 +19,11 @@ export interface WorkerSeatCue {
 export interface WorkerMotionState {
   /** Entire vehicle is absent from all passes, including reflections and shadows. */
   saloonHidden?: boolean;
-  /** How many times sooner than usual the one-piece far body takes over (1: at 80 m). */
-  farSooner?: number;
   activity: 'working' | 'break' | 'idle' | 'walking';
   groundSpeed: number;
   /** Alignment of measured ground travel to the facing, absent for clips
    * played in place or old recordings without root displacements. */
   forwardTransfer?: number;
-  /** C2: both boots on planned prints, from the root (workerFootwork.ts). Absent
-   * for anybody who sits, rides or wheels, and in recordings from before. */
-  steps?: import('./workerFootwork').WorkerSteps;
   /** How many times faster than real time the root's clock runs (pace / standard
    * pace). Picks the gait from real-time speed; absent in older saves, read as 1. */
   gaitScale?: number;
@@ -73,8 +64,6 @@ export interface WorkerMotionState {
   seat?: WorkerSeatCue;
   /** Parent-owned crank angle in radians; no independent pedalling clock. */
   cyclePhase?: number;
-  /** C12: the foot down at a stop, 0 to 1, where the head turns, and how the bicycle leans (radians, left). */
-  ride?: { down: number; look: number; lean: number };
   /** The stop's own work loop, where a role has more than one; absent = default. */
   workVariant?: WorkerWorkVariant;
   /**
@@ -85,12 +74,6 @@ export interface WorkerMotionState {
   mobility?: 'wheelchair' | 'long-cane';
   /** Wheelchair: 0 hands on the push rims, 1 hands forward at the work surface. */
   wheelReach?: number;
-  /** The test in progress at the flour laboratory's bench (flourTest.ts, B18). */
-  labTest?: import('./flourTest').FlourTestCue;
-  /** C3, B6people: how they hold themselves over what they do (company.ts). */
-  bearing?: import('./bearing').WorkerBearing;
-  /** C4: the mouth opened by talk or a laugh, 0 to 1. Absent for everybody else. */
-  mouth?: number;
   /** Long cane: the tip's sweep across the path, -1 (right) to 1 (left). */
   caneSweep?: number;
   /** Seated at a vehicle's controls: hands on its wheel, eyes on the way (forkliftCrew.ts). */
@@ -130,12 +113,6 @@ export interface WorkerDriveCue {
   rimTurn: number;
   /** Head yaw, radians. */
   lookYaw: number;
-  /** And a nod or a look down over the forks' (art entry C3). */
-  lookPitch?: number;
-  /** The rim's tube, actor metres: both hands close right round it (art D1). */
-  tube?: number;
-  /** Feet this far ahead of their resting place, on the pedals, actor metres. */
-  feetAhead?: number;
 }
 
 export type HairStyle = 'bald' | 'short' | 'medium' | 'curly' | 'ponytail';
@@ -181,31 +158,6 @@ export interface WorkerAppearance {
   /** Head-space fit in mm, independent of stature, kit and colouring. */
   likeness?: readonly [jaw: number, chin: number, cheek: number, tip: number];
   moustache?: 'natural' | 'neat' | 'swept' | 'clean';
-  /** C8: the figure on this person's rig (workerBuild.ts); absent keeps the rig's own. */
-  build?: import('./workerBuild').WorkerBuildName;
-  /** C8: how far they lean over at the shoulders, radians. */
-  stoop?: number;
-  beard?: import('./workerBeard').WorkerBeard;
-  /** C8: a warehouse coat's cloth; absent is the laboratory's white. */
-  coatColor?: string;
-  /** C9: a coat cut short, to the hip; absent is the long one. */
-  coatCut?: 'jacket';
-  /** E17: false where the coat is their own and nobody's uniform. */
-  badge?: false;
-  /** C9: what they wear on their head out of doors, in this cloth; a knitted hat may have a bobble. */
-  hat?: { readonly cut: 'cap' | 'knit'; readonly dye: string; readonly bobble?: string };
-  /** C9: what they carry to work (workerJourney.ts). */
-  bag?: { readonly cut: 'satchel' | 'rucksack'; readonly dye: string };
-  /** C6: the face, its mood and the cut of the hair; absent is drawn from the rest. */
-  face?: FaceLook;
-  /** C10: a stallholder's or a server's apron, in this cloth. */
-  apron?: string;
-  /** B4: how floury the work has left their clothes, 0 to 1. */
-  flour?: number;
-  /** The kerchief's dye, or none at all, where a look says so (art entry C10). */
-  kerchief?: string | null;
-  /** Dressed for the hall with the hard hat taken off (C4): the same clothes, bareheaded. */
-  hatOff?: boolean;
   tool: ToolType;
   eyeColor: string;
   accentColor: string;
@@ -530,7 +482,6 @@ const COMMUNITY_ROLES = new Set([
   'Baker',
   'Gardener',
   'Shopkeeper',
-  'Stallholder',
   'Resident',
   'Passenger',
   'Cyclist',
@@ -608,10 +559,6 @@ export function getWorkerAppearance(role: string, color: string, id: string): Wo
     if (role === 'Shopkeeper')
       Object.assign(appearance, { tool: 'clipboard', workAction: 'stocktake' });
   }
-  // ART C8: looks drawn from the id go when C8 is on for good, for everybody in CAST.
-  if (artOn('C8') && Object.hasOwn(CAST, id)) Object.assign(appearance, CAST[id]);
-  if (artOn('C6') && Object.hasOwn(FACES, id)) appearance.face = FACES[id];
-  if (artOn('C7')) dressForWork(appearance, role, id);
   return appearance;
 }
 

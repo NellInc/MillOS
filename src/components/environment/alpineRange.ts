@@ -45,21 +45,6 @@ export interface AlpineRangeSpec {
   /** Height of the tallest summit above `baseY`. */
   peakMetres: number;
   seed: number;
-  /** Another country on the same mesh (`moorRange.ts`): its own ground and cover, no snow. */
-  land?: AlpineRangeLand;
-}
-
-export interface AlpineRangeLand {
-  /** Metres over `baseY` at ring fraction `a01`, `from` metres behind the foot. */
-  height(a01: number, from: number): number;
-  /** True albedo there, into `out`; `hollow` is 1 in a gully, -1 on a rib. */
-  cover(
-    a01: number,
-    from: number,
-    height: number,
-    hollow: number,
-    out: [number, number, number]
-  ): void;
 }
 
 /**
@@ -353,7 +338,7 @@ function makeSampler(spec: AlpineRangeSpec, heights: Float32Array) {
 }
 
 export function buildAlpineRange(spec: AlpineRangeSpec): AlpineRangeData {
-  const { columns, rows, baseY, peakMetres, land } = spec;
+  const { columns, rows, baseY, peakMetres } = spec;
   const zones = ALPINE_RANGE_ZONES;
   const albedo = ALPINE_RANGE_ALBEDO;
   const seed = Math.round(spec.seed * 1000);
@@ -364,7 +349,7 @@ export function buildAlpineRange(spec: AlpineRangeSpec): AlpineRangeData {
   // Heightfield, normalised so the tallest summit stands exactly peakMetres up.
   const raw = new Float32Array(columns * rows);
   let tallest = 0;
-  for (let column = 0; column < columns && !land; column++) {
+  for (let column = 0; column < columns; column++) {
     const a01 = column / columns;
     for (let row = 0; row < rows; row++) {
       const h = rawHeight(spec, a01, radii[row]);
@@ -381,10 +366,6 @@ export function buildAlpineRange(spec: AlpineRangeSpec): AlpineRangeData {
   for (let column = 0; column < columns; column++) {
     const a01 = column / columns;
     for (let row = 0; row < rows; row++) {
-      if (land) {
-        heights[column * rows + row] = baseY + land.height(a01, radii[row] - spec.radius);
-        continue;
-      }
       const u = (radii[row] - spec.radius) / spec.depth;
       // The floor ridge is what a level camera sees in every saddle (the
       // green slab with a flat top through the mill's door, x 2350-2420).
@@ -467,7 +448,6 @@ export function buildAlpineRange(spec: AlpineRangeSpec): AlpineRangeData {
       horizonGrid[own + i] = (horizonGrid[before + i] + horizonGrid[after + i]) * 0.5;
   }
   const horizon = new Float64Array(directions);
-  const landColour: [number, number, number] = [0, 0, 0];
 
   // Each bearing's massif top: the highest ground within the snow window
   // either side (ALPINE_RANGE_ZONES.snowWindow columns).
@@ -603,7 +583,7 @@ export function buildAlpineRange(spec: AlpineRangeSpec): AlpineRangeData {
       const sheltered = 1 + 0.5 * Math.max(0, curvature) - 0.75 * Math.max(0, -curvature);
       // No snow at all in the forest belt, whatever the aspect and the noise.
       const floor = smoothstep(zones.snowFloor, zones.snowFloor + 8, y);
-      let snow = clamp01(
+      const snow = clamp01(
         snowAltitude *
           holds *
           sheltered *
@@ -611,12 +591,6 @@ export function buildAlpineRange(spec: AlpineRangeSpec): AlpineRangeData {
           bigMassif *
           (y > snowline - zones.snowRamp - 16 ? 1 : 0)
       );
-
-      if (land) {
-        snow = 0;
-        land.cover(a01, r - spec.radius, y - baseY, curvature, landColour);
-        [cr, cg, cb] = landColour;
-      }
 
       const writeVertex = (vertexColumn: number) => {
         const v = vertexColumn * stride + row + 1;

@@ -6,12 +6,12 @@ import { NodeIO } from '@gltf-transform/core';
 import { Text as TroikaText } from 'troika-three-text';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
-import * as THREE from 'three';
 import type { Group, Mesh, WebGLRenderer } from 'three';
 import ErrorBoundary from '../ErrorBoundary';
 
 // One Three identity for source, loaded delivery and R3F. No GPU or SDF is created.
 const require = createRequire(import.meta.url);
+const THREE = require('three') as typeof import('three');
 extend({
   Group: THREE.Group,
   Mesh: THREE.Mesh,
@@ -412,8 +412,6 @@ async function mountFixture() {
       useEffect,
       useMemo,
       ErrorBoundary,
-      // Art switches touch the school's model only, never the dumpster.
-      useArtSwitch: () => false,
       GENERATED_ASSET_PATHS: { yardDumpsterBody: 'models/world/yard-dumpster-body.glb' },
       CLOSED_DOUBLE_FACED_ASSETS: new Set(),
       applyVillageWindows: () => {

@@ -18,11 +18,6 @@ import {
   HALL_PROP_SIZE,
 } from '../infrastructure/hallDressingLayout';
 import { SIFTER_SUSPENSION } from './sifterSuspension';
-import { MILL_BANK, MILL_BANKS_ON } from '../../constants/millBank';
-import { OLD_MILL_FEET } from '../../constants/oldMillLayout';
-import { artOn } from '../../runtime/artSwitches';
-import { floorOn } from '../../constants/floorFinish';
-import { DEEP_TONE, floorContacts, PROP_CONTACT } from './floorContacts';
 
 type Footprint = Pick<MachineData, 'position' | 'size' | 'type'>;
 
@@ -63,7 +58,7 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
     yaw = 0,
     throat = 0
   ) {
-    const segments = round ? 32 : strength !== 1 ? 8 : 16;
+    const segments = round ? 32 : strength < 1 ? 8 : 16;
     const cos = Math.cos(yaw),
       sin = Math.sin(yaw);
     const slab = slabs.find(
@@ -85,7 +80,6 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
       reach = Math.min(reach, Math.max(0.025, Math.min(freeX, freeZ) - 0.02));
     }
     const base = vertices.length / 3;
-    const tone = strength > 1 ? DEEP_TONE : ([1, 1, 1] as const);
     // Contact attenuation shares the wear layer below safety markings.
     const level = y + FLOOR_LAYERS.wornSecondary;
     // The flat centre of the hanging case's penumbra is pierced by
@@ -101,11 +95,11 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
           level,
           z + side * throat
         );
-        colors.push(...tone, 0.69 * strength, ...tone, 0.69 * strength);
+        colors.push(1, 1, 1, 0.69 * strength, 1, 1, 1, 0.69 * strength);
       }
     } else {
       vertices.push(x, level, z);
-      colors.push(...tone, 0.69 * strength);
+      colors.push(1, 1, 1, 0.69 * strength);
     }
     const first = vertices.length / 3;
     const radius = Math.min(w, d) * 0.14;
@@ -126,7 +120,7 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
           ? v * (d / 2 + offset)
           : (q < 2 ? 1 : -1) * (d / 2 - radius) + v * (radius + offset);
         vertices.push(x + dx * cos + dz * sin, level, z + dz * cos - dx * sin);
-        colors.push(...tone, alpha * strength);
+        colors.push(1, 1, 1, alpha * strength);
         const start = first + band * segments;
         const a = start + i,
           b = start + ((i + 1) % segments);
@@ -161,9 +155,6 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
           0.46
         );
       }
-    } else if (MILL_BANKS_ON && machine.type === MachineType.ROLLER_MILL) {
-      pad(x, y, z, MILL_BANK.plinth.length, MILL_BANK.plinth.depth, 1.12);
-      // ART B11: the mill's half of the branch below goes when B11 is on for good
     } else if (machine.type === MachineType.ROLLER_MILL || machine.type === MachineType.PACKER) {
       const plate =
         machine.type === MachineType.ROLLER_MILL ? MILL_BASE_PLATE_SCALE : PACKER_BASE_PLATE_SCALE;
@@ -240,8 +231,6 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
 
     for (const x of PROCESS_GALLERY_POST_X)
       for (const side of [-1, 1]) pad(x, 0, z + side * 4.8, 0.62, 0.62, 1.04, false, 0.93);
-    if (artOn('B20')) for (const foot of OLD_MILL_FEET) pad(...foot);
-    if (floorOn(1)) for (const contact of floorContacts()) pad(...contact);
     for (const item of HALL_PROPS) {
       const { halfX, halfZ, height } = HALL_PROP_SIZE[item.kind];
       const open = item.kind === 'partsRack' || item.kind === 'cart' || item.kind === 'palletJack';
@@ -253,7 +242,7 @@ function buildContacts(machines: readonly Footprint[], slabs: ReturnType<typeof 
         halfZ * 1.92,
         0.49 + 0.31 * height,
         false,
-        (open ? 0.56 : 0.8) * (floorOn(1) ? PROP_CONTACT : 1),
+        open ? 0.56 : 0.8,
         item.rotation
       );
     }

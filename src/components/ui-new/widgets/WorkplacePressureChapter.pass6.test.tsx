@@ -40,7 +40,7 @@ describe('the chapter guidance after a reload (pass six)', () => {
     render(<WorkplacePressureChapter state={paused} navigate={() => {}} />);
     expect(screen.queryByText(/não pode ser retomado/)).not.toBeInTheDocument();
     expect(
-      screen.getByText('A recarga da página pausou este turno antes do fim; retome-o em Revisão.')
+      screen.getByText('Uma recarga pausou este turno antes do fim; retome-o em Revisão.')
     ).toBeInTheDocument();
   });
 

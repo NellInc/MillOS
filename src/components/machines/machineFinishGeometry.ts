@@ -8,15 +8,6 @@ import {
   PACKER_HOPPER_LAYOUT,
   PROCESS_MACHINE_INSTALL_SCALE,
 } from '../../constants/siteLayout';
-import { artOn } from '../../runtime/artSwitches';
-import {
-  packerDoorBlacks,
-  packerDoorIronmongery,
-  packerDoorPaint,
-  sifterDoorBlacks,
-  sifterDoorFascia,
-} from './machineDoorCraft';
-import { createSiloAnchorChairs } from './siloServiceCraft';
 
 /**
  * Open motor-end cage, in the existing torus mount's unit coordinates.
@@ -567,8 +558,7 @@ function packerCovers(): THREE.BufferGeometry {
   frontFrame(parts, [0, 3.05, 1.817], 2.67, 1.67, 0.035, 0.03);
   return finish(parts, 'packer-folded-service-covers');
 }
-/** ART B10: goes when B10 is on for good. */
-function packerPlainFittings(): THREE.BufferGeometry[] {
+function packerHardware(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     const fittings: THREE.BufferGeometry[] = [];
@@ -582,10 +572,6 @@ function packerPlainFittings(): THREE.BufferGeometry[] {
     cylinder(parts, [-1.3, y, 1.86], 0.035, 0.2, 'y', 6);
   }
   box(parts, [1.22, 3.12, 1.845], [0.09, 0.22, 0.055]);
-  return parts;
-}
-function packerHardware(): THREE.BufferGeometry {
-  const parts = artOn('B10') ? packerDoorIronmongery() : packerPlainFittings();
   const bottom = PACKER_HOPPER_LAYOUT.centreY - PACKER_HOPPER_LAYOUT.scale[1] / 2;
   const radiusAt = (y: number) =>
     PACKER_HOPPER_LAYOUT.scale[0] * (1 - (0.55 * (y - bottom)) / PACKER_HOPPER_LAYOUT.scale[1]);
@@ -722,10 +708,7 @@ export function createSiloBaseAnchorsGeometry(): THREE.BufferGeometry {
   return finish(parts, 'silo-base-anchor-collar');
 }
 
-// ART B10: createSiloBaseAnchorsGeometry goes when B10 is on for good.
-export const SILO_BASE_ANCHORS = artOn('B10')
-  ? createSiloAnchorChairs()
-  : createSiloBaseAnchorsGeometry();
+export const SILO_BASE_ANCHORS = createSiloBaseAnchorsGeometry();
 
 /**
  * Concept-art brushed-chrome horizontal door trim slats and countersunk hinge
@@ -1136,11 +1119,10 @@ export const MACHINE_FINISH_GEOMETRY = {
   millHardware: millHardware(),
   millRecess: millRecess(),
   sifterHardware: sifterHardware(),
-  // ART B10: the plain fronts go when B10 is on for good.
-  sifterServiceFace: artOn('B10') ? sifterDoorFascia() : sifterServiceFace(),
-  sifterServiceRecess: artOn('B10') ? sifterDoorBlacks() : sifterServiceRecess(),
-  packerRecess: artOn('B10') ? packerDoorBlacks() : packerRecess(),
-  packerCovers: artOn('B10') ? packerDoorPaint() : packerCovers(),
+  sifterServiceFace: sifterServiceFace(),
+  sifterServiceRecess: sifterServiceRecess(),
+  packerRecess: packerRecess(),
+  packerCovers: packerCovers(),
   packerHardware: packerHardware(),
 } as const;
 

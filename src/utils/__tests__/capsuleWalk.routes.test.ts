@@ -31,7 +31,6 @@ import {
   nearCastle,
 } from '../castleNavigation';
 import { moveWalkingPosition, sampleWalkingGroundHeight } from '../stepFreeNavigation';
-import { onHouse, SQUARE_HOUSES } from '../../components/village/square/squarePlan';
 import { FIRST_PERSON_EYE_HEIGHT } from '../cameraNavigation';
 import {
   createConveyorObstacles,
@@ -1309,16 +1308,12 @@ describe('capsule walk: solids that stop a walker', () => {
     );
   });
   it('stops a capsule at every civic building wall, its doors included', () => {
-    // The church walk ends on the porch path; on into the west door, which is in the tower.
+    // The church walk ends on the porch path; on into the west door.
     const churchWalk = VILLAGE_REALM_PATHS[0];
-    stops([village(churchWalk.start), village([0, -40])], 'village-church-tower');
-    // Village walk 4 runs past the general store's frontage; turn into it beside the goods it puts out (F2).
+    stops([village(churchWalk.start), village([0, -40])], 'village-church-nave');
+    // Village walk 4 runs past the general store's frontage; turn into it.
     const storeWalk = VILLAGE_REALM_PATHS[4];
-    const store = (x: number, z: number) => village(onHouse(SQUARE_HOUSES.provisions, x, z));
-    stops(
-      [village(storeWalk.start), store(-1.2, 2.2), store(-1.2, -1.5)],
-      'village-general-store-walls'
-    );
+    stops([village(storeWalk.start), village([-20, 30])], 'village-general-store-walls');
     // Across the square into the town hall's front door, up its stairs (between
     // their handrails, east of the apron's guard since D-143) and along the landing.
     stops(
@@ -1329,25 +1324,19 @@ describe('capsule walk: solids that stop a walker', () => {
       ['pub', [-25, -15], [-15, -15]],
       ['school', [22, 40], [12, 40]],
       ['forge', [-22, -55], [-10, -55]],
+      ['baker', [20, 5], [15, 5]],
+      ['butcher', [20, -10], [15, -10]],
     ] as const)
       stops([village(from), village([x, z])], `village-${name}-`);
-    for (const [name, from] of [
-      ['baker', [15, 5]],
-      ['butcher', [15, -10]],
-    ] as const) {
-      const shop = (x: number, z: number) => village(onHouse(SQUARE_HOUSES[name], x, z));
-      stops([village(from), shop(-1.2, 2.2), shop(-1.2, -1.5)], `village-${name}-`);
-    }
   });
-  // The garden wall of F2 is the allotment's front; the fence that stood behind it is gone (finStreets).
-  it('stops a capsule at the allotment wall beside its east gate', () => {
-    const east = VILLAGE_ALLOTMENT.x + VILLAGE_ALLOTMENT.halfX;
+  it('stops a capsule at the allotment fence beside its east gate', () => {
+    const east = VILLAGE_ALLOTMENT.x + VILLAGE_ALLOTMENT.halfX + 1;
     stops(
       [
-        village([east - 1, VILLAGE_ALLOTMENT.z + 3]),
-        village([east + 1.5, VILLAGE_ALLOTMENT.z + 3]),
+        village([east, VILLAGE_ALLOTMENT.z + 3]),
+        village([VILLAGE_ALLOTMENT.x, VILLAGE_ALLOTMENT.z + 3]),
       ],
-      'village-wall-garden-wall-north'
+      'village-allotment-end-east'
     );
   });
   it('stops a capsule at the perimeter fence away from its gates', () => {

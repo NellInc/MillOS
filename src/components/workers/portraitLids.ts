@@ -1,6 +1,5 @@
 import * as T from 'three';
-import { artOn } from '../../runtime/artSwitches';
-import { facePart, skinDepth } from './workerPortrait';
+import { skinDepth } from './workerPortrait';
 import type { WorkerEyeSurface } from './workerPose';
 
 /** Two margins, rolled edges and orbital folds in one head-space draw.
@@ -10,8 +9,7 @@ export function portraitLids(
   skin: T.SkinnedMesh,
   head: T.Object3D,
   eyes: readonly WorkerEyeSurface[],
-  pigment: string,
-  saloon = false
+  pigment: string
 ) {
   if (eyes.length !== 2 || eyes.some((e) => e.halfWidth < 0.013)) return;
   const project = skinDepth(skin, head, 0.072, 0.137);
@@ -108,11 +106,7 @@ export function portraitLids(
   geometry.boundingSphere = new T.Sphere(new T.Vector3(0, 0.105, 0.112), 0.069);
   const mesh = new T.Mesh(
     geometry,
-    // ART A3: the plain paint goes when A3 is on for good. It missed the lift the skin
-    // finish gives shade, and read as brown rings round the eyes.
-    artOn('A3')
-      ? facePart(saloon)
-      : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.67 })
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.67 })
   );
   mesh.name = 'worker-orbital-folds';
   mesh.receiveShadow = true;

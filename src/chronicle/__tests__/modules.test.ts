@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { charterScore, DEFAULT_CHARTER, CHARTER_COLUMNS, UNSTORED_CHOICES } from '../charter';
+import { charterScore, DEFAULT_CHARTER, CHARTER_COLUMNS } from '../charter';
 import {
   contractorCandidates,
   contractorCostMultiplier,
@@ -9,7 +9,6 @@ import {
   BASE_SNAG_CHANCE,
 } from '../contractors';
 import {
-  CHRONICLE_SHIFTS,
   cropKindForYear,
   cropWheatPenalty,
   DEFAULT_QC_READINGS,
@@ -17,7 +16,7 @@ import {
   stampDelivery,
 } from '../cropYears';
 import { chronicleEffect, NEUTRAL_EFFECT } from '../effects';
-import { FORECAST_ISSUE_CHANCE, FORECAST_KINDS, FORECASTS, forecastChance } from '../forecasts';
+import { forecastChance } from '../forecasts';
 import {
   economicsLines,
   emptyLedger,
@@ -26,8 +25,7 @@ import {
   recordFund,
   recordKnowHow,
 } from '../ledger';
-import { ERAS, IMPROVEMENTS, improvementById, reachedEra } from '../plans';
-import { planLinks } from '../planLinks';
+import { ERAS, reachedEra } from '../plans';
 import { chronicleChance, weightedPick } from '../rng';
 import { gradeSetback, scoreChronicle } from '../scoring';
 import {
@@ -39,7 +37,6 @@ import {
   trialById,
 } from '../trials';
 import type { Charter, EraId, ImprovementProgress, TrialProgress } from '../types';
-import { requiresPlan } from '../../simulation/millTerms';
 import { MILL_RECIPES } from '../../stores/operationsCampaignStore';
 
 const charter = (overrides: Partial<Charter> = {}): Charter => ({
@@ -72,10 +69,9 @@ describe('seeded chance', () => {
 describe('charter', () => {
   it('defaults to the beginner choices with no score bonus', () => {
     expect(charterScore(DEFAULT_CHARTER)).toBe(0);
-    // A charter without a length is the full chronicle (item 4.2), and one without a mill is settled.
-    const defaults = { ...UNSTORED_CHOICES, ...DEFAULT_CHARTER };
     for (const column of CHARTER_COLUMNS) {
-      const chosen = column.options.find((o) => o.id === defaults[column.key]);
+      // A charter without a length is the full chronicle (item 4.2).
+      const chosen = column.options.find((o) => o.id === (DEFAULT_CHARTER[column.key] ?? 'full'));
       expect(chosen?.score).toBe(0);
     }
   });
@@ -292,41 +288,6 @@ describe('ledger', () => {
     expect(lines[0]).toMatchObject({ key: 'revenue', value: 1000 });
     expect(lines.find((l) => l.key === 'energyCost')?.value).toBe(-100);
     expect(lines.some((l) => l.key === 'wasteCost')).toBe(false);
-  });
-});
-
-describe('the four protective works (CS5)', () => {
-  const works = ['drainage-works', 'aspiration-upgrade', 'standby-generator', 'haulage-agreement'];
-
-  it('keeps each for no more than buying off every warning it is built against', () => {
-    // Installed at mid-run, for the shifts that remain. A close issues a
-    // warning at FORECAST_ISSUE_CHANCE, of any kind alike.
-    const remaining = Math.ceil(CHRONICLE_SHIFTS / 2);
-    const expected = (remaining * FORECAST_ISSUE_CHANCE) / FORECAST_KINDS.length;
-    for (const id of works) {
-      const plan = improvementById(id)!;
-      const kinds = FORECAST_KINDS.filter((kind) => plan.forecastRelief?.[kind]);
-      expect(kinds, id).toHaveLength(1);
-      expect(plan.upkeep * remaining, id).toBeLessThanOrEqual(
-        expected * FORECASTS[kinds[0]].mitigationCost
-      );
-    }
-  });
-
-  it('counts each towards something beyond the warning', () => {
-    expect(planLinks('drainage-works')).toEqual({
-      front: 'intake',
-      answers: [{ eventId: 'evt-culvert-mason', choiceId: 'works-crew' }],
-      plans: [],
-    });
-    expect(planLinks('standby-generator').front).toBe('floor');
-    expect(planLinks('aspiration-upgrade').plans).toEqual(['sifter-retrofit']);
-    expect(requiresPlan.carriers).toBe('haulage-agreement');
-  });
-
-  it('leaves every other plan its upkeep', () => {
-    for (const plan of IMPROVEMENTS)
-      if (!works.includes(plan.id)) expect(plan.upkeep, plan.id).toBeGreaterThan(0);
   });
 });
 

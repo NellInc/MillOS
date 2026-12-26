@@ -15,7 +15,6 @@ import {
   passengerGesture,
   sampleCoachDriverGesture,
   sampleWorkerGesture,
-  WRAPPED_BAR,
 } from './workerPose';
 
 function reader(postTime: number, door = 0, sails = 0) {
@@ -71,7 +70,7 @@ it('checks mirrors and instruments on the straight, yielding to steering and boa
   expect(at(1.9 + 18.7).lookYaw).toBeCloseTo(at(1.9).lookYaw, 8);
 });
 
-it('keeps the wheel in the roots of closed fingers through lock and mirror checks', async () => {
+it('keeps the actual driver palms within the 14 mm wheel tube through lock and mirror checks', async () => {
   const { default: draco } = await import('draco3dgltf');
   const io = new NodeIO()
     .registerExtensions(ALL_EXTENSIONS)
@@ -112,7 +111,7 @@ it('keeps the wheel in the roots of closed fingers through lock and mirror check
     seat.applyDrive(drive, true);
     group.updateMatrixWorld(true);
     for (const side of ['L', 'R']) {
-      const angle = (side === 'L' ? 1 : -1) * 1.3 + drive.rimTurn;
+      const angle = (side === 'L' ? 1 : -1) * 1.05 + drive.rimTurn;
       const rim = new THREE.Vector3(
         drive.radius * Math.sin(angle),
         drive.radius * Math.cos(angle),
@@ -120,13 +119,8 @@ it('keeps the wheel in the roots of closed fingers through lock and mirror check
       )
         .applyAxisAngle(new THREE.Vector3(1, 0, 0), -drive.tilt)
         .add(new THREE.Vector3(drive.wheelX, drive.wheelY, drive.wheelZ));
-      // A closed hand holds a bar at the roots of its fingers, off the palm by the bar's own
-      // half and the flesh; and the hand is closed, its finger ends back round the rim.
-      const [root, knuckle] = [point('Middle1' + side), point('Middle2' + side)];
-      const palm = root.clone().lerp(knuckle, 0.5);
-      const held = knuckle.sub(root).setLength(WRAPPED_BAR.along).add(palm);
-      expect(held.distanceTo(rim)).toBeLessThan(drive.tube! + WRAPPED_BAR.out + 0.004);
-      expect(point('Middle4' + side).distanceTo(rim)).toBeLessThan(0.045);
+      const palm = point('Middle1' + side).lerp(point('Middle2' + side), 0.5);
+      expect(palm.distanceTo(rim)).toBeLessThan(0.014);
       expect(point('Foot' + side).y).toBeCloseTo(0.03, 4);
     }
     seat.restore();

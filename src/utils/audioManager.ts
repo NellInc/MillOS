@@ -1,26 +1,7 @@
 // Audio manager for realistic factory sounds using Web Audio API
 import { logger } from './logger';
-import {
-  effectBuffer,
-  loadEffects,
-  playEffect,
-  releaseEffects,
-  textureLoop,
-} from '../audio/effects';
 import { landmarkLocalToWorld, SITE_LAYOUT } from '../constants/siteLayout';
-import { WEIR_LIP } from '../components/riverLife/riverPlaces';
 import { MILLOS_ORIGINAL_SOUNDTRACK, type MusicTrack } from '../audio/millosSoundtrackCatalog';
-import {
-  DEFAULT_MUSIC_SETTING,
-  levelForMusicSetting,
-  MUSIC_DUCK_LEVEL,
-  MUSIC_DUCK_STEP_MS,
-  MUSIC_SETTING_LIMIT,
-  musicLevel,
-  musicSettingForLevel,
-  OLD_DEFAULT_MUSIC_LEVEL,
-  stepMusicDuck,
-} from '../audio/musicLevel';
 import { isPASafetyHeld, useAnnouncementsStore } from '../stores/announcementsStore';
 
 export type AmbientWeather = 'clear' | 'cloudy' | 'rain' | 'storm';
@@ -48,7 +29,6 @@ interface CompressorAudioNodes {
 }
 
 interface OutdoorLayerNodes {
-  stereo?: StereoPannerNode;
   source: AudioBufferSourceNode;
   gain: GainNode;
   lfo?: OscillatorNode;
@@ -76,52 +56,11 @@ const MUSIC_STALL_TAIL_SECONDS = 3;
 const VILLAGE_POND_POSITION = landmarkLocalToWorld(SITE_LAYOUT.landmarks.village, [20, 0, 25]);
 const TOWN_HALL_CLOCK_POSITION = landmarkLocalToWorld(SITE_LAYOUT.landmarks.village, [0, 12, 20]);
 
-// Use the strongest bed for loudness, but blend bearings where banks meet.
-// The four-metre spread keeps a source from flipping sides as we cross it.
-function waterAt({ x, z }: { x: number; z: number }) {
-  let level = 0,
-    weight = 0,
-    east = 0,
-    south = 0;
-  function bank(bx: number, bz: number, range: number, strength: number) {
-    const near = proximity(x, z, bx, bz, range);
-    const amplitude = near * strength;
-    if (amplitude > 0) {
-      const dx = bx - x,
-        dz = bz - z;
-      const share = amplitude * amplitude;
-      const direction = share / Math.hypot(dx, dz, 4);
-      east += dx * direction;
-      south += dz * direction;
-      weight += share;
-      level = Math.max(level, amplitude);
-    }
-    return near;
-  }
-  const { ponds, canal, lake } = SITE_LAYOUT.exteriorFeatures;
-  const pond = (position: readonly number[], range: number, strength: number) =>
-    bank(position[0], position[2], range, strength);
-  const ducks = Math.max(pond(VILLAGE_POND_POSITION, 55, 0.44), pond(ponds[0].position, 45, 0.44));
-  pond(ponds[1].position, 38, 0.42);
-  pond(lake.position, 70, 0.7);
-  const canalZ =
-    canal.position[2] +
-    Math.max(-canal.length / 2, Math.min(canal.length / 2, z - canal.position[2]));
-  bank(canal.position[0], canalZ, 35, 0.56);
-  bank(WEIR_LIP.x, WEIR_LIP.z, 64, 1);
-  // Mirror getRiverCenterZ in splatMapGenerator without loading the renderer.
-  const riverX = Math.max(-140, Math.min(140, x));
-  const riverZ = -145 + 10 * Math.sin(((riverX + 140) / 280) * Math.PI * 2.5);
-  bank(riverX, riverZ, 50, 0.84);
-  return { level, ducks, east: east / (weight || 1), south: south / (weight || 1) };
-}
-
 /** Pure spatial and weather mix, kept testable outside Web Audio. */
 export function calculateOutdoorAmbientMix(
   camera: { x: number; z: number },
   timeOfDay: 'day' | 'night',
-  weather: AmbientWeather,
-  water = waterAt(camera)
+  weather: AmbientWeather
 ): OutdoorAmbientMix {
   const insideFactory = camera.x > -60 && camera.x < 60 && camera.z > -50 && camera.z < 50;
   const exterior = insideFactory ? 0.12 : 1;
@@ -135,15 +74,24 @@ export function calculateOutdoorAmbientMix(
     ? weatherTable[weather]
     : weatherTable.clear;
   const daylight = timeOfDay === 'day' ? 1 : 0.25;
-  const farm = SITE_LAYOUT.landmarks.farm.position;
-  const farmProximity = proximity(camera.x, camera.z, farm[0], farm[2], 75);
+  const waterProximity = Math.max(
+    proximity(camera.x, camera.z, VILLAGE_POND_POSITION[0], VILLAGE_POND_POSITION[2], 70),
+    proximity(camera.x, camera.z, -125, 105, 70),
+    proximity(camera.x, camera.z, 120, 120, 80),
+    proximity(camera.x, camera.z, 0, -145, 75)
+  );
+  const farmProximity = proximity(camera.x, camera.z, 75, 120, 75);
+  const villagePondProximity = Math.max(
+    proximity(camera.x, camera.z, VILLAGE_POND_POSITION[0], VILLAGE_POND_POSITION[2], 55),
+    proximity(camera.x, camera.z, -125, 105, 45)
+  );
 
   return {
-    birds: 0.011 * exterior * (timeOfDay === 'day' ? 1 : 0) * weatherMix.birds,
+    birds: 0.002 * exterior * daylight * weatherMix.birds,
     wind: 0.012 * exterior * (timeOfDay === 'night' ? 1.5 : 1) * weatherMix.wind,
     traffic: 0.015 * exterior * (timeOfDay === 'night' ? 0.53 : 1),
-    water: 0.019 * exterior * water.level * weatherMix.water,
-    ducks: 0.0008 * exterior * water.ducks * daylight * weatherMix.animals,
+    water: 0.004 * exterior * waterProximity * weatherMix.water,
+    ducks: 0.0008 * exterior * villagePondProximity * daylight * weatherMix.animals,
     pigs: 0.0012 * exterior * farmProximity * weatherMix.animals,
     cows: 0.0008 * exterior * farmProximity * weatherMix.animals,
   };
@@ -235,8 +183,6 @@ class AudioManager {
       lfo: OscillatorNode;
       lfoDepth: GainNode;
       baseGain: number;
-      rev?: (rate: number) => void;
-      stereo?: StereoPannerNode;
     }
   > = new Map();
   private backgroundMuted = false;
@@ -247,8 +193,10 @@ class AudioManager {
     wind?: OutdoorLayerNodes;
     traffic?: OutdoorLayerNodes;
     water?: OutdoorLayerNodes;
+    ducks?: OutdoorLayerNodes;
+    pigs?: OutdoorLayerNodes;
+    cows?: OutdoorLayerNodes;
   } = {};
-  private waterBearing = { east: 0, south: 0 };
   private lastOutdoorTargets: Partial<OutdoorAmbientMix> = {};
 
   // Camera position for spatial audio (updated externally)
@@ -301,13 +249,7 @@ class AudioManager {
   // Background music
   private musicAudio: HTMLAudioElement | null = null;
   private _musicEnabled: boolean = true;
-  // The Music slider. What plays is this times the root of Master (musicLevel.ts).
-  private _musicVolume: number = DEFAULT_MUSIC_SETTING;
-  // 1, or lower while the PA speaks or the stop alarm sounds.
-  private musicDuck = 1;
-  private musicDuckTimer: ReturnType<typeof setInterval> | null = null;
-  private musicDuckSteppedAt = 0;
-  private musicDuckReleasedAt: number | null = null;
+  private _musicVolume: number = 0.3;
   private _machineVolume: number = 0.5; // Separate volume for machine sounds
   private _currentTrackIndex: number = 0;
   private _musicShuffle: boolean = false;
@@ -376,12 +318,7 @@ class AudioManager {
         muted: this._muted,
         volume: this._volume,
         musicEnabled: this._musicEnabled,
-        // The setting, and beside it the level it plays at. A build from
-        // before musicLevel.ts (an open tab, a cached page) reads and writes
-        // only the level, so a record without the setting is one it wrote,
-        // and is converted when read.
-        musicSetting: this._musicVolume,
-        musicVolume: levelForMusicSetting(this._musicVolume, this._volume),
+        musicVolume: this._musicVolume,
         machineVolume: this._machineVolume,
         musicShuffle: this._musicShuffle,
         hiddenMusicTracks: [...this.hiddenMusicTrackIds],
@@ -403,16 +340,8 @@ class AudioManager {
         if (typeof settings.volume === 'number' && Number.isFinite(settings.volume))
           this._volume = Math.max(0, Math.min(1, settings.volume));
         if (typeof settings.musicEnabled === 'boolean') this._musicEnabled = settings.musicEnabled;
-        if (typeof settings.musicSetting === 'number' && Number.isFinite(settings.musicSetting)) {
-          this._musicVolume = Math.max(0, Math.min(MUSIC_SETTING_LIMIT, settings.musicSetting));
-        } else {
-          // From before Master reached the music: keep it as loud as it was.
-          const level =
-            typeof settings.musicVolume === 'number' && Number.isFinite(settings.musicVolume)
-              ? Math.max(0, Math.min(1, settings.musicVolume))
-              : OLD_DEFAULT_MUSIC_LEVEL;
-          this._musicVolume = musicSettingForLevel(level, this._volume);
-        }
+        if (typeof settings.musicVolume === 'number' && Number.isFinite(settings.musicVolume))
+          this._musicVolume = Math.max(0, Math.min(1, settings.musicVolume));
         if (typeof settings.machineVolume === 'number' && Number.isFinite(settings.machineVolume))
           this._machineVolume = Math.max(0, Math.min(1, settings.machineVolume));
         if (typeof settings.musicShuffle === 'boolean') this._musicShuffle = settings.musicShuffle;
@@ -466,7 +395,6 @@ class AudioManager {
     if (!Number.isFinite(value)) return;
     this._volume = Math.max(0, Math.min(1, value));
     this.updateMasterVolume();
-    this.updateMusicVolume();
     this.updateMachineVolumes();
     this.saveSettings();
     this.notifyListeners();
@@ -488,8 +416,7 @@ class AudioManager {
   }
 
   get musicVolume(): number {
-    // A converted record may sit above the slider's end (MUSIC_SETTING_LIMIT).
-    return Math.min(1, this._musicVolume);
+    return this._musicVolume;
   }
 
   set musicVolume(value: number) {
@@ -526,20 +453,7 @@ class AudioManager {
       }
     });
     // Mute is already applied on masterGain, which the bus feeds.
-    this.setMachineryLevel();
-  }
-
-  // Clear space for a spoken instruction or stop alarm, including when the
-  // listener moves the machinery slider while an announcement is playing.
-  private setMachineryLevel() {
-    const ctx = this.audioContext;
-    if (!ctx || ctx.state === 'closed') return;
-    const duck = this.paVoiceSource || this.emergencyStopAlarmNode;
-    this.machineBus?.gain.setTargetAtTime(
-      this._machineVolume * 2 * (duck ? 0.46 : 1),
-      ctx.currentTime,
-      duck ? 0.04 : 0.15
-    );
+    this.machineBus?.gain.setTargetAtTime(this._machineVolume * 2, currentTime, 0.15);
   }
 
   get currentTrack(): MusicTrack {
@@ -792,10 +706,7 @@ class AudioManager {
   }
 
   private resetClosedContext(): void {
-    if (this.audioContext) releaseEffects(this.audioContext);
     this.audioContext = null;
-    this.nextCall = 0;
-    this.lastStorm = -1;
     this.masterGain = null;
     this.machineBus = null;
     this.paVoiceBus = null;
@@ -816,7 +727,6 @@ class AudioManager {
     if (!this.audioContext) {
       this.audioContext = new AudioContext();
       this.masterGain = this.audioContext.createGain();
-      this.masterGain.gain.value = 0;
       this.masterGain.connect(this.audioContext.destination);
       this.machineBus = this.audioContext.createGain();
       this.machineBus.gain.value = this._machineVolume * 2;
@@ -984,13 +894,7 @@ class AudioManager {
     if (this.masterGain && this.audioContext && this.audioContext.state !== 'closed') {
       // Keep hidden-tab silence intact: backgroundMuted overrides volume/mute changes
       const targetVolume = this.backgroundMuted || this._muted ? 0 : this._volume;
-      this.masterGain.gain.setTargetAtTime(
-        targetVolume,
-        this.audioContext.currentTime || 0,
-        targetVolume ? 0.08 : 0.008
-      );
-      if (targetVolume && this.audioContext.state === 'running')
-        loadEffects(this.audioContext, () => this.getEffectiveVolume() > 0);
+      this.masterGain.gain.setTargetAtTime(targetVolume, this.audioContext.currentTime || 0, 0.1);
     }
   }
 
@@ -1093,16 +997,13 @@ class AudioManager {
 
     const ctx = this.audioContext;
     const gain = this.masterGain;
-    if (!ctx || !gain || ctx.state === 'closed') {
-      this.backgroundMuted = hidden;
-      return;
-    }
+    if (!ctx || !gain || ctx.state === 'closed') return;
 
     if (!hidden) this.ensureRunning();
 
     if (hidden && !this.backgroundMuted) {
       this.backgroundMuted = true;
-      this.updateMasterVolume();
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
     } else if (!hidden && this.backgroundMuted) {
       this.backgroundMuted = false;
       this.updateMasterVolume();
@@ -1121,46 +1022,11 @@ class AudioManager {
 
   private updateMusicVolume(): void {
     if (this.musicAudio) {
-      const level = musicLevel(this._musicVolume, this._volume, this.musicDuck);
-      // iOS ignores scripted `volume` (it always reads 1) but honours `muted`,
-      // so Mute, and either slider at 0, silence it there too. The levels
-      // between do not reach an iPhone. A gain node on the element would carry
-      // them, but an element handed to Web Audio cannot be taken back, and
-      // whether iOS then keeps the music with the screen locked, or after the
-      // context is lost, needs a real iPhone to show.
-      this.musicAudio.muted = this._muted || level === 0;
-      this.musicAudio.volume = level;
+      // Music has its own independent volume control. iOS ignores scripted
+      // `volume` (it always reads 1) but honours `muted`, so mute uses both.
+      this.musicAudio.muted = this._muted;
+      this.musicAudio.volume = this._musicVolume;
     }
-  }
-
-  /** Lowers the music while the PA speaks or the stop alarm sounds (musicLevel.ts). */
-  private syncMusicDuck(): void {
-    this.setMachineryLevel();
-    const now = performance.now();
-    const held = this.paVoiceSource !== null || this.emergencyStopAlarmNode !== null;
-    if (held) this.musicDuckReleasedAt = null;
-    else this.musicDuckReleasedAt ??= now;
-    if (this.musicDuckTimer || this.musicDuck === (held ? MUSIC_DUCK_LEVEL : 1)) return;
-    this.musicDuckSteppedAt = now;
-    this.musicDuckTimer = setInterval(() => this.advanceMusicDuck(), MUSIC_DUCK_STEP_MS);
-  }
-
-  private advanceMusicDuck(): void {
-    const now = performance.now();
-    const releasedAt = this.musicDuckReleasedAt;
-    this.musicDuck = stepMusicDuck(
-      this.musicDuck,
-      releasedAt === null ? null : now - releasedAt,
-      now - this.musicDuckSteppedAt
-    );
-    this.musicDuckSteppedAt = now;
-    if (this.musicDuck === (releasedAt === null ? MUSIC_DUCK_LEVEL : 1)) this.stopMusicDuckTimer();
-    this.updateMusicVolume();
-  }
-
-  private stopMusicDuckTimer(): void {
-    if (this.musicDuckTimer) clearInterval(this.musicDuckTimer);
-    this.musicDuckTimer = null;
   }
 
   // Track the OS media controls were last given metadata for.
@@ -1424,7 +1290,7 @@ class AudioManager {
   }
 
   private getEffectiveVolume(): number {
-    return this._muted || !this._isTabVisible ? 0 : this._volume;
+    return this._muted ? 0 : this._volume;
   }
 
   // Create noise buffer for various industrial sounds
@@ -1509,7 +1375,7 @@ class AudioManager {
 
         osc.connect(filter);
         filter.connect(gain);
-        gain.connect(this.vehicleOutput(masterGain, forkliftId));
+        gain.connect(masterGain);
 
         osc.start(currentTime);
         osc.stop(currentTime + 0.45);
@@ -1573,10 +1439,7 @@ class AudioManager {
         filter.frequency.setValueAtTime(120, ctx.currentTime);
         filter.Q.setValueAtTime(5, ctx.currentTime);
 
-        gain.gain.setValueAtTime(
-          this.plantMoving ? this.AMBIENT_BASE_VOLUMES.machineryHum : 0,
-          ctx.currentTime
-        );
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
 
         source.connect(filter);
         filter.connect(gain);
@@ -1601,10 +1464,7 @@ class AudioManager {
         filter.frequency.setValueAtTime(300, ctx.currentTime);
         filter.Q.setValueAtTime(2, ctx.currentTime);
 
-        gain.gain.setValueAtTime(
-          this.plantMoving ? this.AMBIENT_BASE_VOLUMES.conveyorNoise : 0,
-          ctx.currentTime
-        );
+        gain.gain.setValueAtTime(0.03, ctx.currentTime);
 
         source.connect(filter);
         filter.connect(gain);
@@ -1614,8 +1474,7 @@ class AudioManager {
         this.ambientNodes.conveyorNoise = { source, gain };
       }
 
-      // Air through the ducts stays after a line stop. Keep its energy below
-      // the belt and the sifter so it doesn't turn every quiet room into hiss.
+      // Ventilation/HVAC - whooshing air sound
       {
         const buffer = this.createNoiseBuffer(3, 'white');
         if (!buffer) return;
@@ -1626,11 +1485,11 @@ class AudioManager {
         source.buffer = buffer;
         source.loop = true;
 
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(380, ctx.currentTime);
-        filter.Q.setValueAtTime(0.64, ctx.currentTime);
+        filter.type = 'highpass';
+        filter.frequency.setValueAtTime(500, ctx.currentTime);
+        filter.Q.setValueAtTime(0.5, ctx.currentTime);
 
-        gain.gain.setValueAtTime(this.AMBIENT_BASE_VOLUMES.ventilation, ctx.currentTime);
+        gain.gain.setValueAtTime(0.015, ctx.currentTime);
 
         source.connect(filter);
         filter.connect(gain);
@@ -1656,24 +1515,19 @@ class AudioManager {
         filter.frequency.setValueAtTime(2500, ctx.currentTime);
         filter.Q.setValueAtTime(3, ctx.currentTime);
 
-        gain.gain.setValueAtTime(
-          this.plantMoving ? this.AMBIENT_BASE_VOLUMES.grainFlow : 0,
-          ctx.currentTime
-        );
+        gain.gain.setValueAtTime(0.012, ctx.currentTime);
 
         source.connect(filter);
         filter.connect(gain);
         gain.connect(machineBus);
         source.start();
 
-        textureLoop(source, gain, 'wheat', 2.1);
         this.ambientNodes.grainFlow = { source, gain };
       }
 
       // Apply wall and distance attenuation for the current camera now; the
       // tracker only reports again once the camera moves.
-      // Resolve the listener's position under the master fade before it opens.
-      this.updateAmbientSpatialVolumes(0.01);
+      this.updateAmbientSpatialVolumes();
     } catch (e) {
       audioLog.warn('Ambient factory sounds initialization failed', e);
     }
@@ -1684,14 +1538,6 @@ class AudioManager {
   // is not moving (clock held, a drill or stop, a 0% line rate). The
   // ventilation runs regardless. PAAnnouncementSystem reports the line.
   private plantMoving = true;
-  // The hum's own share while some of the machines stand (audio/hallHum.ts).
-  private hallHum = 1;
-
-  setHallHum(level: number): void {
-    if (level === this.hallHum || !Number.isFinite(level)) return;
-    this.hallHum = level;
-    this.updateAmbientSpatialVolumes();
-  }
 
   setPlantMotion(moving: boolean): void {
     if (moving === this.plantMoving) return;
@@ -1999,8 +1845,6 @@ class AudioManager {
       lfo: OscillatorNode;
       lfoDepth: GainNode;
       baseGain: number;
-      rev?: (rate: number) => void;
-      stereo?: StereoPannerNode;
     }
   > = new Map();
   // Reference distance for the inverse rolloff (full level inside it).
@@ -2053,25 +1897,12 @@ class AudioManager {
       source.connect(filter);
       filter.connect(trem);
       trem.connect(gain);
-      const stereo = ctx.createStereoPanner?.();
-      gain.connect(stereo ?? masterGain);
-      stereo?.connect(masterGain);
+      gain.connect(masterGain);
 
       source.start();
       lfo.start();
 
-      const rev = textureLoop(source, gain, 'diesel', 1.8);
-      rev?.(isMoving ? 1.21 : 0.92);
-      this.truckEngines.set(truckId, {
-        source,
-        gain,
-        filter,
-        lfo,
-        lfoDepth,
-        baseGain,
-        rev,
-        stereo,
-      });
+      this.truckEngines.set(truckId, { source, gain, filter, lfo, lfoDepth, baseGain });
     } catch (e) {
       this.safeStop(source);
       this.safeStop(lfo);
@@ -2090,7 +1921,6 @@ class AudioManager {
     if (engine && this.audioContext && this.audioContext.state !== 'closed') {
       const now = this.audioContext.currentTime;
       engine.baseGain = isMoving ? 0.04 : 0.025;
-      engine.rev?.(isMoving ? 1.21 : 0.92);
       engine.lfoDepth.gain.setTargetAtTime(Math.min(1, 0.01 / engine.baseGain), now, 0.3);
       this.updateTruckSpatialVolume(truckId);
       engine.filter.frequency.setTargetAtTime(isMoving ? 150 : 80, now, 0.35);
@@ -2107,13 +1937,6 @@ class AudioManager {
         engine.baseGain,
         this.TRUCK_ENGINE_REF_DISTANCE
       );
-      const pos = this.soundPositions.get(truckId);
-      if (pos)
-        engine.stereo?.pan.setTargetAtTime(
-          this.panTo(pos.x, pos.z),
-          this.audioContext.currentTime,
-          0.08
-        );
       engine.gain.gain.setTargetAtTime(spatialGain, this.audioContext.currentTime, 0.3);
     }
   }
@@ -2132,21 +1955,19 @@ class AudioManager {
       this.safeDisconnect(engine.lfo);
       this.safeDisconnect(engine.lfoDepth);
       this.safeDisconnect(engine.gain);
-      this.safeDisconnect(engine.stereo);
       this.truckEngines.delete(truckId);
     }
   }
 
   // Truck air brake release
-  playAirBrake(truckId?: string) {
+  playAirBrake() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      if (playEffect(masterGain, 'brake', 0.145, 0.76 + Math.random() * 0.2)) return;
 
       const buffer = this.createNoiseBuffer(0.8, 'white');
       if (!buffer) return;
@@ -2198,7 +2019,7 @@ class AudioManager {
       gain.gain.setValueAtTime(0, ctx.currentTime);
 
       oscillator.connect(gain);
-      gain.connect(this.vehicleOutput(masterGain, truckId));
+      gain.connect(masterGain);
       oscillator.start();
 
       // Beep pattern: on for 0.3s, off for 0.5s - only beep twice then stop
@@ -2267,7 +2088,6 @@ class AudioManager {
       const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      if (playEffect(masterGain, 'click', 0.065, 0.96 + Math.random() * 0.08)) return;
 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -2289,45 +2109,6 @@ class AudioManager {
     }
   }
 
-  private lastQuestionToneAt = Number.NEGATIVE_INFINITY;
-
-  /**
-   * The partner has asked something: one soft note that swells and fades,
-   * under half the cycle bell's first partial and outside the PA's tannoy. Two
-   * questions raised in one tick sound once.
-   */
-  playQuestionTone() {
-    if (this.getEffectiveVolume() === 0) return;
-
-    try {
-      const ctx = this.getContext();
-      const masterGain = this.getMasterGain();
-      // A context not yet running would play it late, for a question long gone.
-      if (!ctx || !masterGain || ctx.state !== 'running') return;
-      const currentTime = ctx.currentTime;
-      if (Math.abs(currentTime - this.lastQuestionToneAt) < 1) return;
-      this.lastQuestionToneAt = currentTime;
-
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(523, currentTime);
-
-      gain.gain.setValueAtTime(0, currentTime);
-      gain.gain.linearRampToValueAtTime(0.016, currentTime + 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.001, currentTime + 0.5);
-
-      osc.connect(gain);
-      gain.connect(masterGain);
-
-      osc.start(currentTime);
-      osc.stop(currentTime + 0.55);
-    } catch (e) {
-      audioLog.warn('Question tone failed', e);
-    }
-  }
-
   // Panel open/close sound
   playPanelOpen() {
     this.ensureRunning();
@@ -2338,7 +2119,6 @@ class AudioManager {
       const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      if (playEffect(masterGain, 'switchOn', 0.082, 1.09)) return;
 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -2369,7 +2149,6 @@ class AudioManager {
       const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      if (playEffect(masterGain, 'click', 0.079, 0.81)) return;
 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -2404,76 +2183,9 @@ class AudioManager {
     if (ctx && ctx.state === 'suspended') {
       await ctx.resume();
     }
-    if (ctx && ctx === this.audioContext && this.getEffectiveVolume() > 0)
-      loadEffects(ctx, () => this.getEffectiveVolume() > 0);
   }
 
   // === SPATIAL AUDIO SUPPORT ===
-
-  private rightX = 1;
-  private rightZ = 0;
-  private nextCall = 0;
-  private lastStorm = -1;
-
-  // Camera turns and passing vehicles still matter while standing in one spot.
-  updateListener(rightX: number, rightZ: number, spell: number, thunderSide: number) {
-    if (!Number.isFinite(rightX + rightZ)) return;
-    this.rightX = rightX;
-    this.rightZ = rightZ;
-    const ctx = this.audioContext;
-    if (!ctx || ctx.state !== 'running' || !this.masterGain || !this.getEffectiveVolume()) return;
-    const water = this.outdoorNodes.water?.stereo;
-    if (water) {
-      const { east, south } = this.waterBearing;
-      water.pan.setTargetAtTime(0.76 * (rightX * east + rightZ * south), ctx.currentTime, 0.1);
-    }
-    if (spell >= 0 && spell !== this.lastStorm && this.currentWeather === 'storm') {
-      this.lastStorm = spell;
-      this.playThunder(thunderSide);
-    }
-    if (ctx.currentTime < this.nextCall || !this.outdoorNodes.birds) return;
-    this.nextCall = ctx.currentTime + 8 + Math.random() * 12;
-    const { ducks = 0, pigs = 0, cows = 0 } = this.lastOutdoorTargets;
-    const duck = ducks > pigs;
-    const { x, z } = this.cameraPosition;
-    const west = SITE_LAYOUT.exteriorFeatures.ponds[0].position;
-    const pond =
-      proximity(x, z, west[0], west[2], 45) >
-      proximity(x, z, VILLAGE_POND_POSITION[0], VILLAGE_POND_POSITION[2], 55)
-        ? west
-        : VILLAGE_POND_POSITION;
-    const target = duck ? pond : SITE_LAYOUT.landmarks.farm.position;
-    const call = duck ? 'duck' : Math.random() > 0.5 ? 'cow' : 'pig';
-    const level = call === 'duck' ? ducks : call === 'pig' ? pigs : cows;
-    if (level > 0.00004)
-      playEffect(
-        this.masterGain,
-        call,
-        level * 65,
-        0.86 + Math.random() * 0.23,
-        this.panTo(target[0], target[2])
-      );
-  }
-
-  private panTo(x: number, z: number) {
-    const dx = x - this.cameraPosition.x;
-    const dz = z - this.cameraPosition.z;
-    return (0.86 * (dx * this.rightX + dz * this.rightZ)) / Math.hypot(dx, dz, 2);
-  }
-
-  private vehicleOutput(output: GainNode, id: string): AudioNode {
-    const position = this.soundPositions.get(id);
-    if (!position || !output.context) return output;
-    const gain = output.context.createGain();
-    gain.gain.value = this.calculateVehicleEngineVolume(id, 1, 14);
-    const stereo = output.context.createStereoPanner?.();
-    if (stereo) {
-      stereo.pan.value = this.panTo(position.x, position.z);
-      gain.connect(stereo);
-      stereo.connect(output);
-    } else gain.connect(output);
-    return gain;
-  }
 
   // Update camera position for spatial audio calculations
   updateCameraPosition(x: number, y: number, z: number, refreshAmbient = true) {
@@ -2589,7 +2301,7 @@ class AudioManager {
   }
 
   // Update ambient factory sound volumes based on position and acoustics
-  private updateAmbientSpatialVolumes(rampTime = 0.4) {
+  private updateAmbientSpatialVolumes() {
     if (!this.audioContext || this.audioContext.state === 'closed') return;
 
     const { x, y, z } = this.cameraPosition;
@@ -2616,10 +2328,11 @@ class AudioManager {
     const productionFactor = this.plantMoving ? combinedFactor : 0;
 
     const currentTime = this.audioContext.currentTime;
+    const rampTime = 0.4; // Slightly longer ramp for smoother transitions
 
     // Apply to each ambient sound layer
     if (this.ambientNodes.machineryHum?.gain) {
-      const targetVolume = this.AMBIENT_BASE_VOLUMES.machineryHum * productionFactor * this.hallHum;
+      const targetVolume = this.AMBIENT_BASE_VOLUMES.machineryHum * productionFactor;
       this.ambientNodes.machineryHum.gain.gain.setTargetAtTime(targetVolume, currentTime, rampTime);
     }
 
@@ -2773,24 +2486,16 @@ class AudioManager {
   private adjustAmbientForTimeOfDay() {
     if (!this.audioContext || this.audioContext.state === 'closed') return;
     const currentTime = this.audioContext.currentTime;
-    const water = waterAt(this.cameraPosition);
-    this.waterBearing = water;
     const mix = calculateOutdoorAmbientMix(
       this.cameraPosition,
       this.currentTimeOfDay,
-      this.currentWeather,
-      water
+      this.currentWeather
     );
     (Object.keys(mix) as Array<keyof OutdoorAmbientMix>).forEach((key) => {
       const target = mix[key];
       if (Math.abs((this.lastOutdoorTargets[key] ?? -1) - target) < 0.00001) return;
       this.lastOutdoorTargets[key] = target;
-      if (key in this.outdoorNodes)
-        this.outdoorNodes[key as keyof typeof this.outdoorNodes]?.gain.gain.setTargetAtTime(
-          target,
-          currentTime,
-          0.8
-        );
+      this.outdoorNodes[key]?.gain.gain.setTargetAtTime(target, currentTime, 0.8);
     });
 
     const rain = this.weatherNodes.rain;
@@ -2906,7 +2611,6 @@ class AudioManager {
 
       this.startLoopAtRandomOffset(source);
 
-      textureLoop(source, gain, 'belt', 1.08);
       this.conveyorNodes.set(conveyorId, { source, gain });
       this.registerSoundPosition(conveyorId, x, y, z);
       this.updateConveyorSpatialVolume(conveyorId);
@@ -2939,89 +2643,13 @@ class AudioManager {
 
   // === TRUCK ARRIVAL/DEPARTURE SOUNDS ===
 
-  // Each physical bay owns its visit, including any delayed release after the horn.
-  // A truck can be drawn rolling into the tunnel after the scheduler releases it.
-  createDockAudio(id: string) {
-    let moving = false;
-    let reversing = false;
-    const stop = () => {
-      this.stopBackupBeeper(id);
-      this.stopTruckEngine(id);
-      this.soundPositions.delete(id);
-      moving = reversing = false;
-    };
-    const motion = (drive: boolean, reverse: boolean) => {
-      if (moving !== drive) this.updateTruckEngine(id, drive);
-      if (reversing !== reverse) {
-        if (reverse) this.startBackupBeeper(id);
-        else this.stopBackupBeeper(id);
-      }
-      moving = drive;
-      reversing = reverse;
-    };
-    const arrive = (brake: () => void) => {
-      if (!this.truckEngines.has(id) || !this.getEffectiveVolume()) return;
-      this.playArrivalHorn(id);
-      this.scheduleDockSound(id, 700, brake);
-    };
-    return {
-      stop,
-      idle: () => motion(false, false),
-      update: (
-        present: boolean,
-        x: number,
-        z: number,
-        drive: boolean,
-        reverse: boolean,
-        refresh: boolean
-      ) => {
-        const started = this.truckEngines.has(id);
-        if (!present) {
-          if (started || reversing) stop();
-          return;
-        }
-        if (!started || refresh || reverse !== reversing || moving !== drive) {
-          if (!started) {
-            this.startTruckEngine(id, drive);
-            moving = drive;
-          }
-          this.registerSoundPosition(id, x, 1.5, z);
-          this.updateTruckSpatialVolume(id);
-        }
-        motion(drive, reverse);
-      },
-      playTruckArrival() {
-        arrive(() => this.playAirBrake());
-      },
-      playAirBrake: () => this.playAirBrake(id),
-      playTruckDeparture: () => this.playTruckDeparture(id),
-      playTruckHorn: () => this.playTruckHorn(id),
-      playJakeBrake: () => this.playJakeBrake(id, 1.5),
-      playDoorOpen: () => this.playDoorOpen(id),
-      playDoorClose: () => this.playDoorClose(id),
-      playDockLevelerSound: () => this.playDockLevelerSound(id),
-    };
-  }
-
-  private scheduleDockSound(id: string | undefined, delayMs: number, play: () => void) {
-    const visit = id && this.truckEngines.get(id);
-    this.scheduleTimeout(() => {
-      if (!id || this.truckEngines.get(id) === visit) play();
-    }, delayMs);
-  }
-
-  private dockOutput(id?: string) {
-    if (id && !this.soundPositions.has(id)) return null;
-    const master = this.getMasterGain();
-    return id && master ? this.vehicleOutput(master, id) : master;
-  }
-
-  private playArrivalHorn(truckId: string) {
+  // Truck arrival fanfare (air brakes + horn)
+  playTruckArrival() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
@@ -3051,42 +2679,39 @@ class AudioManager {
         osc.start(currentTime);
         osc.stop(currentTime + 0.65);
       });
+
+      // Air brake release after horn
+      this.scheduleTimeout(() => this.playAirBrake(), 700);
     } catch (e) {
       audioLog.warn('Truck arrival sound failed', e);
     }
   }
 
   // Truck departure sound (engine rev + release)
-  playTruckDeparture(truckId?: string) {
+  playTruckDeparture() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
       // Engine rev up
-      const rev = effectBuffer(ctx, 'diesel');
-      const buffer = rev ?? this.createNoiseBuffer(2, 'brown');
+      const buffer = this.createNoiseBuffer(2, 'brown');
       if (!buffer) return;
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
       const filter = ctx.createBiquadFilter();
 
       source.buffer = buffer;
-      if (rev) {
-        source.playbackRate.setValueAtTime(0.93, currentTime);
-        source.playbackRate.linearRampToValueAtTime(1.48, currentTime + 0.86);
-        source.playbackRate.linearRampToValueAtTime(1.16, currentTime + 1.5);
-      }
 
       filter.type = 'lowpass';
       // Frequency ramps up as engine revs
       filter.frequency.setValueAtTime(80, currentTime);
-      filter.frequency.linearRampToValueAtTime(rev ? 1300 : 200, currentTime + 0.8);
+      filter.frequency.linearRampToValueAtTime(200, currentTime + 0.8);
       filter.frequency.linearRampToValueAtTime(150, currentTime + 1.5);
-      filter.Q.setValueAtTime(rev ? 0.75 : 4, currentTime);
+      filter.Q.setValueAtTime(4, currentTime);
 
       gain.gain.setValueAtTime(0.02, currentTime);
       gain.gain.linearRampToValueAtTime(0.06, currentTime + 0.8);
@@ -3145,7 +2770,7 @@ class AudioManager {
         osc.connect(filter);
         osc2.connect(filter);
         filter.connect(gain);
-        gain.connect(this.vehicleOutput(masterGain, truckId));
+        gain.connect(masterGain);
 
         osc.start(currentTime);
         osc.stop(currentTime + duration + 0.1);
@@ -3207,7 +2832,7 @@ class AudioManager {
       filter.connect(gain);
       lfo.connect(lfoGain);
       lfoGain.connect(filter.frequency);
-      gain.connect(this.vehicleOutput(masterGain, truckId));
+      gain.connect(masterGain);
 
       source.start(currentTime);
       source.stop(currentTime + safeDuration + 0.1);
@@ -3279,15 +2904,12 @@ class AudioManager {
       source.connect(filter);
       filter.connect(trem);
       trem.connect(gain);
-      const stereo = ctx.createStereoPanner?.();
-      gain.connect(stereo ?? masterGain);
-      stereo?.connect(masterGain);
+      gain.connect(masterGain);
 
       source.start();
       lfo.start();
 
-      const rev = textureLoop(source, gain, 'diesel', 1.07);
-      this.forkliftEngines.set(forkliftId, { source, gain, lfo, lfoDepth, baseGain, rev, stereo });
+      this.forkliftEngines.set(forkliftId, { source, gain, lfo, lfoDepth, baseGain });
     } catch (e) {
       this.safeStop(source);
       this.safeStop(lfo);
@@ -3309,7 +2931,6 @@ class AudioManager {
       let targetGain = isMoving ? 0.035 : 0.02;
       if (isStopped) targetGain = 0.025; // Slightly louder when stopped (safety horn was honked)
       engine.baseGain = targetGain;
-      engine.rev?.(isMoving && !isStopped ? 1.46 : 1.08);
       engine.lfoDepth.gain.setTargetAtTime(Math.min(1, 0.008 / targetGain), now, 0.3);
 
       // Apply spatial attenuation
@@ -3330,13 +2951,6 @@ class AudioManager {
         engine.baseGain,
         this.FORKLIFT_ENGINE_REF_DISTANCE
       );
-      const pos = this.soundPositions.get(forkliftId);
-      if (pos)
-        engine.stereo?.pan.setTargetAtTime(
-          this.panTo(pos.x, pos.z),
-          this.audioContext.currentTime,
-          0.08
-        );
       engine.gain.gain.setTargetAtTime(spatialGain, this.audioContext.currentTime, 0.3);
     }
   }
@@ -3354,7 +2968,6 @@ class AudioManager {
       this.safeDisconnect(engine.lfo);
       this.safeDisconnect(engine.lfoDepth);
       this.safeDisconnect(engine.gain);
-      this.safeDisconnect(engine.stereo);
       this.forkliftEngines.delete(forkliftId);
     }
   }
@@ -3392,7 +3005,7 @@ class AudioManager {
         // Full-depth warble, scaled by the mix target
         const { trem } = this.createTremolo(ctx, lfo, 1);
 
-        gain.gain.setValueAtTime(0, ctx.currentTime);
+        gain.gain.setValueAtTime(0.002, ctx.currentTime); // Quieter base volume
 
         source.connect(filter);
         filter.connect(trem);
@@ -3402,7 +3015,6 @@ class AudioManager {
         this.startLoopAtRandomOffset(source);
         lfo.start();
 
-        textureLoop(source, gain, 'hedge', 3.3);
         this.outdoorNodes.birds = { source, gain, lfo };
       }
 
@@ -3429,7 +3041,7 @@ class AudioManager {
         // Gusting around the mix target
         const { trem } = this.createTremolo(ctx, lfo, 0.008 / 0.012);
 
-        gain.gain.setValueAtTime(0, ctx.currentTime);
+        gain.gain.setValueAtTime(0.012, ctx.currentTime);
 
         source.connect(filter);
         filter.connect(trem);
@@ -3439,7 +3051,6 @@ class AudioManager {
         this.startLoopAtRandomOffset(source);
         lfo.start();
 
-        textureLoop(source, gain, 'wind', 2.6);
         this.outdoorNodes.wind = { source, gain, lfo };
       }
 
@@ -3459,7 +3070,7 @@ class AudioManager {
         filter.frequency.setValueAtTime(80, ctx.currentTime);
         filter.Q.setValueAtTime(2, ctx.currentTime);
 
-        gain.gain.setValueAtTime(0, ctx.currentTime);
+        gain.gain.setValueAtTime(0.015, ctx.currentTime);
 
         source.connect(filter);
         filter.connect(gain);
@@ -3493,24 +3104,127 @@ class AudioManager {
         // Gentle ripple around the mix target
         const { trem } = this.createTremolo(ctx, lfo, 0.001 / 0.004);
 
-        gain.gain.setValueAtTime(0, ctx.currentTime);
+        gain.gain.setValueAtTime(0.004, ctx.currentTime); // Quieter stream
 
         source.connect(filter);
         filter.connect(trem);
         trem.connect(gain);
-        const stereo = ctx.createStereoPanner?.();
-        gain.connect(stereo ?? masterGain);
-        stereo?.connect(masterGain);
+        gain.connect(masterGain);
 
         this.startLoopAtRandomOffset(source);
         lfo.start();
 
-        textureLoop(source, gain, 'river', 3.6);
-        this.outdoorNodes.water = { source, gain, lfo, stereo };
+        this.outdoorNodes.water = { source, gain, lfo };
       }
 
-      // Individual calls are spaced on the audio clock in updateListener.
-      this.lastOutdoorTargets = {};
+      // Ducks - occasional quacking (higher pitched, rhythmic bursts)
+      {
+        const buffer = this.createNoiseBuffer(4, 'white');
+        if (!buffer) return;
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        const lfo = ctx.createOscillator();
+
+        source.buffer = buffer;
+        source.loop = true;
+
+        // Nasal, honky quality - mid-high frequencies
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1200, ctx.currentTime);
+        filter.Q.setValueAtTime(8, ctx.currentTime); // Narrow band for quack character
+
+        // Quick modulation for quacking rhythm (~3-5 quacks per second feel)
+        lfo.type = 'square';
+        lfo.frequency.setValueAtTime(0.4 + Math.random() * 0.3, ctx.currentTime); // Irregular timing
+        // On/off quack gating
+        const { trem } = this.createTremolo(ctx, lfo, 1);
+
+        gain.gain.setValueAtTime(0.0008, ctx.currentTime); // Very quiet, background
+
+        source.connect(filter);
+        filter.connect(trem);
+        trem.connect(gain);
+        gain.connect(masterGain);
+
+        this.startLoopAtRandomOffset(source);
+        lfo.start();
+
+        this.outdoorNodes.ducks = { source, gain, lfo };
+      }
+
+      // Pigs - soft grunting (low frequency, rhythmic)
+      {
+        const buffer = this.createNoiseBuffer(5, 'brown');
+        if (!buffer) return;
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        const lfo = ctx.createOscillator();
+
+        source.buffer = buffer;
+        source.loop = true;
+
+        // Low, throaty frequencies for grunting
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(250, ctx.currentTime);
+        filter.Q.setValueAtTime(3, ctx.currentTime);
+
+        // Slow, irregular modulation for natural grunt timing
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(0.8 + Math.random() * 0.4, ctx.currentTime);
+        // Full-depth grunt rhythm
+        const { trem } = this.createTremolo(ctx, lfo, 1);
+
+        gain.gain.setValueAtTime(0.0012, ctx.currentTime); // Quiet background
+
+        source.connect(filter);
+        filter.connect(trem);
+        trem.connect(gain);
+        gain.connect(masterGain);
+
+        this.startLoopAtRandomOffset(source);
+        lfo.start();
+
+        this.outdoorNodes.pigs = { source, gain, lfo };
+      }
+
+      // Cows - distant mooing (very low, slow, resonant)
+      {
+        const buffer = this.createNoiseBuffer(8, 'brown');
+        if (!buffer) return;
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        const lfo = ctx.createOscillator();
+
+        source.buffer = buffer;
+        source.loop = true;
+
+        // Very low, resonant moo frequency
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(150, ctx.currentTime);
+        filter.Q.setValueAtTime(5, ctx.currentTime); // Resonant
+
+        // Very slow modulation - occasional moo (once every few seconds)
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(0.15 + Math.random() * 0.1, ctx.currentTime);
+        // Full-depth moo swell
+        const { trem } = this.createTremolo(ctx, lfo, 1);
+
+        gain.gain.setValueAtTime(0.0008, ctx.currentTime); // Distant, quiet
+
+        source.connect(filter);
+        filter.connect(trem);
+        trem.connect(gain);
+        gain.connect(masterGain);
+
+        this.startLoopAtRandomOffset(source);
+        lfo.start();
+
+        this.outdoorNodes.cows = { source, gain, lfo };
+      }
+
       // Apply camera, time and weather weighting after every layer exists.
       this.adjustAmbientForTimeOfDay();
 
@@ -3533,13 +3247,10 @@ class AudioManager {
         this.safeDisconnect(node.source);
         this.safeDisconnect(node.lfo);
         this.safeDisconnect(node.gain);
-        this.safeDisconnect(node.stereo);
       }
     });
     this.outdoorNodes = {};
     this.lastOutdoorTargets = {};
-    this.nextCall = 0;
-    this.lastStorm = -1;
   }
 
   // === TOWN HALL CLOCK CHIME ===
@@ -3681,7 +3392,6 @@ class AudioManager {
       const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      playEffect(masterGain, 'button', 0.26, 0.86);
 
       // Loud descending siren burst
       const osc = ctx.createOscillator();
@@ -3752,7 +3462,6 @@ class AudioManager {
       lfo.start();
 
       this.emergencyStopAlarmNode = { source: osc, gain, lfo };
-      this.syncMusicDuck();
     } catch (e) {
       this.safeStop(osc);
       this.safeStop(lfo);
@@ -3776,7 +3485,6 @@ class AudioManager {
       this.safeDisconnect(this.emergencyStopAlarmNode.lfo);
       this.safeDisconnect(this.emergencyStopAlarmNode.gain);
       this.emergencyStopAlarmNode = null;
-      this.syncMusicDuck();
     }
   }
 
@@ -3844,7 +3552,6 @@ class AudioManager {
       const paReverb = this.getPAReverbChain();
       if (!ctx || !paReverb) return;
       const currentTime = ctx.currentTime;
-      playEffect(paReverb.inputGain, 'bell', 0.08, 0.79);
 
       for (let ring = 0; ring < 3; ring++) {
         const startTime = currentTime + ring * 0.8;
@@ -3978,14 +3685,12 @@ class AudioManager {
           this.paVoiceStopCleanup = null;
         }
         this.safeDisconnect(activeSource);
-        this.syncMusicDuck();
         resolveEnded();
       };
       source.onended = finish;
       this.paVoiceStopCleanup = finish;
       source.start();
       this.paVoiceSource = source;
-      this.syncMusicDuck();
       return {
         seconds: buffer.duration,
         ended,
@@ -4287,8 +3992,6 @@ class AudioManager {
       const machineBus = this.getMachineBus();
       if (!ctx || !machineBus) return;
       const currentTime = ctx.currentTime;
-      if (playEffect(machineBus, 'plate', 0.045, 0.73 + Math.random() * 0.6, Math.random() - 0.5))
-        return;
 
       // Multiple frequencies for rich metallic sound
       const frequencies = [80, 180, 340, 680];
@@ -4415,10 +4118,6 @@ class AudioManager {
       const machineBus = this.getMachineBus();
       if (!ctx || !machineBus) return;
       const currentTime = ctx.currentTime;
-      if (
-        playEffect(machineBus, 'shutter', 0.043, 1.14 + Math.random() * 0.35, Math.random() - 0.5)
-      )
-        return;
 
       // Series of quick metallic clicks
       const clickCount = 5 + Math.floor(Math.random() * 5);
@@ -4490,21 +4189,6 @@ class AudioManager {
     }
   }
 
-  playPalletContact(id: string, pickup: boolean) {
-    const bus = this.walkOutput;
-    const pos = this.soundPositions.get(id);
-    if (!bus || !pos) return;
-    const level = this.calculateSpatialVolume(id, pickup ? 0.16 : 0.22, 42);
-    if (level > 0)
-      playEffect(
-        bus,
-        pickup ? 'pick' : 'drop',
-        level,
-        0.94 + Math.random() * 0.1,
-        this.panTo(pos.x, pos.z)
-      );
-  }
-
   // Hydraulic lift sound for forklift operations
   playHydraulicLift(forkliftId: string, duration: number = 1.5) {
     this.stopHydraulic(forkliftId);
@@ -4513,13 +4197,12 @@ class AudioManager {
     const safeDuration = Number.isFinite(duration) ? Math.max(0.4, duration) : 1.5;
     try {
       const ctx = this.getContext();
-      const masterGain = this.getMachineBus();
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
       // Hydraulic pump motor whine
-      const pump = effectBuffer(ctx, 'lift');
-      const buffer = pump ?? this.createNoiseBuffer(safeDuration + 0.5, 'pink');
+      const buffer = this.createNoiseBuffer(safeDuration + 0.5, 'pink');
       if (!buffer) return;
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
@@ -4528,20 +4211,10 @@ class AudioManager {
 
       source.buffer = buffer;
 
-      if (pump) {
-        source.loop = true;
-        source.playbackRate.setValueAtTime(0.72, currentTime);
-        source.playbackRate.linearRampToValueAtTime(1.18, currentTime + 0.22);
-        source.playbackRate.linearRampToValueAtTime(0.88, currentTime + safeDuration);
-      }
-
       // Filter to create hydraulic character
       lowpass.type = 'lowpass';
       lowpass.frequency.setValueAtTime(400, currentTime);
-      lowpass.frequency.linearRampToValueAtTime(
-        pump ? 2000 : 600,
-        currentTime + safeDuration * 0.3
-      );
+      lowpass.frequency.linearRampToValueAtTime(600, currentTime + safeDuration * 0.3);
       lowpass.frequency.linearRampToValueAtTime(350, currentTime + safeDuration);
 
       highpass.type = 'highpass';
@@ -4549,14 +4222,14 @@ class AudioManager {
 
       // Envelope
       gain.gain.setValueAtTime(0, currentTime);
-      gain.gain.linearRampToValueAtTime(pump ? 0.095 : 0.025, currentTime + 0.1);
-      gain.gain.setValueAtTime(pump ? 0.095 : 0.025, currentTime + safeDuration - 0.2);
+      gain.gain.linearRampToValueAtTime(0.025, currentTime + 0.1);
+      gain.gain.setValueAtTime(0.025, currentTime + safeDuration - 0.2);
       gain.gain.exponentialRampToValueAtTime(0.001, currentTime + safeDuration);
 
       source.connect(highpass);
       highpass.connect(lowpass);
       lowpass.connect(gain);
-      gain.connect(this.vehicleOutput(masterGain, forkliftId));
+      gain.connect(masterGain);
 
       source.start(currentTime);
       source.stop(currentTime + safeDuration + 0.2);
@@ -4577,7 +4250,7 @@ class AudioManager {
     const safeDuration = Number.isFinite(duration) ? Math.max(0.25, duration) : 2;
     try {
       const ctx = this.getContext();
-      const masterGain = this.getMachineBus();
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
@@ -4603,7 +4276,7 @@ class AudioManager {
 
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(this.vehicleOutput(masterGain, forkliftId));
+      gain.connect(masterGain);
 
       source.start(currentTime);
       source.stop(currentTime + safeDuration + 0.2);
@@ -4620,7 +4293,7 @@ class AudioManager {
     const safeDuration = Number.isFinite(duration) ? Math.max(0.25, duration) : 1.5;
     try {
       const ctx = this.getContext();
-      const masterGain = this.getMachineBus();
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
@@ -4642,7 +4315,7 @@ class AudioManager {
 
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(this.vehicleOutput(masterGain, forkliftId));
+      gain.connect(masterGain);
 
       source.start(currentTime);
       source.stop(currentTime + safeDuration + 0.1);
@@ -4657,12 +4330,11 @@ class AudioManager {
   private weatherNodes: { rain?: { source: AudioBufferSourceNode; gain: GainNode } } = {};
   private isRaining: boolean = false;
   private lastRainTarget = -1;
+  private thunderTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // Rain on the roof reaches the factory floor muffled.
   private getRainTarget(): number {
-    return (
-      (this.currentWeather === 'storm' ? 0.043 : 0.027) * (this.isCameraInsideFactory() ? 0.36 : 1)
-    );
+    return 0.03 * (this.isCameraInsideFactory() ? 0.25 : 1);
   }
 
   // Persistent loop: no mute guard, so unmuting mid-storm brings the rain back.
@@ -4702,9 +4374,9 @@ class AudioManager {
       gain.connect(masterGain);
 
       this.startLoopAtRandomOffset(source);
-      textureLoop(source, gain, 'rain', 2.6);
       this.weatherNodes.rain = { source, gain };
       this.isRaining = true;
+      this.scheduleThunder();
     } catch (e) {
       audioLog.warn('Rain sound start failed', e);
     }
@@ -4712,6 +4384,10 @@ class AudioManager {
 
   stopRain(immediate = false) {
     this.isRaining = false;
+    if (this.thunderTimeout !== null) {
+      clearTimeout(this.thunderTimeout);
+      this.thunderTimeout = null;
+    }
     // Detach synchronously so a quick return to rain starts a fresh bed
     // instead of finding this one mid-fade, and the delayed stop below can
     // only ever reach the node it faded.
@@ -4746,7 +4422,19 @@ class AudioManager {
     }
   }
 
-  private playThunder(side: number) {
+  private scheduleThunder() {
+    if (!this.isRaining || this.thunderTimeout !== null) return;
+    const delay = 15000 + Math.random() * 45000;
+    this.thunderTimeout = setTimeout(() => {
+      this.thunderTimeout = null;
+      if (this.isRaining) {
+        this.playThunder();
+        this.scheduleThunder();
+      }
+    }, delay);
+  }
+
+  private playThunder() {
     // Rain alone is steady; thunder belongs to storms.
     if (this.getEffectiveVolume() === 0 || !this.isRaining || this.currentWeather !== 'storm') {
       return;
@@ -4758,16 +4446,6 @@ class AudioManager {
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
 
-      if (
-        playEffect(
-          masterGain,
-          'thunder',
-          this.isCameraInsideFactory() ? 0.087 : 0.19,
-          0.84 + Math.random() * 0.3,
-          side
-        )
-      )
-        return;
       const duration = 2 + Math.random() * 3;
       const buffer = this.createNoiseBuffer(duration + 1, 'brown');
       if (!buffer) return;
@@ -4829,7 +4507,6 @@ class AudioManager {
       gain.connect(machineBus);
 
       this.startLoopAtRandomOffset(source);
-      textureLoop(source, gain, 'wheat', 1.4);
       this.spoutingNodes.set(spoutId, { source, gain });
       this.registerSoundPosition(spoutId, x, y, z);
       this.updateSpoutingSpatialVolume(spoutId);
@@ -4866,15 +4543,14 @@ class AudioManager {
 
   // === LOADING BAY DOOR SOUNDS ===
 
-  playDoorOpen(truckId?: string) {
+  playDoorOpen() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      playEffect(masterGain, 'shutter', 0.13, 0.95);
 
       const duration = 2.5;
       const buffer = this.createNoiseBuffer(duration + 0.5, 'brown');
@@ -4901,21 +4577,20 @@ class AudioManager {
       source.start(currentTime);
       source.stop(currentTime + duration + 0.2);
 
-      this.scheduleDockSound(truckId, (duration - 0.2) * 1000, () => this.playDoorClunk(truckId));
+      this.scheduleTimeout(() => this.playDoorClunk(), (duration - 0.2) * 1000);
     } catch (e) {
       audioLog.warn('Door open sound failed', e);
     }
   }
 
-  playDoorClose(truckId?: string) {
+  playDoorClose() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      playEffect(masterGain, 'shutter', 0.135, 0.77, 0, 0.94);
 
       const duration = 2.5;
       const buffer = this.createNoiseBuffer(duration + 0.5, 'brown');
@@ -4942,21 +4617,20 @@ class AudioManager {
       source.start(currentTime);
       source.stop(currentTime + duration + 0.2);
 
-      this.scheduleDockSound(truckId, (duration - 0.1) * 1000, () => this.playDoorClunk(truckId));
+      this.scheduleTimeout(() => this.playDoorClunk(), (duration - 0.1) * 1000);
     } catch (e) {
       audioLog.warn('Door close sound failed', e);
     }
   }
 
-  private playDoorClunk(truckId?: string) {
+  private playDoorClunk() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      if (playEffect(masterGain, 'button', 0.13, 0.82)) return;
 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -4981,15 +4655,14 @@ class AudioManager {
   // === DOCK OPERATIONS SOUNDS ===
 
   // Dock leveler hydraulic whine
-  playDockLevelerSound(truckId?: string) {
+  playDockLevelerSound() {
     if (this.getEffectiveVolume() === 0) return;
 
     try {
       const ctx = this.getContext();
-      const masterGain = this.dockOutput(truckId);
+      const masterGain = this.getMasterGain();
       if (!ctx || !masterGain) return;
       const currentTime = ctx.currentTime;
-      playEffect(masterGain, 'plate', 0.16, 0.92, 0, 1.62);
 
       // Hydraulic motor sound - rising whine
       const osc = ctx.createOscillator();
@@ -5044,7 +4717,6 @@ class AudioManager {
   // Stop all sounds
   stopAll() {
     this._initialized = false;
-    this.soundPositions.clear();
     for (const timer of this.pendingTimeouts) {
       clearTimeout(timer);
     }
@@ -5089,9 +4761,6 @@ class AudioManager {
       clearInterval(this.musicStallTimer);
       this.musicStallTimer = null;
     }
-    this.stopMusicDuckTimer();
-    this.musicDuck = 1;
-    this.musicDuckReleasedAt = null;
     this.musicAudio = null;
     if (this.audioContext) {
       const ctx = this.audioContext;

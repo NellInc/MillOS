@@ -7,9 +7,7 @@ import { STATION_POSTER_PALETTE } from './AuthoredPropTrim';
 import { createDeadDinoPlushGeometry } from './StationSouvenirs';
 import { createRetailPacketGeometry, STATION_RETAIL_ART } from './StationRetailDetails';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
-import { STATION_MASCOT } from '../../constants/siteLayout';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { artOn } from '../../runtime/artSwitches';
 
 /** A village-scale travel stop, retaining Dead Dino's identity and source site.
  * Four opaque, static batches; no new lights, audio, game actions or frame work.
@@ -226,25 +224,13 @@ function makeTravelStop() {
   b([0.38, 0.18, 0.022], [-7.31, 0.735, -5.398], green);
   prints.push(plaque(0.19, [-7.31, 0.388, -5.058], 13));
   // The outdoor mascot is a weatherproof sculpture, not another fuzzy toy.
-  const [mascotParts, mascotPrints] = [opaque.length, prints.length];
   b([2.4, 0.28, 1.1], [-9.65, floor + 0.14, 7.65], '#c7b491', 0.016);
   b([2.42, 0.034, 1.12], [-9.65, 0.263, 7.65], cream, 0.01);
   const statue = createDeadDinoPlushGeometry().scale(2.6, 2.6, 2.6).translate(-9.65, 0.28, 7.65);
-  b([0.33, 0.26, 0.025], [-9.65, 0.12, artOn('D11') ? 8.2055 : 8.2115], green);
-  prints.push(plaque(0.231, [-9.65, 0.12, 8.225], 13));
-  // ART D11: made by the shop's side wall, where only the bench saw it; with D11 on it lies at
-  // the way in, its face to whoever drives up. Make it there when D11 is on for good.
-  if (artOn('D11')) {
-    const { x, z, yaw } = STATION_MASCOT;
-    const move = new THREE.Matrix4()
-      .makeTranslation(x, 0, z)
-      .multiply(new THREE.Matrix4().makeRotationY(yaw))
-      .multiply(new THREE.Matrix4().makeTranslation(9.65, 0, -7.65));
-    for (const part of [...opaque.slice(mascotParts), ...prints.slice(mascotPrints), statue])
-      part.applyMatrix4(move);
-  }
   statue.computeBoundingBox();
   statue.computeBoundingSphere();
+  b([0.33, 0.26, 0.025], [-9.65, 0.12, 8.2115], green);
+  prints.push(plaque(0.231, [-9.65, 0.12, 8.225], 13));
   return { opaque: join(opaque), metal: join(metal), prints: join(prints), statue };
 }
 export const TRAVEL_STOP_GEOMETRY = makeTravelStop();

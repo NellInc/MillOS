@@ -203,23 +203,6 @@ describe('the maintenance window, on the game clock', () => {
     expect(unitRestarting('rm-101')).toBe(false);
     expect(unit().status).toBe('running');
   });
-
-  // A unit can trip with little wear on it (an overheated bearing). Its service was
-  // allowed, took the part and the minutes, and was then refused as not needed.
-  it('services a tripped unit whose wear is below what a running one needs', () => {
-    useProductionStore.setState({
-      machines: [mill({ status: 'critical', metrics: { ...mill().metrics, wear: 10 } })],
-    });
-    const filters = useBreakdownStore.getState().partsInventory.filters;
-    const start = beginUnitService('rm-101');
-    expect(start.started).toBe(true);
-    const minutes = getWearConfig(MachineType.ROLLER_MILL).serviceMinutes;
-    stepUnitWork(minutes * 60 + 1);
-    expect(unitInService('rm-101')).toBe(false);
-    expect(unit().status).toBe('running');
-    expect(unit().maintenanceHistory ?? []).toHaveLength(1);
-    expect(useBreakdownStore.getState().partsInventory.filters).toBe(filters - 1);
-  });
 });
 
 describe('parts are ordered and paid for', () => {

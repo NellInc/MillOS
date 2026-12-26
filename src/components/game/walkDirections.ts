@@ -1,13 +1,7 @@
 import { shiftGate } from '../../stores/walkShift';
 import { CONTROL_ROOM as room, LIFT_X, LIFT_Z, walkGallery } from '../../constants/galleryLayout';
-import {
-  INCIDENT_FLOOR_PATHS,
-  INCIDENT_GALLERY_STANDS,
-  type IncidentApproach,
-} from '../../constants/incidentPlaces';
 import { MEADOW_HOME_START, MILL_BOARDING_MARK } from '../../constants/meadowWay';
 import {
-  CANAL_BYPASS,
   FARMHOUSE_NORTH_WALK,
   MEADOW_CROSSING,
   MEADOW_WALK,
@@ -20,10 +14,6 @@ import { SEATED_EYE } from '../../stores/wheelchairMode';
 import { FIRST_PERSON_EYE_HEIGHT } from '../../utils/cameraNavigation';
 import { walkingCollides } from '../../utils/firstPersonSpawn';
 import { moveWalkingPosition, sampleWalkingGroundHeight } from '../../utils/stepFreeNavigation';
-import { isWorkGoal, WORK_FLOOR_PATHS, type WorkGoal } from '../../chronicle/workSites';
-import { MILL_FRONT_Z, type MillGoal } from '../../simulation/millRound';
-import { FRONT_WALK, HALL_WALKS } from '../../constants/hallWalks';
-import { PALLET_PATHS, type PalletGoal } from './palletGuide';
 import { ACCESSIBLE_WC, FACILITY_DOOR_APPROACHES } from '../facilities/facilityLayout';
 
 const { landmarks } = SITE_LAYOUT;
@@ -33,7 +23,6 @@ const millQueue: RealmPoint = [MILL_BOARDING_MARK[0], MILL_BOARDING_MARK[2]];
 const shopZ = MEADOW_WALK[0].start[1];
 const booth = BOOKING_WALK[0];
 const gate = HILL_WALK[HILL_WALK.length - 1];
-const [canalWest, canalEast] = CANAL_BYPASS.banks;
 const ends = ({ X, Z }: { X: number; Z: number }): RealmPoint => [X, Z];
 const roomDoor = (id: 'accessible-wc' | 'first-aid') => {
   const { outside, inside } = FACILITY_DOOR_APPROACHES.find((d) => d.room === id)!;
@@ -80,7 +69,9 @@ export const WALK_ROUTES: Record<string, readonly RealmPoint[]> = {
     [30.8, 82],
     [37, 76],
     shiftGate,
-    ...HALL_WALKS.front,
+    [-17, 42],
+    [-17, 33],
+    [-24, 33],
   ],
   farm: [
     [houseX, 88],
@@ -104,35 +95,30 @@ export const WALK_ROUTES: Record<string, readonly RealmPoint[]> = {
     [53, 59],
     [57, 59],
   ],
-  lift: HALL_WALKS.lift,
-  // Along the front of the other three mills, and down the aisle to the lift.
-  mills: [
-    [-17, MILL_FRONT_Z],
-    ...SITE_LAYOUT.machines.rollerMills
-      .slice(1)
-      .map(({ position }): RealmPoint => [position[0], MILL_FRONT_Z]),
+  lift: [
+    [-21, 33],
+    [-21, 10],
+    [LIFT_X, 10],
   ],
-  millAisle: HALL_WALKS.millAisle,
-  packing: HALL_WALKS.packing,
+  packing: [
+    [8, 10],
+    [8, -9],
+    [-8, -9],
+  ],
   wc: [
-    ...HALL_WALKS.accessibleWc,
-    ...roomDoor('accessible-wc').slice(1),
+    [-37, -20],
+    ...roomDoor('accessible-wc'),
     [ACCESSIBLE_WC.turning.x, ACCESSIBLE_WC.turning.z],
   ],
   firstAid: [[37, -20], ...roomDoor('first-aid')],
   village: [
-    FRONT_WALK.west,
-    [-37, FRONT_WALK.west[1]],
+    [-17, 42],
+    [-37, 42],
     [-37, -20],
     [-67, -20],
     [-67, -50],
     [-134.5, -50],
     [-134.5, -88],
-    // Up one step-free ramp of the canal bridge, over the deck and down the other.
-    [canalEast, -88],
-    [canalEast, CANAL_BYPASS.z],
-    [canalWest, CANAL_BYPASS.z],
-    [canalWest, -88],
     [-155.3, -88],
     [-155.3, -59],
     [-177, -59],
@@ -183,15 +169,9 @@ export const destinations = {
   gate: shiftGate,
 };
 export type Destination = keyof typeof destinations;
-/**
- * Somewhere to walk to: a marked place, a mill's own screen, the beacon of a
- * live incident, a finished work, or the followed pallet.
- */
-export type WalkGoal = Destination | MillGoal | 'incident' | WorkGoal | PalletGoal;
-const marked = (goal: WalkGoal): goal is Destination => goal in destinations;
 export type Direction = {
   path: RealmPoint[];
-  next: WalkGoal;
+  next: Destination;
   change: 'bus' | 'lift' | null;
   turn: number;
   metres: number;
@@ -265,35 +245,6 @@ function network(paths: readonly (readonly RealmPoint[])[], bus: boolean) {
 }
 
 let ground: ReturnType<typeof network> | undefined, deck: ReturnType<typeof network> | undefined;
-// The same runs with the paths to the incident beacons. Kept apart, so a walk
-// to any other place never joins one.
-let incidentGround: ReturnType<typeof network> | undefined,
-  incidentDeck: ReturnType<typeof network> | undefined;
-// And with the paths to the Chronicle's finished works and beside the forklifts' lanes.
-let workGround: ReturnType<typeof network> | undefined;
-// And with the paths to a followed pallet, by where on them it is met: a
-// forklift is met wherever it has got to. A few are kept, so standing still
-// beside one builds nothing.
-const palletGrounds = new Map<string, ReturnType<typeof network>>();
-function palletGround(stand: RealmPoint) {
-  const key = stand.join();
-  let graph = palletGrounds.get(key);
-  if (!graph) {
-    graph = network(
-      [
-        ...Object.values(WALK_ROUTES),
-        ...INCIDENT_FLOOR_PATHS,
-        ...WORK_FLOOR_PATHS,
-        ...PALLET_PATHS,
-        [stand],
-      ],
-      true
-    );
-    if (palletGrounds.size >= 8) palletGrounds.clear();
-    palletGrounds.set(key, graph);
-  }
-  return graph;
-}
 
 // A direction is permission to try a real movement. Refuse an off-route join
 // that would slide along a wall, cut the corner of a fence, or mount a step.
@@ -339,56 +290,25 @@ export function canJoin(
 export function walkDirection(
   from: RealmPoint,
   yaw: number,
-  goal: WalkGoal,
+  goal: Destination,
   upstairs: boolean,
   chair: boolean,
   segments: number,
-  desk = false,
-  /** Where a goal that is not a marked place is met on foot. */
-  approach: IncidentApproach | null = null,
-  /** Let the walk set out from the path to a finished work, or beside a forklift's lane. */
-  fromWork = false
+  desk = false
 ): Direction | null {
   if (![...from, yaw].every(Number.isFinite)) return null;
-  if (!marked(goal) && !approach) return null;
-  const stand = !marked(goal) && approach ? end(approach.path) : null;
-  const graph =
-    !upstairs && goal === 'pallet'
-      ? palletGround(stand!)
-      : !upstairs && (fromWork || isWorkGoal(goal))
-        ? (workGround ??= network(
-            [
-              ...Object.values(WALK_ROUTES),
-              ...INCIDENT_FLOOR_PATHS,
-              ...WORK_FLOOR_PATHS,
-              ...PALLET_PATHS,
-            ],
-            true
-          ))
-        : stand
-          ? upstairs
-            ? (incidentDeck ??= network(
-                [GALLERY_ROUTE, deskPath, ...INCIDENT_GALLERY_STANDS],
-                false
-              ))
-            : (incidentGround ??= network(
-                [...Object.values(WALK_ROUTES), ...INCIDENT_FLOOR_PATHS],
-                true
-              ))
-          : upstairs
-            ? (deck ??= network([GALLERY_ROUTE, deskPath], false))
-            : (ground ??= network(Object.values(WALK_ROUTES), true));
-  const transfer = upstairs !== (stand ? !!approach?.upstairs : goal === 'gallery');
-  let next: WalkGoal = transfer ? 'lift' : goal;
+  const graph = upstairs
+    ? (deck ??= network([GALLERY_ROUTE, deskPath], false))
+    : (ground ??= network(Object.values(WALK_ROUTES), true));
+  const transfer = upstairs !== (goal === 'gallery');
+  let next: Destination = transfer ? 'lift' : goal;
   let change: Direction['change'] = transfer ? 'lift' : null;
   const target =
     transfer && upstairs
       ? GALLERY_ROUTE[0]
       : desk && next === 'gallery'
         ? end(deskPath)
-        : marked(next)
-          ? destinations[next]
-          : stand!;
+        : destinations[next];
   const { nodes, edges, mill, meadow } = graph;
   const { cost, via } = graph.towards(target);
   const candidates = [];

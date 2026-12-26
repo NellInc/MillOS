@@ -162,7 +162,7 @@ describe('incident logbook lines follow the language they are written in', () =>
       .map((entry) => entry.message);
     expect(lines).toHaveLength(3);
     for (const line of lines) {
-      expect(line).toContain('Queda de tensão no moinho');
+      expect(line).toContain('Queda de tensão na unidade');
       expect(line).not.toContain('Site power sag');
     }
   });

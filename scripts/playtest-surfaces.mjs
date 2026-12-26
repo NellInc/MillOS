@@ -180,19 +180,18 @@ const T = {
   testBatch: name('Test batch', 'Testar lote'),
   openRepair: name('Open repair', 'Abrir reparo'),
   stopForklifts: name('STOP FORKLIFTS', 'PARAR EMPILHADEIRAS'),
-  releaseForklifts: name('RELEASE FORKLIFT STOP', 'LIBERAR AS EMPILHADEIRAS'),
+  releaseForklifts: name('RELEASE FORKLIFT STOP', 'LIBERAR PARADA DAS EMPILHADEIRAS'),
   startDrill: name('START DRILL', 'INICIAR SIMULADO'),
   endDrill: name('END DRILL', 'ENCERRAR SIMULADO'),
   restartLine: name('RESTART LINE', 'REINICIAR LINHA'),
   tabControls: name('Controls', 'Controles'),
   tabConfig: name('Config', 'Configuração'),
-  signCharter: name('Sign the charter', 'Assinar o estatuto'),
-  shiftDebrief: name('Shift debrief', 'Balanço do turno'),
+  signCharter: name('Sign the charter', 'Assinar a carta'),
   acceptProgramme: name('Accept next delivery programme', 'Aceitar o próximo programa de entregas'),
   continueReading: name('Continue reading...', 'Continuar lendo...'),
   close: name('Close', 'Fechar'),
   about: name('About MillOS', 'Sobre o MillOS'),
-  releaseOverlay: name('Release forklift stop', 'Liberar as empilhadeiras'),
+  releaseOverlay: name('Release forklift stop', 'Liberar parada das empilhadeiras'),
   triggerStop: name('TRIGGER EMERGENCY STOP', 'ACIONAR PARADA DE EMERGÊNCIA'),
   clearEmergency: name('CLEAR EMERGENCY', 'ENCERRAR EMERGÊNCIA'),
   // Case-sensitive and whole: the panel's own TRIGGER EMERGENCY STOP, behind
@@ -207,9 +206,6 @@ const T = {
 };
 
 // ---------------------------------------------------------------- page helpers
-
-/** The first day starts at 10:00 and its Morning shift closes at 14:00. */
-const FIRST_SHIFT_END_MINUTE = 240;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -226,8 +222,6 @@ async function click(page, role, label, { scope = page, timeout = 20_000, option
   for (let index = 0; index < count; index += 1) {
     const target = locator.nth(index);
     if (!(await target.isVisible().catch(() => false))) continue;
-    // One that is there but not to be had now is as good as absent.
-    if (optional && !(await target.isEnabled().catch(() => true))) continue;
     await target.scrollIntoViewIfNeeded({ timeout }).catch(() => {});
     await target.click({ timeout });
     return true;
@@ -277,16 +271,9 @@ async function observe(page) {
       window.__MILLOS_AGENT__?.query({ view: 'domain', domainId, fields }).data?.state ?? null;
     const campaign = read('campaign', ['initialized', 'elapsedMinutes', 'orders']);
     const simulation = read('simulation', ['gameSpeed']);
-    const machines = read('production', ['machines'])?.machines ?? [];
     return {
       elapsedMinutes: campaign?.elapsedMinutes ?? null,
       gameSpeed: simulation?.gameSpeed ?? null,
-      // Units in a warning, or taken off the line for the service it brings.
-      worn: machines
-        .filter(
-          ({ status, metrics }) => status === 'warning' || (status === 'idle' && metrics.wear > 50)
-        )
-        .map(({ id }) => id),
       orders: (campaign?.orders ?? []).map((order) => ({
         id: order.id,
         status: order.status,
@@ -297,13 +284,13 @@ async function observe(page) {
   });
 }
 
-async function waitFor(page, label, predicate, minutes, every = 5000) {
+async function waitFor(page, label, predicate, minutes) {
   const deadline = Date.now() + minutes * 60_000;
   let last = null;
   while (Date.now() < deadline) {
     last = await observe(page).catch(() => null);
     if (last && predicate(last)) return last;
-    await sleep(every);
+    await sleep(5000);
   }
   throw new Error(`Timed out after ${minutes} min waiting for ${label}: ${JSON.stringify(last)}`);
 }
@@ -322,13 +309,6 @@ async function setPace(page, phone, label) {
     await click(page, 'button', label);
   }
   await sleep(1000);
-  if (phone) await closePhoneSheet(page);
-}
-
-/** An open sheet makes the screen under it inert, the bell and the dock included. */
-async function closePhoneSheet(page) {
-  const close = page.getByRole('button', { name: T.closePanel });
-  if (await visible(close)) await key(page, 'Escape', 800);
 }
 
 async function openPhoneSheet(page, which) {
@@ -341,23 +321,15 @@ async function openPhoneSheet(page, which) {
     scada: name('Simulated SCADA', 'SCADA simulado'),
     ai: T.aiPartner,
   };
-  await closePhoneSheet(page);
-  // A decision can come up at any moment, over the dock and an open More menu both.
-  for (let attempt = 1; ; attempt += 1) {
-    await deferEvent(page);
-    try {
-      if (!(await click(page, 'button', labels[which], { optional: true, timeout: 8000 }))) {
-        await click(page, 'button', T.more, { timeout: 8000 });
-        await sleep(1000);
-        if (!(await click(page, 'menuitem', labels[which], { optional: true, timeout: 8000 })))
-          await click(page, 'button', labels[which], { timeout: 8000 });
-      }
-      await sleep(2000);
-      return;
-    } catch (error) {
-      if (attempt === 3) throw error;
-    }
+  if (await click(page, 'button', labels[which], { optional: true, timeout: 8000 })) {
+    await sleep(2000);
+    return;
   }
+  await click(page, 'button', T.more);
+  await sleep(1000);
+  if (!(await click(page, 'menuitem', labels[which], { optional: true, timeout: 8000 })))
+    await click(page, 'button', labels[which]);
+  await sleep(2000);
 }
 
 // ---------------------------------------------------------------- the run
@@ -416,11 +388,7 @@ async function dismissIntro(page) {
   await click(page, 'button', /^(Close|Fechar)$/, { optional: true, timeout: 8000 }).catch(
     () => {}
   );
-  await dismissWalkCard(page);
-}
-
-/** A touch phone shows the walk controls card once on each page, a reloaded one too. */
-async function dismissWalkCard(page) {
+  // A touch phone first shows the walk controls card.
   await click(page, 'button', /^(Start exploring|Começar a explorar)$/, {
     optional: true,
     timeout: 5000,
@@ -769,7 +737,7 @@ async function runVariant(browser, variant, results) {
 
 /**
  * What the HUD row shows of itself: whether the metrics row overflows, and
- * whether the commitment, the clock, the held chip, the partner's question and the result line end
+ * whether the commitment, the clock, the held chip and the result line end
  * inside the screen and are what is drawn at their centre (not covered).
  * Logged as one JSON line per call, beside the frame it explains.
  */
@@ -803,7 +771,6 @@ async function probeHud(page, label) {
         commitment: box(commitment),
         clock: box(document.querySelector('header time')),
         holdChip: box(document.querySelector('[data-testid="clock-hold-chip"]')),
-        question: box(document.querySelector('[data-testid="hud-question"]')),
         result: box(document.querySelector('[data-testid="hud-result"]')),
       };
     })
@@ -928,6 +895,7 @@ const SURFACES_IMPL = {
       .filter({ visible: true })
       .last();
     await card.locator('summary').last().click({ timeout: 20000 });
+    await card.getByRole('combobox').first().selectOption('reserve');
     await card.getByRole('combobox').last().selectOption('grid');
     await card.scrollIntoViewIfNeeded();
     await shot('capacity', 'terms');
@@ -937,6 +905,8 @@ const SURFACES_IMPL = {
       .filter({ hasText: /\/.*610/ })
       .first()
       .waitFor({ timeout: 20000 });
+    if ((await card.getByRole('combobox').first().inputValue()) !== 'reserve')
+      throw new Error('Mandate lost');
     if (await card.evaluate((el) => el.scrollWidth > el.clientWidth + 1))
       throw new Error('Contract overflows');
     await shot('capacity', 'signed');
@@ -1266,9 +1236,7 @@ const SURFACES_IMPL = {
     // Predictive maintenance lives in Overview; a wear notice opens the unit.
     if (phone) await openPhoneSheet(page, 'overview');
     else await dock(page, 'overview');
-    const heading = page
-      .getByRole('heading', { name: /^(Predictive Maintenance|Manutenção preditiva)/i })
-      .first();
+    const heading = page.getByText(/^(Predictive Maintenance|Manutenção preditiva)/i).first();
     await heading.scrollIntoViewIfNeeded({ timeout: 15_000 });
     await sleep(600);
     await shot('inspector', 'predictive-maintenance');
@@ -1290,23 +1258,12 @@ const SURFACES_IMPL = {
   },
 
   async inspectorWear({ page, phone, shot }) {
-    // A new plant's first wear warning comes near its fourth hour, and the
-    // partner services the unit at once, so the bell offers the repair for well
-    // under an hour: play on to it, then hold the clock.
+    await click(page, 'button', T.notifications);
+    await sleep(1500);
     const repair = page.getByRole('button', { name: T.openRepair }).first();
-    const deadline = Date.now() + 25 * 60_000;
-    for (;;) {
-      const left = (deadline - Date.now()) / 60_000;
-      if (left <= 0)
-        throw new Error('No wear notice with "Open repair" in the bell within 25 min.');
-      await waitFor(page, 'a worn unit', ({ worn }) => worn.length > 0, left, 1000);
-      await key(page, 'p', 500);
-      await deferEvent(page);
-      await click(page, 'button', T.notifications);
-      await sleep(1500);
-      if (await repair.count()) break;
+    if (!(await repair.count())) {
       await key(page, 'Escape', 600);
-      await key(page, 'p', 5000);
+      throw new Error('No wear notice with "Open repair" in the bell yet.');
     }
     await shot('inspector', 'bell-wear-notice');
     await repair.click({ timeout: 20_000 });
@@ -1314,22 +1271,15 @@ const SURFACES_IMPL = {
     await shot('inspector', 'inspector-from-wear-notice');
     if (phone) await key(page, 'Escape', 800);
     else await closeSidebar(page);
-    await key(page, 'p', 500);
   },
 
   async shiftCard({ page, shot, phone, variant }) {
-    // The programme completes at 4x; its card offers three ways on. The card stays
-    // only until the next programme starts, so look often. Once the first shift has
-    // closed, its debrief in the Overview carries the same offer until a charter is
-    // signed.
+    // The programme completes at 4x; its card offers three ways on.
     await setPace(page, phone, T.pace120);
     if (!phone) await closeSidebar(page);
-    const offer = page.getByRole('button', {
-      name: name('Chronicle charter', 'Estatuto da Crônica'),
-    });
+    const offer = page.getByRole('button', { name: name('Chronicle charter', 'Carta da Crônica') });
     const deadline = Date.now() + 25 * 60_000;
     let hudTaken = false;
-    let overviewTaken = false;
     while (Date.now() < deadline) {
       const state = await observe(page);
       const open = state.orders.some((order) => order.status === 'active');
@@ -1338,25 +1288,17 @@ const SURFACES_IMPL = {
         await shot('hud', 'hud-no-order');
       }
       if (await visible(offer)) break;
-      if (!open || state.elapsedMinutes > FIRST_SHIFT_END_MINUTE) {
-        // The completed card and the shift debrief live in the Overview workspace.
+      if (!open) {
+        // The completed card lives in the Overview workspace.
         if (phone) await openPhoneSheet(page, 'overview');
         else await dock(page, 'overview');
         await sleep(1500);
-        if (!(await visible(offer)))
-          await click(page, 'button', T.shiftDebrief, { optional: true, timeout: 5000 }).catch(
-            () => {}
-          );
-        await sleep(700);
         if (await visible(offer)) break;
-        if (!overviewTaken) {
-          overviewTaken = true;
-          await shot('shiftcard', 'overview-after-programme');
-        }
+        await shot('shiftcard', 'overview-after-programme');
         if (phone) await key(page, 'Escape', 500);
         else await closeSidebar(page);
       }
-      await sleep(2000);
+      await sleep(15_000);
     }
     if (!(await visible(offer)))
       throw new Error('No programme-complete card with the Chronicle offer within 25 min.');
@@ -1447,9 +1389,7 @@ const SURFACES_IMPL = {
     const debrief = name('Read the season debrief', 'Ler o balanço da temporada');
     const deadline = Date.now() + 30 * 60_000;
     while (Date.now() < deadline) {
-      // On a phone the line that leads to it is on the HUD, and any open sheet
-      // covers that; a decision that comes up covers both.
-      if (phone) await deferEvent(page);
+      if (phone) await openPhoneSheet(page, 'autonomy');
       else await dock(page, 'management');
       const open = page.getByText(debrief).first();
       if (await visible(open)) {
@@ -1466,7 +1406,8 @@ const SURFACES_IMPL = {
         }
         return;
       }
-      if (!phone) await closeSidebar(page);
+      if (phone) await key(page, 'Escape', 500);
+      else await closeSidebar(page);
       await sleep(30_000);
     }
     throw new Error('No season debrief within 30 min at 4x.');
@@ -1515,7 +1456,6 @@ const SURFACES_IMPL = {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 180_000 });
     await waitForInterface(page);
     await sleep(4000);
-    if (phone) await dismissWalkCard(page);
     await shot('shiftcard', 'guide-reload-order-open');
     // Back to the fastest pace for what follows.
     await setPace(page, phone, T.pace120);
@@ -1762,15 +1702,8 @@ const SURFACES_IMPL = {
     // Continues on the last seed: a chronicle's plant with closed shifts.
     if (phone) await openPhoneSheet(page, 'overview');
     else await dock(page, 'overview');
-    // The heading, not the jump button of the same name above the column.
-    const debrief = page
-      .getByRole('heading', { name: /^(Shift debrief|Balanço do turno)/ })
-      .first();
-    if (await debrief.count()) {
-      await debrief.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {});
-      await sleep(700);
+    if (await revealText(page, /^(Shift debrief|Balanço do turno)/))
       await shot('debrief', 'debrief-top');
-    }
     if (await revealText(page, /^OEE /)) await shot('debrief', 'debrief-oee-purchases');
     if (await revealText(page, /^(The partner's proposals|Propostas do parceiro)/))
       await shot('debrief', 'debrief-partner-record');
@@ -2035,13 +1968,7 @@ try {
     console.log(
       `  FAILED ${failure.variant} ${failure.surface} (${failure.step}): ${failure.error?.split('\n')[0]}`
     );
-  // A refused save loses the player's game, whatever the pictures show.
-  const unsaved = results.filter(({ diagnostics }) =>
-    diagnostics?.some(({ text }) => text?.includes('[physicalSession] autosave failed'))
-  );
-  for (const { variant, surface, step } of unsaved)
-    console.log(`  SAVE REFUSED ${variant} ${surface} (${step})`);
-  process.exitCode = failed.length || unsaved.length ? 1 : 0;
+  process.exitCode = failed.length ? 1 : 0;
 } finally {
   try {
     await browser?.close();

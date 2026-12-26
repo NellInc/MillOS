@@ -265,30 +265,6 @@ describe('a supplier notice holds the lots in the silos', () => {
     expectFreed();
   });
 
-  // The partner's card for this incident prices the flour the notice holds. Its
-  // recall took every lot in the silos as well, so all that was packed for the
-  // rest of the run was scrapped as it formed.
-  it('answers "Recall now" with the flour it holds, and the line goes on packing', () => {
-    const { lots, packedBefore } = raise();
-    packUntilLotFlour(lots, packedBefore);
-    const named = supplierAlert().batchIds;
-    const campaign = useOperationsCampaignStore.getState();
-    const incident = campaign.incidents.at(-1)!;
-    campaign.respondToIncident(incident.id, 'recall', 'operator', false);
-    campaign.acknowledgeIncident(incident.id, 'operator');
-    campaign.mitigateIncident(incident.id, 'operator');
-    tick();
-
-    expect(supplierAlert()).toMatchObject({ resolved: true, resolution: 'recalled' });
-    for (const batchId of named) expect(batchById(batchId)?.disposition).toBe('recalled');
-    for (const lotId of lots) expect(flow().sourceLots.get(lotId)?.disposition).toBe('released');
-    const scrapped = () =>
-      flow().productionBatches.filter((batch) => batch.disposition === 'recalled').length;
-    const atRecall = scrapped();
-    expectFreed();
-    expect(scrapped()).toBe(atRecall);
-  });
-
   // The incident can be resolved while its alert stays open, so a second
   // notice can name the same grain. Closing one alert leaves the lot held.
   it('keeps a lot held while another open alert names it', () => {

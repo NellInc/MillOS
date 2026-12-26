@@ -22,11 +22,7 @@ export const useRoomConsole = create<{
 }>(() => ({
   open: false,
 }));
-// The dining car borrows the same pointer handoff as a lesson. It has its
-// own dialog, so it must not become a subject in the lesson card.
-export const useDiningCarOpen = create<boolean>(() => false);
 export const inspectingOnFoot = () =>
-  useDiningCarOpen.getState() ||
   useRoomConsole.getState().open ||
   useProcessInspectionStore.getState().fromWalk ||
   useWindmillLearningStore.getState().fromWalk;
@@ -57,7 +53,6 @@ export function closeWalkSubject(subject: NonNullable<ReturnType<typeof useWalkS
 }
 
 export const lessonOpen = () =>
-  useDiningCarOpen.getState() ||
   useRoomConsole.getState().open ||
   useWindmillLearningStore.getState().open ||
   useProcessInspectionStore.getState().active !== null;
@@ -125,7 +120,6 @@ export function useWalkLesson(
       }
     };
     const offWindmill = useWindmillLearningStore.subscribe(onChange);
-    const offCarriage = useDiningCarOpen.subscribe(onChange);
     const offConsole = useRoomConsole.subscribe(onChange);
     const offInspection = useProcessInspectionStore.subscribe(onChange);
     document.addEventListener('pointerlockerror', refused);
@@ -133,7 +127,6 @@ export function useWalkLesson(
       attempt++;
       clearTimeout(pending);
       offWindmill();
-      offCarriage();
       offInspection();
       offConsole();
       document.removeEventListener('pointerlockerror', refused);

@@ -3,19 +3,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { OnboardingGuide, type OnboardingStep } from './OnboardingGuide';
 import { setLocale } from '../../../i18n';
 
-const detection = vi.hoisted(() => ({
-  isMobile: false,
-  isTouchDevice: false,
-  isUpright: false,
-}));
+const detection = vi.hoisted(() => ({ isMobile: false, isTouchDevice: false }));
 vi.mock('../../../hooks/useMobileDetection', () => ({
   useMobileDetection: () => ({
     isMobile: detection.isMobile,
     isSmallScreen: detection.isMobile,
     isCompactLayout: detection.isMobile,
     isTouchDevice: detection.isMobile || detection.isTouchDevice,
-    isLandscape: !detection.isUpright,
-    isUpright: detection.isUpright,
+    isLandscape: true,
   }),
 }));
 
@@ -23,7 +18,6 @@ afterEach(() => {
   cleanup();
   detection.isMobile = false;
   detection.isTouchDevice = false;
-  detection.isUpright = false;
   setLocale('en');
 });
 
@@ -69,19 +63,6 @@ it.each([
   render(<OnboardingGuide {...props} stepIndex={1} onBack={vi.fn()} />);
   expect(screen.getByText(touch)).toBeInTheDocument();
   expect(screen.queryByText(keys)).not.toBeInTheDocument();
-});
-
-// Held upright, a phone shows neither the D-pad nor the footprints button.
-it.each([
-  ['en', /two fingers/, /D-pad|footprints/],
-  ['pt-BR', /dois dedos/, /direcional|pegadas/],
-] as const)('names only the gestures on an upright phone (%s)', (locale, gestures, controls) => {
-  setLocale(locale);
-  detection.isMobile = true;
-  detection.isUpright = true;
-  render(<OnboardingGuide {...props} stepIndex={1} onBack={vi.fn()} />);
-  expect(screen.getByText(gestures)).toBeInTheDocument();
-  expect(screen.queryByText(controls)).not.toBeInTheDocument();
 });
 
 it('keeps the keyboard camera help on a desktop', () => {

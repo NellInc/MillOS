@@ -18,13 +18,7 @@ const layout = vi.hoisted(() => ({ compact: false }));
 vi.mock('../../../hooks/useMobileDetection', () => ({
   useMobileDetection: () => ({ isCompactLayout: layout.compact, isMobile: layout.compact }),
 }));
-// The store is read as a hook as well as through getState (the guide's view button).
-vi.mock('../../CameraController', () => ({
-  CAMERA_PRESETS: [],
-  useCameraStore: Object.assign((pick: (camera: typeof runtime) => unknown) => pick(runtime), {
-    getState: () => runtime,
-  }),
-}));
+vi.mock('../../CameraController', () => ({ useCameraStore: { getState: () => runtime } }));
 vi.mock('../dock/Dock', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../dock/Dock')>()),
   Dock: () => null,
@@ -119,55 +113,6 @@ describe('a deferred Chronicle decision while the HUD steps aside', () => {
     act(() => useUIStore.setState(enter));
     act(() => useUIStore.setState(leave));
     expect(screen.queryByRole('dialog', { name: event.title })).toBeNull();
-  });
-});
-
-// On a desktop walk every Chronicle decision was hidden for as long as the walk
-// lasted, cursor or no cursor, while its shifts ran out.
-describe('a Chronicle decision on a desktop walk', () => {
-  const event = EVENT_DECK.find((candidate) => !candidate.requires?.cropKinds)!;
-  afterEach(() => {
-    cleanup();
-    delete document.documentElement.dataset.sceneReady;
-    useUIStore.setState({ fpsMode: false, fpsDragLook: false });
-    useChronicleStore.setState({ chronicle: createInitialState(), quiz: null });
-  });
-
-  it('waits while the mouse is captured and shows as soon as the cursor is free', () => {
-    document.documentElement.dataset.sceneReady = 'true';
-    useUIStore.setState({
-      hasSeenIntro: true,
-      alerts: [],
-      fpsMode: true,
-      fpsDragLook: false,
-      showShortcuts: false,
-    });
-    useChronicleStore.setState({ chronicle: createInitialState(), quiz: null });
-    act(() => useChronicleStore.getState().sign(DEFAULT_CHARTER, 4));
-    act(() =>
-      useChronicleStore.setState((s) => ({
-        chronicle: {
-          ...s.chronicle,
-          pendingEvents: [
-            { instanceId: 'event-z', eventId: event.id, appearedShift: 0, lapsesShift: 3 },
-          ],
-        },
-      }))
-    );
-    render(
-      <GameInterface
-        productionSpeed={1}
-        setProductionSpeed={vi.fn()}
-        showZones={false}
-        setShowZones={vi.fn()}
-        selectedMachine={null}
-        onCloseSelection={vi.fn()}
-      />
-    );
-    expect(screen.queryByRole('dialog', { name: event.title })).toBeNull();
-    act(() => useUIStore.setState({ fpsDragLook: true }));
-    expect(screen.getByRole('dialog', { name: event.title })).toBeInTheDocument();
-    expect(useUIStore.getState().fpsMode).toBe(true);
   });
 });
 

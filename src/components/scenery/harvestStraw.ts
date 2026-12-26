@@ -179,15 +179,13 @@ export function populateResidue(
   stubble: THREE.InstancedMesh,
   swath: THREE.InstancedMesh,
   roots: readonly (Stool & { cut: number })[],
-  winter: boolean,
-  // E7 drills its stubble. ART E7: `placeStool` goes when E7 is on for good
-  place: (node: THREE.Object3D, root: Stool & { cut: number }) => void = placeStool
+  winter: boolean
 ) {
   const node = new THREE.Object3D(),
     tint = new THREE.Color();
   const pale = new THREE.Color(winter ? '#ffa066' : '#fff6cc');
   roots.forEach((root, i) => {
-    place(node, root);
+    placeStool(node, root);
     const lane = HARVEST_LANES[Math.floor(root.cut * HARVEST_LANES.length)];
     const pressed = Math.abs(root.x - lane) > 0.8;
     node.scale.y = (pressed ? 0.38 : 0.86) + 0.22 * Math.sin(root.seed * 1.71);
@@ -213,11 +211,6 @@ export function populateResidue(
         .lerp(pale, hash(i, 28))
         .multiplyScalar(0.81 + 0.32 * hash(i, 27))
     );
-    // E7: the rows are straw of the crop they came from, not orange beside it.
-    if (place !== placeStool) {
-      swath.getColorAt(i, tint);
-      swath.setColorAt(i, tint.setRGB(tint.r * 0.74, tint.g * 0.93, tint.b * 1.45));
-    }
   }
   swath.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   for (const layer of [stubble, swath]) {

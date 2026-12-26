@@ -80,8 +80,6 @@ describe('onboarding kilograms are grouped in English', () => {
     expect(
       screen.getByText(`${order.customer}: 6,000 kg ${order.recipe.label}`)
     ).toBeInTheDocument();
-    // The first truck's question comes before its load (firstDeliveryStages).
-    fireEvent.click(screen.getByRole('button', { name: 'Skip prediction' }));
     expect(screen.getByText('1,500 / 5,000 kg')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Shipping truck load' })).toHaveAttribute(
       'aria-valuetext',

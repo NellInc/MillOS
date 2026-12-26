@@ -66,7 +66,6 @@ import {
   sleepingCatRest,
 } from './scenery/SleepingCatCraft';
 import { playCritterSound } from '../utils/critterAudio';
-import { setVisualTerm } from '../runtime/visualTerms';
 import { clutterPlacements } from './scenery/InstancedFoliage';
 
 const boundary = vi.hoisted(() => ({
@@ -140,13 +139,14 @@ afterEach(() => {
 });
 
 it.each([false, true])(
-  'seats its one tame bird only on the plain basin; sparrows bathe in the made one (fallback=%s)',
+  'retains exactly one interactive fountain bird (fallback=%s)',
   (fallback) => {
     boundary.fallback = fallback;
     const view = render(<Fountain position={[0, 0, 0]} />);
-    const birds = [...view.container.querySelectorAll('[name="fountain-bird"]')];
-    expect(birds.map((bird) => bird.getAttribute('position'))).toEqual(
-      fallback ? [FALLBACK_FOUNTAIN_BIRD_PERCH.join(',')] : []
+    const birds = view.container.querySelectorAll('[name="fountain-bird"]');
+    expect(birds).toHaveLength(1);
+    expect(birds[0].getAttribute('position')).toBe(
+      (fallback ? FALLBACK_FOUNTAIN_BIRD_PERCH : FOUNTAIN_BIRD_PERCH).join(',')
     );
     expect(playCritterSound).not.toHaveBeenCalled();
   }
@@ -156,10 +156,7 @@ it('restores the rigged crow on the scarecrow hat rather than a pen fence', () =
   const view = render(<Scarecrow position={[0, 0, 0]} />);
   const crow = view.container.querySelector('[name="rigged-crow"]');
   expect(crow).not.toBeNull();
-  // It flies off and comes back (art entry G1); this is where it sits.
-  const bird = view.container.querySelector('[name="scarecrow-crow"]')!;
-  expect(bird.contains(crow)).toBe(true);
-  expect(bird.getAttribute('position')).toBe('0.2,3.018,0');
+  expect(crow!.parentElement!.parentElement!.getAttribute('position')).toBe('0.2,3.018,0');
   expect(view.container.querySelector('[name="field-scarecrow"]')!.contains(crow)).toBe(true);
   expect(view.container.querySelectorAll('[name="scarecrow-handmade-craft"]')).toHaveLength(1);
   expect(playCritterSound).not.toHaveBeenCalled();
@@ -182,8 +179,7 @@ it('keeps the hand-sewn scarecrow finite, opaque-batchable and inside the origin
   expect(g.boundingBox!.min.x).toBeGreaterThan(-1.05);
   expect(g.boundingBox!.max.x).toBeLessThan(1.05);
   expect(g.boundingBox!.min.y).toBeGreaterThan(0.45);
-  // The clothes keep their own metres; `FIGURE` draws them at a person's height (finFields).
-  expect(g.boundingBox!.max.y).toBeCloseTo(2.74, 6);
+  expect(g.boundingBox!.max.y).toBeCloseTo(2.85, 6);
   expect(g.boundingBox!.max.z).toBeLessThan(0.36);
   expect(g.boundingBox!.min.z).toBeGreaterThan(-0.36);
   g.dispose();
@@ -1704,9 +1700,6 @@ it('samples millimetre-scale cat breathing and independent quiet ear bouts with 
 it('drives only the sleeping channel from the existing owner, freezing pause/hidden and neutralising reduced motion', () => {
   const original = useGameSimulationStore.getState();
   useGameSimulationStore.setState({ gameSpeed: 1, isTabVisible: true });
-  // The old sleeping cat, while its code is kept (art entry G3). The new one's
-  // breathing, pause and calm are in scenery/millCat.
-  setVisualTerm('artG3', 0);
   // The existing DOM-based R3F test setup needs actual Three transform slots
   // before the Cat's pre-existing mount effect touches its group ref.
   const saved = ['position', 'rotation'].map(
@@ -1778,7 +1771,6 @@ it('drives only the sleeping channel from the existing owner, freezing pause/hid
     expect(view.container.querySelectorAll('[name="horse-pet-heart"]')).toHaveLength(2);
   } finally {
     view.unmount();
-    setVisualTerm('artG3', 1);
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor);
       else Reflect.deleteProperty(HTMLElement.prototype, key);
@@ -2071,39 +2063,18 @@ it('exposes fallback trough water through four walls while retaining its closed 
   }
 });
 
-/** The farm's own frame, with a camera that stands at the farm: from far off its day waits. */
-const farmFrame = () => {
-  const frame = vi.mocked(useFrame).mock.calls.at(-1)![0];
-  const camera = { position: new THREE.Vector3(...SITE_LAYOUT.landmarks.farm.position) };
-  frame({ camera } as unknown as Parameters<typeof frame>[0], 1 / 60);
-};
-/** What the farm writes to a body it has mounted: jsdom's elements have none of it. */
-const farmBody = (rig: Element) =>
-  Object.assign(rig.parentElement!, {
-    position: new THREE.Vector3(),
-    rotation: new THREE.Euler(),
-    scale: new THREE.Vector3(1, 1, 1),
-    visible: true,
-  });
-
 it.each(['chicken', 'pig', 'cow'] as const)(
-  'spawns the pet heart of a roaming %s over the animal where it stands now',
+  'spawns the roaming %s pet heart at its current farm-local root, with the original spawn as missing-ref fallback',
   (species) => {
     type PetChild = {
       children?: React.ReactNode;
-      groupRef?: unknown;
+      groupRef?: React.RefObject<THREE.Group | null>;
       animRef?: unknown;
       tailRef?: unknown;
       headRef?: unknown;
       onComplete?: unknown;
     };
-    const saved = useGameSimulationStore.getState();
-    useGameSimulationStore.setState({
-      gameSpeed: 1,
-      isTabVisible: true,
-      weather: 'clear',
-      gameTime: 12,
-    });
+    let animalRef: React.RefObject<THREE.Group | null> | undefined;
     function Fixture() {
       const farm = FarmArea({});
       if (!React.isValidElement<PetChild>(farm)) throw new Error('Farm root missing');
@@ -2113,32 +2084,22 @@ it.each(['chicken', 'pig', 'cow'] as const)(
       const channel = species === 'chicken' ? 'animRef' : species === 'pig' ? 'tailRef' : 'headRef';
       const animal = children.find((child) => child.props.groupRef && channel in child.props);
       if (!animal) throw new Error('Roaming animal missing');
+      animalRef = animal.props.groupRef;
       return <>{[animal, ...children.filter((child) => child.props.onComplete)]}</>;
     }
     const view = render(<Fixture />);
-    const root = farmBody(view.container.querySelector(`[name="rigged-${species}"]`)!);
-    try {
-      for (let i = 0; i < 300; i++) farmFrame();
-      const { x, z } = root.position;
-      // Out in the paddock or the yard, not at the farm's middle.
-      expect(Math.hypot(x, z)).toBeGreaterThan(1);
-      fireEvent.click(root);
-      const heart = view.container.querySelector('[name="horse-pet-heart"]')!;
-      const [hx, hy, hz] = heart.getAttribute('position')!.split(',').map(Number);
-      expect([hx, hz]).toEqual([x, z]);
-      // Two metres up, and lower over one that lies down.
-      expect(hy - root.position.y).toBeGreaterThan(1.3);
-      expect(hy - root.position.y).toBeLessThanOrEqual(2);
-      expect(vi.mocked(playCritterSound).mock.calls).toEqual([[species]]);
-    } finally {
-      view.unmount();
-      useGameSimulationStore.setState({
-        gameSpeed: saved.gameSpeed,
-        isTabVisible: saved.isTabVisible,
-        weather: saved.weather,
-        gameTime: saved.gameTime,
-      });
-    }
+    const root = view.container.querySelector(`[name="rigged-${species}"]`)!.parentElement!;
+    const spawn = root.getAttribute('position')!.split(',').map(Number);
+    const current = new THREE.Vector3(spawn[0] + 3, 0.25, spawn[2] + 1);
+    Object.assign(root, { position: current });
+    fireEvent.click(root);
+    const heart = () => view.container.querySelectorAll('[name="horse-pet-heart"]');
+    expect(heart()[0].getAttribute('position')).toBe(`${current.x},${current.y + 2},${current.z}`);
+    animalRef!.current = null;
+    fireEvent.click(root);
+    expect(heart()[1].getAttribute('position')).toBe(`${spawn[0]},${spawn[1] + 2},${spawn[2]}`);
+    expect(playCritterSound).toHaveBeenCalledTimes(2);
+    expect(playCritterSound).toHaveBeenCalledWith(species);
   }
 );
 
@@ -2189,7 +2150,7 @@ it.each(['pig', 'cow'] as const)(
 );
 
 it.each(['chicken', 'pig', 'cow'] as const)(
-  'moves every mounted %s by the farm day, bodies apart, and holds them all under the existing holds',
+  'runs peer clearance through the mounted farm %s owner and freezes all roots under existing holds',
   (species) => {
     const saved = useGameSimulationStore.getState();
     useGameSimulationStore.setState({
@@ -2217,40 +2178,53 @@ it.each(['chicken', 'pig', 'cow'] as const)(
     }
     const view = render(<Fixture />);
     const roots = Array.from(view.container.querySelectorAll(`[name="rigged-${species}"]`)).map(
-      farmBody
+      (el) => {
+        const root = el.parentElement!;
+        const p = root.getAttribute('position')!.split(',').map(Number);
+        return Object.assign(root, {
+          position: new THREE.Vector3(...p),
+          rotation: new THREE.Euler(0, Number(root.getAttribute('rotation')!.split(',')[1]), 0),
+          scale: new THREE.Vector3().setScalar(Number(root.getAttribute('scale') ?? 1)),
+        });
+      }
     );
-    const run = (frames: number) => {
-      for (let i = 0; i < frames; i++) farmFrame();
+    const tick = () => {
+      const callback = vi.mocked(useFrame).mock.calls.at(-1)![0];
+      callback({} as Parameters<typeof callback>[0], 1 / 60);
     };
     const positions = () => roots.map((r) => r.position.toArray());
     try {
+      for (let i = 0; i < 1200; i++) tick();
       expect(roots).toHaveLength(species === 'chicken' ? 5 : 3);
-      run(1);
-      const first = positions();
-      run(3600);
-      expect(positions()).not.toEqual(first);
-      // How near two may come is held by farmDay.test.ts through a whole day; here, that none share a place.
       for (let i = 0; i < roots.length; i++)
         for (let j = 0; j < i; j++)
-          expect(roots[i].position.distanceTo(roots[j].position)).toBeGreaterThan(
-            species === 'chicken' ? 0.2 : 0.8
+          expect(roots[i].position.distanceTo(roots[j].position)).toBeGreaterThanOrEqual(
+            (species === 'chicken' ? 0.34 : species === 'pig' ? 0.76 : 1.12) *
+              (roots[i].scale.x + roots[j].scale.x) -
+              1e-8
           );
+      if (species === 'chicken') {
+        const petted = roots[0].position.clone();
+        fireEvent.click(roots[0]);
+        for (let i = 0; i < 20; i++) tick();
+        expect(roots[0].position.x).toBe(petted.x);
+        expect(roots[0].position.z).toBe(petted.z);
+        expect(roots[0].position.y).toBeGreaterThan(0);
+      }
       const held = positions();
       useGameSimulationStore.setState({ gameSpeed: 0 });
-      run(60);
+      for (let i = 0; i < 60; i++) tick();
       expect(positions()).toEqual(held);
       useGameSimulationStore.setState({ gameSpeed: 1, isTabVisible: false });
-      run(60);
+      for (let i = 0; i < 60; i++) tick();
       expect(positions()).toEqual(held);
-      // Asked for no motion, the farm puts each where the hour has it, once, and leaves it there.
       boundary.reducedMotion = true;
       view.rerender(<Fixture />);
       useGameSimulationStore.setState({ isTabVisible: true });
-      run(1);
       const reduced = positions();
-      run(60);
+      for (let i = 0; i < 60; i++) tick();
       expect(positions()).toEqual(reduced);
-      expect(playCritterSound).not.toHaveBeenCalled();
+      expect(playCritterSound).toHaveBeenCalledTimes(species === 'chicken' ? 1 : 0);
     } finally {
       view.unmount();
       useGameSimulationStore.setState({

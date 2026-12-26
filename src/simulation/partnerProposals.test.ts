@@ -138,7 +138,7 @@ describe('partner proposals, the pure core', () => {
     expect(line).toBe(
       // Running on uses the failure's parts and still owes the service's part;
       // the repair takes the unit offline; the stamp misses the 95 minimum.
-      'You chose Run on for R.M. 101: £67 · 1 × bearings · 1 × belts · 1 × filters · 45 min offline · below 95. Service now would have cost: 1 × filters.'
+      'You chose Run on for R.M. 101: £67 · 1 × bearings · 1 × belts · 1 × filters · 45 min offline · below 95. Service now would have cost 1 × filters.'
     );
     const saved = { ...compared, comparison: { ...compared.comparison!, bestOptionId: 'service' } };
     expect(describeProposalRecord(saved, 'en')).toBe(line);

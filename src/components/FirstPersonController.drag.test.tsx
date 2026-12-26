@@ -82,8 +82,7 @@ it('can retry a promise-only rejection and walk without a native grant', async (
   const start = rig.camera.position.clone();
   fireEvent.keyDown(window, { code: 'KeyW' });
   step();
-  // A step's first tenth of a second, here and below: the walk gets going over a quarter (H2).
-  expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.03);
+  expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.1);
   fireEvent.blur(window);
   const stopped = rig.camera.position.clone();
   step();
@@ -168,7 +167,7 @@ it('cancels a held step, turn, jump and click when keyboard help takes focus', (
   fireEvent.keyUp(rig.canvas, { code: 'KeyW' });
   fireEvent.keyDown(rig.canvas, { code: 'KeyW' });
   step();
-  expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.03);
+  expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.1);
 });
 
 it('drops the throttle and forks as soon as keyboard help takes focus', () => {
@@ -254,7 +253,7 @@ it('turns in place with the arrows at seated height and suspends input during a 
     expect(request).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { code: 'KeyW' });
     step();
-    expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.03);
+    expect(rig.camera.position.distanceTo(start)).toBeGreaterThan(0.1);
   } finally {
     release();
   }

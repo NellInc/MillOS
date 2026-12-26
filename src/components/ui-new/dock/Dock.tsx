@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Camera,
-  Clapperboard,
   Factory,
   Brain,
   Activity,
@@ -18,12 +16,10 @@ import {
   Trophy,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { audioManager } from '../../../utils/audioManager';
 import { useUIStore } from '../../../stores/uiStore';
 import { LINE_RESTART_ALERT_ID, useGameSimulationStore } from '../../../stores/gameSimulationStore';
 import { useSafetyStore } from '../../../stores/safetyStore';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
-import { questionsForPlayer } from '../../../systems/playRhythm';
 import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import { useChronicleStore } from '../../../stores/chronicleStore';
 import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
@@ -33,10 +29,6 @@ import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
 import { formatFixed, translate, useT } from '../../../i18n';
 import { dockMessages } from './Dock.messages';
-import { settingsPanelMessages } from '../panels/SettingsPanel.messages';
-import { pictureMessages } from '../picture.messages';
-import { startMillTour } from '../startMillTour';
-import { takePicture } from '../../../utils/takePicture';
 
 export type DockMode =
   | 'overview'
@@ -62,9 +54,6 @@ export const Dock: React.FC<DockProps> = ({
   sidebarVisible = false,
 }) => {
   const t = useT(dockMessages);
-  const tSettings = useT(settingsPanelMessages);
-  const tPicture = useT(pictureMessages);
-  const reducedMotion = useReducedMotion();
   const fpsMode = useUIStore((state) => state.fpsMode);
   const toggleFpsMode = useUIStore((state) => state.toggleFpsMode);
   const setShowAchievements = useUIStore((state) => state.setShowAchievements);
@@ -75,10 +64,9 @@ export const Dock: React.FC<DockProps> = ({
   const emergencyActive = useGameSimulationStore(
     (state) => state.emergencyActive || state.emergencyDrillMode
   );
-  // The questions the HUD names one at a time (HudQuestion), counted on the
-  // button that opens them: the partner's own, or Overview on a phone, whose
-  // sheet leads with the cards. Working if the badge is there with More closed.
-  const questionCount = usePartnerProposalStore((state) => questionsForPlayer(state).length);
+  const openProposalCount = usePartnerProposalStore(
+    (state) => state.proposals.filter((proposal) => proposal.status === 'open').length
+  );
   const newDatalinksCount = useKnowledgeStore((state) =>
     onDatalinksOpen ? state.newEntries.size : 0
   );
@@ -102,11 +90,10 @@ export const Dock: React.FC<DockProps> = ({
   const chronicleCount = chronicleBaseCount + chronicleOwnedOpenCount;
   const safetyCount = (lineRestartPending ? 1 : 0) + (forkliftStop || emergencyActive ? 1 : 0);
   const { isMobile, isCompactLayout } = useMobileDetection();
-  const moreBadgeCount = newDatalinksCount + (isCompactLayout ? chronicleCount : 0);
+  const moreBadgeCount =
+    openProposalCount + newDatalinksCount + (isCompactLayout ? chronicleCount : 0);
   const describeAwaiting = (count: number) =>
     count > 0 ? t('awaitingItems', { count: formatFixed(count, 0), n: count }) : undefined;
-  const describeQuestions = (count: number) =>
-    count > 0 ? t('openQuestions', { count: formatFixed(count, 0), n: count }) : undefined;
   const describeNewEntries = (count: number) =>
     count > 0 ? t('newEntriesCount', { count: formatFixed(count, 0), n: count }) : undefined;
   const openMobilePanel = useMobileControlStore((state) => state.openMobilePanel);
@@ -268,19 +255,14 @@ export const Dock: React.FC<DockProps> = ({
     }
   }, [isFullscreen]);
 
-  // A workspace that lives in the More menu lights its trigger: SCADA on a
-  // desktop; the partner, the Chronicle and Autonomy on a phone.
+  // AI Partner lives only in the More menu, so its trigger carries the highlight.
   const moreActive =
     fpsMode ||
-    (isCompactLayout
-      ? shownMode === 'ai' || shownMode === 'chronicle' || shownMode === 'management'
-      : shownMode === 'scada');
+    shownMode === 'ai' ||
+    (isCompactLayout && (shownMode === 'chronicle' || shownMode === 'management'));
 
   // On mobile, clicking a dock item opens the mobile panel instead of sidebar
   const handleModeChange = (mode: DockMode, trigger?: HTMLElement) => {
-    if (mode === 'overview' || mode === 'production') audioManager.playClick?.();
-    else if (!isCompactLayout && activeMode === mode) audioManager.playPanelClose?.();
-    else audioManager.playPanelOpen?.();
     if (isCompactLayout) {
       openMobilePanel(mode);
     } else {
@@ -305,11 +287,7 @@ export const Dock: React.FC<DockProps> = ({
     <nav
       id="navigation-dock"
       data-dock-layout={isCompactLayout ? 'compact' : 'wide'}
-      // The open menu reaches up into a waiting Chronicle decision, which is
-      // z-50 too and drawn later: on a phone it covered the upper half.
-      className={`millos-glass fixed bottom-6 left-1/2 -translate-x-1/2 rounded-2xl flex items-center pointer-events-auto ${
-        moreOpen ? 'z-[51]' : 'z-50'
-      } ${
+      className={`millos-glass fixed bottom-6 left-1/2 -translate-x-1/2 rounded-2xl flex items-center z-50 pointer-events-auto ${
         isCompactLayout
           ? 'p-1 gap-0.5 max-w-[calc(100vw-1rem)]'
           : iconsOnly
@@ -321,9 +299,9 @@ export const Dock: React.FC<DockProps> = ({
       style={
         isCompactLayout
           ? {
-              // No side margins: beside a notch they moved it off the middle,
-              // which is far from either edge.
               paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
+              marginLeft: 'env(safe-area-inset-left)',
+              marginRight: 'env(safe-area-inset-right)',
             }
           : sidebarVisible
             ? {
@@ -340,8 +318,6 @@ export const Dock: React.FC<DockProps> = ({
         isActive={shownMode === 'overview'}
         onClick={(trigger) => handleModeChange('overview', trigger)}
         isMobile={iconsOnly}
-        badgeCount={isCompactLayout ? questionCount : 0}
-        badgeDescription={describeQuestions(questionCount)}
       />
       {/* Overview and Production opened one panel and differed only in the
           camera (report 09 F7), so Overview is the one entry. 'production'
@@ -379,29 +355,14 @@ export const Dock: React.FC<DockProps> = ({
         badgeTone="amber"
         badgeDescription={describeAwaiting(safetyCount)}
       />
-      {/* The partner is what the game is played with, so on a desktop it has
-          the slot and SCADA is in More (key O, and every link that names it). */}
-      {isCompactLayout ? (
-        <DockItem
-          mode="scada"
-          icon={<Activity size={26} aria-hidden="true" />}
-          label={t('itemScada')}
-          isActive={shownMode === 'scada'}
-          onClick={(trigger) => handleModeChange('scada', trigger)}
-          isMobile={iconsOnly}
-        />
-      ) : (
-        <DockItem
-          mode="ai"
-          icon={<Brain size={24} aria-hidden="true" />}
-          label={t('menuAiPartner')}
-          isActive={shownMode === 'ai'}
-          onClick={(trigger) => handleModeChange('ai', trigger)}
-          isMobile={iconsOnly}
-          badgeCount={questionCount}
-          badgeDescription={describeQuestions(questionCount)}
-        />
-      )}
+      <DockItem
+        mode="scada"
+        icon={<Activity size={26} aria-hidden="true" />}
+        label={t('itemScada')}
+        isActive={shownMode === 'scada'}
+        onClick={(trigger) => handleModeChange('scada', trigger)}
+        isMobile={iconsOnly}
+      />
       <DockItem
         mode="settings"
         icon={<Settings size={24} aria-hidden="true" />}
@@ -411,12 +372,7 @@ export const Dock: React.FC<DockProps> = ({
         isMobile={iconsOnly}
       />
 
-      {/* Compact: the menu is centred on the dock, not on its last button. At
-          150% interface text it ran off the left edge of a phone held upright. */}
-      <div
-        className={`shrink-0 border-l border-white/10 pl-1 ${isCompactLayout ? '' : 'relative'}`}
-        ref={moreMenuRef}
-      >
+      <div className="relative shrink-0 border-l border-white/10 pl-1" ref={moreMenuRef}>
         <button
           ref={moreMenuTriggerRef}
           type="button"
@@ -434,7 +390,7 @@ export const Dock: React.FC<DockProps> = ({
             <span
               aria-hidden="true"
               data-dock-badge="more"
-              className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-400 px-1 text-[0.6875rem] font-bold tabular-nums text-slate-950 ring-2 ring-[#071722]"
+              className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-400 px-1 text-[10px] font-bold tabular-nums text-slate-950 ring-2 ring-[#071722]"
             >
               {moreBadgeCount > 9 ? '9+' : formatFixed(moreBadgeCount, 0)}
             </span>
@@ -446,48 +402,32 @@ export const Dock: React.FC<DockProps> = ({
             aria-label={t('moreLabel')}
             // Capped and scrolling: on a landscape phone the menu was taller
             // than the room above the dock and its first item ran off the top.
-            className={`absolute bottom-full mb-2 max-h-[calc(100dvh-6rem)] w-60 overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-slate-950/98 p-1.5 shadow-2xl ${
-              isCompactLayout ? 'left-1/2 max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'right-0'
-            }`}
+            className="absolute bottom-full right-0 mb-2 max-h-[calc(100dvh-6rem)] w-60 overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-slate-950/98 p-1.5 shadow-2xl"
           >
-            {isCompactLayout ? (
-              <button
-                role="menuitem"
-                type="button"
-                data-dock-mode="ai"
-                aria-current={shownMode === 'ai' ? 'page' : undefined}
-                aria-description={describeQuestions(questionCount)}
-                onClick={() => handleMoreModeChange('ai')}
-                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-              >
-                <Brain size={18} aria-hidden="true" />
-                {t('menuAiPartner')}
-                {questionCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    data-dock-badge="ai"
-                    className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[0.6875rem] font-bold tabular-nums text-cyan-200"
-                  >
-                    {questionCount > 9 ? '9+' : formatFixed(questionCount, 0)}
-                  </span>
-                )}{' '}
-                <kbd className={`${questionCount > 0 ? '' : 'ml-auto '}text-xs text-slate-300`}>
-                  I
-                </kbd>
-              </button>
-            ) : (
-              <button
-                role="menuitem"
-                type="button"
-                data-dock-mode="scada"
-                aria-current={shownMode === 'scada' ? 'page' : undefined}
-                onClick={() => handleMoreModeChange('scada')}
-                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-              >
-                <Activity size={18} aria-hidden="true" />
-                {t('itemScada')} <kbd className="ml-auto text-xs text-slate-300">O</kbd>
-              </button>
-            )}
+            <button
+              role="menuitem"
+              type="button"
+              data-dock-mode="ai"
+              aria-current={shownMode === 'ai' ? 'page' : undefined}
+              aria-description={describeAwaiting(openProposalCount)}
+              onClick={() => handleMoreModeChange('ai')}
+              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              <Brain size={18} aria-hidden="true" />
+              {t('menuAiPartner')}
+              {openProposalCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  data-dock-badge="ai"
+                  className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[11px] font-bold tabular-nums text-cyan-200"
+                >
+                  {openProposalCount > 9 ? '9+' : formatFixed(openProposalCount, 0)}
+                </span>
+              )}
+              <kbd className={`${openProposalCount > 0 ? '' : 'ml-auto '}text-xs text-slate-300`}>
+                I
+              </kbd>
+            </button>
             {isCompactLayout && (
               <>
                 <button
@@ -515,7 +455,7 @@ export const Dock: React.FC<DockProps> = ({
                     <span
                       aria-hidden="true"
                       data-dock-badge="chronicle"
-                      className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[0.6875rem] font-bold tabular-nums text-cyan-200"
+                      className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[11px] font-bold tabular-nums text-cyan-200"
                     >
                       {chronicleCount > 9 ? '9+' : formatFixed(chronicleCount, 0)}
                     </span>
@@ -556,7 +496,7 @@ export const Dock: React.FC<DockProps> = ({
                   <span
                     aria-hidden="true"
                     data-dock-badge="datalinks"
-                    className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[0.6875rem] font-bold tabular-nums text-cyan-200"
+                    className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/25 px-1.5 text-[11px] font-bold tabular-nums text-cyan-200"
                   >
                     {newDatalinksCount > 9 ? '9+' : formatFixed(newDatalinksCount, 0)}
                   </span>
@@ -578,36 +518,6 @@ export const Dock: React.FC<DockProps> = ({
               <Route size={18} aria-hidden="true" />
               {t('menuLogistics')}
             </button>
-            {/* On foot the tour cannot start; the item says so as Settings
-                does, and stays in the arrow keys' round. */}
-            <button
-              role="menuitem"
-              type="button"
-              aria-disabled={fpsMode}
-              onClick={() => {
-                if (fpsMode) return;
-                moreMenuTriggerRef.current?.focus();
-                startMillTour(reducedMotion);
-                setMoreOpen(false);
-              }}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 aria-disabled:cursor-not-allowed aria-disabled:opacity-75"
-            >
-              <Clapperboard size={18} className="shrink-0" aria-hidden="true" />
-              {tSettings(fpsMode ? 'tourWalking' : 'startMillTour')}
-            </button>
-            <button
-              role="menuitem"
-              type="button"
-              onClick={() => {
-                moreMenuTriggerRef.current?.focus();
-                void takePicture();
-                setMoreOpen(false);
-              }}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-            >
-              <Camera size={18} className="shrink-0" aria-hidden="true" />
-              {tPicture('save')} <kbd className="ml-auto text-xs text-slate-300">9</kbd>
-            </button>
             <button
               role="menuitemcheckbox"
               type="button"
@@ -619,8 +529,9 @@ export const Dock: React.FC<DockProps> = ({
               }}
               className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-slate-200 transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
-              <Eye size={18} className="shrink-0" aria-hidden="true" />
-              {t('menuFirstPerson')} <kbd className="ml-auto text-xs text-slate-300">V</kbd>
+              <Eye size={18} aria-hidden="true" />
+              {t('menuFirstPerson')}
+              <kbd className="ml-auto text-xs text-slate-300">V</kbd>
             </button>
           </div>
         )}
@@ -745,7 +656,7 @@ const DockItem: React.FC<{
         <span
           aria-hidden="true"
           data-dock-badge={mode}
-          className={`absolute flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.6875rem] font-bold tabular-nums ring-2 ring-[#071722] ${badgeClasses} ${
+          className={`absolute flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ring-[#071722] ${badgeClasses} ${
             isMobile ? 'right-1 top-1' : 'right-2 top-2'
           }`}
         >
@@ -755,7 +666,7 @@ const DockItem: React.FC<{
       {!isMobile && (
         <span
           data-dock-label=""
-          className={`text-[0.75rem] leading-4 whitespace-nowrap tracking-[-0.01em] ${
+          className={`text-[12px] leading-4 whitespace-nowrap tracking-[-0.01em] ${
             isActive ? 'font-semibold text-cyan-100' : 'font-medium'
           }`}
         >

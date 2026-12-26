@@ -26,7 +26,7 @@ export function ConveyorStockTooltip() {
   return (
     <div className="pointer-events-none min-w-[160px] millos-glass millos-glass-thick rounded-lg px-3 py-2">
       <div className="text-xs font-mono font-bold text-white">{t('releasedStock')}</div>
-      <div className="mt-1 text-[0.6875rem] text-slate-400">
+      <div className="mt-1 text-[10px] text-slate-400">
         <div className="flex justify-between gap-3">
           <span>{t('flour')}</span>
           <span className="text-white">{formatFixed(stock.flour, 1)} kg</span>

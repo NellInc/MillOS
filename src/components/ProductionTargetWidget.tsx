@@ -19,7 +19,6 @@ import { useProductionStore } from '../stores/productionStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import { openProgramme } from '../stores/programmeCommitment';
-import { useProgrammePace } from './programmePace';
 import {
   Target,
   Clock,
@@ -60,7 +59,6 @@ export const ProductionTargetWidget: React.FC = () => {
   const programme = useOperationsCampaignStore(useShallow((state) => openProgramme(state.orders)));
   const elapsedMinutes = useOperationsCampaignStore((state) => state.elapsedMinutes);
   const hasProgramme = programme !== null;
-  const { pace, expected } = useProgrammePace(programme);
   const onContract = useOperationsCampaignStore((s) => !!s.shiftMetrics.book?.active);
   const gameSpeed = useGameSimulationStore((state) => state.gameSpeed);
   // The order feed admits no grain once every open commitment's remainder is
@@ -97,15 +95,13 @@ export const ProductionTargetWidget: React.FC = () => {
 
     // A line idle on a packed order book is waiting for a truck, not behind.
     const awaitingDispatch = orderBookPacked && currentThroughputBags <= 0;
-    // An order late, or forecast to be, says so whether or not the clock runs.
-    const status: 'paused' | 'awaitingDispatch' | 'behind' | 'atRisk' | 'onTrack' =
-      pace !== 'onTrack'
-        ? pace
-        : paused
-          ? 'paused'
-          : awaitingDispatch
-            ? 'awaitingDispatch'
-            : 'onTrack';
+    const status: 'paused' | 'awaitingDispatch' | 'behind' | 'onTrack' = programme.late
+      ? 'behind'
+      : paused
+        ? 'paused'
+        : awaitingDispatch
+          ? 'awaitingDispatch'
+          : 'onTrack';
 
     return {
       shippedT: programme.shippedT,
@@ -117,7 +113,7 @@ export const ProductionTargetWidget: React.FC = () => {
         : 0,
       status,
     };
-  }, [programme, pace, metrics.throughput, elapsedMinutes, gameSpeed, orderBookPacked]);
+  }, [programme, metrics.throughput, elapsedMinutes, gameSpeed, orderBookPacked]);
 
   // This background tracker stays below z-40 narration and playback.
   // Working if an overlapping reflection can be read and dismissed on mobile.
@@ -217,7 +213,6 @@ export const ProductionTargetWidget: React.FC = () => {
         aria-label={t('showTracker')}
         // Short screens (a landscape phone): 30dvh up put it on the walk
         // D-pad (bottom-24 left-4); the corner below is clear of it and the dock.
-        data-target-tracker="launcher"
         className="fixed bottom-[min(11rem,30dvh)] [@media(max-height:480px)]:bottom-4 left-4 z-30 flex min-h-11 items-center gap-2 millos-glass rounded-lg px-3 py-2 text-slate-200 transition-colors motion-reduce:transition-none hover:bg-slate-800 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         <Target className="w-4 h-4 text-green-400" aria-hidden="true" />
@@ -251,12 +246,6 @@ export const ProductionTargetWidget: React.FC = () => {
       text: 'text-green-400',
       bar: 'bg-green-500',
     },
-    atRisk: {
-      bg: 'bg-amber-500/20',
-      border: 'border-amber-400/50',
-      text: 'text-amber-300',
-      bar: 'bg-amber-400',
-    },
     behind: {
       bg: 'bg-red-500/20',
       border: 'border-red-500/50',
@@ -270,7 +259,7 @@ export const ProductionTargetWidget: React.FC = () => {
   const TrendIcon =
     targetData.status === 'onTrack'
       ? TrendingUp
-      : targetData.status === 'behind' || targetData.status === 'atRisk'
+      : targetData.status === 'behind'
         ? TrendingDown
         : targetData.status === 'awaitingDispatch'
           ? Truck
@@ -292,23 +281,20 @@ export const ProductionTargetWidget: React.FC = () => {
         dragMomentum={false}
         dragElastic={0.1}
         dragConstraints={dragConstraints}
-        data-target-tracker="card"
         className={`fixed bottom-[min(11rem,30dvh)] left-4 max-h-[calc(100dvh-min(11rem,30dvh)-9rem)] overflow-y-auto overscroll-contain w-72 max-w-[calc(100vw-2rem)] sm:max-w-[calc(50vw-2rem)] millos-glass millos-glass-thick millos-glass-scroll ${colors.border} rounded-lg p-4 z-30`}
       >
         {/* Header - Drag Handle */}
         <div
           data-drag-handle=""
           onPointerDown={(event) => dragControls.start(event)}
-          className="flex items-start justify-between gap-2 mb-3 cursor-move select-none touch-none"
+          className="flex flex-wrap items-center justify-between gap-2 mb-3 cursor-move select-none touch-none"
         >
-          {/* Working if the time due drops under a long title while the close
-              button keeps the card's corner, at every text size. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="flex items-center gap-2">
-              <Target className={`w-5 h-5 shrink-0 ${colors.text}`} aria-hidden="true" />
-              <span className="text-white font-semibold text-sm">{t('title')}</span>
-              <GripVertical className="w-3 h-3 shrink-0 text-slate-400" aria-hidden="true" />
-            </div>
+          <div className="flex items-center gap-2">
+            <Target className={`w-5 h-5 ${colors.text}`} aria-hidden="true" />
+            <span className="text-white font-semibold text-sm">{t('title')}</span>
+            <GripVertical className="w-3 h-3 text-slate-400" aria-hidden="true" />
+          </div>
+          <div className="flex items-center gap-2">
             {targetData.hoursToDue !== null && (
               <div className="flex items-center gap-1">
                 <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
@@ -324,20 +310,20 @@ export const ProductionTargetWidget: React.FC = () => {
                 </span>
               </div>
             )}
+            <button
+              ref={closeCallbackRef}
+              type="button"
+              onClick={() => {
+                focusReplacement.current = true;
+                setShowProductionTarget(false);
+              }}
+              onPointerDownCapture={(e) => e.stopPropagation()}
+              aria-label={t('closeTracker')}
+              className="-m-2.5 -mr-3.5 p-3.5 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            ref={closeCallbackRef}
-            type="button"
-            onClick={() => {
-              focusReplacement.current = true;
-              setShowProductionTarget(false);
-            }}
-            onPointerDownCapture={(e) => e.stopPropagation()}
-            aria-label={t('closeTracker')}
-            className="shrink-0 -m-2.5 -mr-3.5 p-3.5 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
         </div>
 
         {/* Progress bar */}
@@ -392,12 +378,9 @@ export const ProductionTargetWidget: React.FC = () => {
                 ? t('statusAwaitingDispatch')
                 : targetData.status === 'onTrack'
                   ? t('statusOnTrack')
-                  : targetData.status === 'atRisk'
-                    ? t('statusAtRisk')
-                    : t('statusBehind')}
+                  : t('statusBehind')}
           </span>
         </div>
-        {expected && <p className={`mt-2 text-center text-xs ${colors.text}`}>{expected}</p>}
       </motion.div>
     </AnimatePresence>
   );

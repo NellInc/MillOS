@@ -2,30 +2,19 @@ import React, { useMemo } from 'react';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { GeneratedBody } from '../models/GeneratedModel';
-import { CastleLowSun } from './CastleLowSun';
 import { CastleSteps } from './CastleSteps';
 import {
   CASTLE_ROCK_OUTLINE,
   CASTLE_ROCK_SINK,
   CASTLE_COURT_HEIGHT,
 } from '../../constants/castleAccess';
-import { carryGarden, gardenOf, GardenPlot as PlotGeometry } from '../garden/gardenPlot';
-import { SPECIES } from '../garden/plantMarks';
-import { NearDetail } from '../infrastructure/NearDetail';
-import { PlantedBeds } from '../garden/PlantedBeds';
+import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { sampleSceneryGroundHeight } from '../environment/foothillGround';
 import { getTerrainGridSegments } from '../terrain/terrainTypes';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { EXTERIOR_LAMP_LENS_MATERIAL, ExteriorLampPool } from '../exterior/ExteriorLighting';
 import { SceneText } from '../shared/SceneText';
-import { artOn } from '../../runtime/artSwitches';
-import { CASTLE_PENNANTS } from './clothFlag';
-import { ClothFlags } from './ClothFlags';
-import { CASTLE_CLOTH_MATERIAL, takeCloth } from './castleCloth';
-import { addBelvedere } from './castleBelvedere';
-import { addCourtyard, addPortcullis, arcadeLenses, COURT_POOLS } from './castleCourtyard';
-import { CastleFountainWater, TelescopeView } from './CastleCourt';
 export { CASTLE_ROCK_SINK } from '../../constants/castleAccess';
 
 interface FairytaleCastleProps {
@@ -349,7 +338,7 @@ export const CASTLE_APPROACH_BEDS = [
  * the existing merged draw, grounded bed and original5200-triangle cap.
  */
 export function addCastleApproachBloom(
-  b: Pick<PlotGeometry, 'add'>,
+  b: PlotGeometry,
   x: number,
   y: number,
   z: number,
@@ -444,33 +433,6 @@ export function createCastleSetting(
           .translate(px + (i % 2 ? 0.14 : -0.14), gy + 0.47, pz + (i % 2 ? -0.06 : 0.06)),
         i % 2 ? '#45654d' : '#65815c'
       );
-      if (b.planted) {
-        // Lavender in threes, and low flowers along both kerbs.
-        for (const [dx, tall] of [
-          [-0.16, 0.42],
-          [0.02, 0.5],
-          [0.2, 0.4],
-        ])
-          b.spike([px + dx, gy + 0.68, pz + dx * 0.4], tall, i % 2 ? '#8c76b8' : '#a99bd0', [
-            dx,
-            1,
-            0.1,
-          ]);
-        for (const side of [-1, 1]) {
-          const kerbZ = z + side * 0.58,
-            y = ground(px, kerbZ);
-          b.leaves([px, y + 0.17, kerbZ], [0.3, 0.17, 0.2], '#5f7a4c', SPECIES.herb);
-          for (const dx of [-0.17, 0.1])
-            b.bloom(
-              [px + dx, y + 0.34, kerbZ + side * 0.08],
-              0.065,
-              side < 0 ? '#b5a4dc' : '#f0e8c8',
-              [dx, 1, side * 0.5]
-            );
-        }
-        continue;
-      }
-      // ART E3: the rest of this loop goes when E3 is on for good.
       b.add(
         new THREE.ConeGeometry(0.052, 0.36, 4).translate(
           px + (i % 2 ? -0.16 : 0.16),
@@ -498,9 +460,6 @@ export function createCastleSetting(
   const merged = mergeGeometries([CASTLE_COURT_SETTING, approach]);
   approach.dispose();
   if (!merged) throw new Error('Castle setting must retain matching vertex-colour attributes');
-  carryGarden(merged, approach);
-  const court = gardenOf(CASTLE_COURT_SETTING);
-  if (court) merged.userData.garden = Float32Array.of(...court, ...(gardenOf(merged) ?? []));
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
   return merged;
@@ -776,96 +735,6 @@ const NORTH_ELEVATION_LANTERNS = [
   [14.15, 6.25, -12.8],
 ] as const;
 
-/** ART F5: read once, as the layout is. Its old shapes below go when F5 is on for good. */
-const COURT = artOn('F5');
-/** ART F12: hung banners end in a cut tail; the square tabs of the old ones go when F12 is on for good. */
-const CUT_TAILS = artOn('F12');
-/**
- * A hung banner's cloth in one piece with its swallow tail, and the gilt down its sides and along
- * the slant of the cut. `at` is the middle of its width on the wall, `plane` the cloth's middle and
- * `gilt` that of the trim; along x, or along z on a wall that faces x.
- */
-function swallowTail(
-  b: PlotGeometry,
-  {
-    alongX,
-    at,
-    plane,
-    gilt,
-    top,
-    notch,
-    foot,
-    half,
-    blue,
-    gold,
-  }: {
-    alongX: boolean;
-    at: number;
-    plane: number;
-    gilt: number;
-    top: number;
-    notch: number;
-    foot: number;
-    half: number;
-    blue: string;
-    gold: string;
-  }
-) {
-  const cut = (points: readonly (readonly [number, number])[], thick: number, where: number) => {
-    const shape = new THREE.Shape(points.map(([u, y]) => new THREE.Vector2(u, y)));
-    const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
-    g.translate(0, 0, -thick / 2);
-    return alongX ? g.translate(at, 0, where) : g.rotateY(Math.PI / 2).translate(where, 0, at);
-  };
-  b.add(
-    cut(
-      [
-        [-half, top],
-        [-half, foot],
-        [0, notch],
-        [half, foot],
-        [half, top],
-      ],
-      0.042,
-      plane
-    ),
-    blue
-  );
-  const [w, up] = [0.068, 0.075];
-  for (const s of [-1, 1]) {
-    // One strip down the side, one from its foot up to the notch.
-    b.add(
-      cut(
-        [
-          [s * (half + 0.004), top],
-          [s * (half + 0.004), foot - 0.012],
-          [s * (half - w), foot + ((notch - foot) * w) / half - 0.012],
-          [s * (half - w), top],
-        ],
-        0.056,
-        gilt
-      ),
-      gold
-    );
-    b.add(
-      cut(
-        [
-          [s * (half - w), foot + ((notch - foot) * w) / half - 0.012],
-          [0, notch - 0.012],
-          [0, notch + up],
-          [s * (half - w), foot + ((notch - foot) * w) / half + up],
-        ],
-        0.056,
-        gilt
-      ),
-      gold
-    );
-  }
-}
-/** ART F12: the banners' and shields' own mesh; null while they are part of the stone's. */
-let castleClothGeometry: THREE.BufferGeometry | null = null;
-let castleCourtDetail: THREE.BufferGeometry | null = null;
-
 const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
   const b = new PlotGeometry();
   const corbelLight = '#dde3e6';
@@ -925,29 +794,14 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
       );
     }
     // Cobalt banner field + gold trim stripes + swallowtail lower tabs + central gold lozenge
+    b.box([1.06, 2.08, 0.045], [bx, 7.0, gz + 0.1], shieldBlue);
     b.box([1.12, 0.1, 0.055], [bx, 8.02, gz + 0.105], shieldGold);
-    if (CUT_TAILS)
-      swallowTail(b, {
-        alongX: true,
-        at: bx,
-        plane: gz + 0.1,
-        gilt: gz + 0.105,
-        top: 8.04,
-        notch: 5.98,
-        foot: 5.42,
-        half: 0.53,
-        blue: shieldBlue,
-        gold: shieldGold,
-      });
-    else {
-      b.box([1.06, 2.08, 0.045], [bx, 7.0, gz + 0.1], shieldBlue);
-      for (const sx of [-0.5, 0.5] as const) {
-        b.box([0.07, 2.08, 0.055], [bx + sx, 7.0, gz + 0.105], shieldGold);
-      }
-      for (const sx of [-0.31, 0.31] as const) {
-        b.box([0.44, 0.44, 0.045], [bx + sx, 5.74, gz + 0.1], shieldBlue);
-        b.box([0.46, 0.075, 0.055], [bx + sx, 5.53, gz + 0.105], shieldGold);
-      }
+    for (const sx of [-0.5, 0.5] as const) {
+      b.box([0.07, 2.08, 0.055], [bx + sx, 7.0, gz + 0.105], shieldGold);
+    }
+    for (const sx of [-0.31, 0.31] as const) {
+      b.box([0.44, 0.44, 0.045], [bx + sx, 5.74, gz + 0.1], shieldBlue);
+      b.box([0.46, 0.075, 0.055], [bx + sx, 5.53, gz + 0.105], shieldGold);
     }
     b.add(
       new THREE.BoxGeometry(0.46, 0.46, 0.06).rotateZ(Math.PI / 4).translate(bx, 7.04, gz + 0.115),
@@ -989,8 +843,6 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
     b.add(new THREE.CylinderGeometry(0.05, 0.08, 1.05, 8).translate(tx, 17.65, tz), shieldGold);
     b.add(new THREE.SphereGeometry(0.16, 10, 8).translate(tx, 17.32, tz), shieldGold);
     b.add(new THREE.SphereGeometry(0.11, 10, 8).translate(tx, 18.2, tz), shieldGold);
-    // ART E6: the three go when E6 is on for good; the cloth is <ClothFlags spec={CASTLE_PENNANTS} />.
-    if (artOn('E6')) continue;
     b.box([0.74, 0.28, 0.04], [tx + 0.38, 17.88, tz], shieldBlue);
     b.box([0.76, 0.06, 0.05], [tx + 0.38, 18.02, tz], shieldGold);
     b.box([0.76, 0.06, 0.05], [tx + 0.38, 17.74, tz], shieldGold);
@@ -1031,10 +883,8 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
   }
 
   // Raised wrought-iron portcullis header tucked cleanly inside the arch crown (y >= 7.25)
-  // ART F5: this bar and its nine spikes, the outer ones clear of the arch, go when F5 is on for good.
-  if (COURT) addPortcullis(b);
-  else b.box([2.5, 0.1, 0.1], [gx, 7.62, gz - 0.18], iron);
-  for (let i = COURT ? 5 : -4; i <= 4; i += 1) {
+  b.box([2.5, 0.1, 0.1], [gx, 7.62, gz - 0.18], iron);
+  for (let i = -4; i <= 4; i += 1) {
     const px = gx + i * 0.28;
     b.box([0.055, 0.62, 0.055], [px, 7.56, gz - 0.18], iron);
     b.add(
@@ -1396,10 +1246,9 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
 
   // 11. Twin Carved Oak & Wrought-Iron Courtyard Wall Benches flanking the Archway (`x = 4.08, 10.32`,
   // seated flush on `y = 3.20` terrace paving inside `z <= 15.925` and below `y = 4.01` stringcourse)
-  // ART F5: the left one is a seat for two, so that it stands clear of the ramp's landing.
-  for (const [bx, end] of [COURT ? [4.4, 0.33] : [4.08, 0.54], [10.32, 0.54]]) {
+  for (const bx of [4.08, 10.32] as const) {
     const bz = 15.7;
-    for (const side of [-end, end]) {
+    for (const side of [-0.54, 0.54] as const) {
       b.box([0.055, 0.48, 0.055], [bx + side, cy + 0.24, bz - 0.14], iron);
       b.box([0.055, 0.48, 0.055], [bx + side, cy + 0.24, bz + 0.14], iron);
       b.box([0.05, 0.045, 0.3], [bx + side, cy + 0.16, bz], iron);
@@ -1407,9 +1256,9 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
       b.box([0.05, 0.32, 0.05], [bx + side, cy + 0.62, bz - 0.16], iron);
       b.box([0.045, 0.2, 0.045], [bx + side, cy + 0.56, bz + 0.14], iron);
     }
-    b.box([end * 2 + 0.2, 0.055, 0.14], [bx, cy + 0.495, bz - 0.085], oak);
-    b.box([end * 2 + 0.2, 0.055, 0.14], [bx, cy + 0.495, bz + 0.085], oak);
-    b.box([end * 2 + 0.2, 0.16, 0.045], [bx, cy + 0.7, bz - 0.12], oakDark);
+    b.box([1.28, 0.055, 0.14], [bx, cy + 0.495, bz - 0.085], oak);
+    b.box([1.28, 0.055, 0.14], [bx, cy + 0.495, bz + 0.085], oak);
+    b.box([1.28, 0.16, 0.045], [bx, cy + 0.7, bz - 0.12], oakDark);
   }
 
   // 12. Gatehouse Archway Stepped Jamb Base Plinths, Springline Impost Capitals & Projecting Keystone Console
@@ -1572,29 +1421,14 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
         shieldGold
       );
     }
+    b.box([0.04, 1.94, 0.98], [wx + 0.1, 12.84, bz], shieldBlue);
     b.box([0.06, 0.095, 1.04], [wx + 0.105, 13.79, bz], shieldGold);
-    if (CUT_TAILS)
-      swallowTail(b, {
-        alongX: false,
-        at: bz,
-        plane: wx + 0.1,
-        gilt: wx + 0.105,
-        top: 13.81,
-        notch: 11.89,
-        foot: 11.36,
-        half: 0.49,
-        blue: shieldBlue,
-        gold: shieldGold,
-      });
-    else {
-      b.box([0.04, 1.94, 0.98], [wx + 0.1, 12.84, bz], shieldBlue);
-      for (const sz of [-0.465, 0.465] as const) {
-        b.box([0.056, 1.84, 0.068], [wx + 0.105, 12.82, bz + sz], shieldGold);
-      }
-      for (const sz of [-0.28, 0.28] as const) {
-        b.box([0.04, 0.42, 0.4], [wx + 0.1, 11.67, bz + sz], shieldBlue);
-        b.box([0.058, 0.072, 0.43], [wx + 0.105, 11.45, bz + sz], shieldGold);
-      }
+    for (const sz of [-0.465, 0.465] as const) {
+      b.box([0.056, 1.84, 0.068], [wx + 0.105, 12.82, bz + sz], shieldGold);
+    }
+    for (const sz of [-0.28, 0.28] as const) {
+      b.box([0.04, 0.42, 0.4], [wx + 0.1, 11.67, bz + sz], shieldBlue);
+      b.box([0.058, 0.072, 0.43], [wx + 0.105, 11.45, bz + sz], shieldGold);
     }
     b.add(
       new THREE.BoxGeometry(0.056, 0.44, 0.44).rotateX(Math.PI / 4).translate(wx + 0.12, 12.86, bz),
@@ -1965,31 +1799,16 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
         shieldGold
       );
     }
+    b.box([0.04, 1.94, clothW], [wx - 0.1, rodY - 1.02, bz], shieldBlue);
     b.box([0.06, 0.095, clothW + 0.06], [wx - 0.105, rodY - 0.07, bz], shieldGold);
-    if (CUT_TAILS)
-      swallowTail(b, {
-        alongX: false,
-        at: bz,
-        plane: wx - 0.1,
-        gilt: wx - 0.105,
-        top: rodY - 0.05,
-        notch: rodY - 1.97,
-        foot: rodY - 2.48,
-        half: halfCloth,
-        blue: shieldBlue,
-        gold: shieldGold,
-      });
-    else {
-      b.box([0.04, 1.94, clothW], [wx - 0.1, rodY - 1.02, bz], shieldBlue);
-      for (const s of [-1, 1] as const) {
-        b.box(
-          [0.056, 1.8, 0.064],
-          [wx - 0.105, rodY - 1.04, bz + s * (halfCloth - 0.025)],
-          shieldGold
-        );
-        b.box([0.04, 0.42, tabW], [wx - 0.1, rodY - 2.19, bz + s * tabOff], shieldBlue);
-        b.box([0.058, 0.072, tabW + 0.03], [wx - 0.105, rodY - 2.41, bz + s * tabOff], shieldGold);
-      }
+    for (const s of [-1, 1] as const) {
+      b.box(
+        [0.056, 1.8, 0.064],
+        [wx - 0.105, rodY - 1.04, bz + s * (halfCloth - 0.025)],
+        shieldGold
+      );
+      b.box([0.04, 0.42, tabW], [wx - 0.1, rodY - 2.19, bz + s * tabOff], shieldBlue);
+      b.box([0.058, 0.072, tabW + 0.03], [wx - 0.105, rodY - 2.41, bz + s * tabOff], shieldGold);
     }
     const loz = clothW >= 0.9 ? 0.42 : 0.36;
     b.add(
@@ -2184,8 +2003,6 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
   for (const nx of [5.43, 8.97] as const) {
     const nz = 16.54;
     const topY = 3.88;
-    // ART F5: the ways to the terrace and to the ramp go through here.
-    if (COURT) continue;
     b.box([0.27, 0.2, 0.24], [nx, topY - 0.04, nz], corbelDark);
     b.box([0.25, 0.06, 0.22], [nx, topY + 0.085, nz], corbelMid);
     b.box([0.22, 0.24, 0.2], [nx, topY + 0.21, nz], corbelLight);
@@ -2302,31 +2119,16 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
         shieldGold
       );
     }
+    b.box([0.04, 1.72, clothW], [wx + 0.11, rodY - 0.91, bz], shieldBlue);
     b.box([0.06, 0.09, clothW + 0.06], [wx + 0.116, rodY - 0.075, bz], shieldGold);
-    if (CUT_TAILS)
-      swallowTail(b, {
-        alongX: false,
-        at: bz,
-        plane: wx + 0.11,
-        gilt: wx + 0.115,
-        top: rodY - 0.05,
-        notch: rodY - 1.75,
-        foot: rodY - 2.22,
-        half: halfCloth,
-        blue: shieldBlue,
-        gold: shieldGold,
-      });
-    else {
-      b.box([0.04, 1.72, clothW], [wx + 0.11, rodY - 0.91, bz], shieldBlue);
-      for (const s of [-1, 1] as const) {
-        b.box(
-          [0.058, 1.6, 0.062],
-          [wx + 0.115, rodY - 0.92, bz + s * (halfCloth - 0.02)],
-          shieldGold
-        );
-        b.box([0.04, 0.38, tabW], [wx + 0.11, rodY - 1.95, bz + s * tabOff], shieldBlue);
-        b.box([0.058, 0.072, tabW + 0.032], [wx + 0.115, rodY - 2.15, bz + s * tabOff], shieldGold);
-      }
+    for (const s of [-1, 1] as const) {
+      b.box(
+        [0.058, 1.6, 0.062],
+        [wx + 0.115, rodY - 0.92, bz + s * (halfCloth - 0.02)],
+        shieldGold
+      );
+      b.box([0.04, 0.38, tabW], [wx + 0.11, rodY - 1.95, bz + s * tabOff], shieldBlue);
+      b.box([0.058, 0.072, tabW + 0.032], [wx + 0.115, rodY - 2.15, bz + s * tabOff], shieldGold);
     }
     b.add(
       new THREE.BoxGeometry(0.056, 0.38, 0.38)
@@ -2606,13 +2408,10 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
   // 5-sided lavender ConeGeometry spikes, and alpine roses flanking the inner courtyard walkway
   // (`[4.25, 3.20, -3.25]` and `[4.95, 3.20, -9.50]`, strictly west of the `x in [5.35, 9.05]` walking lane
   // and strictly clear of `CASTLE_WALLS` and `CASTLE_COURT_SETTING`)
-  // ART F5: the fountain and the clipped trees stand there now.
-  for (const [ux, uz] of COURT
-    ? []
-    : ([
-        [4.25, -3.25],
-        [4.95, -9.5],
-      ] as const)) {
+  for (const [ux, uz] of [
+    [4.25, -3.25],
+    [4.95, -9.5],
+  ] as const) {
     // Stepped carved limestone pedestal plinth, fluted shaft & projecting abacus cap
     b.box([0.76, 0.12, 0.76], [ux, cy + 0.06, uz], corbelDark);
     b.box([0.64, 0.08, 0.64], [ux, cy + 0.15, uz], corbelMid);
@@ -2867,31 +2666,12 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
         shieldGold
       );
     }
+    b.box([clothW, 1.88, 0.04], [bx, rodY - 0.99, wz - 0.11], shieldBlue);
     b.box([clothW + 0.06, 0.09, 0.06], [bx, rodY - 0.075, wz - 0.116], shieldGold);
-    if (CUT_TAILS)
-      swallowTail(b, {
-        alongX: true,
-        at: bx,
-        plane: wz - 0.11,
-        gilt: wz - 0.115,
-        top: rodY - 0.05,
-        notch: rodY - 1.91,
-        foot: rodY - 2.42,
-        half: halfCloth,
-        blue: shieldBlue,
-        gold: shieldGold,
-      });
-    else {
-      b.box([clothW, 1.88, 0.04], [bx, rodY - 0.99, wz - 0.11], shieldBlue);
-      for (const s of [-1, 1] as const) {
-        b.box(
-          [0.06, 1.76, 0.058],
-          [bx + s * (halfCloth - 0.02), rodY - 1.0, wz - 0.115],
-          shieldGold
-        );
-        b.box([tabW, 0.42, 0.04], [bx + s * tabOff, rodY - 2.13, wz - 0.11], shieldBlue);
-        b.box([tabW + 0.032, 0.072, 0.058], [bx + s * tabOff, rodY - 2.35, wz - 0.115], shieldGold);
-      }
+    for (const s of [-1, 1] as const) {
+      b.box([0.06, 1.76, 0.058], [bx + s * (halfCloth - 0.02), rodY - 1.0, wz - 0.115], shieldGold);
+      b.box([tabW, 0.42, 0.04], [bx + s * tabOff, rodY - 2.13, wz - 0.11], shieldBlue);
+      b.box([tabW + 0.032, 0.072, 0.058], [bx + s * tabOff, rodY - 2.35, wz - 0.115], shieldGold);
     }
     b.add(
       new THREE.BoxGeometry(0.36, 0.36, 0.056)
@@ -2947,8 +2727,6 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
     [4.95, -14.95],
     [9.65, -14.95],
   ] as const) {
-    // ART F5: the hedge behind the arcade's door stands there.
-    if (COURT && ux < 5) continue;
     b.box([0.76, 0.12, 0.76], [ux, cy + 0.06, uz], corbelDark);
     b.box([0.64, 0.08, 0.64], [ux, cy + 0.15, uz], corbelMid);
     b.add(
@@ -3044,8 +2822,7 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
 
   // 22E.2. Slatted Oak & Forged-Iron Royal Viewpoint Bench (`[7.30, 3.20, -13.10]`, facing north `-Z` across the valley)
   {
-    // ART F5: moved out of the arcade's way through.
-    const bx = COURT ? 8.6 : 7.3;
+    const bx = 7.3;
     const bz = -13.1;
     const rake = Math.atan2(0.095, 0.52);
     for (const dx of [-0.96, 0, 0.96] as const) {
@@ -3209,13 +2986,6 @@ const CASTLE_HERITAGE_CRAFT_GEOMETRY = (() => {
     }
   }
 
-  if (COURT) {
-    addBelvedere(b);
-    const fine = new PlotGeometry();
-    addCourtyard(b, fine);
-    castleCourtDetail = fine.finish();
-  }
-  if (artOn('F12')) castleClothGeometry = takeCloth(b, shieldBlue, shieldGold);
   const finished = b.finish();
   finished.name = 'castle-heritage-craft';
   return finished;
@@ -3260,7 +3030,6 @@ const CASTLE_HERITAGE_LENS_GEOMETRY = (() => {
     );
     parts.push(lens.index ? lens.toNonIndexed() : lens);
   }
-  if (COURT) for (const lens of arcadeLenses()) parts.push(lens.index ? lens.toNonIndexed() : lens);
   const merged = mergeGeometries(parts);
   for (const part of parts) part.dispose();
   if (!merged) throw new Error('Castle heritage lens geometry must merge cleanly');
@@ -3455,7 +3224,6 @@ export const FairytaleCastle: React.FC<FairytaleCastleProps> = React.memo(
         dispose={null}
       />
       <GeneratedBody asset="castle" sink={CASTLE_ROCK_SINK} fallback={<PalaceFallback />} />
-      {artOn('endView') && <CastleLowSun />}
       <CastleSetting position={position} rotation={rotation} scale={scale} />
       <mesh
         name="castle-rainwater-hardware"
@@ -3474,27 +3242,7 @@ export const FairytaleCastle: React.FC<FairytaleCastleProps> = React.memo(
           receiveShadow
           dispose={null}
         />
-        {castleClothGeometry && (
-          <mesh
-            name="castle-banners-and-shields"
-            geometry={castleClothGeometry}
-            material={CASTLE_CLOTH_MATERIAL}
-            castShadow
-            receiveShadow
-            dispose={null}
-          />
-        )}
-        {castleCourtDetail && (
-          <NearDetail
-            name="castle-court-detail"
-            geometry={castleCourtDetail}
-            material={CASTLE_HERITAGE_CRAFT_MATERIAL}
-            within={70}
-          />
-        )}
-        {COURT && <CastleFountainWater />}
         <CastleHeritageBorders position={position} rotation={rotation} scale={scale} />
-        {artOn('E6') && <ClothFlags spec={CASTLE_PENNANTS} />}
         <mesh
           name="castle-heritage-lenses"
           geometry={CASTLE_HERITAGE_LENS_GEOMETRY}
@@ -3542,12 +3290,6 @@ export const FairytaleCastle: React.FC<FairytaleCastleProps> = React.memo(
         <group position={[14.15, CASTLE_COURT_HEIGHT + 0.03, -13.15]}>
           <ExteriorLampPool radius={1.45} />
         </group>
-        {COURT &&
-          COURT_POOLS.map(([x, z, radius]) => (
-            <group key={`court-pool-${z}`} position={[x, CASTLE_COURT_HEIGHT + 0.03, z]}>
-              <ExteriorLampPool radius={radius} />
-            </group>
-          ))}
         {(
           [
             [1.86, 'ROYAL COURTYARD'],
@@ -3574,8 +3316,6 @@ export const FairytaleCastle: React.FC<FairytaleCastleProps> = React.memo(
         ))}
       </group>
       <CastleSteps />
-      <PlantedBeds />
-      {COURT && <TelescopeView />}
     </group>
   )
 );

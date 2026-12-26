@@ -18,10 +18,7 @@
  * Working if the portals, platforms and terrain corridor agree to the
  * centimetre with the track that is drawn.
  */
-import { artOn } from '../runtime/artSwitches';
 import { STANDARD_GAME_SPEED } from '../simulation/pace';
-import { endFenceSolids } from './stationEndsLayout';
-import { HALL_DOOR, STATION_HALL_SOLIDS } from './stationHallLayout';
 
 export type XZ = readonly [number, number];
 
@@ -370,13 +367,6 @@ export const RAILWAY_TRAIN_LENGTH =
   RAILWAY_CONSIST.reduce((sum, vehicle) => sum + vehicle.length, 0) +
   RAILWAY_COUPLING_GAP * (RAILWAY_CONSIST.length - 1);
 
-/**
- * E8: a goods wagon behind the last coach of every second pair of trains. For
- * show only: nothing the plant makes or ships knows about it.
- */
-export const GOODS_WAGON = { length: 6.6, pivot: 1.52, wheel: 0.46 } as const;
-const GOODS_TRAIL = RAILWAY_COUPLING_GAP + GOODS_WAGON.length;
-
 /** Game hours in one real second at standard pace. */
 const HOURS_PER_SECOND = STANDARD_GAME_SPEED / 3600;
 
@@ -405,13 +395,7 @@ export interface RailwayTrainPose {
   direction: 1 | -1;
   /** `s` of the leading buffer beam. */
   headS: number;
-  /** E8: a goods wagon runs at the back. */
-  goods?: boolean;
 }
-
-/** From the leading buffers to the last, m. */
-export const railwayTrainLength = (pose: Pick<RailwayTrainPose, 'goods'>): number =>
-  RAILWAY_TRAIN_LENGTH + (pose.goods ? GOODS_TRAIL : 0);
 
 export const createRailwayTrainPose = (): RailwayTrainPose => ({
   phase: 'hidden',
@@ -443,11 +427,11 @@ export function sampleRailwayTrain(
   const direction = north ? -1 : 1;
   const half = RAILWAY_TRAIN_LENGTH / 2;
   const stopHead = STOP_CENTRE_S + direction * half;
-  if (artOn('E8wagon')) out.goods = ((visit % 4) + 4) % 4 > 1;
-  const length = railwayTrainLength(out);
   // Wholly behind the arrival cap, and wholly behind the departure cap.
   const startHead = north ? RAILWAY_LENGTH + hiddenMargin : -hiddenMargin;
-  const endHead = north ? -hiddenMargin - length : RAILWAY_LENGTH + hiddenMargin + length;
+  const endHead = north
+    ? -hiddenMargin - RAILWAY_TRAIN_LENGTH
+    : RAILWAY_LENGTH + hiddenMargin + RAILWAY_TRAIN_LENGTH;
   const standStart = -standHours / 2;
   const standEnd = standHours / 2;
   out.track = north ? 1 : 2;
@@ -470,7 +454,7 @@ export function sampleRailwayTrain(
     out.phase = 'hidden';
     out.headS = endHead;
   }
-  const tailS = out.headS - direction * length;
+  const tailS = out.headS - direction * RAILWAY_TRAIN_LENGTH;
   out.visible = Math.max(out.headS, tailS) > 0 && Math.min(out.headS, tailS) < RAILWAY_LENGTH;
   return out;
 }
@@ -509,18 +493,6 @@ export function placeRailwayConsist(pose: RailwayTrainPose, out: RailwayVehicleP
   }
 }
 
-/** E8: where the goods wagon stands behind the consist. */
-export function placeGoodsWagon(pose: RailwayTrainPose, out: RailwayVehiclePose): void {
-  const offset = trackOffset(pose.track);
-  const back = RAILWAY_TRAIN_LENGTH + RAILWAY_COUPLING_GAP + GOODS_WAGON.length / 2;
-  out.s = pose.headS - pose.direction * back;
-  sampleOffset(out.s + pose.direction * GOODS_WAGON.pivot, offset, _front);
-  sampleOffset(out.s - pose.direction * GOODS_WAGON.pivot, offset, _rear);
-  out.x = (_front.x + _rear.x) / 2;
-  out.z = (_front.z + _rear.z) / 2;
-  out.yaw = Math.atan2(_front.x - _rear.x, _front.z - _rear.z);
-}
-
 // ---------------------------------------------------------------------------
 // Walking
 // ---------------------------------------------------------------------------
@@ -551,10 +523,6 @@ export const STATION_GRADES = (() => {
     [p.maxZ + 12, (g + t) / 2, p.maxZ + l, g],
   ] as const;
 })();
-/** The floor of a ramp at `z`, or null where there is none. */
-export function stationGrade(z: number): number | null {
-  return gradeHeight(z);
-}
 function gradeHeight(z: number) {
   for (const [start, a, end, b] of STATION_GRADES)
     if (z >= start && z <= end) return a + ((b - a) * (z - start)) / (end - start);
@@ -583,10 +551,6 @@ export function railwayStationWalkingHeight(x: number, z: number): number | null
   if (!nearRailwayStation(x, z)) return null;
   const step = entranceStepHeight(x, z);
   if (step !== null) return step;
-  // Art F6: the doorway's own floor, from the top step to the hall.
-  const { face } = RAILWAY_STATION.entranceSteps;
-  if (x > face && x < RAILWAY_STATION.platform1.minX && artOn('F6'))
-    if (Math.abs(z - HALL_DOOR.z) <= HALL_DOOR.half) return RAILWAY_LEVELS.platformTop;
   const { platformTop: top } = RAILWAY_LEVELS;
   const { platform1, platform2, crossingZ } = RAILWAY_STATION;
   if (x >= platform1.maxX && x <= platform2.minX && Math.abs(z - crossingZ) <= 1.2)
@@ -660,23 +624,6 @@ export const RAILWAY_STATION_SOLIDS: readonly (readonly [
   ];
 })();
 
-/** Art F6 (goes when F6 is on for good): the building's walls and furniture for its one solid. */
-const OPEN_STATION_SOLIDS: typeof RAILWAY_STATION_SOLIDS = [
-  ...STATION_HALL_SOLIDS,
-  ...RAILWAY_STATION_SOLIDS.slice(2),
-];
-// ART endStation: the white fences at the platforms' ends.
-const FENCED_STATION_SOLIDS: typeof RAILWAY_STATION_SOLIDS = [
-  ...OPEN_STATION_SOLIDS,
-  ...endFenceSolids((z) => gradeHeight(z) ?? RAILWAY_LEVELS.platformTop),
-];
-const stationSolids = () =>
-  artOn('F6')
-    ? artOn('endStation')
-      ? FENCED_STATION_SOLIDS
-      : OPEN_STATION_SOLIDS
-    : RAILWAY_STATION_SOLIDS;
-
 /** True where a body of `radius` at `feet` would overlap one of the station's solids. */
 export function railwayStationBlocks(
   x: number,
@@ -686,7 +633,7 @@ export function railwayStationBlocks(
   bodyHeight = 1.8
 ): boolean {
   if (!nearRailwayStation(x, z)) return false;
-  for (const [minX, maxX, minZ, maxZ, bottom, top] of stationSolids())
+  for (const [minX, maxX, minZ, maxZ, bottom, top] of RAILWAY_STATION_SOLIDS)
     if (
       feet < top &&
       feet + bodyHeight > bottom &&
@@ -771,17 +718,7 @@ export function railwayStationObstacles(): {
       minY: ground - 0.2,
       maxY: ground + ((platformTop - ground) * (i + 1)) / e.rises,
     });
-  if (artOn('F6'))
-    boxes.push({
-      id: 'railway-hall-sill',
-      minX: e.face,
-      maxX: platform1.minX,
-      minZ: HALL_DOOR.z - HALL_DOOR.half,
-      maxZ: HALL_DOOR.z + HALL_DOOR.half,
-      minY: ground - 0.2,
-      maxY: platformTop,
-    });
-  stationSolids().forEach(([minX, maxX, minZ, maxZ, minY, maxY], index) =>
+  RAILWAY_STATION_SOLIDS.forEach(([minX, maxX, minZ, maxZ, minY, maxY], index) =>
     boxes.push({ id: `railway-solid-${index}`, minX, maxX, minZ, maxZ, minY, maxY })
   );
   return boxes;

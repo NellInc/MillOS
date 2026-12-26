@@ -63,7 +63,7 @@ describe('a refused commit in the agent cockpit', () => {
       fireEvent.click(screen.getByRole('button', { name: /preview effects|pré-visualizar/i }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /commit preview|executar comando/i }));
+      fireEvent.click(screen.getByRole('button', { name: /commit preview|executar prévia/i }));
     });
   };
 

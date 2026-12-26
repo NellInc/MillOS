@@ -1,9 +1,8 @@
-import { artOn } from '../../runtime/artSwitches';
 import {
   LOADING_PROP_FOOTPRINT,
   LOADING_PROP_HEIGHT,
   palletStackHeight,
-} from '../../constants/palletLoad';
+} from '../props/LoadingProps';
 
 /**
  * WHAT A WORKING SHIPPING DOCK KEEPS ON ITS APRON, AND WHERE.
@@ -126,28 +125,6 @@ export const TRUCK_STAGING_LETTERING = {
   yaw: 0,
   color: '#e4dcc4',
 } as const;
-/**
- * The shipping yard's own copy. With the truck wash (ART D8) standing where the
- * last letters lay, the words move to the open concrete south of the bays and of
- * the yard tractor's lane, between the x -18 lane line's dashes at z 60 and 70.
- */
-export const SHIPPING_STAGING_LETTERING: Omit<
-  typeof TRUCK_STAGING_LETTERING,
-  'x' | 'z' | 'fontSize'
-> & {
-  readonly x: number;
-  readonly z: number;
-  readonly fontSize: number;
-  /** Drawn out along the ground, as road lettering is. */
-  readonly stretch?: number;
-} = artOn('endYard')
-  ? // At the head of the three staging bays they name, on concrete of their own: clear of
-    // the feed tanker, its posts and the staff's cars. The bays begin behind them.
-    { ...TRUCK_STAGING_LETTERING, x: -23.25, z: 81.05, fontSize: 1.12, stretch: 2.5 }
-  : // ART endYard: goes when endYard is on for good.
-    artOn('D8')
-    ? { ...TRUCK_STAGING_LETTERING, x: -20, z: 65, fontSize: 2.1 }
-    : TRUCK_STAGING_LETTERING;
 
 /**
  * The truck bay's signage gate (TruckBay.tsx, "AUTHORED SIGNAGE, HIDDEN WHEN IT
@@ -160,7 +137,7 @@ export const SHIPPING_STAGING_LETTERING: Omit<
  * TRUCK STAGING was painted when the page opened on overview and missing when
  * the camera arrived from the village, and frames captured in different scene
  * orders disagreed about the lettering in front of the dock. The band now holds
- * no authored camera (the test walks SITE_LAYOUT.cameras). Overview (now 94.5 m)
+ * no authored camera (the test walks SITE_LAYOUT.cameras). Overview (107.1 m)
  * and silos (101.4 m) draw the labels however they are reached, as they always
  * did when the page opened on them; yard (116.0 m) and everything farther never
  * do.
@@ -216,15 +193,7 @@ export function paintedLegendBounds(legend: {
 export const DOCK_APRON_ITEMS: readonly DockDressingItem[] = [
   { id: 'lane-load-a', kind: 'load', at: [26.7, 81.4], rotation: Math.PI / 2 },
   { id: 'lane-load-b', kind: 'load', at: [26.8, 83.1], rotation: Math.PI / 2 + 0.04 },
-  {
-    id: 'lane-empties',
-    kind: 'palletStack',
-    // In the row with the loads: at z 86.2 the mast stood up out of it from the gate.
-    // ART endYard: [27.1, 86.2] goes when endYard is on for good.
-    at: artOn('endYard') ? [26.75, 79.5] : [27.1, 86.2],
-    rotation: 0.08,
-    count: 6,
-  },
+  { id: 'lane-empties', kind: 'palletStack', at: [27.1, 86.2], rotation: 0.08, count: 6 },
 ];
 
 const FOOTPRINT: Record<DockDressingKind, readonly [number, number]> = {
@@ -399,12 +368,7 @@ export const YARD_DRAIN_END_GULLIES: readonly (readonly [number, number])[] =
  *  - The pallet store's forklift area, hatched yellow.
  */
 export const APRON_CAR_BAYS = { x0: -44, pitch: 2.5, count: 5, z0: 69, z1: 74 } as const;
-export const APRON_STAGING_BAYS = {
-  xs: [-28.5, -25, -21.5, -18],
-  // ART endYard: 79 goes when endYard is on for good.
-  z0: artOn('endYard') ? 83.4 : 79,
-  z1: 96,
-} as const;
+export const APRON_STAGING_BAYS = { xs: [-28.5, -25, -21.5, -18], z0: 79, z1: 96 } as const;
 export const APRON_PALLET_HATCH = { minX: -45.8, maxX: -41.2, minZ: 55, maxZ: 59.8 } as const;
 /** Bollards on the ground at the hall's front-west corner (x -35, z 48). */
 export const APRON_CORNER_BOLLARDS: readonly (readonly [number, number])[] = [

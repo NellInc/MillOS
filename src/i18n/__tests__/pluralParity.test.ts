@@ -174,15 +174,15 @@ describe('singular and plural copy parity (en / pt-BR)', () => {
       'Deferred 2 plant hours and back for a decision. It lapses if left another 1 plant hour.'
     );
     expect(aiPt('deferralReturned', { hours: '1', lapse: '2' })).toBe(
-      'Adiada por 1 hora de jogo e de volta para decisão. Expira se ficar mais 2 horas de jogo.'
+      'Adiada por 1 hora de planta e de volta para decisão. Expira se ficar mais 2 horas de planta.'
     );
     expect(aiPt('deferralReturned', { hours: '2', lapse: '1' })).toBe(
-      'Adiada por 2 horas de jogo e de volta para decisão. Expira se ficar mais 1 hora de jogo.'
+      'Adiada por 2 horas de planta e de volta para decisão. Expira se ficar mais 1 hora de planta.'
     );
     expect(aiEn('deferralLapsed', { hours: '1' })).toContain('within 1 plant hour;');
     expect(aiEn('deferralLapsed', { hours: '3' })).toContain('within 3 plant hours;');
-    expect(aiPt('deferralLapsed', { hours: '1' })).toContain('em 1 hora de jogo;');
-    expect(aiPt('deferralLapsed', { hours: '3' })).toContain('em 3 horas de jogo;');
+    expect(aiPt('deferralLapsed', { hours: '1' })).toContain('em 1 hora de planta;');
+    expect(aiPt('deferralLapsed', { hours: '3' })).toContain('em 3 horas de planta;');
 
     const archEn = createTranslator(workplaceCampaignArchiveMessages, 'en');
     const archPt = createTranslator(workplaceCampaignArchiveMessages, 'pt-BR');
@@ -243,17 +243,10 @@ describe('singular and plural copy parity (en / pt-BR)', () => {
     const pt = createTranslator(predictiveMaintenancePanelMessages, 'pt-BR');
 
     expect(en('estimatedWindow', { window: '1 min' })).toBe(
-      'Estimated window: 1 min of game time left'
+      'Estimated window: 1 min game time left'
     );
     expect(pt('estimatedWindow', { window: '1 min' })).toBe(
       'Janela estimada: falta 1 min no tempo de jogo'
-    );
-    // A range that starts at one is still more than one.
-    expect(pt('estimatedWindow', { window: '1 min a 5 min' })).toBe(
-      'Janela estimada: faltam 1 min a 5 min no tempo de jogo'
-    );
-    expect(pt('estimatedWindow', { window: '1,0 h' })).toBe(
-      'Janela estimada: falta 1,0 h no tempo de jogo'
     );
     expect(pt('estimatedWindow', { window: '15 min' })).toBe(
       'Janela estimada: faltam 15 min no tempo de jogo'

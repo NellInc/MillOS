@@ -59,22 +59,6 @@ import {
   FLOUR_STRIPE_MATERIAL,
   PALLET_PRINT_ALPHA_TEST,
 } from '../../utils/flourSacks';
-import { artOn } from '../../runtime/artSwitches';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { ForkliftRollingWheels } from './ForkliftRollingWheels';
-import { ForkliftSteeringWheel } from './ForkliftCabParts';
-import { ForkliftDriverSeat } from './ForkliftDriverSeat';
-import { FORKLIFT_CAB_CHAIR, FORKLIFT_CAB_ROOF } from '../../constants/forkliftCab';
-import { joinForkliftStillParts } from './forkliftStillParts';
-import { createForkliftForkCarriage } from './forkliftForks';
-import type { ForkliftHandling } from './forkliftHandling';
-import { useDispatchSackProduct } from '../../hooks/useSackProduct';
-import {
-  getMillPalletSacks,
-  getMillSackMaps,
-  getMillSackMaterial,
-  MILL_SACK_FINISH,
-} from '../../utils/millSack';
 
 /**
  * Authored-GLB material overrides.
@@ -310,27 +294,6 @@ interface ForkliftModelProps {
   grime?: number;
   /** What it carries: finished flour out, or packaging supplies in. */
   load?: ForkliftLoadKind;
-  /** Its drawn handling, which rolls the wheels and settles the load (art D3). */
-  handling?: ForkliftHandling;
-  /** The player sits in it: their hands, lap and dials are drawn (art D2). */
-  driven?: boolean;
-}
-
-/**
- * The group a plain model stands its wheels in, lent to `rockForklift`, which holds
- * it level while the body rocks (art D3). The authored model's is ForkliftRollingWheels.
- */
-function useLevelGround(handling: ForkliftHandling | undefined) {
-  const lends = useArtSwitch('D3');
-  const ground = useRef<THREE.Group>(null);
-  useLayoutEffect(() => {
-    if (!lends || !handling) return undefined;
-    handling.ground = ground.current;
-    return () => {
-      handling.ground = null;
-    };
-  }, [lends, handling]);
-  return ground;
 }
 
 /** The vehicle's own load, the same at every detail tier. */
@@ -341,58 +304,10 @@ const CarriedLoad: React.FC<{
 }> = ({ load = 'flour', opacity, materialRefs }) =>
   load === 'supplies' ? (
     <SuppliesLoad />
-  ) : artOn('B2') ? (
-    <PrintedFlourPallet opacity={opacity} materialRefs={materialRefs} />
   ) : (
     <FlourPallet opacity={opacity} materialRefs={materialRefs} />
   );
 
-/** The carried pallet in the mill's printed sacks: the same twelve, one skin, no ink mesh. */
-const PrintedFlourPallet: React.FC<{
-  opacity?: number;
-  materialRefs?: React.MutableRefObject<THREE.MeshStandardMaterial[]>;
-}> = ({ opacity = 1, materialRefs }) => {
-  const product = useDispatchSackProduct();
-  const localMaterials = useRef<THREE.MeshStandardMaterial[]>([]);
-  useEffect(() => {
-    const owned = localMaterials.current;
-    return () => owned.forEach((material) => material.dispose());
-  }, []);
-  const keepMaterial =
-    (slot: number, profile: 'vehicle' | 'fabric') =>
-    (material: THREE.MeshStandardMaterial | null) => {
-      if (!material) return;
-      localMaterials.current[slot] = material;
-      if (materialRefs) materialRefs.current[slot] = material;
-      applyWorldSurface(material, profile);
-    };
-  return (
-    <group name="forklift-flour-pallet" dispose={null}>
-      <mesh geometry={getFlourPalletGeometry().pallet} castShadow receiveShadow>
-        <meshStandardMaterial
-          ref={keepMaterial(0, 'vehicle')}
-          color="#90704b"
-          roughness={0.78}
-          vertexColors
-          transparent={!!materialRefs}
-          opacity={opacity}
-        />
-      </mesh>
-      <mesh geometry={getMillPalletSacks(product)} castShadow receiveShadow>
-        <meshStandardMaterial
-          ref={keepMaterial(1, 'fabric')}
-          {...MILL_SACK_FINISH}
-          {...getMillSackMaps()}
-          normalScale={getMillSackMaterial().normalScale}
-          transparent={!!materialRefs}
-          opacity={opacity}
-        />
-      </mesh>
-    </group>
-  );
-};
-
-// ART B2: goes when B2 is on for good
 /** The same carried product at every detail tier, with per-vehicle fading. */
 const FlourPallet: React.FC<{
   opacity?: number;
@@ -759,33 +674,10 @@ const compactDarkDetails: readonly CompactDetailInstance[] = [
   { position: [0, 0.7, -1.425], scale: [1.02, 0.34, 0.035] },
 ];
 
-/** The compact cab's posts, 5 cm longer under its raised roof (art D1). */
-const compactRaisedDetails: readonly CompactDetailInstance[] = compactDarkDetails.map(
-  (detail, i) =>
-    i < 4
-      ? {
-          position: [detail.position[0], detail.position[1] + 0.025, detail.position[2]],
-          scale: [detail.scale[0], detail.scale[1] + 0.05, detail.scale[2]],
-        }
-      : detail
-);
-
 const compactMastCrossbars: readonly CompactDetailInstance[] = [0.56, 1.22, 1.88].map((y) => ({
   position: [0, y, 0],
   scale: [1.05, 0.1, 0.14],
 }));
-/**
- * While the player drives it (art D2): the block of a dash the wheel ran
- * through makes room for the real one, and the top crossbar goes up out of the
- * driver's way.
- */
-const COMPACT_DASH_INDEX = 6;
-const compactDrivenDetails: readonly CompactDetailInstance[] = compactRaisedDetails.map(
-  (detail, i) => (i === COMPACT_DASH_INDEX ? { ...detail, scale: [0, 0, 0] } : detail)
-);
-const compactDrivenCrossbars: readonly CompactDetailInstance[] = compactMastCrossbars.map(
-  (bar, i) => (i === 2 ? { ...bar, position: [0, 2.26, 0] } : bar)
-);
 
 const setCompactInstances = (
   mesh: THREE.InstancedMesh | null,
@@ -815,10 +707,7 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
   steeringAngleRef,
   innerSteeringAngleRef,
   outerSteeringAngleRef,
-  handling,
-  driven = false,
 }) => {
-  const groundRef = useLevelGround(handling);
   const modelRef = useRef<THREE.Group>(null);
   const wheelRef = useRef<THREE.InstancedMesh>(null);
   const mastRef = useRef<THREE.InstancedMesh>(null);
@@ -838,17 +727,9 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
   const hasPreviousWorldPositionRef = useRef(false);
   const isTabVisible = useGameSimulationStore((state) => state.isTabVisible);
 
-  const roomy = useArtSwitch('D1');
-  const seated = useArtSwitch('D2') && roomy && driven;
   useLayoutEffect(() => {
-    setCompactInstances(
-      darkDetailRef.current,
-      seated ? compactDrivenDetails : roomy ? compactRaisedDetails : compactDarkDetails
-    );
-    setCompactInstances(
-      mastCrossbarRef.current,
-      seated ? compactDrivenCrossbars : compactMastCrossbars
-    );
+    setCompactInstances(darkDetailRef.current, compactDarkDetails);
+    setCompactInstances(mastCrossbarRef.current, compactMastCrossbars);
     setCompactInstances(sideGlassRef.current, [
       { position: [-0.61, 1.56, -0.34], scale: [1, 1, 1] },
       { position: [0.61, 1.56, -0.34], scale: [1, 1, 1] },
@@ -904,7 +785,7 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
       wheelRef.current.instanceMatrix.needsUpdate = true;
       wheelRef.current.computeBoundingSphere();
     }
-  }, [roomy, seated]);
+  }, []);
 
   const lastWheelPoseRef = useRef({
     angle: Number.NaN,
@@ -1017,52 +898,31 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
       <mesh
         geometry={compactForkliftGeometry.glass}
         material={compactForkliftMaterial.glass}
-        // Two dark panes between the driver and the hall are too many (art D2).
-        visible={!seated}
         position={[0, 1.55, 0.18]}
         renderOrder={COMPACT_GLASS_RENDER_ORDER}
       />
       <instancedMesh
         ref={sideGlassRef}
         args={[compactForkliftGeometry.sideGlass, compactForkliftMaterial.glass, 2]}
-        visible={!seated}
         renderOrder={COMPACT_GLASS_RENDER_ORDER}
       />
       <mesh
         geometry={compactForkliftGeometry.roof}
         material={compactForkliftMaterial.yellow}
-        position={[0, roomy ? FORKLIFT_CAB_ROOF.compact.top - 0.05 : 2.08, -0.35]}
+        position={[0, 2.08, -0.35]}
         castShadow
         receiveShadow
       />
-      {roomy ? (
-        <ForkliftSteeringWheel
-          tier="compact"
-          steeringAngleRef={steeringAngleRef}
-          material={compactForkliftMaterial.dark}
-        />
-      ) : (
-        // ART D1: goes when D1 is on for good
-        <mesh
-          geometry={compactForkliftGeometry.steeringWheel}
-          material={compactForkliftMaterial.dark}
-          // Where its operator's hands reach it (forkliftCrew.ts
-          // FORKLIFT_OPERATOR_WHEEL): at z -0.28 it stood in their lap.
-          position={[0, 1.3, -0.08]}
-          rotation={[-0.38, 0, 0]}
-          castShadow
-          receiveShadow
-        />
-      )}
-      {seated && (
-        <ForkliftDriverSeat
-          tier="compact"
-          dashMaterial={compactForkliftMaterial.dark}
-          steeringAngleRef={steeringAngleRef}
-          forkHeightRef={forkHeightRef}
-          mastTiltRef={mastTiltRef}
-        />
-      )}
+      <mesh
+        geometry={compactForkliftGeometry.steeringWheel}
+        material={compactForkliftMaterial.dark}
+        // Where its operator's hands reach it (forkliftCrew.ts
+        // FORKLIFT_OPERATOR_WHEEL): at z -0.28 it stood in their lap.
+        position={[0, 1.3, -0.08]}
+        rotation={[-0.38, 0, 0]}
+        castShadow
+        receiveShadow
+      />
       <group
         ref={mastAssemblyTiltRef}
         name="compact-forklift-mast"
@@ -1114,14 +974,12 @@ const CompactForklift: React.FC<ForkliftModelProps> = ({
           </group>
         </group>
       </group>
-      <group ref={groundRef}>
-        <instancedMesh
-          ref={wheelRef}
-          args={[compactForkliftGeometry.wheel, compactForkliftMaterial.tyre, 4]}
-          castShadow
-          receiveShadow
-        />
-      </group>
+      <instancedMesh
+        ref={wheelRef}
+        args={[compactForkliftGeometry.wheel, compactForkliftMaterial.tyre, 4]}
+        castShadow
+        receiveShadow
+      />
       <instancedMesh
         ref={headlightRef}
         args={[compactForkliftGeometry.detailBox, compactForkliftMaterial.headlight, 2]}
@@ -1146,8 +1004,6 @@ interface AuthoredWheelNode {
 interface AuthoredMastNode {
   readonly object: THREE.Object3D;
   readonly baseQuaternion: THREE.Quaternion;
-  /** What the mast leans about, in model space. */
-  readonly foot: THREE.Vector3;
 }
 
 /**
@@ -1373,35 +1229,6 @@ const AUTHORED_FORKLIFT_STRUCTURE = {
   mast: createForkliftMastGeometry(),
   carriage: createForkliftCarriageGeometry(),
 };
-/** The same guard with head room, a foot well and posts of its own (art D1), built when asked for. */
-const raisedGuards: Record<string, THREE.BufferGeometry> = {};
-/** Its dash (art D2): none, with levers that stand still, or without for the driver's seat to draw. */
-type GuardDash = 'none' | 'levers' | 'driven';
-const authoredGuard = (cast: boolean, raised: boolean, dash: GuardDash): THREE.BufferGeometry => {
-  // ART D1: goes when D1 is on for good
-  if (!raised)
-    return cast ? AUTHORED_FORKLIFT_STRUCTURE.guardCast : AUTHORED_FORKLIFT_STRUCTURE.guard;
-  return (raisedGuards[`${cast}-${dash}`] ??= createForkliftGuardGeometry(cast, true, dash));
-};
-/** The carriage with tines of real thickness (art D2), built when asked for. */
-let tinedCarriage: THREE.BufferGeometry | null = null;
-let forgedCarriage: THREE.BufferGeometry | null = null;
-const ORIGIN = new THREE.Vector3();
-/** Under D1 the raised guard stands in for the authored tubes, and the wheel for a larger one. */
-const REPLACED_CAB_NODES = new Set(['forklift-frame-25', 'forklift-handle-39']);
-const CHAIR_NODE = /^forklift-chair-/;
-/** Slides the chair back and lowers it about its seat box, whatever frame its node is in. */
-const seatChairBack = (node: THREE.Object3D): void => {
-  if (!node.parent) return;
-  const { back, up, squash, base } = FORKLIFT_CAB_CHAIR;
-  const move = new THREE.Matrix4()
-    .makeTranslation(0, base + up, -back)
-    .multiply(new THREE.Matrix4().makeScale(1, squash, 1))
-    .multiply(new THREE.Matrix4().makeTranslation(0, -base, 0));
-  node.matrix.copy(node.parent.matrixWorld).invert().multiply(move).multiply(node.matrixWorld);
-  node.matrixAutoUpdate = false;
-  node.updateMatrixWorld(true);
-};
 /** The solid guard roof plate: replaced by the open slatted top. */
 const AUTHORED_GUARD_ROOF_NODE = 'forklift-roof-28';
 
@@ -1431,15 +1258,7 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
   mastTiltRef,
   steeringAngleRef,
   grime = 0.7,
-  handling,
-  driven = false,
 }) => {
-  const rolls = useArtSwitch('D3') && !!handling;
-  const roomy = useArtSwitch('D1');
-  const fitted = useArtSwitch('D2') && roomy;
-  const forged = useArtSwitch('endCars') && fitted;
-  // ART D2: 'none' goes when D2 is on for good
-  const dash: GuardDash = fitted ? (driven ? 'driven' : 'levers') : 'none';
   const { scene } = useDracoGLTF(MODEL_PATHS.forklift);
   const modelRef = useRef<THREE.Group>(null);
   const cargoRef = useRef<THREE.Group>(null);
@@ -1475,14 +1294,17 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
     () =>
       onVisualTerm('frmCounterweight', (value) => {
         const cast = value > 0.5;
-        if (guardRef.current) guardRef.current.geometry = authoredGuard(cast, roomy, dash);
+        if (guardRef.current)
+          guardRef.current.geometry = cast
+            ? AUTHORED_FORKLIFT_STRUCTURE.guardCast
+            : AUTHORED_FORKLIFT_STRUCTURE.guard;
         if (rearTrimRef.current)
           rearTrimRef.current.geometry = cast
             ? AUTHORED_FORKLIFT_REAR.trimCastGeometry
             : AUTHORED_FORKLIFT_REAR.trimGeometry;
         if (rearSteelRef.current) rearSteelRef.current.visible = cast;
       }),
-    [roomy, dash]
+    []
   );
 
   // Clone the scene, remap its materials, and capture the animated nodes.
@@ -1518,8 +1340,6 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
             : materials.byName[sourceName];
         if (replacement) mesh.material = replacement;
         if (child.name === AUTHORED_GUARD_ROOF_NODE) mesh.visible = false;
-        if (roomy && REPLACED_CAB_NODES.has(child.name)) mesh.visible = false;
-        if (roomy && CHAIR_NODE.test(child.name)) seatChairBack(child);
         if (TELESCOPING_RAM_NODES.has(child.name) && mesh.geometry) {
           mesh.geometry.computeBoundingBox();
           ramNodesRef.current.push({
@@ -1541,15 +1361,9 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
       }
       if (FORK_CARRIER_NODES.includes(child.name)) carrierCandidates.set(child.name, child);
       if (name === 'hydraulics_front_13') {
-        mastCandidates.push({
-          object: child,
-          baseQuaternion: child.quaternion.clone(),
-          foot: new THREE.Vector3().setFromMatrixPosition(child.matrixWorld),
-        });
+        mastCandidates.push({ object: child, baseQuaternion: child.quaternion.clone() });
       }
     });
-
-    if (roomy) joinForkliftStillParts(clone, fitted, forged);
 
     const carrier = FORK_CARRIER_NODES.map((nodeName) => carrierCandidates.get(nodeName)).find(
       Boolean
@@ -1567,13 +1381,7 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
     if (carrier) {
       hangInModelSpace(
         carrier,
-        // ART endCars: the tined one goes when endCars is on for good
-        // ART D2: the first goes when D2 is on for good
-        forged
-          ? (forgedCarriage ??= createForkliftForkCarriage())
-          : fitted
-            ? (tinedCarriage ??= createForkliftCarriageGeometry(true))
-            : AUTHORED_FORKLIFT_STRUCTURE.carriage,
+        AUTHORED_FORKLIFT_STRUCTURE.carriage,
         structural,
         'authored-forklift-carriage-detail',
         // Chains and sheaves sit in the mast's own shadow; no shadow pass
@@ -1614,15 +1422,7 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
       };
     }
     return clone;
-  }, [materials, scene, roomy, fitted, forged]);
-
-  useLayoutEffect(() => {
-    if (!rolls || !handling) return undefined;
-    handling.cargo = cargoRef.current;
-    return () => {
-      handling.cargo = null;
-    };
-  }, [rolls, handling]);
+  }, [materials, scene]);
 
   // Drive visible pose from the authoritative parent transform. Wheel rotation
   // is distance-correct, so frame rate and speed changes cannot alter slip.
@@ -1642,12 +1442,6 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
     }
     if (cargoMastRef.current) {
       cargoMastRef.current.rotation.x = mastTilt;
-      // The load leans about the mast's own foot (art endCars): about the truck's middle,
-      // where it did, a mast tipped back left the pallet 4 cm clear of the forks.
-      const { y, z } = forged && mastRootRef.current ? mastRootRef.current.foot : ORIGIN;
-      const sin = Math.sin(mastTilt);
-      const cos = Math.cos(mastTilt);
-      cargoMastRef.current.position.set(0, y - y * cos + z * sin, z - y * sin - z * cos);
     }
 
     const forkHeight = forkHeightRef?.current ?? 0;
@@ -1725,33 +1519,6 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
   return (
     <group ref={modelRef}>
       <primitive object={clonedScene} scale={FORKLIFT_MODEL_SCALE} />
-      {roomy && (
-        <ForkliftSteeringWheel
-          tier="authored"
-          steeringAngleRef={steeringAngleRef}
-          material={materials.byName['control-seat']}
-        />
-      )}
-      {dash === 'driven' && (
-        <ForkliftDriverSeat
-          tier="authored"
-          steeringAngleRef={steeringAngleRef}
-          forkHeightRef={forkHeightRef}
-          mastTiltRef={mastTiltRef}
-        />
-      )}
-      {rolls && handling && wheelNodesRef.current.length === 2 && (
-        <ForkliftRollingWheels
-          handling={handling}
-          shellRef={chassisRef}
-          sharedShell={chassisGeometry}
-          root={clonedScene}
-          front={wheelNodesRef.current.find(({ steered }) => !steered)!.object}
-          rear={wheelNodesRef.current.find(({ steered }) => steered)!.object}
-          rubber={materials.byName['industrial-rubber']}
-          steel={materials.byName['galvanized-steel']}
-        />
-      )}
       {chassisRef.current && chassisGeometry && (
         <GeneratedBoundary fallback={null}>
           <GeneratedGeometrySurface
@@ -1764,7 +1531,7 @@ const GLTFForklift: React.FC<ForkliftModelProps> = ({
       <mesh
         ref={guardRef}
         name="authored-forklift-guard-detail"
-        geometry={authoredGuard(false, roomy, dash)}
+        geometry={AUTHORED_FORKLIFT_STRUCTURE.guard}
         material={materials.byName['structural-graphite']}
         castShadow
         receiveShadow
@@ -1917,9 +1684,7 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
   steeringAngleRef,
   innerSteeringAngleRef,
   outerSteeringAngleRef,
-  handling,
 }) => {
-  const groundRef = useLevelGround(handling);
   const modelRef = useRef<THREE.Group>(null);
   const wheelRefs = useRef<THREE.Mesh[]>([]);
   const wheelGroupRefs = useRef<THREE.Group[]>([]);
@@ -2226,44 +1991,42 @@ const ProceduralForklift: React.FC<ForkliftModelProps> = ({
       </group>
 
       {/* Wheels - larger with tread */}
-      <group ref={groundRef}>
-        {[
-          [-0.7, 0.3, 0.8],
-          [0.7, 0.3, 0.8],
-          [-0.7, 0.25, -0.9],
-          [0.7, 0.25, -0.9],
-        ].map((pos, i) => (
-          <group ref={setWheelGroupRef(i)} key={i} position={pos as [number, number, number]}>
-            {/* Tire */}
-            <mesh
-              ref={setWheelRef(i)}
-              castShadow
-              rotation={[0, 0, Math.PI / 2]}
-              geometry={i < 2 ? FORKLIFT_FALLBACK_GEOS.frontTire : FORKLIFT_FALLBACK_GEOS.rearTire}
-              material={FORKLIFT_FALLBACK_MATERIALS.tire}
-              dispose={null}
-            />
-            {/* Hub */}
-            <mesh
-              rotation={[0, 0, Math.PI / 2]}
-              geometry={FORKLIFT_FALLBACK_GEOS.wheelHub}
-              material={FORKLIFT_FALLBACK_MATERIALS.wheelHub}
-              dispose={null}
-            />
-            {/* Lug nuts */}
-            {[0, 1, 2, 3, 4].map((j) => (
-              <mesh key={j} position={[0.12, 0, 0]} rotation={[0, 0, (j * Math.PI * 2) / 5]}>
-                <mesh
-                  position={[0, 0.08, 0]}
-                  geometry={FORKLIFT_FALLBACK_GEOS.lugNut}
-                  material={FORKLIFT_FALLBACK_MATERIALS.darkSteel}
-                  dispose={null}
-                />
-              </mesh>
-            ))}
-          </group>
-        ))}
-      </group>
+      {[
+        [-0.7, 0.3, 0.8],
+        [0.7, 0.3, 0.8],
+        [-0.7, 0.25, -0.9],
+        [0.7, 0.25, -0.9],
+      ].map((pos, i) => (
+        <group ref={setWheelGroupRef(i)} key={i} position={pos as [number, number, number]}>
+          {/* Tire */}
+          <mesh
+            ref={setWheelRef(i)}
+            castShadow
+            rotation={[0, 0, Math.PI / 2]}
+            geometry={i < 2 ? FORKLIFT_FALLBACK_GEOS.frontTire : FORKLIFT_FALLBACK_GEOS.rearTire}
+            material={FORKLIFT_FALLBACK_MATERIALS.tire}
+            dispose={null}
+          />
+          {/* Hub */}
+          <mesh
+            rotation={[0, 0, Math.PI / 2]}
+            geometry={FORKLIFT_FALLBACK_GEOS.wheelHub}
+            material={FORKLIFT_FALLBACK_MATERIALS.wheelHub}
+            dispose={null}
+          />
+          {/* Lug nuts */}
+          {[0, 1, 2, 3, 4].map((j) => (
+            <mesh key={j} position={[0.12, 0, 0]} rotation={[0, 0, (j * Math.PI * 2) / 5]}>
+              <mesh
+                position={[0, 0.08, 0]}
+                geometry={FORKLIFT_FALLBACK_GEOS.lugNut}
+                material={FORKLIFT_FALLBACK_MATERIALS.darkSteel}
+                dispose={null}
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
 
       {/* Headlights */}
       {[-0.5, 0.5].map((x, i) => (

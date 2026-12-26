@@ -103,7 +103,6 @@ export const intakeKind: ProposalKindDefinition<'intake'> = {
   windowMinutes: INTAKE_WINDOW_MINUTES,
   optionIds: ['accept', 'blend', 'refuse'],
   defaultOptionId: 'accept',
-  alwaysNew: true,
   raise(world: PlantWorld) {
     const lot = world.intake;
     if (!lot) return [];

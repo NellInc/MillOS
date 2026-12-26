@@ -7,9 +7,7 @@
  * World metres unless a block says otherwise. Aid shapes are in the person's
  * own root frame: metres, +Z ahead, +X to their left, Y up from the floor.
  */
-import { FLOUR_LAB, FLOUR_LAB_ON, STAFF_TEA_TABLE } from './flourLab';
 import type { Vec3Tuple } from './siteLayout';
-import { artOn } from '../runtime/artSwitches';
 
 // ---------------------------------------------------------------------------
 // Mobility aids, in the person's root frame
@@ -135,20 +133,16 @@ export const QC_BENCH = Object.freeze({
   /** Set for seated work; the columns stand it anywhere from 0.65 to 1.25 m. */
   topHeight: 0.74,
   /** Where the technician sits, at the bench edge. */
-  // ART B18: the old post goes when B18 is on for good.
-  post: FLOUR_LAB_ON ? FLOUR_LAB.post : Object.freeze([-20, 0, 1.75] as Vec3Tuple),
+  post: Object.freeze([-20, 0, 1.75] as Vec3Tuple),
 });
 
 /** A table for the technician's tea break, with no fixed chair at their place. */
-// ART B18: the table on the hall floor goes when B18 is on for good.
-export const QC_BREAK_TABLE = FLOUR_LAB_ON
-  ? STAFF_TEA_TABLE
-  : Object.freeze({
-      centre: Object.freeze([-23.6, 0, 6.55] as Vec3Tuple),
-      radius: 0.45,
-      height: 0.74,
-      place: Object.freeze([-23.6, 0, 5.85] as Vec3Tuple),
-    });
+export const QC_BREAK_TABLE = Object.freeze({
+  centre: Object.freeze([-23.6, 0, 6.55] as Vec3Tuple),
+  radius: 0.45,
+  height: 0.74,
+  place: Object.freeze([-23.6, 0, 5.85] as Vec3Tuple),
+});
 
 /** A glazed acoustic room on the hall floor, door on its -Z face. */
 export const QUIET_ROOM = Object.freeze({
@@ -168,53 +162,26 @@ export const QUIET_ROOM = Object.freeze({
  * Visual alarm devices: a sounder with a strobe, wall-mounted on the hall's
  * walls (the hall's inner faces are x +/-40 and z +/-50), one beside each of
  * the four service exits and along both long walls. `facing` is the yaw the
- * device faces into the hall. The walls are glass there, so with A15 each one
- * stands off the nearest glazing bar on an arm (`arm`: from the bar's face to the
- * device's back, metres), or sits on a column's trunking.
- * ART A15: the old places, in the air and inside two columns, go when A15 is on for good.
+ * device faces into the hall.
  */
-export const HALL_VISUAL_ALARMS: readonly {
-  position: Vec3Tuple;
-  facing: number;
-  arm?: number;
-}[] = Object.freeze(
-  artOn('A15')
-    ? [
-        ...[-1, 1].flatMap((side) => [
-          { position: [side * 39.25, 2.95, -30] as Vec3Tuple, facing: (-side * Math.PI) / 2 },
-          ...[-6.42, 16.72, 33.58].map((z) => ({
-            position: [side * 40.03, 2.7, z] as Vec3Tuple,
-            facing: (-side * Math.PI) / 2,
-            arm: 0.22,
-          })),
-        ]),
-        ...[-1, 1].flatMap((end) =>
-          [-26.72, 26.72].map((x) => ({
-            position: [x, 2.7, end * 50.03] as Vec3Tuple,
-            facing: end < 0 ? 0 : Math.PI,
-            arm: 0.22,
-          }))
-        ),
-      ]
-    : [
-        ...[-30, -6, 18, 34].map((z) => ({
-          position: [-39.75, 2.7, z] as Vec3Tuple,
-          facing: Math.PI / 2,
-        })),
-        ...[-30, -6, 18, 34].map((z) => ({
-          position: [39.75, 2.7, z] as Vec3Tuple,
-          facing: -Math.PI / 2,
-        })),
-        ...[-28, 28].map((x) => ({ position: [x, 2.7, -49.75] as Vec3Tuple, facing: 0 })),
-        ...[-28, 28].map((x) => ({ position: [x, 2.7, 49.75] as Vec3Tuple, facing: Math.PI })),
-      ]
+export const HALL_VISUAL_ALARMS: readonly { position: Vec3Tuple; facing: number }[] = Object.freeze(
+  [
+    ...[-30, -6, 18, 34].map((z) => ({
+      position: [-39.75, 2.7, z] as Vec3Tuple,
+      facing: Math.PI / 2,
+    })),
+    ...[-30, -6, 18, 34].map((z) => ({
+      position: [39.75, 2.7, z] as Vec3Tuple,
+      facing: -Math.PI / 2,
+    })),
+    ...[-28, 28].map((x) => ({ position: [x, 2.7, -49.75] as Vec3Tuple, facing: 0 })),
+    ...[-28, 28].map((x) => ({ position: [x, 2.7, 49.75] as Vec3Tuple, facing: Math.PI })),
+  ]
 );
 
-/** The visual alert lamp at the east roller mill's workpost (rm-104), on a post.
- * It stands on the mill's own pad, ahead of the operator and out of the lane in
- * front of the pads. ART A21: the old place goes when A21 is on for good. */
+/** The visual alert lamp at the east roller mill's workpost (rm-104), on a post. */
 export const WORKPOST_ALERT_LAMP = Object.freeze({
-  position: Object.freeze((artOn('A21') ? [20.4, 0.16, 32.6] : [19.6, 0, 33.4]) as Vec3Tuple),
+  position: Object.freeze([19.6, 0, 33.4] as Vec3Tuple),
   height: 2.05,
 });
 
@@ -908,11 +875,7 @@ export const ACCESSIBLE_BAYS: readonly {
   width: number;
   depth: number;
   transferSide: -1 | 1;
-}[] = Object.freeze([
-  // ART A15: on the empty bay's own middle; 1.5 m west, its paint ran under the car beside it.
-  // The old middle goes when A15 is on for good.
-  { centre: [artOn('A15') ? 125.25 : 123.75, 55.5], width: 3.5, depth: 5, transferSide: -1 },
-]);
+}[] = Object.freeze([{ centre: [123.75, 55.5], width: 3.5, depth: 5, transferSide: -1 }]);
 
 /** Blister paving on each dropped-kerb apron of a crossing, metres deep from the kerb. */
 export const CROSSING_TACTILE_DEPTH = 0.8;

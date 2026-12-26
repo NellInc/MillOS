@@ -2,7 +2,7 @@ import { defineMessages, formatFixed, upperFirst } from '../../../i18n';
 
 const PT_STATUS: Record<string, string> = {
   running: 'em operação',
-  idle: 'ociosa',
+  idle: 'em espera',
   warning: 'em alerta',
   critical: 'em estado crítico',
 };
@@ -13,7 +13,7 @@ const PT_MAINTENANCE_TYPES: Record<string, string> = {
   emergency: 'emergencial',
 };
 
-export const PT_PARTS: Record<string, string> = {
+const PT_PARTS: Record<string, string> = {
   filters: 'filtros',
   bearings: 'rolamentos',
   belts: 'correias',
@@ -86,8 +86,8 @@ export const machineInspectorMessages = defineMessages({
         : `Perform Maintenance · ${p.minutes} min offline`,
     servicingMinutesLeft: (p: { minutes: string | number }) =>
       `Offline for service · ${p.minutes} min left`,
-    servicePausedCrew: 'Service paused · Maintenance away, back {time}',
-    serviceAwaitingCrew: 'Service waits for Maintenance · back {time}',
+    servicePausedCrew: 'Service paused · Maintenance away, back at {time}',
+    serviceAwaitingCrew: 'Service waits for Maintenance · back at {time}',
     restarting: 'Restarting...',
     restartUnit: 'Restart Unit',
     recentMaintenance: 'Recent Maintenance',
@@ -132,11 +132,11 @@ export const machineInspectorMessages = defineMessages({
     repairGuidance: 'A máquina está em reparo: conclua primeiro a ordem de serviço.',
     openWorkOrder: 'Abrir a ordem de serviço',
     idleRestartGuidance:
-      'Esta máquina está parada. Reiniciar máquina, em Inspecionar, a coloca de volta em operação.',
+      'Esta máquina está parada. Reiniciar unidade, em Inspecionar, a coloca de volta à operação.',
     facilityStopRestartGuidance:
-      'O moinho está parado. Encerre a parada antes de reiniciar uma máquina.',
+      'O moinho está parado. Libere a parada antes de reiniciar uma máquina.',
     facilityStopMaintainGuidance:
-      'O moinho está parado. Encerre a parada antes de fazer manutenção em uma máquina.',
+      'O moinho está parado. Libere a parada antes de fazer manutenção em uma máquina.',
 
     flowUnavailable: 'Fluxo indisponível',
     storageInventory: 'Estoque armazenado',
@@ -162,7 +162,7 @@ export const machineInspectorMessages = defineMessages({
     powerDrawValue: '{kw} kW',
     powerCostValue: '£{cost}/h',
     powerWarningPenalty: '+{pct}% alerta',
-    powerOverdrivePenalty: '+{pct}% linha acelerada',
+    powerOverdrivePenalty: '+{pct}% sobrecarga',
     powerMaintenancePenalty: '+{pct}% manutenção atrasada',
 
     hideLogs: 'Ocultar registros de manutenção',
@@ -188,10 +188,10 @@ export const machineInspectorMessages = defineMessages({
         : `Fazer manutenção · ${p.minutes} min fora de operação`,
     servicingMinutesLeft: (p: { minutes: string | number }) =>
       `Fora de operação para manutenção · ${String(p.minutes) === '1' ? 'falta' : 'faltam'} ${p.minutes} min`,
-    servicePausedCrew: 'Manutenção pausada · a equipe de Manutenção volta no {time}',
-    serviceAwaitingCrew: 'Manutenção à espera da equipe · volta no {time}',
+    servicePausedCrew: 'Manutenção pausada · a equipe de Manutenção volta em {time}',
+    serviceAwaitingCrew: 'Manutenção à espera da equipe · volta em {time}',
     restarting: 'Reiniciando...',
-    restartUnit: 'Reiniciar máquina',
+    restartUnit: 'Reiniciar unidade',
     recentMaintenance: 'Manutenções recentes',
     noMaintenance: 'Nenhuma manutenção registrada.',
     serviceUnit: 'Unidade de serviço: {unit}',
@@ -219,7 +219,7 @@ export const machineInspectorMessages = defineMessages({
       '{name} reiniciou, mas uma ocorrência aberta mantém a máquina em alerta até ser mitigada.',
     serviceEndedByFaultTitle: 'Manutenção interrompida por uma falha',
     serviceEndedByFaultMessage: (p: { name: string; part: string }) =>
-      `${p.name} falhou durante a manutenção. A peça de reposição (${PT_PARTS[p.part] ?? p.part}) voltou ao estoque; o reparo substitui a manutenção.`,
+      `${p.name} falhou durante a manutenção. A peça de reposição (${PT_PARTS[p.part] ?? p.part}) voltou ao estoque; o reparo assume.`,
 
     trendLabel: 'Tendência registrada da vazão de alimentação em {unit}',
     trendCaption: 'Vazão de alimentação ({unit})',

@@ -11,8 +11,7 @@ import { GeneratedGeometrySurface } from '../models/GeneratedGeometrySurface';
 import React, { useMemo, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BENCH_MATERIALS } from '../../utils/sharedMaterials';
-import { createJoinedFarCloud, createJoinedFarTrunk, OAK_BARK } from '../scenery/farTreeJoin';
+import { TREE_MATERIALS, BENCH_MATERIALS } from '../../utils/sharedMaterials';
 import {
   createCanopyCage,
   createTreeCrownDetails,
@@ -25,9 +24,6 @@ import { createCrownLevels, crownClumps, type CrownHabit } from '../scenery/leaf
 import { clearOfFarm, clearOfSightlines, FLORA_GROVES, HEDGEROW_TREES } from './floraPlanting';
 import { WindDriver } from '../scenery/WindDriver';
 import { createTreeMatrix, treeSeed } from '../scenery/treeForms';
-import { artOn } from '../../runtime/artSwitches';
-import { oldBench } from './waysideThings';
-import { YARD_STRIP_TREES } from '../truckbay/yardGroundLayout';
 import { GeneratedBoundary } from '../models/GeneratedModel';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS } from '../../utils/modelLoader';
@@ -41,15 +37,8 @@ import {
 } from '../terrain/splatMapGenerator';
 import { getLandmarkBounds, SITE_LAYOUT } from '../../constants/siteLayout';
 import { onRealmWalk } from '../../constants/publicRealmLayout';
-import { inMeadowRow } from '../../constants/meadowWay';
-import { roadRidgeAt } from '../../constants/roadRidge';
-import { LANE_WEST } from '../../constants/villageStreets';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useInstanceDistanceLod } from '../performance/DistanceLod';
-import { useGroveLod } from '../performance/groveLod';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { parkPlace } from '../scenery/valleyTrees/oldPlaces';
-import { TreeStand } from '../scenery/valleyTrees/TreeStand';
 import { TerrainChannel, getTerrainGridSegments } from '../terrain/terrainTypes';
 
 // ============================================================
@@ -173,11 +162,7 @@ export const PARK_CROWN_HABITS: readonly CrownHabit[] = [
   },
 ];
 
-// ART A5: `createCrownLevels` alone again, with the joined far cloud in it, when A5 is on for good.
-export const PARK_CROWN_LEVELS = PARK_CROWN_HABITS.map((habit) => {
-  const levels = createCrownLevels(habit);
-  return artOn('A5') ? { ...levels, far: createJoinedFarCloud(habit) } : levels;
-});
+export const PARK_CROWN_LEVELS = PARK_CROWN_HABITS.map(createCrownLevels);
 
 /**
  * Crowns and their scaffold limbs switch level per tree. Past 70 m a tree
@@ -247,9 +232,6 @@ export function groundedTreePosition(
       )
     );
   }
-  // endFarm: a tree on the hillside the roads go into stands on that (null while the switch is off).
-  const spur = roadRidgeAt(x, z);
-  if (spur !== null) ground = Math.max(ground, spur - 0.35 - SITE_LAYOUT.datum.terrain);
   return [x, position[1] + ground, z];
 }
 
@@ -315,7 +297,7 @@ const createTreeGeometries = () => {
   );
   // LatheGeometry lays v out by profile INDEX, which would squeeze the bark map
   // into the flare; CylinderGeometry (what this replaces) lays it out linearly
-  // in height, and OAK_BARK maps its bark ClampToEdge at repeat 1.
+  // in height, and TREE_MATERIALS.trunk maps its bark ClampToEdge at repeat 1.
   // Re-deriving v from y keeps the bark density exactly where it was.
   const pos = trunk.getAttribute('position');
   const uv = trunk.getAttribute('uv');
@@ -323,14 +305,7 @@ const createTreeGeometries = () => {
   uv.needsUpdate = true;
   trunk.translate(0, 1.5, 0);
 
-  // ART A5: the flat-topped far bole goes when A5 is on for good. Joined, it closes
-  // to a point 4.9 m up, inside every habit's crown.
-  return {
-    trunk,
-    trunkFar: artOn('A5')
-      ? createJoinedFarTrunk(PARKLAND_TRUNK_PROFILE, 4, 4.9)
-      : createParkTrunkFarGeometry(),
-  };
+  return { trunk, trunkFar: createParkTrunkFarGeometry() };
 };
 
 /**
@@ -500,12 +475,9 @@ export interface TreeInstanceData {
   scale?: number;
 }
 
-// ART E2: goes when E2 is on for good.
-const RoundTreeInstances: React.FC<{
+export const SimpleTreeInstances: React.FC<{
   trees: TreeInstanceData[];
 }> = React.memo(({ trees }) => {
-  const dense =
-    useGraphicsStore((state) => state.graphics.enableDenseGroves) && trees === MAIN_EXTERIOR_TREES;
   // Per-tree deterministic variant/rotation/scale jitter, matching SimpleTree.
   // Trees are bucketed by canopy variant: one instancedMesh per variant plus
   // one for trunks, one for branches and three peripheral spray batches
@@ -514,7 +486,7 @@ const RoundTreeInstances: React.FC<{
   const { allTrees, byVariant } = useMemo(() => {
     const all: InstanceData[] = [];
     const buckets: InstanceData[][] = [[], [], []];
-    (dense ? denseWoodland() : trees).forEach((t) => {
+    trees.forEach((t) => {
       const { variant, rotY, jitter } = treeJitterFromPosition(t.position);
       const item: InstanceData = {
         position: groundedTreePosition(t.position, quality),
@@ -532,7 +504,7 @@ const RoundTreeInstances: React.FC<{
       buckets[variant].push(item);
     });
     return { allTrees: all, byVariant: buckets };
-  }, [trees, quality, dense]);
+  }, [trees, quality]);
 
   const trunkRef = useInstances(allTrees.length, allTrees);
   const trunkFarRef = useRef<THREE.InstancedMesh>(null);
@@ -542,11 +514,9 @@ const RoundTreeInstances: React.FC<{
     [allTrees]
   );
   const trunkNear = useMemo(() => [trunkRef], [trunkRef]);
-  const grove = useGroveLod(trunkMatrices, dense);
   const trunkFar = useMemo(() => [trunkFarRef], []);
   useInstanceDistanceLod({
     near: trunkNear,
-    mask: grove.mask,
     far: trunkFar,
     matrices: trunkMatrices,
     ...PARK_TRUNK_LOD,
@@ -556,7 +526,6 @@ const RoundTreeInstances: React.FC<{
   const noFar = useMemo(() => [], []);
   useInstanceDistanceLod({
     near: branchNear,
-    mask: grove.mask,
     far: noFar,
     matrices: trunkMatrices,
     ...PARK_CROWN_LOD,
@@ -581,21 +550,18 @@ const RoundTreeInstances: React.FC<{
   const far2 = useMemo(() => [far2Ref], []);
   useInstanceDistanceLod({
     near: near0,
-    mask: grove.mask,
     far: far0,
     matrices: variantMatrices[0],
     ...PARK_CROWN_LOD,
   });
   useInstanceDistanceLod({
     near: near1,
-    mask: grove.mask,
     far: far1,
     matrices: variantMatrices[1],
     ...PARK_CROWN_LOD,
   });
   useInstanceDistanceLod({
     near: near2,
-    mask: grove.mask,
     far: far2,
     matrices: variantMatrices[2],
     ...PARK_CROWN_LOD,
@@ -633,20 +599,13 @@ const RoundTreeInstances: React.FC<{
 
   return (
     <group>
-      {grove.capacity > 0 && (
-        <instancedMesh
-          ref={grove.ref}
-          args={[TREE_FOLIAGE_VARIANTS[1], TREE_FOLIAGE_MATERIALS[1], grove.capacity]}
-          receiveShadow
-        />
-      )}
       {/* Idempotent per frame - the village and the farm mount one too, and
           only the first call of any given frame advances the clock. */}
       <WindDriver />
       <instancedMesh
         name="tree-trunks"
         ref={trunkRef}
-        args={[TREE_GEOMETRIES.trunk, OAK_BARK, allTrees.length]}
+        args={[TREE_GEOMETRIES.trunk, TREE_MATERIALS.trunk, allTrees.length]}
         castShadow
         receiveShadow
       >
@@ -661,14 +620,14 @@ const RoundTreeInstances: React.FC<{
       <instancedMesh
         name="tree-trunks-far"
         ref={trunkFarRef}
-        args={[TREE_GEOMETRIES.trunkFar, OAK_BARK, allTrees.length]}
+        args={[TREE_GEOMETRIES.trunkFar, TREE_MATERIALS.trunk, allTrees.length]}
         castShadow
         receiveShadow
       />
       <instancedMesh
         name="parkland-scaffold-branches"
         ref={branchRef}
-        args={[TREE_BRANCH_GEOMETRY, OAK_BARK, allTrees.length]}
+        args={[TREE_BRANCH_GEOMETRY, TREE_MATERIALS.trunk, allTrees.length]}
         castShadow
         receiveShadow
       />
@@ -705,34 +664,6 @@ const RoundTreeInstances: React.FC<{
     </group>
   );
 });
-RoundTreeInstances.displayName = 'RoundTreeInstances';
-
-/** The same places with branching trees standing in them (art entry E2). */
-export const BranchingTreeInstances: React.FC<{ trees: TreeInstanceData[] }> = React.memo(
-  ({ trees }) => {
-    const quality = useGraphicsStore((state) => state.graphics.quality);
-    const dense =
-      useGraphicsStore((state) => state.graphics.enableDenseGroves) &&
-      trees === MAIN_EXTERIOR_TREES;
-    const stand = useMemo(
-      () =>
-        (dense ? denseWoodland() : trees).map(({ position, scale = 1 }) =>
-          parkPlace(
-            position,
-            groundedTreePosition(position, quality),
-            scale * treeJitterFromPosition(position).jitter
-          )
-        ),
-      [trees, quality, dense]
-    );
-    return <TreeStand trees={stand} />;
-  }
-);
-BranchingTreeInstances.displayName = 'BranchingTreeInstances';
-
-export const SimpleTreeInstances: React.FC<{ trees: TreeInstanceData[] }> = React.memo((props) =>
-  useArtSwitch('E2') ? <BranchingTreeInstances {...props} /> : <RoundTreeInstances {...props} />
-);
 SimpleTreeInstances.displayName = 'SimpleTreeInstances';
 
 // ============================================================
@@ -801,17 +732,9 @@ export function generatedBenchSource(scene: THREE.Object3D): THREE.Mesh {
   return meshes[0];
 }
 
-const GeneratedParkBenchInstances: React.FC<{ benches: BenchInstanceData[]; old?: boolean }> = ({
-  benches,
-  old = false,
-}) => {
+const GeneratedParkBenchInstances: React.FC<{ benches: BenchInstanceData[] }> = ({ benches }) => {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS.parkBench);
   const source = useMemo(() => generatedBenchSource(scene), [scene]);
-  const geometry = useMemo(
-    () => (old ? oldBench(source.geometry) : source.geometry),
-    [source, old]
-  );
-  useLayoutEffect(() => () => void (old && geometry.dispose()), [geometry, old]);
   const ref = useInstances(benches.length, benches, source.matrixWorld);
   useLayoutEffect(() => {
     ref.current?.computeBoundingBox();
@@ -820,21 +743,21 @@ const GeneratedParkBenchInstances: React.FC<{ benches: BenchInstanceData[]; old?
   return (
     <instancedMesh
       ref={ref}
-      args={[geometry, source.material, benches.length]}
+      args={[source.geometry, source.material, benches.length]}
       castShadow
       receiveShadow
     />
   );
 };
 
-export const ParkBenchInstances: React.FC<{ benches: BenchInstanceData[]; old?: boolean }> =
-  React.memo(({ benches, old }) =>
+export const ParkBenchInstances: React.FC<{ benches: BenchInstanceData[] }> = React.memo(
+  ({ benches }) =>
     benches.length ? (
       <GeneratedBoundary fallback={<PrimitiveParkBenchInstances benches={benches} />}>
-        <GeneratedParkBenchInstances benches={benches} old={old} />
+        <GeneratedParkBenchInstances benches={benches} />
       </GeneratedBoundary>
     ) : null
-  );
+);
 ParkBenchInstances.displayName = 'ParkBenchInstances';
 
 // ============================================================
@@ -953,74 +876,59 @@ function spaceTrunks<T extends TreeInstanceData>(trees: readonly T[], spacing: n
 }
 
 const ALL_GROVES = [...VALLEY_GROVES, ...FLORA_GROVES];
-const woodlandCandidates = (infill: boolean) =>
-  ALL_GROVES.flatMap(([x, z, radiusX, radiusZ, count], grove) =>
-    Array.from({ length: count }, (_, index) => {
-      const seed: [number, number, number] = [
-        x + index * 3.7,
+const WOODLAND_KEPT = ALL_GROVES.flatMap(([x, z, radiusX, radiusZ, count], grove) =>
+  Array.from({ length: count }, (_, index) => {
+    const seed: [number, number, number] = [x + index * 3.7, 0, z + grove * 5.3];
+    // Break the spiral's regular spacing while retaining the grove envelope.
+    const angle = index * 2.3999632297 + grove * 1.31 + (treeSeed(seed, 7) - 0.5) * 0.6;
+    const radius = Math.sqrt((index + 0.5) / count) * (0.78 + treeSeed(seed, 8) * 0.22);
+    const age = treeSeed(seed, 9);
+    return {
+      position: [
+        Math.round((x + Math.cos(angle) * radiusX * radius) * 10) / 10,
         0,
-        z + grove * 5.3 + (infill ? 101 : 0),
-      ];
-      // Break the spiral's regular spacing while retaining the grove envelope.
-      const angle =
-        index * 2.3999632297 +
-        grove * 1.31 +
-        (treeSeed(seed, 7) - 0.5) * 0.6 +
-        (infill ? Math.PI : 0);
-      const radius = Math.sqrt((index + 0.5) / count) * (0.78 + treeSeed(seed, 8) * 0.22);
-      const age = treeSeed(seed, 9);
-      return {
-        position: [
-          Math.round((x + Math.cos(angle) * radiusX * radius) * 10) / 10,
-          0,
-          Math.round((z + Math.sin(angle) * radiusZ * radius) * 10) / 10,
-        ] as [number, number, number],
-        // Saplings amongst mature trees, rather than one evenly aged plantation.
-        scale: age < 0.2 ? 0.7 + age * 1.75 : 1.1 + ((age - 0.2) / 0.8) * 0.75,
-        added: infill || grove >= VALLEY_GROVES.length,
-      };
-    })
-  ).filter(({ position, scale, added }) => {
-    const [x, , z] = position;
-    const crownRadius = 3.1 * scale * treeJitterFromPosition(position).jitter;
-    // The groves this pass added (floraPlanting.ts) also keep off the farm, a
-    // wider verge off the walks (their hedges stand beside them), and out of
-    // every camera's line to its subject. The original groves are unchanged.
-    if (
-      added &&
-      !(
-        clearOfFarm(x, z, crownRadius + 2) &&
-        !onRealmWalk(x, z, 3.5) &&
-        clearOfSightlines(
-          x,
-          z,
-          sampleTerrainGroundHeight(x, z, 128) + 8.6 * scale * 1.1,
-          crownRadius
-        )
-      )
+        Math.round((z + Math.sin(angle) * radiusZ * radius) * 10) / 10,
+      ] as [number, number, number],
+      // Saplings amongst mature trees, rather than one evenly aged plantation.
+      scale: age < 0.2 ? 0.7 + age * 1.75 : 1.1 + ((age - 0.2) / 0.8) * 0.75,
+      added: grove >= VALLEY_GROVES.length,
+    };
+  })
+).filter(({ position, scale, added }) => {
+  const [x, , z] = position;
+  const crownRadius = 3.1 * scale * treeJitterFromPosition(position).jitter;
+  // The groves this pass added (floraPlanting.ts) also keep off the farm, a
+  // wider verge off the walks (their hedges stand beside them), and out of
+  // every camera's line to its subject. The original groves are unchanged.
+  if (
+    added &&
+    !(
+      clearOfFarm(x, z, crownRadius + 2) &&
+      !onRealmWalk(x, z, 3.5) &&
+      clearOfSightlines(x, z, sampleTerrainGroundHeight(x, z, 128) + 8.6 * scale * 1.1, crownRadius)
     )
-      return false;
-    // Test the terrain's own river and road fields. A grove seed may fall on a
-    // bank or road verge; rejecting that seed keeps the trunk on undisturbed land.
-    const dry =
-      getDistanceToRiver(x, z, MILLOS_RIVER_CONFIG) >
-      MILLOS_RIVER_CONFIG.width / 2 + MILLOS_RIVER_CONFIG.bankWidth + 3.5;
-    return (
-      dry &&
-      treeSiteClear(x, z, crownRadius) &&
-      !inMeadowRow(x, z) &&
-      Math.hypot(x, z) + crownRadius < SITE_LAYOUT.world.radius &&
-      outsideBounds(x, z, crownRadius, VILLAGE_GROVE_EXCLUSION) &&
-      Math.hypot(x - CASTLE.position[0], z - CASTLE.position[2]) >
-        CASTLE_CLEAR_RADIUS + crownRadius &&
-      MILLOS_TERRAIN_REGIONS.every(
-        (region) =>
-          region.channel === TerrainChannel.GRASS ||
-          signedDistanceToShape(x, z, region.shape) > regionClearance(region) + 3
-      )
-    );
-  });
-const WOODLAND_SEEDS: TreeInstanceData[] = woodlandCandidates(false).map(({ position, scale }) => ({
+  )
+    return false;
+  // Test the terrain's own river and road fields. A grove seed may fall on a
+  // bank or road verge; rejecting that seed keeps the trunk on undisturbed land.
+  const dry =
+    getDistanceToRiver(x, z, MILLOS_RIVER_CONFIG) >
+    MILLOS_RIVER_CONFIG.width / 2 + MILLOS_RIVER_CONFIG.bankWidth + 3.5;
+  return (
+    dry &&
+    treeSiteClear(x, z, crownRadius) &&
+    Math.hypot(x, z) + crownRadius < SITE_LAYOUT.world.radius &&
+    outsideBounds(x, z, crownRadius, VILLAGE_GROVE_EXCLUSION) &&
+    Math.hypot(x - CASTLE.position[0], z - CASTLE.position[2]) >
+      CASTLE_CLEAR_RADIUS + crownRadius &&
+    MILLOS_TERRAIN_REGIONS.every(
+      (region) =>
+        region.channel === TerrainChannel.GRASS ||
+        signedDistanceToShape(x, z, region.shape) > regionClearance(region) + 3
+    )
+  );
+});
+const WOODLAND_SEEDS: TreeInstanceData[] = WOODLAND_KEPT.map(({ position, scale }) => ({
   position,
   scale,
 }));
@@ -1038,9 +946,8 @@ export const LANDSCAPE_GROVE_TREES: TreeInstanceData[] = [
   ...VALLEY_WOODLAND_TREES,
   // West belt behind the village, clear of its 70 m footprint at full crown.
   { position: [-235, 0, -48], scale: 1.65 },
-  // endStreet: these two stand beside the lane out of the village, not in it.
-  { position: LANE_WEST ? [-238.6, 0, -38.5] : [-242, 0, -37], scale: 1.35 },
-  { position: LANE_WEST ? [-234, 0, -22] : [-234, 0, -28], scale: 1.8 },
+  { position: [-242, 0, -37], scale: 1.35 },
+  { position: [-234, 0, -28], scale: 1.8 },
   { position: [-241, 0, -17], scale: 1.2 },
   { position: [-235, 0, 26], scale: 1.55 },
   { position: [-243, 0, 38], scale: 1.8 },
@@ -1097,24 +1004,9 @@ export const MAIN_EXTERIOR_TREES: TreeInstanceData[] = [
       treeSiteClear(x, z, 3.1 * scale) &&
       clearOfSightlines(x, z, sampleTerrainGroundHeight(x, z, 128) + 8.6 * scale * 1.1, 3.1 * scale)
   ).map(({ position, scale }) => ({ position: [...position] as [number, number, number], scale })),
-  // The mill yard's planted strips (ART D20).
-  ...(artOn('D20') ? YARD_STRIP_TREES : []),
 ];
 
 // Benches directly in FactoryExterior main component
-let denseTrees: TreeInstanceData[] | undefined;
-export function denseWoodland(): TreeInstanceData[] {
-  if (denseTrees) return denseTrees;
-  const original = [...MAIN_EXTERIOR_TREES, ...FRONT_PARKLAND_TREES, ...PARKLAND_TREES];
-  const extras = woodlandCandidates(true).filter(({ position: [x, , z] }) =>
-    original.every(
-      ({ position }) => Math.hypot(x - position[0], z - position[2]) >= WOODLAND_TRUNK_SPACING
-    )
-  );
-  denseTrees = [...MAIN_EXTERIOR_TREES, ...spaceTrunks(extras, WOODLAND_TRUNK_SPACING)];
-  return denseTrees;
-}
-
 export const MAIN_EXTERIOR_BENCHES: BenchInstanceData[] = [
   // Lines 6906-6908: Benches along paths
   { position: [-157, 0, 20], rotation: Math.PI / 2 },
@@ -1158,15 +1050,8 @@ export const FRONT_PARKLAND_TREES: TreeInstanceData[] = [
   { position: [86.5, 0, 99.5], scale: 0.9 },
 ];
 
-export const FRONT_PARKLAND_BENCHES: BenchInstanceData[] = artOn('endYard')
-  ? // On the paving either side of the field gate, looking over the kerb at the paddock.
-    [
-      { position: [68.7, 0, 88.2], rotation: 0 },
-      { position: [80.1, 0, 88.2], rotation: 0 },
-    ]
-  : // ART endYard: goes when endYard is on for good. Each had a foot through the kerb at z 90.3.
-    [
-      // Group position [75, 0, 100] + relative positions
-      { position: [71, 0, 90], rotation: Math.PI / 6 }, // [-4, 0, -10] relative
-      { position: [79, 0, 90], rotation: -Math.PI / 6 }, // [4, 0, -10] relative
-    ];
+export const FRONT_PARKLAND_BENCHES: BenchInstanceData[] = [
+  // Group position [75, 0, 100] + relative positions
+  { position: [71, 0, 90], rotation: Math.PI / 6 }, // [-4, 0, -10] relative
+  { position: [79, 0, 90], rotation: -Math.PI / 6 }, // [4, 0, -10] relative
+];

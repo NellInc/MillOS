@@ -1,6 +1,5 @@
 import { crowns, crownFade } from './vehicleOptics';
 import * as THREE from 'three';
-import { artTerm } from '../../runtime/artSwitches';
 import { visualTerm } from '../../runtime/visualTerms';
 import { hasWorldSurface } from '../../utils/worldSurface';
 
@@ -50,10 +49,7 @@ const LIGHT = /* glsl */ `
 // Only the battery-fed request lens carries over-range red vertices.
 // Read them before the reflected-light result so it remains visible at night.
 #if defined(USE_COLOR) && !defined(MILLOS_COACH_BODY)
-  // ART A10: goes to plain uRequestLamp when A10 is on for good. A lace or a
-  // button carries its dye divided by the cloth it is sewn to, which passes 3.5
-  // on dark shoes and shirts, so redness alone also lit those.
-  totalEmissiveRadiance += vColor.rgb * step(3.5,vColor.r) * mix(1.,uRequestLamp,uArtA10);
+  totalEmissiveRadiance += vColor.rgb * step(3.5,vColor.r);
 #endif
 #ifndef MILLOS_PLAIN_COACH
 if(uCoachNight>=0.0){
@@ -246,14 +242,8 @@ if(uCoachNight>=0.0){
 
 /** Compose with the actual eye, hair, cloth and paint programs. Only materials
  * whose wearer can enter the bus require a variant. The route's frame is
- * a shared uniform, so turning a corner never changes the program key.
- * `requestLamp` marks the one material whose mesh carries the lit STOPPING
- * lens (CoachCabin's `setStopLamp`). Nothing else in the saloon gives light. */
-export function lightInCoach(
-  material: THREE.MeshStandardMaterial,
-  body = false,
-  requestLamp = false
-) {
+ * a shared uniform, so turning a corner never changes the program key. */
+export function lightInCoach(material: THREE.MeshStandardMaterial, body = false) {
   const previous = material.onBeforeCompile,
     key = material.customProgramCacheKey();
   material.onBeforeCompile = function (shader, renderer) {
@@ -263,8 +253,6 @@ export function lightInCoach(
     shader.uniforms.uSaloonLeaves = { value: crownFade };
     shader.uniforms.uCoachNight = dimmer;
     shader.uniforms.uJourneyPanes = paneLight;
-    shader.uniforms.uRequestLamp = { value: requestLamp ? 1 : 0 };
-    shader.uniforms.uArtA10 = artTerm('A10');
     if (body) {
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -296,8 +284,6 @@ ${MOQUETTE}`
 ${body ? '#define MILLOS_COACH_BODY' : ''}
 uniform vec4 uCoachAt, uSaloonOaks[4], uSaloonLeaves;
 uniform float uJourneyPanes;
-uniform float uRequestLamp;
-uniform float uArtA10;
 uniform float uCoachNight;`
       )
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIGHT}`);

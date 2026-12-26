@@ -49,7 +49,7 @@ it('keeps the heading on the correct sheet from the overview to the stops, upper
   locate('yard', millPad.x, millPad.z);
   locate('yard', 128, 174);
   act(() => setLocale('pt-BR'));
-  expect(screen.getByText('42 · Meadow')).toBeVisible();
+  expect(screen.getByText('42 · Campina')).toBeVisible();
   expect(screen.getByRole('img', { name: /Pátio do moinho.*90°/ })).toBeVisible();
   locate('hall', 16, 15.78);
   galleryLift.upstairs = true;

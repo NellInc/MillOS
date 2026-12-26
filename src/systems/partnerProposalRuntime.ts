@@ -1,12 +1,11 @@
 import { isPeakTariffMinute } from '../utils/energyCalculations';
-import { onPlantRollback } from './plantStep';
 /**
  * The partner's proposals on the live plant: reads the stores into plain facts
  * (simulation/partnerProposals.ts PlantWorld), raises, settles, expires and
  * compares proposals once a central tick, and carries out what an answer does.
  *
  * Everything runs on the campaign's game minutes, so P holds a window and pace
- * scales it. It keeps nothing to save of its own: the dedupe and the windows live in the
+ * scales it. It keeps no module state: the dedupe and the windows live in the
  * proposal store, which the physical session saves (captureUnifiedTickState
  * pins the tick's own saved fields, and this adds none).
  */
@@ -15,19 +14,14 @@ import {
   compareProposal,
   comparisonDue,
   isExpired,
-  minutesLeft,
   minutesToFailure,
   priceAll,
   proposalEffect,
   raiseProposals,
-  repriceOnForecast,
   resolveProposal,
-  servicedSince,
   settleProposal,
   withdrawProposal,
-  choiceAtClose,
   commitmentLateMinutes,
-  decidedAtClose,
   nextDepartureInMinutes,
   DOCK_PROJECTION,
   type DockState,
@@ -35,18 +29,14 @@ import {
   type PartnerProposal,
   type PlantUnitFacts,
   type PlantWorld,
-  type ProposalAnswerer,
   type ProposalDecider,
   type ProposalEffect,
 } from '../simulation/partnerProposals';
 import { partnerProposalMessages as msg } from '../simulation/partnerProposals.messages';
-import { proposalDeciderText } from '../simulation/partnerProposalText';
 import { describeProposalRecord, proposalRecordWording } from '../simulation/shiftReview';
 import { buildProgramme, programmeShift } from '../simulation/programmes';
 import { deriveOperationsPlay } from '../simulation/operationsPlay';
-import { kindSettings, usePartnerProposalStore } from '../stores/partnerProposalStore';
-import { agreedAnswers, fileComparison, reviewShift } from '../simulation/partnerMemory';
-import { capacityOutcome } from '../simulation/capacityProposal';
+import { usePartnerProposalStore } from '../stores/partnerProposalStore';
 import {
   FIRST_ORDER_ID,
   FORFEIT_FEE_HOURS,
@@ -61,7 +51,6 @@ import {
 import {
   PART_PRICE,
   partsPrice,
-  quietServiceBooked,
   servicePart,
   useBreakdownStore,
   type BreakdownType,
@@ -92,9 +81,10 @@ import {
 } from '../simulation/shipmentPlan';
 import { NEXT_TRUCK_MINUTES } from '../simulation/dispatchProposal';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
-import { useWorkplaceStore, workplaceHoldsNow } from '../stores/workplaceStore';
-import { isWorkplaceReplayActive } from '../simulation/workplaceReplayRuntime';
+import { useWorkplaceStore } from '../stores/workplaceStore';
 import { useUIStore } from '../stores/uiStore';
+import { improvementObligations } from '../simulation/workplaceImprovement';
+import type { WorkplaceState } from '../types/workplace';
 import type { MachineData } from '../types';
 import { getLocale, translate } from '../i18n';
 import { registerAlertCatalog } from '../i18n/alertCopy';
@@ -117,22 +107,6 @@ import {
   ringIntake,
   ringIntakeDecision,
 } from './incidentRuntime';
-import {
-  capacityRunning,
-  capacitySettled,
-  capacityWorld,
-  ringCapacity,
-  ringCapacityDecision,
-  runCapacityAnswer,
-} from './capacityRuntime';
-import { growProgramme, ringSize, ringSizeDecision, sizeWorld } from './sizeRuntime';
-
-import { dockAsMet, knownRoad, stepRoad, wearOutlook } from './unsettledRuntime';
-import {
-  minutesToFailureRange,
-  repriceOnReading,
-  withExpectation,
-} from '../simulation/unsettledProposal';
 
 const ALERT_CATALOG = 'partnerProposals';
 registerAlertCatalog(ALERT_CATALOG, msg);
@@ -196,15 +170,24 @@ export function registerTickHooks(hooks: TickHooks): void {
 export const getTickHooks = () => tickHooks;
 
 /**
- * The buttons' own gate (simulation/workplaceHolds.ts): a handoff trial still
- * to be measured, or a matched replay, holds the next programme. A season
- * never does.
+ * The button's own gate (PlayableShift.tsx linkedReviewPending, private there):
+ * a programme waits for a workplace review the campaign is linked to.
  */
-const programmeHeld = (): boolean => workplaceHoldsNow().programme !== null;
-
-/** Under whom the campaign log files a decision: neither the partner nor silence is a person's action. */
-const deciderActor = (decidedBy: ProposalDecider): CampaignActor =>
-  decidedBy === 'partner' || decidedBy === 'nobody' ? 'controller' : decidedBy;
+function linkedReviewPending(state: WorkplaceState): boolean {
+  if (state.improvement)
+    return (
+      state.phase !== 'review' ||
+      !state.improvement.verdict ||
+      improvementObligations(state).length > 0
+    );
+  return (
+    !!state.campaign?.mission &&
+    (state.campaign.shift !== 2 ||
+      state.phase !== 'review' ||
+      state.members.some((member) => member.recoveryOwedMinutes > 0) ||
+      state.objections.some((objection) => objection.status === 'open'))
+  );
+}
 
 const actorDecider = (actor: CampaignActor | undefined): ProposalDecider | null =>
   actor === 'operator' ? 'operator' : actor === 'agent' ? 'agent' : actor ? 'partner' : null;
@@ -214,7 +197,9 @@ function programmeFacts(): PlantWorld['programme'] {
   const accepted = [...campaign.logbook]
     .reverse()
     .find((entry) => entry.wording?.key === 'logProgrammeAccepted');
-  const canAccept = deriveOperationsPlay(campaign).canAcceptNextProgramme && !programmeHeld();
+  const canAccept =
+    deriveOperationsPlay(campaign).canAcceptNextProgramme &&
+    !linkedReviewPending(useWorkplaceStore.getState().workplace);
   const base = {
     canAccept,
     programmeCount: campaign.programmeCount,
@@ -292,8 +277,7 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
     )
       stock[batch.materialType][batch.awaitingTest ? 'bench' : 'tested'] += batch.availableKg;
   const speed = useProductionStore.getState().productionSpeed;
-  const { capacityKg: capacity, status, loadedKg, materialType } = campaign.execution.dispatchLoad;
-  const shipping = useTruckScheduleStore.getState().truckSchedule.shipping;
+  const capacity = campaign.execution.dispatchLoad.capacityKg;
   return {
     orders: open.map((order) => {
       const req = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
@@ -312,13 +296,9 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
         latePerKgHour: late,
       };
     }),
-    nextTruckInMinutes: nextDepartureInMinutes(shipping),
-    ...(shipping.truckActive &&
-    shipping.lifecyclePhase !== 'approaching' &&
-    (status === 'ready' || status === 'loading') &&
-    loadedKg > 0
-      ? { load: { status, loadedKg, materialType, docked: shipping.truckDocked } }
-      : {}),
+    nextTruckInMinutes: nextDepartureInMinutes(
+      useTruckScheduleStore.getState().truckSchedule.shipping
+    ),
     cycleMinutes: DOCK_PROJECTION.cycleMinutes,
     capacityKg: Number.isFinite(capacity) && capacity > 0 ? capacity : 5000,
     latestProgramme: open.length > 0 ? programmeOfOrder(open[open.length - 1].id) : null,
@@ -329,14 +309,13 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
       campaign.getProductionMultiplier(),
     lineProduct: campaign.getActiveProductionPlan()?.finishedMaterial ?? null,
     forfeitAfterMinutes: FORFEIT_LATENESS_MINUTES,
-    ...knownRoad(),
   };
 }
 
 /**
  * Taking the next programme early (plan item 3.7): offered while exactly one
  * programme is open, the guide's own offer is not (an order is still open),
- * no challenge holds the plant and no handoff trial is being measured. Priced in
+ * no challenge holds the plant and no workplace review is pending. Priced in
  * the late order-minutes it adds on the dock and the kilograms it commits.
  */
 function commitmentFacts(inputs: PartnerTickInputs): PlantWorld['commitment'] {
@@ -352,7 +331,7 @@ function commitmentFacts(inputs: PartnerTickInputs): PlantWorld['commitment'] {
     firstClosed &&
     !campaign.activeChallenge &&
     new Set(open.map((order) => programmeOfOrder(order.id))).size === 1 &&
-    !programmeHeld();
+    !linkedReviewPending(useWorkplaceStore.getState().workplace);
   if (!canTakeEarly) return { canTakeEarly, offer: null, dock };
   const number = campaign.programmeCount + 2;
   const programme = buildProgramme(
@@ -368,10 +347,6 @@ function commitmentFacts(inputs: PartnerTickInputs): PlantWorld['commitment'] {
     priority: order.priority,
     product: order.recipe.finishedMaterial,
     latePerKgHour: order.latePenaltyPerKgHour,
-    // The card names the rush order alone, and the save has little room.
-    ...(order.priority === 'critical'
-      ? { customer: order.customer, recipeId: order.recipe.id }
-      : {}),
   }));
   return {
     canTakeEarly,
@@ -467,10 +442,7 @@ function unitFacts(
         inputs.qualityPenalty
     );
   const servicedWear = Math.max(0, wear - Math.min(wear, config.maintenanceReduction));
-  // Unsettled, the wear it fails at is a range, priced at its middle.
-  const outlook = wearOutlook(machine, wear);
-  const breakdownWear = outlook?.expected ?? config.breakdownThreshold;
-  const nearFailureWear = Math.max(wear, breakdownWear - 0.01);
+  const nearFailureWear = Math.max(wear, config.breakdownThreshold - 0.01);
   const asRunning = (unitWear: number): MachineData => ({
     ...machine,
     status: 'running',
@@ -484,13 +456,7 @@ function unitFacts(
     machineId: machine.id,
     machineName: machine.name,
     wear,
-    breakdownWear,
-    ...(outlook
-      ? {
-          failsBetween: [outlook.from, outlook.to] as [number, number],
-          ...(outlook.read ? { failsRead: true } : {}),
-        }
-      : {}),
+    breakdownWear: config.breakdownThreshold,
     wearPerMinute: unitWearPerMinute(machine, inputs),
     servicePart: freePart ?? null,
     failureParts: [...failureParts],
@@ -517,10 +483,6 @@ function unitFacts(
     minimumServiceWear: minimumServiceWear(machine.type),
     serviceRefused: alert?.serviceRefused ? { ...alert.serviceRefused } : null,
     stopped: useGameSimulationStore.getState().emergencyActive,
-    serviceBooked:
-      quietServiceBooked(maintenance.maintenanceSchedule, machine.id) ||
-      serviceAwaitingCrew(machine.id),
-    inService: unitInService(machine.id),
   };
 }
 
@@ -539,10 +501,7 @@ export function readPlantWorld(
   for (const alert of useBreakdownStore.getState().predictiveAlerts)
     if (!alert.acknowledged && alert.windowFromWear) wanted.add(alert.machineId);
   for (const proposal of proposals)
-    if (
-      proposal.kind === 'service' &&
-      (proposal.status === 'open' || !proposal.comparison || proposal.resolution?.booked)
-    )
+    if (proposal.kind === 'service' && (proposal.status === 'open' || !proposal.comparison))
       wanted.add((proposal as PartnerProposal<'service'>).facts.machineId);
   const open = campaign.orders.filter(
     (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
@@ -553,12 +512,10 @@ export function readPlantWorld(
     (x, y) => y - x
   );
   const toQuiet = wanted.size > 0 ? minutesToQuiet() : null;
-  const commitment = commitmentFacts(inputs);
   return {
     sessionId: useMaterialFlowStore.getState().sessionId,
     minute: campaign.elapsedMinutes,
     mandate: campaign.shiftMetrics.book?.mandate,
-    agreements: agreedAnswers(usePartnerProposalStore.getState().memory),
     peakTariff: isPeakTariffMinute(useGameSimulationStore.getState().gameTime * 60),
     programme: programmeFacts(),
     units: machines
@@ -567,10 +524,7 @@ export function readPlantWorld(
         unitFacts(machine, machines, inputs, strictestMinimum, openMinimums, toQuiet)
       ),
     ...dispatchWorld(),
-    commitment,
-    capacity: commitment ? capacityWorld(proposals, commitment.dock, inputs.bestReachable) : null,
-    capacitySettled: capacitySettled(),
-    size: commitment ? sizeWorld() : null,
+    commitment: commitmentFacts(inputs),
     ...forfeitWorld(inputs),
     intake: inputs.arrivedLot ?? null,
     intakeOutcome: typeof inputs.intakeBase === 'number' ? intakeOutcome(inputs.intakeBase) : null,
@@ -640,7 +594,7 @@ const serviceAsked = (result: ReturnType<typeof beginUnitService>) =>
   result.started || result.reason === 'awaiting-crew';
 
 export function runProposalEffect(effect: ProposalEffect, decidedBy: ProposalDecider): boolean {
-  const actor = deciderActor(decidedBy);
+  const actor: CampaignActor = decidedBy === 'partner' ? 'controller' : decidedBy;
   switch (effect.type) {
     case 'none':
       return true;
@@ -652,17 +606,12 @@ export function runProposalEffect(effect: ProposalEffect, decidedBy: ProposalDec
       return runIncidentResponse(effect, actor, tickHooks);
     case 'temper':
       return runTemper(effect);
-    case 'sign-capacity':
-    case 'watch-capacity':
-      return runCapacityAnswer(effect);
-    case 'grow-programme':
-      return growProgramme(effect, actor);
     case 'forfeit-order':
       return useOperationsCampaignStore
         .getState()
         .forfeitOrder(effect.orderId, actor, { wheat_grain: effect.best, corn_grain: effect.best });
     case 'accept-programme':
-      if (programmeHeld()) return false;
+      if (linkedReviewPending(useWorkplaceStore.getState().workplace)) return false;
       return useOperationsCampaignStore
         .getState()
         .acceptNextProgramme(actor, effect.early ? { early: true } : {});
@@ -681,14 +630,8 @@ export function runProposalEffect(effect: ProposalEffect, decidedBy: ProposalDec
         effect.type === 'service-unit'
           ? serviceAsked(beginUnitService(effect.machineId))
           : bookUnitServiceForQuiet(effect.machineId);
-      if (ran && actor !== 'controller')
-        recordOperatorAction(
-          {
-            kind: effect.type === 'service-unit' ? 'maintenance' : 'maintenanceBooked',
-            machine: machine.name,
-          },
-          actor
-        );
+      if (ran && decidedBy !== 'partner')
+        recordOperatorAction({ kind: 'maintenance', machine: machine.name }, decidedBy);
       return ran;
     }
   }
@@ -749,39 +692,6 @@ function refusedAfterWaiting(proposals: PartnerProposal[], world: PlantWorld): P
   return changed ? next : proposals;
 }
 
-const serviceUnitOf = (proposal: PartnerProposal, world: PlantWorld) =>
-  proposal.kind === 'service'
-    ? world.units.find(
-        (unit) => unit.machineId === (proposal as PartnerProposal<'service'>).facts.machineId
-      )
-    : undefined;
-
-const unitWearAsked = (proposal: PartnerProposal) =>
-  (proposal as PartnerProposal<'service'>).facts.wear;
-
-const serviceStillBooked = (proposal: PartnerProposal, world: PlantWorld): boolean => {
-  const unit = serviceUnitOf(proposal, world);
-  return !!unit?.serviceBooked && !unit.inService && !unit.brokenDown;
-};
-
-/**
- * What became of a booked service: it began, and the record can be written; or
- * the unit failed (or lost its booking) first, and the service did not run.
- */
-function settleBookedServices(proposals: PartnerProposal[], world: PlantWorld): PartnerProposal[] {
-  let changed = false;
-  const next = proposals.map((proposal) => {
-    if (!proposal.resolution?.booked) return proposal;
-    if (serviceStillBooked(proposal, world)) return proposal;
-    const { booked: _began, ...resolution } = proposal.resolution;
-    const unit = serviceUnitOf(proposal, world);
-    const wear = (proposal as PartnerProposal<'service'>).facts.wear;
-    changed = true;
-    return { ...proposal, resolution: { ...resolution, ran: !!unit && servicedSince(unit, wear) } };
-  });
-  return changed ? next : proposals;
-}
-
 // ---------------------------------------------------------------------------
 // The bell and the record
 // ---------------------------------------------------------------------------
@@ -815,54 +725,14 @@ function fileAsked(
   });
 }
 
-/** A lot "ask me only when the grade is at risk" leaves to the partner: it opens without ringing. */
-export function routineIntake(proposal: PartnerProposal): boolean {
-  if (proposal.kind !== 'intake' || proposal.defaultOptionId !== 'accept') return false;
-  const price = proposal.options.find((option) => option.id === 'accept')?.price;
-  const grade = price?.quality;
-  const { openMinimums } = (proposal as PartnerProposal<'intake'>).facts;
-  return (
-    price?.gradeRisk === false &&
-    typeof grade === 'number' &&
-    Number.isFinite(grade) &&
-    openMinimums.every((minimum) => Number.isFinite(minimum) && grade >= minimum)
-  );
-}
-
-/** The bell's range of minutes in an unsettled mill; nothing in a settled one. */
-function failureRange(proposal: PartnerProposal<'service'>): Record<string, number> {
-  const range = minutesToFailureRange(proposal.facts);
-  return range ? { from: Math.round(range[0]), to: Math.round(range[1]) } : {};
-}
-
-function ringProposal(proposal: PartnerProposal, history: readonly PartnerProposal[]): void {
-  if (proposal.kind === 'commitment') {
-    const facts = (proposal as PartnerProposal<'commitment'>).facts;
-    if (facts.ask > 1) {
-      // Compare the advice as offered, never the player's answer or a later reprice.
-      const previous = history.find((entry) => {
-        if (entry.kind !== 'commitment' || entry.sessionId !== proposal.sessionId) return false;
-        const last = (entry as PartnerProposal<'commitment'>).facts;
-        return last.programmeCount === facts.programmeCount && last.ask === facts.ask - 1;
-      });
-      if (!previous || previous.defaultOptionId === proposal.defaultOptionId) return;
-      const before = previous.options.find((option) => option.id === 'take')?.price;
-      const now = proposal.options.find((option) => option.id === 'take')?.price;
-      fileAsked(proposal, 'bellAdviceChanged', {
-        number: facts.programmeNumber,
-        take: proposal.defaultOptionId === 'take' ? 1 : 0,
-        ...(before?.lateOrders !== undefined ? { before: before.lateOrders } : {}),
-        ...(now?.lateOrders !== undefined ? { risk: now.lateOrders } : {}),
-        ...(now?.net !== undefined ? { net: now.net } : {}),
-      });
-      return;
-    }
-  }
+function ringProposal(proposal: PartnerProposal): void {
+  // The early programme is asked again each hour it stands: the card is
+  // there, and the bell rang at the first ask.
+  if (proposal.kind === 'commitment' && (proposal as PartnerProposal<'commitment'>).facts.ask > 1)
+    return;
   if (proposal.kind === 'intake') return ringIntake(proposal as PartnerProposal<'intake'>);
   if (proposal.kind === 'incident') return ringIncident(proposal as PartnerProposal<'incident'>);
   if (proposal.kind === 'temper') return ringTemper(proposal as PartnerProposal<'temper'>);
-  if (proposal.kind === 'capacity') return ringCapacity(proposal as PartnerProposal<'capacity'>);
-  if (proposal.kind === 'size') return ringSize(proposal as PartnerProposal<'size'>);
   if (proposal.kind === 'forfeit') {
     const facts = (proposal as PartnerProposal<'forfeit'>).facts;
     const params = {
@@ -890,8 +760,6 @@ function ringProposal(proposal: PartnerProposal, history: readonly PartnerPropos
             number: (proposal as PartnerProposal<'commitment'>).facts.programmeNumber,
             kg: (proposal as PartnerProposal<'commitment'>).facts.committedKg,
             late: (proposal as PartnerProposal<'commitment'>).facts.lateMinutes,
-            // Orders inside the forecast's margin are at risk with no late minutes.
-            risk: proposal.options.find((option) => option.id === 'take')?.price.lateOrders ?? 0,
             take: proposal.defaultOptionId === 'take' ? 1 : 0,
           }
         : {
@@ -899,7 +767,6 @@ function ringProposal(proposal: PartnerProposal, history: readonly PartnerPropos
             minutes: Math.round(
               minutesToFailure((proposal as PartnerProposal<'service'>).facts) ?? 0
             ),
-            ...failureRange(proposal as PartnerProposal<'service'>),
           };
   const key =
     proposal.kind === 'programme'
@@ -928,9 +795,6 @@ function ringDecision(proposal: PartnerProposal, ran: boolean): void {
     return ringIncidentDecision(proposal as PartnerProposal<'incident'>, ran);
   if (proposal.kind === 'temper')
     return ringTemperDecision(proposal as PartnerProposal<'temper'>, ran);
-  if (proposal.kind === 'capacity')
-    return ringCapacityDecision(proposal as PartnerProposal<'capacity'>, ran);
-  if (proposal.kind === 'size') return ringSizeDecision(proposal as PartnerProposal<'size'>, ran);
   const decided: { key: string; params: Record<string, string | number> } =
     proposal.kind === 'forfeit'
       ? {
@@ -941,7 +805,7 @@ function ringDecision(proposal: PartnerProposal, ran: boolean): void {
         }
       : proposal.kind === 'dispatch'
         ? {
-            key: proposal.defaultOptionId === 'hold' ? 'bellDispatchHeld' : 'bellDispatchDecided',
+            key: 'bellDispatchDecided',
             params: {
               customer: customerDisplayName(
                 (proposal as PartnerProposal<'dispatch'>).facts.customer
@@ -965,28 +829,16 @@ function ringDecision(proposal: PartnerProposal, ran: boolean): void {
                 },
               }
             : {
-                // Asked for while Maintenance is away, the unit runs on until they are back.
-                key: !ran
-                  ? 'bellServiceRefused'
-                  : serviceAwaitingCrew((proposal as PartnerProposal<'service'>).facts.machineId)
-                    ? 'bellServiceWaits'
-                    : 'bellServiceDecided',
+                key: ran ? 'bellServiceDecided' : 'bellServiceRefused',
                 params: { machine: (proposal as PartnerProposal<'service'>).facts.machineName },
               };
   const other = proposal.options.find((option) => option.id !== proposal.defaultOptionId);
-  // Waiting on an early programme spends nothing, but gives up what taking it nets.
-  const netOf = (id: string | undefined) =>
-    proposal.options.find((option) => option.id === id)?.price.net ?? 0;
-  const forgoneNet =
-    proposal.kind === 'commitment' ? netOf(proposal.defaultOptionId) - netOf(other?.id) : 0;
   const params: Record<string, string | number> = other
     ? {
         ...decided.params,
         decided: decided.key,
         other: other.id,
-        money: Number.isFinite(other.price.currency)
-          ? Math.max(0, other.price.currency, forgoneNet)
-          : 0,
+        money: Number.isFinite(other.price.currency) ? Math.max(0, other.price.currency) : 0,
         kg: Number.isFinite(other.price.kg) ? Math.max(0, other.price.kg) : 0,
         minutes:
           typeof other.price.minutes === 'number' && Number.isFinite(other.price.minutes)
@@ -1015,9 +867,9 @@ function writeRecord(proposal: PartnerProposal): void {
   const line = describeProposalRecord(proposal, getLocale());
   if (!line || !proposal.resolution) return;
   const decidedBy = proposal.resolution.decidedBy;
-  const actor = deciderActor(decidedBy);
+  const actor: CampaignActor = decidedBy === 'partner' ? 'controller' : decidedBy;
   useOperationsCampaignStore.getState().addLogEntry(
-    proposalDeciderText(decidedBy),
+    translate(msg, decidedBy === 'partner' ? 'deciderPartner' : 'deciderOperator'),
     proposal.kind === 'service'
       ? 'maintenance'
       : proposal.kind === 'intake' || proposal.kind === 'temper'
@@ -1043,24 +895,20 @@ function writeRecord(proposal: PartnerProposal): void {
 export function answerPartnerProposal(
   proposalId: string,
   optionId: string,
-  decidedBy: ProposalAnswerer = 'operator'
+  decidedBy: Exclude<ProposalDecider, 'partner'> = 'operator'
 ): boolean {
   const store = usePartnerProposalStore.getState();
   const proposal = store.proposals.find((candidate) => candidate.id === proposalId);
-  if (
-    !proposal ||
-    proposal.status !== 'open' ||
-    isExpired(proposal, useOperationsCampaignStore.getState().elapsedMinutes)
-  )
-    return false;
+  if (!proposal || proposal.status !== 'open') return false;
   if (!proposal.options.some((option) => option.id === optionId)) return false;
   if (proposal.kind === 'intake') {
     // A human may revise the route, including an agent's booking. Repeated
     // commands cannot claim it again or overwrite an operator's instruction.
     const booked = proposal.bookedIntake;
     if (
-      booked &&
-      (decidedBy === 'agent' || (booked.decidedBy === decidedBy && booked.optionId === optionId))
+      isExpired(proposal, useOperationsCampaignStore.getState().elapsedMinutes) ||
+      (booked &&
+        (decidedBy === 'agent' || (booked.decidedBy === decidedBy && booked.optionId === optionId)))
     )
       return false;
     store.setProposals(
@@ -1091,112 +939,6 @@ export function answerPartnerProposal(
 }
 
 /**
- * What the player and the partner remember (simulation/partnerMemory.ts): a
- * reset plant ends it, and a closed shift may raise one matter from it. Reads
- * the campaign's reports, so it waits for no clock and holds none.
- */
-function reviewMemory(): void {
-  const store = usePartnerProposalStore.getState();
-  if (!store.memory) return;
-  if (store.memory.session !== useMaterialFlowStore.getState().sessionId) return store.wipeMemory();
-  const latest = useOperationsCampaignStore.getState().reports.at(-1)?.id ?? null;
-  const reviewed = reviewShift(store.memory, latest, kindSettings(store));
-  if (reviewed !== store.memory) store.setMemory(reviewed);
-}
-
-/**
- * Every open card the plant has answered by other means (the guide's Accept
- * button, the Inspector's Maintain, the contracts book, an agent command) or
- * overtaken (a failure, a trial, another card's answer), settled. The same
- * list when there is none.
- */
-function settleOpen(
-  proposals: PartnerProposal[],
-  world: PlantWorld,
-  minute: number
-): PartnerProposal[] {
-  let changed = false;
-  const next = proposals.map((proposal) => {
-    if (proposal.status !== 'open') return proposal;
-    const settled = settleProposal(proposal, world);
-    if (!settled) return proposal;
-    changed = true;
-    useUIStore.getState().acknowledgeAlert(`partner-proposal-${proposal.id}`);
-    if (settled.type === 'withdrawn') return withdrawProposal(proposal);
-    const resolved = resolveProposal(proposal, settled.optionId, settled.decidedBy, minute, true);
-    return resolved.resolution && serviceStillBooked(resolved, world)
-      ? { ...resolved, resolution: { ...resolved.resolution, booked: true } }
-      : resolved;
-  });
-  return changed ? next : proposals;
-}
-
-/** The last step's inputs, to settle cards between steps; never saved. */
-let lastInputs: PartnerTickInputs | null = null;
-
-/** Settle the open cards between steps: nothing is raised, expired or compared. */
-function settleBetweenSteps(): void {
-  if (!lastInputs || isWorkplaceReplayActive()) return;
-  const { proposals, setProposals } = usePartnerProposalStore.getState();
-  if (!proposals.some((proposal) => proposal.status === 'open')) return;
-  const minute = useOperationsCampaignStore.getState().elapsedMinutes;
-  const sessionId = useMaterialFlowStore.getState().sessionId;
-  // Another session's cards, or a clock wound back, are the next step's to end.
-  if (proposals.some((p) => p.sessionId !== sessionId || p.raisedAtMinute > minute + 1e-9)) return;
-  const world = readPlantWorld({ ...lastInputs, arrivedLot: undefined }, proposals);
-  const settled = settleOpen(proposals, world, minute);
-  if (settled !== proposals) setProposals(settled);
-}
-
-/**
- * The step settles cards, and no tick runs while the clock is held. A card
- * whose matter was settled meanwhile (a contract signed in the book, another
- * card's answer, a trial begun) would stay, hold a "Pause for questions" on a
- * question already answered, and take an answer that does nothing. So a change
- * to the plant settles the cards then too, once the change is complete.
- */
-let settleQueued = false;
-function settleWhileStopped(): void {
-  if (settleQueued || !lastInputs) return;
-  settleQueued = true;
-  queueMicrotask(() => {
-    settleQueued = false;
-    if (useGameSimulationStore.getState().gameSpeed === 0) settleBetweenSteps();
-  });
-}
-/**
- * From the first step on, not while this module loads: the stores import it
- * (workplaceStore reads `dockState`), so one of them may not exist yet then,
- * and before a step there are no inputs to settle a card with.
- */
-let watching = false;
-function watchWhileStopped(): void {
-  if (watching) return;
-  watching = true;
-  for (const store of [useOperationsCampaignStore, useBreakdownStore])
-    store.subscribe(() => {
-      if (useGameSimulationStore.getState().gameSpeed === 0) settleWhileStopped();
-    });
-  // A trial holds the clock after it writes its first state, so the speed is read later.
-  useWorkplaceStore.subscribe(settleWhileStopped);
-}
-
-/**
- * The tick's call during a handoff trial, in which nothing is raised and no
- * window closes: a card the plant has settled goes, and every other keeps the
- * minutes it had left, so its answers still work until the trial ends.
- */
-export function holdPartnerProposals(minutes: number): void {
-  settleBetweenSteps();
-  const { proposals, setProposals } = usePartnerProposalStore.getState();
-  const waiting = (p: PartnerProposal) => p.status === 'open' && !p.bookedIntake;
-  if (!(minutes > 0) || !proposals.some(waiting)) return;
-  setProposals(
-    proposals.map((p) => (waiting(p) ? { ...p, windowMinutes: p.windowMinutes + minutes } : p))
-  );
-}
-
-/**
  * The tick's one call: drop another session's proposals, settle what the
  * plant answered by other means, expire windows (the partner's choice runs,
  * stamped at the window's close), raise what the plant now calls for (decided
@@ -1205,13 +947,6 @@ export function holdPartnerProposals(minutes: number): void {
  * replays, so nothing is raised or expires there.
  */
 export function stepPartnerProposals(inputs: PartnerTickInputs): void {
-  watchWhileStopped();
-  const previous = lastInputs;
-  onPlantRollback(() => {
-    lastInputs = previous;
-  });
-  lastInputs = inputs;
-  reviewMemory();
   const store = usePartnerProposalStore.getState();
   const sessionId = useMaterialFlowStore.getState().sessionId;
   const minute = useOperationsCampaignStore.getState().elapsedMinutes;
@@ -1227,12 +962,6 @@ export function stepPartnerProposals(inputs: PartnerTickInputs): void {
       if (ended.status === 'open' && !proposals.includes(ended))
         useUIStore.getState().acknowledgeAlert(`partner-proposal-${ended.id}`);
   let changed = proposals.length !== store.proposals.length;
-  // An unsettled mill's road, found out: its cards are priced again.
-  const onRoad = stepRoad(proposals, minute);
-  if (onRoad !== proposals) {
-    proposals = onRoad;
-    changed = true;
-  }
   // The temper at the rolls follows the campaign's minute (plan item 7.7).
   stepTemper();
   if (
@@ -1246,48 +975,33 @@ export function stepPartnerProposals(inputs: PartnerTickInputs): void {
 
   let world = readPlantWorld(inputs, proposals);
 
-  // A unit read at its own screen narrows the range on its open card.
-  const onReading = proposals.map((proposal) => repriceOnReading(proposal, world.units));
-  if (onReading.some((proposal, i) => proposal !== proposals[i])) {
-    proposals = onReading;
-    changed = true;
-  }
-
-  // A contract card follows its forecast, and the bell names the new advice.
-  const onForecast = proposals.map((proposal) =>
-    repriceOnForecast(proposal, world.capacity?.offers ?? [])
-  );
-  if (onForecast.some((proposal, i) => proposal !== proposals[i])) {
-    for (const [i, proposal] of onForecast.entries())
-      if (proposal !== proposals[i])
-        ringCapacity(proposal as PartnerProposal<'capacity'>, minutesLeft(proposal, minute));
-    proposals = onForecast;
-    changed = true;
-  }
-
   // 0. A service that waited for the crew and then could not start did not run.
-  // A booked one either began or was overtaken by the failure.
-  const corrected = settleBookedServices(refusedAfterWaiting(proposals, world), world);
+  const corrected = refusedAfterWaiting(proposals, world);
   if (corrected !== proposals) {
     proposals = corrected;
     changed = true;
   }
 
-  // 1. Answered by other means.
-  const settledNow = settleOpen(proposals, world, minute);
-  if (settledNow !== proposals) {
-    proposals = settledNow;
+  // 1. Answered by other means: the guide's Accept button, the Inspector's
+  // Maintain, an agent command, or overtaken by a failure.
+  proposals = proposals.map((proposal) => {
+    if (proposal.status !== 'open') return proposal;
+    const settled = settleProposal(proposal, world);
+    if (!settled) return proposal;
     changed = true;
-  }
+    useUIStore.getState().acknowledgeAlert(`partner-proposal-${proposal.id}`);
+    return settled.type === 'withdrawn'
+      ? withdrawProposal(proposal)
+      : resolveProposal(proposal, settled.optionId, settled.decidedBy, minute, true);
+  });
 
   // 2. At intake everyone gets the same unloading slot, even if delegation
-  // changed after arrival. Unanswered windows run the partner's choice, or
-  // leave things as they are where the kind says silence does (choiceAtClose).
+  // changed after arrival. Unanswered windows run the partner's choice.
   for (const proposal of proposals) {
     if (!isExpired(proposal, minute)) continue;
-    const { bookedIntake: _booked, ...waiting } = proposal;
-    const optionId = choiceAtClose(proposal);
-    const decidedBy = decidedAtClose(proposal);
+    const { bookedIntake, ...waiting } = proposal;
+    const optionId = bookedIntake?.optionId ?? proposal.defaultOptionId;
+    const decidedBy = bookedIntake?.decidedBy ?? 'partner';
     const effect = proposalEffect(proposal.kind, optionId, proposal.facts);
     const ran = runProposalEffect(effect, decidedBy);
     const at = closesAtMinute(proposal);
@@ -1297,8 +1011,7 @@ export function stepPartnerProposals(inputs: PartnerTickInputs): void {
         : candidate
     );
     useUIStore.getState().acknowledgeAlert(`partner-proposal-${proposal.id}`);
-    // Nothing was decided and nothing ran, so there is no decision to tell.
-    if (decidedBy !== 'nobody' && tellsDecision(proposal)) ringDecision(proposal, ran);
+    if (tellsDecision(proposal)) ringDecision(proposal, ran);
     changed = true;
   }
   if (changed) world = readPlantWorld(inputs, proposals);
@@ -1329,76 +1042,30 @@ export function stepPartnerProposals(inputs: PartnerTickInputs): void {
         if (tellsDecision(proposal)) ringDecision(proposal, ran);
       } else {
         proposals = [...proposals, proposal];
-        // A routine lot keeps the same slot and can still be challenged or
-        // rerouted until then. Only the request for a decision goes quiet.
-        if (store.delegation.intake !== 'grade' || !routineIntake(proposal))
-          ringProposal(proposal, proposals);
+        ringProposal(proposal);
       }
     }
   }
 
-  // 4. An hour after an answer, every answer priced again on what it measured,
-  // and filed in what the player and the partner remember.
-  let memory = store.memory;
+  // 4. An hour after an answer, every answer priced again on what it measured.
   for (const proposal of proposals) {
     if (!comparisonDue(proposal, minute)) continue;
-    // A contract's record waits for the contract itself, which the campaign
-    // settles on its own clock.
-    if (proposal.kind === 'capacity') {
-      const card = proposal as PartnerProposal<'capacity'>;
-      if (capacityRunning(card)) continue;
-      // Its measurement was lost with an unreadable save: no record beats a guess.
-      if (card.resolution?.ran && !capacityOutcome(card, world)) {
-        proposals = proposals.map((candidate) =>
-          candidate.id === proposal.id ? { ...candidate, status: 'withdrawn' as const } : candidate
-        );
-        changed = true;
-        continue;
-      }
-    }
-    // Run on in an unsettled mill, a unit's record waits to say how long it lasted.
-    const unit = proposal.resolution?.optionId === 'run-on' && serviceUnitOf(proposal, world);
-    const runningOn =
-      unit &&
-      unit.failsBetween &&
-      !unit.brokenDown &&
-      !servicedSince(unit, unitWearAsked(proposal));
-    if (runningOn) continue;
-    // Measured on the road its trucks met, known to the partner or not.
-    const { commitment } = world;
-    const met = commitment && { ...commitment, dock: dockAsMet(commitment.dock) };
-    const priced = compareProposal(proposal, met ? { ...world, commitment: met } : world, minute);
-    const compared = unit && !unit.brokenDown ? priced : withExpectation(priced, met?.dock.road);
+    const compared = compareProposal(proposal, world, minute);
     proposals = proposals.map((candidate) => (candidate.id === proposal.id ? compared : candidate));
     writeRecord(compared);
-    const { currentShiftKey, reports } = useOperationsCampaignStore.getState();
-    memory = fileComparison(memory, compared, {
-      session: sessionId,
-      // Null only before a plant's first tick.
-      shiftKey: currentShiftKey ?? 'day-0-morning',
-      latestReport: reports.at(-1)?.id ?? null,
-    });
     changed = true;
   }
 
-  if (memory !== store.memory) usePartnerProposalStore.getState().setMemory(memory);
   if (changed) usePartnerProposalStore.getState().setProposals(proposals, sequence);
 }
 
 /**
  * Whether the partner's own decision rings the bell. Every decision that does
  * something does. Waiting on an early programme does nothing and is asked
- * again each hour, so it rings nothing; the offer stays in the record. Nor
- * does an agreed answer that leaves a programme, a unit or an order as it was.
+ * again each hour, so it rings nothing; the offer stays in the record.
  */
 function tellsDecision(proposal: PartnerProposal): boolean {
-  if (proposal.kind === 'capacity') return proposal.defaultOptionId === 'sign-contract';
-  if (proposal.kind === 'size') return proposal.defaultOptionId === 'larger-programme';
-  const answer = proposal.defaultOptionId;
-  if (proposal.kind === 'programme') return answer !== 'hold';
-  if (proposal.kind === 'service') return answer !== 'run-on';
-  if (proposal.kind === 'forfeit') return answer !== 'keep';
-  return !(proposal.kind === 'commitment' && answer === 'wait');
+  return !(proposal.kind === 'commitment' && proposal.defaultOptionId === 'wait');
 }
 
 /**

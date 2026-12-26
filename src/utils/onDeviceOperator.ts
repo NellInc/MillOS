@@ -9,10 +9,6 @@
  * for the player; "No current incident" and "Insufficient evidence" change
  * nothing. Every outcome is filed as a notice naming the AI and its route.
  *
- * An incident the partner is asking the player about is the player's until the
- * card closes (withPartner); then a Chronicle incident, which its answer leaves
- * raised, is acknowledged and mitigated here as before.
- *
  * Only the on-device model is ever called here: cloud providers bill the player
  * and stay behind their explicit Send buttons.
  */
@@ -30,10 +26,6 @@ import {
 import { useUIStore } from '../stores/uiStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useIncidentReplayStore } from '../stores/incidentReplayStore';
-import { useChronicleStore } from '../stores/chronicleStore';
-import { usePartnerProposalStore } from '../stores/partnerProposalStore';
-import { isBenchmarkRuntime } from '../runtime/runtimeMode';
-import { incidentDefaultDelegation, incidentSubject } from '../simulation/incidentProposal';
 import { incidentTitle } from '../stores/incidentText';
 import { peekSCADAService } from '../scada/SCADAService';
 import { isWorkplaceReplayActive } from '../simulation/workplaceReplayRuntime';
@@ -43,7 +35,6 @@ import { logger } from './logger';
 import { onDeviceOperatorMessages as msg } from './onDeviceOperator.messages';
 import { agentCockpitMessages } from '../components/ui-new/widgets/AgentCockpit.messages';
 import { webgpuClient } from './webgpuClient';
-import { watchLocalModelNotices } from './localModelNotices';
 
 type Queue = JevAdvice['queue'];
 
@@ -165,39 +156,6 @@ function clockHeld(): boolean {
 /** A recovery challenge's incident is the player's to handle. */
 function playersChallenge(incidentId: string): boolean {
   return useOperationsCampaignStore.getState().activeChallenge?.incidentId === incidentId;
-}
-
-/** Game minutes an incident waits for a card that is due and has not come. */
-const CARD_DUE_MINUTES = 5;
-
-/**
- * The partner is asking the player about this incident, or is about to: the
- * card comes on the next tick after the incident does. Answering it here would
- * close the card and file the operator's work as the player's own answer.
- * Working if a card set to "Ask me" stays open its whole window.
- */
-function withPartner(incident: OperationalIncident): boolean {
-  // Benchmarks raise no cards (partnerProposalRuntime).
-  if (isBenchmarkRuntime()) return false;
-  const { proposals, settledSubjects, delegation, delegationChosen } =
-    usePartnerProposalStore.getState();
-  const subject = incidentSubject(incident.id);
-  const card = proposals.find((p) => p.kind === 'incident' && p.subject === subject);
-  if (card) return card.status === 'open';
-  if (settledSubjects.includes(`incident:${subject}`)) return false;
-  // Only these are ever asked about (incidentRuntime).
-  const asked =
-    incident.origin === 'plant' ||
-    useChronicleStore
-      .getState()
-      .chronicle.ownedIncidents.some(({ incidentId }) => incidentId === incident.id);
-  if (!asked) return false;
-  const setting = (delegationChosen ?? []).includes('incident')
-    ? delegation.incident
-    : incidentDefaultDelegation(incident.kind);
-  const waited = useOperationsCampaignStore.getState().elapsedMinutes - incident.startedAtMinute;
-  // A card that never comes strands nothing.
-  return setting === 'ask' && waited < CARD_DUE_MINUTES;
 }
 
 const heldNoticed = new Set<string>();
@@ -347,13 +305,7 @@ async function handle(incident: OperationalIncident, queuedUnder: number): Promi
   // Rechecked at the moment of acting: a challenge or a boundary can start
   // between the sweep and this call. Either way, try again later.
   const boundary = operatorStandDown();
-  if (
-    !active() ||
-    boundary ||
-    playersChallenge(incident.id) ||
-    withPartner(incident) ||
-    clockHeld()
-  ) {
+  if (!active() || boundary || playersChallenge(incident.id) || clockHeld()) {
     seen.delete(incident.id);
     if (boundary) noticeHeld(incident, boundary);
     return;
@@ -392,7 +344,7 @@ async function handle(incident: OperationalIncident, queuedUnder: number): Promi
   // Routing takes seconds: a boundary or a challenge may have begun meanwhile,
   // or the player may have switched lights-out off or unloaded the model.
   const late = operatorStandDown();
-  if (!active() || late || playersChallenge(incident.id) || withPartner(live) || clockHeld()) {
+  if (!active() || late || playersChallenge(incident.id) || clockHeld()) {
     seen.delete(incident.id);
     if (late) noticeHeld(incident, late);
     return;
@@ -415,7 +367,7 @@ function sweep(): void {
   const queuedUnder = lease;
   for (const incident of useOperationsCampaignStore.getState().incidents) {
     if (incident.phase !== 'raised' || seen.has(incident.id)) continue;
-    if (playersChallenge(incident.id) || withPartner(incident)) continue;
+    if (playersChallenge(incident.id)) continue;
     if (boundary) {
       noticeHeld(incident, boundary);
       continue;
@@ -435,12 +387,7 @@ export function initializeOnDeviceOperator(): () => void {
   users += 1;
   if (users === 1) {
     unsubscribers = [
-      watchLocalModelNotices(),
       useOperationsCampaignStore.subscribe(sweep),
-      // A card closing hands its incident back.
-      usePartnerProposalStore.subscribe((state, previous) => {
-        if (state.proposals !== previous.proposals) sweep();
-      }),
       // Incidents raised before the model was ready, or while lights-out was off.
       useAIConfigStore.subscribe((state, previous) => {
         if (

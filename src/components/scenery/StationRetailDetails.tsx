@@ -7,21 +7,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createColorDataTexture } from '../../utils/textureGenerator';
 import { STATION_RETAIL_ART } from '../../constants/worldAssetUrls';
-import { GardenPlot as PlotGeometry } from '../garden/gardenPlot';
+import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { EXTERIOR_LAMP_LENS_MATERIAL, ExteriorLampPool } from '../exterior/ExteriorLighting';
-import { artOn } from '../../runtime/artSwitches';
-import {
-  boardLine,
-  rackCovers,
-  SHOP_BOARDS,
-  shopMachines,
-  shopScreens,
-  slushGlass,
-  slushPool,
-  slushScrew,
-  type ShopKit,
-} from './shopMachines';
-import { TurningSlush } from './TurningSlush';
 
 /** Authored, stationary shop dressing in station-local metres. Five merged draws,
  * including all printed goods (goods and hardware swap to a lighter far kit at
@@ -262,18 +249,6 @@ function lathe(profile: [number, number][], color: string, at: V3 = [0, 0, 0], a
 function label(w: number, h: number, at: V3, tile: number, yaw = 0) {
   return styled(new THREE.PlaneGeometry(w, h).rotateY(yaw).translate(...at), '#ffffff', tile);
 }
-/** F13: smooth cases, clear tanks, an open rack and words on the boards. */
-const NEW_MACHINES = artOn('F13');
-const shopKit = (): ShopKit => ({
-  // An edge of 6 mm or less is a pixel or two from arm's length, so such a piece is a plain box.
-  box: (size, at, colour, radius = 0.006) =>
-    radius > 0.006
-      ? box(size, at, colour, radius)
-      : styled(new THREE.BoxGeometry(...size).translate(...at), colour),
-  styled,
-  far: farDetail,
-});
-
 export function createRetailBottleGeometry(color = DRINK_COLORS[0]) {
   // Closed underside and screw cap, round shoulders and narrow neck, 480 mm tall.
   return joined([
@@ -396,9 +371,7 @@ function createPrintGeometry() {
     for (const x of [-13.2, -12.4, -11.6, -10.8]) {
       parts.push(label(0.067, 0.067, [x, y, -3.623], 13));
     }
-  if (NEW_MACHINES) parts.push(...rackCovers(shopKit()));
-  // ART F13: goes when F13 is on for good
-  for (let i = 0; i < (NEW_MACHINES ? 0 : 3); i++) {
+  for (let i = 0; i < 3; i++) {
     const y = 0.27 + i * 0.34;
     parts.push(box([0.62, 0.29, 0.027], [-10.5, y, 3.228], '#e9debf'));
     parts.push(label(0.248, 0.248, [-10.5, y, 3.244], 10 + i));
@@ -527,9 +500,7 @@ function createHardwareGeometry() {
   }
   b([0.025, 0.044, 2.53], [-8.208, 1.025, -1], metal);
   // Magazine display ledges support all three visible issues.
-  // ART F13: goes when F13 is on for good
-  if (!NEW_MACHINES)
-    for (let i = 0; i < 3; i++) b([0.66, 0.022, 0.078], [-10.5, 0.118 + i * 0.34, 3.24], '#aa9670');
+  for (let i = 0; i < 3; i++) b([0.66, 0.022, 0.078], [-10.5, 0.118 + i * 0.34, 3.24], '#aa9670');
   const coffeeStart = p.length;
   // Coffee fascia, dosing head, drip grille and seated cup platform, facing +X.
   // The delivered housing owns the actual recessed bay; don't cover it with
@@ -565,50 +536,47 @@ function createHardwareGeometry() {
   const slushStart = p.length;
   // Twin cylindrical slush hoppers, domed lids, collars and tapered tap heads.
   for (const x of [-10.15, -9.85]) {
-    // ART F13: goes when F13 is on for good
-    if (!NEW_MACHINES) {
-      p.push(
-        lathe(
-          [
-            [0, 1.595],
-            [0.137, 1.595],
-            [0.137, 1.617],
-            [0.125, 1.646],
-            [0.085, 1.665],
-            [0, 1.673],
-          ],
-          black,
-          [x, 0, -1.9]
-        )
-      );
-      p.push(
-        lathe(
-          [
-            [0.119, 1.014],
-            [0.128, 1.014],
-            [0.128, 1.05],
-            [0.119, 1.05],
-          ],
-          metal,
-          [x, 0, -1.9]
-        )
-      );
-      // Top collar on the glass rim (1.587), under the lid skirt (1.595). With
-      // only the 0.14-opacity bowl between them the lid read as floating over
-      // the hopper (rt6-base station-shop).
-      p.push(
-        lathe(
-          [
-            [0.119, 1.57],
-            [0.128, 1.57],
-            [0.128, 1.597],
-            [0.119, 1.597],
-          ],
-          metal,
-          [x, 0, -1.9]
-        )
-      );
-    }
+    p.push(
+      lathe(
+        [
+          [0, 1.595],
+          [0.137, 1.595],
+          [0.137, 1.617],
+          [0.125, 1.646],
+          [0.085, 1.665],
+          [0, 1.673],
+        ],
+        black,
+        [x, 0, -1.9]
+      )
+    );
+    p.push(
+      lathe(
+        [
+          [0.119, 1.014],
+          [0.128, 1.014],
+          [0.128, 1.05],
+          [0.119, 1.05],
+        ],
+        metal,
+        [x, 0, -1.9]
+      )
+    );
+    // Top collar on the glass rim (1.587), under the lid skirt (1.595). With
+    // only the 0.14-opacity bowl between them the lid read as floating over
+    // the hopper (rt6-base station-shop).
+    p.push(
+      lathe(
+        [
+          [0.119, 1.57],
+          [0.128, 1.57],
+          [0.128, 1.597],
+          [0.119, 1.597],
+        ],
+        metal,
+        [x, 0, -1.9]
+      )
+    );
     b([0.098, 0.12, 0.094], [x, 0.833, -1.707], black, 0.02);
     // Chrome dispensing nozzle collar and articulated slush tap handle.
     p.push(
@@ -633,14 +601,10 @@ function createHardwareGeometry() {
     b([0.027, 0.009, 0.21], [-10.28 + i * 0.062, 0.726, -1.76], metal, 0.002);
   shiftParts(p, slushStart, STATION_APPLIANCE_SHIFT.slush);
   // The grill used to float at y=.7. This toe-recessed cupboard seats it on the floor.
-  if (NEW_MACHINES) p.push(...shopMachines(shopKit()));
-  else {
-    // ART F13: goes when F13 is on for good
-    b([0.58, 0.59, 0.47], [-10, 0.405, -0.5], orange, 0.013);
-    b([0.51, 0.1, 0.4], [-10, 0.13, -0.5], black);
-    b([0.016, 0.39, 0.012], [-9.703, 0.413, -0.5], black, 0.002);
-    b([0.03, 0.07, 0.017], [-9.697, 0.56, -0.51], metal);
-  }
+  b([0.58, 0.59, 0.47], [-10, 0.405, -0.5], orange, 0.013);
+  b([0.51, 0.1, 0.4], [-10, 0.13, -0.5], black);
+  b([0.016, 0.39, 0.012], [-9.703, 0.413, -0.5], black, 0.002);
+  b([0.03, 0.07, 0.017], [-9.697, 0.56, -0.51], metal);
   // Roller-grill front control strip and twin heat-regulator knobs facing the customer aisle.
   b([0.022, 0.075, 0.42], [-9.71, 0.755, -0.5], black, 0.003);
   for (const dz of [-0.11, 0.11]) {
@@ -748,8 +712,7 @@ function createHardwareGeometry() {
   b([0.05, 0.92, 1.42], [-15.72, 2.38, 3.65], black, 0.004);
   b([0.04, 0.8, 1.3], [-15.695, 2.38, 3.65], emerald, 0.002);
   b([0.03, 0.14, 1.18], [-15.68, 2.66, 3.65], orange, 0.002);
-  // ART F13: the bars that stand for words go when F13 is on for good, here and below.
-  for (const my of NEW_MACHINES ? [] : ([2.46, 2.3, 2.14] as const)) {
+  for (const my of [2.46, 2.3, 2.14] as const) {
     b([0.025, 0.045, 1.02], [-15.68, my, 3.65], cream, 0.002);
   }
 
@@ -840,7 +803,7 @@ function createHardwareGeometry() {
   b([0.44, 0.28, 0.03], [ix, 1.1, iz - 0.32], brass, 0.004);
   b([0.38, 0.22, 0.036], [ix, 1.1, iz - 0.32], emerald, 0.002);
   b([0.32, 0.05, 0.04], [ix, 1.16, iz - 0.32], orange, 0.002);
-  if (!NEW_MACHINES) b([0.28, 0.03, 0.04], [ix, 1.07, iz - 0.32], cream, 0.002);
+  b([0.28, 0.03, 0.04], [ix, 1.07, iz - 0.32], cream, 0.002);
 
   // 6. Countertop condiment caddy, stainless napkin dispenser & brass-lidded cookie jar
   // (seated on counter at z = -0.02 clear of register z = -1.0 & terminal z = -0.46)
@@ -902,16 +865,15 @@ function createHardwareGeometry() {
   // 7. Retro framed emerald/orange/cream header fascia panel on bare upper wall above cold drinks cooler
   b([3.68, 0.36, 0.045], [-12.0, 3.24, -4.74], black, 0.004);
   b([3.56, 0.28, 0.052], [-12.0, 3.24, -4.74], emerald, 0.002);
-  if (!NEW_MACHINES) b([3.4, 0.06, 0.058], [-12.0, 3.31, -4.74], orange, 0.002);
-  for (const hx of NEW_MACHINES ? [] : ([-13.0, -12.0, -11.0] as const)) {
+  b([3.4, 0.06, 0.058], [-12.0, 3.31, -4.74], orange, 0.002);
+  for (const hx of [-13.0, -12.0, -11.0] as const) {
     b([0.66, 0.055, 0.058], [hx, 3.19, -4.74], cream, 0.002);
   }
   return joined(p);
 }
 function createGlassGeometry() {
-  const p: THREE.BufferGeometry[] = NEW_MACHINES ? slushGlass(shopKit()) : [];
-  // ART F13: goes when F13 is on for good
-  for (const x of NEW_MACHINES ? [] : [-10.15, -9.85].map((x) => x + STATION_APPLIANCE_SHIFT.slush))
+  const p: THREE.BufferGeometry[] = [];
+  for (const x of [-10.15, -9.85].map((x) => x + STATION_APPLIANCE_SHIFT.slush))
     p.push(
       styled(
         new THREE.CylinderGeometry(0.121, 0.121, 0.55, 16, 1, true).translate(x, 1.312, -1.9),
@@ -968,8 +930,6 @@ function bowlGlint(x: number, start: number, width: number) {
   );
 }
 function createSlushGeometry() {
-  if (NEW_MACHINES) return joined(slushPool(shopKit()));
-  // ART F13: the rest, with `churnSlush` and `bowlGlint`, goes when F13 is on for good
   const fill: [number, number][] = [
     [0, 1.042],
     [0.095, 1.042],
@@ -1025,7 +985,6 @@ export const RETAIL_GEOMETRY = {
   displays: joined([
     label(0.3, 0.2, [-8.739, 1.235, -1], 14, Math.PI / 2),
     label(0.36, 0.44, [-9.588 + STATION_APPLIANCE_SHIFT.coffee, 1.5, -3.5], 15, Math.PI / 2),
-    ...(NEW_MACHINES ? shopScreens(shopKit()) : []),
   ]),
 };
 /** The two heavy draws at distance: plain boxes and halved curves (the curved
@@ -1292,7 +1251,7 @@ function createForecourtHeroCraft() {
   // Retro terracotta & cream upper fascia header facing +X
   enamel.box([0.06, 0.2, 1.12], [px + 0.31, ground + 1.38, pz], terracotta);
   enamel.box([0.068, 0.13, 0.96], [px + 0.315, ground + 1.38, pz], cream);
-  if (!NEW_MACHINES) matte.box([0.074, 0.038, 0.68], [px + 0.318, ground + 1.38, pz], ironDark);
+  matte.box([0.074, 0.038, 0.68], [px + 0.318, ground + 1.38, pz], ironDark);
   // 6 grounded LPG gas cylinders (3 lower deck, 3 upper deck)
   for (const [tierIdx, yBase] of [
     [0, ground + 0.112],
@@ -1318,7 +1277,7 @@ function createForecourtHeroCraft() {
   enamel.box([0.6, 0.66, 0.82], [ix, ground + 0.51, iz - 0.16], cream);
   enamel.box([0.64, 0.075, 0.86], [ix, ground + 0.875, iz - 0.16], terracotta);
   enamel.box([0.025, 0.21, 0.72], [ix + 0.305, ground + 0.56, iz - 0.16], iceBlue);
-  if (!NEW_MACHINES) enamel.box([0.03, 0.055, 0.54], [ix + 0.308, ground + 0.56, iz - 0.16], cream);
+  enamel.box([0.03, 0.055, 0.54], [ix + 0.308, ground + 0.56, iz - 0.16], cream);
   matte.box([0.045, 0.036, 0.24], [ix + 0.32, ground + 0.81, iz - 0.16], ironDark);
   // Two stacked slatted timber kindling crates beside the ice chest (3 cm gap from lid)
   for (let tier = 0; tier < 2; tier += 1) {
@@ -1873,12 +1832,8 @@ function createForecourtHeroCraft() {
   matte.box([1.38, 0.94, 0.05], [cbBoardX, cbBoardY, cbBoardZ], oakWarm);
   matte.box([1.26, 0.82, 0.028], [cbBoardX, cbBoardY, cbBoardZ + 0.022], slateBoard);
   enamel.box([1.2, 0.13, 0.016], [cbBoardX, cbBoardY + 0.3, cbBoardZ + 0.036], orange);
-  // F13: the menu, the hanging signs and the gas cage say what they are for.
-  if (NEW_MACHINES) for (const line of SHOP_BOARDS) matte.add(boardLine(line), line.colour);
-  // ART F13: the bars that stood for words go when F13 is on for good, here and on both signs below.
-  if (!NEW_MACHINES)
-    enamel.box([0.82, 0.045, 0.02], [cbBoardX, cbBoardY + 0.3, cbBoardZ + 0.04], cream);
-  for (const rowIdx of NEW_MACHINES ? [] : ([0, 1, 2, 3] as const)) {
+  enamel.box([0.82, 0.045, 0.02], [cbBoardX, cbBoardY + 0.3, cbBoardZ + 0.04], cream);
+  for (const rowIdx of [0, 1, 2, 3] as const) {
     const ly = cbBoardY + 0.12 - rowIdx * 0.135;
     matte.box([0.44, 0.026, 0.012], [cbBoardX - 0.3, ly, cbBoardZ + 0.038], cream);
     matte.box([0.14, 0.026, 0.012], [cbBoardX + 0.04, ly, cbBoardZ + 0.038], safetyYellow);
@@ -1910,10 +1865,8 @@ function createForecourtHeroCraft() {
   enamel.box([0.045, 0.34, 1.18], [hs1X, hs1Y, hs1Z], emerald);
   enamel.box([0.052, 0.026, 1.2], [hs1X, hs1Y + 0.172, hs1Z], brass);
   enamel.box([0.052, 0.026, 1.2], [hs1X, hs1Y - 0.172, hs1Z], brass);
-  if (!NEW_MACHINES) {
-    enamel.box([0.052, 0.095, 1.1], [hs1X, hs1Y + 0.088, hs1Z], orange);
-    enamel.box([0.056, 0.042, 0.86], [hs1X, hs1Y - 0.055, hs1Z], cream);
-  }
+  enamel.box([0.052, 0.095, 1.1], [hs1X, hs1Y + 0.088, hs1Z], orange);
+  enamel.box([0.056, 0.042, 0.86], [hs1X, hs1Y - 0.055, hs1Z], cream);
 
   // Hanging Aisle Category Sign 2 (Fresh Coffee & Bakery, facing +Z over bakery island)
   const hs2X = -11.85;
@@ -1926,10 +1879,8 @@ function createForecourtHeroCraft() {
   enamel.box([1.06, 0.34, 0.045], [hs2X, hs2Y, hs2Z], emerald);
   enamel.box([1.08, 0.026, 0.052], [hs2X, hs2Y + 0.172, hs2Z], brass);
   enamel.box([1.08, 0.026, 0.052], [hs2X, hs2Y - 0.172, hs2Z], brass);
-  if (!NEW_MACHINES) {
-    enamel.box([0.98, 0.095, 0.052], [hs2X, hs2Y + 0.088, hs2Z], orange);
-    enamel.box([0.78, 0.042, 0.056], [hs2X, hs2Y - 0.055, hs2Z], cream);
-  }
+  enamel.box([0.98, 0.095, 0.052], [hs2X, hs2Y + 0.088, hs2Z], orange);
+  enamel.box([0.78, 0.042, 0.056], [hs2X, hs2Y - 0.055, hs2Z], cream);
 
   const lens = new THREE.CylinderGeometry(0.072, 0.072, 0.16, 10).translate(
     bLampX,
@@ -1957,8 +1908,6 @@ const FORECOURT_HERO_ENAMEL_MATERIAL = new THREE.MeshStandardMaterial({
   roughness: 0.46,
   metalness: 0,
 });
-
-const SLUSH_SCREWS = NEW_MACHINES ? ([0, 1] as const).map((i) => slushScrew(shopKit(), i)) : [];
 
 export const StationRetailDetails = React.memo(() => {
   const texture = useTexture(STATION_RETAIL_ART);
@@ -2002,9 +1951,6 @@ export const StationRetailDetails = React.memo(() => {
               castShadow
               receiveShadow
             />
-            {!far && NEW_MACHINES && (
-              <TurningSlush screws={SLUSH_SCREWS} material={SLUSH_MATERIAL} />
-            )}
           </group>
         ))}
       </DistanceLod>

@@ -712,10 +712,8 @@ export const MEADOW_CELL_PAD = 4;
  * just above the turf's own #4b5d35-#62753f, so a drift reads as the same
  * sward grown long rather than a second green laid on it.
  */
-export const generateMeadowAtlas = (size: number = 512, fine = false): THREE.DataTexture => {
-  // `fine` (finFields, at 1024): three times the blades at a third of the width, dead
-  // thatch at their feet, and flowers with petals, no larger than flowers are.
-  return getTexture(`foliage-meadow-${size}${fine ? '-fine' : ''}`, () => {
+export const generateMeadowAtlas = (size: number = 512): THREE.DataTexture => {
+  return getTexture(`foliage-meadow-${size}`, () => {
     const data = new Uint8Array(size * size * 4);
     const cell = size >> 1;
     // Each plant is painted inside its cell less `MEADOW_CELL_PAD` on every
@@ -725,7 +723,7 @@ export const generateMeadowAtlas = (size: number = 512, fine = false): THREE.Dat
     const inner = cell - 2 * pad;
     // No stroke narrower than 3 px at 512: thinner aliases at the base level
     // and is gone one mip down.
-    const minRadius = ((fine ? 0.62 : 1.5) * size) / 512;
+    const minRadius = (1.5 * size) / 512;
     const hex = (value: number): [number, number, number] => [
       ((value >> 16) & 255) / 255,
       ((value >> 8) & 255) / 255,
@@ -758,20 +756,18 @@ export const generateMeadowAtlas = (size: number = 512, fine = false): THREE.Dat
       width: number,
       base: readonly number[],
       tip: readonly number[],
-      taper = 0.85,
-      from = 0,
-      dark = 0.74
+      taper = 0.85
     ): [number, number] => {
       const steps = Math.ceil(tall * cell * 1.2);
       let u = rootU;
       for (let s = 0; s <= steps; s++) {
         const t = s / steps;
         u = rootU + lean * t * t;
-        const shade = dark + (1 - dark) * t;
+        const shade = 0.74 + 0.26 * t;
         dab(
           c,
           u,
-          from + t * (tall - from),
+          t * tall,
           width * (1 - t * taper),
           base.map((b, k) => (b + (tip[k] - b) * t) * shade)
         );
@@ -780,99 +776,11 @@ export const generateMeadowAtlas = (size: number = 512, fine = false): THREE.Dat
     };
     const GREEN_BASE = hex(0x3a4a26);
     const GREEN_TIP = hex(0x7a8c4a);
-    const FINE_BASE = hex(0x4c5f30);
     const STRAW_BASE = hex(0x6a6034);
     const STRAW_TIP = hex(0xb8a868);
-    /**
-     * A sward of fine blades over last year's thatch: many short, few tall, none even.
-     * They root at every depth of the tuft, a little up the card, and are no darker there
-     * than the turf: on one line, dark, they drew the card's own edge along the ground.
-     */
-    const sward = (c: number, seed: number, blades: number, tallest: number) => {
-      for (let b = 0; b < 46; b++)
-        blade(
-          c,
-          0.04 + rnd(seed, 900 + b * 4) * 0.92,
-          (rnd(seed, 901 + b * 4) - 0.5) * 0.24,
-          0.05 + rnd(seed, 902 + b * 4) ** 2 * 0.2,
-          0.004,
-          hex(0x68613a),
-          rnd(seed, 903 + b * 4) > 0.5 ? hex(0x7a6e44) : hex(0x5f6236),
-          0.85,
-          0.02 + 0.13 * rnd(seed, 2000 + b),
-          0.9
-        );
-      for (let b = 0; b < blades; b++) {
-        const own = rnd(seed, 1200 + b * 6);
-        const dry = own > 0.86;
-        // Thick in the middle of the card and thin at its sides, so clumps run together.
-        const at = rnd(seed, 1201 + b * 6) + rnd(seed, 1202 + b * 6) + rnd(seed, 1203 + b * 6);
-        blade(
-          c,
-          0.06 + (at / 3) * 0.88,
-          (rnd(seed, 1204 + b * 6) - 0.5) * 0.62,
-          tallest * (0.3 + 0.7 * rnd(seed, 1205 + b * 6) ** 0.8),
-          0.0045 + own * 0.0035,
-          dry ? STRAW_BASE : FINE_BASE,
-          dry ? STRAW_TIP : GREEN_TIP.map((v) => v * (0.88 + 0.24 * rnd(seed, 1500 + b))),
-          0.8,
-          0.16 * rnd(seed, 2200 + b) ** 1.4,
-          0.92
-        );
-      }
-    };
-    if (fine) {
-      sward(0, 211.7, 120, 0.94);
-      for (let h = 0; h < 13; h++) {
-        const [u, v] = blade(
-          0,
-          0.12 + rnd(211.7, 300 + h) * 0.76,
-          (rnd(211.7, 320 + h) - 0.5) * 0.36,
-          0.7 + rnd(211.7, 340 + h) * 0.26,
-          0.002,
-          STRAW_BASE,
-          STRAW_TIP,
-          0.2
-        );
-        for (let k = 0; k < 9; k++)
-          dab(0, u + (k % 2 ? 0.0045 : -0.0045), v - k * 0.009, 0.0045, hex(0xb3a26c));
-      }
-      sward(1, 377.1, 95, 0.74);
-      const petals = [
-        0xd6d3c6, 0xd6d3c6, 0xd4b02a, 0xd4b02a, 0xd4b02a, 0x8c4f92, 0xc66587, 0x6780b8,
-      ];
-      const eyes = [0xc79c26, 0xc79c26, 0xc0951c, 0xc0951c, 0xc0951c, 0x6a3f72, 0xa94f70, 0x46608f];
-      for (let f = 0; f < 24; f++) {
-        const kind = Math.floor(rnd(377.1, 500 + f) * petals.length);
-        const [u, v] = blade(
-          1,
-          0.08 + rnd(377.1, 520 + f) * 0.84,
-          (rnd(377.1, 540 + f) - 0.5) * 0.3,
-          0.4 + rnd(377.1, 560 + f) * 0.5,
-          0.002,
-          hex(0x40552a),
-          hex(0x5d7436),
-          0.1
-        );
-        // Seen a little from above: an oval of petals round the eye.
-        const r = (kind > 1 && kind < 5 ? 0.0135 : 0.018) * (0.8 + 0.4 * rnd(377.1, 580 + f));
-        for (let k = 0; k < 9; k++) {
-          const a = (k / 9) * Math.PI * 2 + f;
-          dab(
-            1,
-            u + Math.cos(a) * r,
-            v + Math.sin(a) * r * 0.62,
-            r * 0.42,
-            hex(petals[kind]).map((c) => c * (0.86 + 0.14 * Math.sin(a) + 0.06 * (k % 2)))
-          );
-        }
-        dab(1, u, v + r * 0.08, r * 0.42, hex(eyes[kind]));
-      }
-    }
 
-    // ART finFields: the two blocks below go when finFields is on for good.
     // 0: long grass, a third of it gone to seed.
-    if (!fine) {
+    {
       const seed = 211.7;
       for (let b = 0; b < 34; b++) {
         const dry = rnd(seed, b * 7) > 0.85;
@@ -903,7 +811,7 @@ export const generateMeadowAtlas = (size: number = 512, fine = false): THREE.Dat
     }
 
     // 1: a wildflower sward: ox-eye daisy, buttercup, knapweed, red campion, cornflower.
-    if (!fine) {
+    {
       const seed = 377.1;
       for (let b = 0; b < 22; b++)
         blade(

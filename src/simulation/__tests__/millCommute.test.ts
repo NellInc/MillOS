@@ -21,7 +21,6 @@ import {
   STANDARD_HOURS_PER_REAL_SECOND,
   routineDuration,
 } from '../communityLife';
-import { atDoorway, doorwayOf, indoorDay } from '../doorways';
 
 const workers = COMMUNITY_ROSTER.filter((p) => p.district === 'commute');
 
@@ -55,16 +54,13 @@ it('takes each maintenance round from its own threshold to work and tea, and bac
     const { open, close, door } = worker.day!;
     expect(routineDuration(worker)).toBeCloseTo(close - open, 9);
     expect(worker.stops.every((s) => s.hours >= 0)).toBe(true);
-    // Whoever lives here is seen a few steps earlier and later (C15): behind their own shut door.
-    const day = indoorDay(worker, worker.stops);
-    const home = day && doorwayOf(door)!;
-    expect(!!day).toBe(!worker.shuttle);
-    const [x, , z] = home ? atDoorway(home, home.end[0], 0, home.end[1]) : door;
-    for (const at of [open - (day?.before ?? 0), close + (day?.after ?? 0)]) {
+    for (const at of [open, close]) {
       const before = sampleCommunityPerson(worker, at - 1e-8);
       const after = sampleCommunityPerson(worker, at + 1e-8);
       expect(before.visible).not.toBe(after.visible);
-      expect(Math.hypot(after.position[0] - x, after.position[2] - z)).toBeLessThan(0.001);
+      expect(Math.hypot(after.position[0] - door[0], after.position[2] - door[2])).toBeLessThan(
+        0.001
+      );
       if (worker.shuttle)
         expect(sampleCommunityBus(at)).toMatchObject({ doorsOpen: true, visible: true });
     }
@@ -78,10 +74,7 @@ it('takes each maintenance round from its own threshold to work and tea, and bac
       if (pose.task === 'Waiting for Route 42') throw Error('Waiting while still walking');
       if (worker.shuttle && z >= 50 && x < 26.8 - 1e-8) throw Error('Entered the freight lane');
       if (z > 105 && z < 118 && (x < 34.5 || x > 34.85)) throw Error('Left the weighbridge verge');
-      // In their own doorway (C15) they are between its jambs.
-      const own = home && Math.hypot(x - home.foot[0], z - home.foot[2]) < 0.6;
-      const hit =
-        !own && (walkingObstacleAt(x, z) ?? (busShelterBlocks(x, z, y, 0.4) && 'shelter'));
+      const hit = walkingObstacleAt(x, z) ?? (busShelterBlocks(x, z, y, 0.4) && 'shelter');
       if (hit) throw Error(JSON.stringify({ hit, x, z, h }));
       if (
         pose.activity === 'walking' &&
@@ -138,7 +131,7 @@ it('allows a step per tread on both flights without delaying the gate, tea or ho
       const next = sampleCommunityPerson(worker, hour + dt);
       const speed = (Math.abs(next.position[0] - x) * STANDARD_HOURS_PER_REAL_SECOND) / dt;
       expect(speed).toBeGreaterThan(0.55);
-      expect(speed).toBeLessThan(0.77);
+      expect(speed).toBeLessThan(0.72);
       flights++;
       inside = true;
     }

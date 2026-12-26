@@ -12,8 +12,7 @@ import { DEFAULT_PA_VOICE } from './paVoiceCatalog';
  * (docs/DECISIONS.md D-025); the credit is in the About dialog.
  *
  * One model per language, as Gradium's listeners preferred each one-language
- * model to the multilingual one. The first load, when paVoicePolicy.ts calls
- * for it or the player asks for a sample, downloads about 54 MB from
+ * model to the multilingual one. The first load downloads about 54 MB from
  * Hugging Face into the browser's Cache Storage ("phonon-webgpu"); MillOS's
  * service worker deletes only its own caches, so it survives deploys.
  * A line that arrives while its model is still loading is shown, not spoken.
@@ -48,8 +47,6 @@ let loaded: LoadedVoice | null = null;
 let loading: Loading | null = null;
 let failedAt = Number.NEGATIVE_INFINITY;
 let speaking: Speaking | null = null;
-/** The language last asked for. A line reloads this model if it was lost, and no other. */
-let requested: Locale | null = null;
 
 async function loadVoice(locale: Locale): Promise<LoadedVoice> {
   const { Phonon } = await import('phonon-webgpu');
@@ -73,13 +70,9 @@ const nowMs = (): number => (typeof performance !== 'undefined' ? performance.no
  * once it can speak. A failed load waits a minute before it is tried again.
  */
 export function preparePAVoice(locale: Locale): Promise<boolean> {
-  if (loaded?.locale === locale) {
-    requested = locale;
-    return Promise.resolve(true);
-  }
+  if (loaded?.locale === locale) return Promise.resolve(true);
   // Muted, the PA is captions only (D15): no model is downloaded or started.
   if (audioManager.muted) return Promise.resolve(false);
-  requested = locale;
   if (loading?.locale === locale) return loading.promise.then(Boolean);
   if (nowMs() - failedAt < RETRY_AFTER_FAILURE_MS) return Promise.resolve(false);
 
@@ -129,7 +122,6 @@ export function preparePAVoice(locale: Locale): Promise<boolean> {
 /** Stops speech and frees the model (its GPU device or worker). */
 export function releasePAVoice(): void {
   stopPAVoice();
-  requested = null;
   loading = null;
   if (loaded) release(loaded);
   loaded = null;
@@ -144,6 +136,13 @@ export function stopPAVoice(): void {
 }
 
 /**
+ * Speaks one PA line, stopping any line before it. Resolves with the audio's
+ * length once it has started, or null when it will not sound: no model ready
+ * for this language yet (one is then loaded for the next line), muted, or
+ * stopped first. `voice` is a catalogue name (src/audio/paVoiceCatalog.ts);
+ * one the model does not have reads in the language's default.
+ */
+/**
  * How fast a line is delivered: an alarm a touch quicker, a warning slightly,
  * everything else at the voice's own pace (D-061). Phonon's speed runs about
  * 0.77-1.3; past ~1.12 the 40M model starts to clip words.
@@ -154,15 +153,6 @@ export function paDeliverySpeed(priority: number, type?: string): number {
   return 1;
 }
 
-/**
- * Speaks one PA line, stopping any line before it. Resolves with the audio's
- * length once it has started, or null when it will not sound: no model ready
- * for this language yet, muted, or stopped first. A line never starts a first
- * download (paVoicePolicy.ts decides that); it only brings back a model that
- * was asked for and then lost or failed. `voice` is a catalogue name
- * (src/audio/paVoiceCatalog.ts); one the model does not have reads in the
- * language's default.
- */
 export async function speakPAVoice(
   text: string,
   locale: Locale,
@@ -173,7 +163,7 @@ export async function speakPAVoice(
   if (audioManager.muted) return null;
   const entry = loaded;
   if (!entry || entry.locale !== locale) {
-    if (requested === locale) void preparePAVoice(locale);
+    void preparePAVoice(locale);
     return null;
   }
 

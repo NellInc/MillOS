@@ -67,24 +67,24 @@ export const deliveryJourneyMessages = defineMessages({
     fulfilledTitle: 'Entrega concluída',
     repairTitle: 'Reparar {machine}',
     repairDetail:
-      'A máquina {machine} entrou em pane e a parte dela na linha parou. Abra Visão geral do moinho, Manutenção: na ordem de serviço {workOrderId}, envie a unidade de serviço, conclua e verifique o reparo e, depois, solicite um reinício controlado.',
-    fulfilledDetail: '{kg} kg de {product} expedidos para a {customer} em romaneios registrados.',
+      'A máquina {machine} entrou em pane e a parte dela na linha parou. Abra Visão geral do moinho, Manutenção: envie a equipe na ordem de serviço {workOrderId}, conclua e verifique o reparo e, depois, solicite um reinício controlado.',
+    fulfilledDetail: '{kg} kg de {product} expedidos para {customer} em romaneios registrados.',
     inspectTitle: 'Inspecione a linha',
     inspectDetail:
-      'Selecione um silo, um moinho de rolos, um plansifter ou uma ensacadeira na cena, ou use Inspecionar um moinho de rolos abaixo.',
+      'Selecione um silo, moinho de rolos, plansifter ou ensacadeira na cena, ou use Inspecionar um moinho de rolos abaixo.',
     returnTitle: 'Volte ao seu compromisso',
     returnDetail:
-      'Outro pedido está ativo. Escolha este cliente em Seu compromisso do turno, na Visão geral, para continuar acompanhando a entrega dele.',
+      'Outro pedido está ativo. Escolha este cliente em Seu compromisso do turno, na Visão geral, para continuar a rota ao vivo dele.',
     checkTitle: 'Verifique {product}',
     qualityHoldDetail:
-      '{qualityTarget} {reason} Revise os controles do CQ na Visão geral e cumpra a condição de liberação antes do carregamento.',
+      '{qualityTarget} {reason} Revise os controles do CQ na Visão geral e resolva a condição de liberação antes do carregamento.',
     qualityHoldUnknown: 'A liberação de qualidade para expedição não está disponível.',
     packedRest:
       ' O restante deste pedido já está ensacado; a linha fica parada até o próximo caminhão buscá-lo.',
     packedRestNext:
-      ' O restante deste pedido já está ensacado e aguarda o próximo caminhão, então a linha já passou ao próximo compromisso, para a {customer}.',
+      ' O restante deste pedido já está ensacado e aguarda o próximo caminhão, então a linha já passou ao próximo compromisso, para {customer}.',
     tripStatus: (p: { loads: number; loadsText: string; capacity: string; left: string }) =>
-      ` ${p.loads === 1 ? 'É necessária pelo menos' : 'São necessárias pelo menos'} ${p.loadsText} ${p.loads === 1 ? 'carga' : 'cargas'} (até ${p.capacity} kg cada); falta expedir ${p.left} kg.`,
+      ` ${p.loads === 1 ? 'É necessária pelo menos' : 'São necessárias pelo menos'} ${p.loadsText} ${p.loads === 1 ? 'carga' : 'cargas'} (até ${p.capacity} kg cada); faltam expedir ${p.left} kg.`,
     nextTruckOnWay: ' O próximo caminhão está a caminho da doca.',
     nextTruckDue: ' O próximo caminhão chega ao pátio em {minutes} min.',
     readyToLoadTitle: 'Pronto para o caminhão de expedição',
@@ -96,7 +96,7 @@ export const deliveryJourneyMessages = defineMessages({
       'A carga de saída está pronta. Acompanhe a saída dela pela área de expedição.',
     departedTitle: 'Caminhão saiu',
     departedDetail:
-      '{lastKg} kg saíram da área de expedição. Recebido pelo cliente {customer}: {shippedKg} / {requiredKg} kg.',
+      '{lastKg} kg saíram da área de expedição. Creditado ao cliente {customer}: {shippedKg} / {requiredKg} kg.',
     grain: (p: { material: string }) => PT_GRAIN[p.material] ?? p.material.replace('_', ' '),
     prepareTitle: 'Prepare {product}',
     planningDetail:

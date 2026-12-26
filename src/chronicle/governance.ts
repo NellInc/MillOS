@@ -114,11 +114,9 @@ export const POLICY_LADDERS: readonly PolicyLadderDefinition[] = [
       { label: 'Graded at the gate', effect: {}, effectText: 'no change' },
       {
         label: 'Contracted growers only',
-        // The growers' premium: about 2.4 fund a measured shift, as the order
-        // book's contracts cost. It was production x0.97, never felt (CS6).
-        effect: { reinvestment: -0.02, qualityPenalty: -1 },
+        effect: { production: 0.97, qualityPenalty: -1 },
         yearly: [{ customer: 'growers', delta: 6 }],
-        effectText: 'reinvestment -2%, quality +1, growers +6 each crop year',
+        effectText: 'production x0.97, quality +1, growers +6 each crop year',
       },
     ],
   },

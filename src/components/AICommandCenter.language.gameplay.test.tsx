@@ -74,7 +74,7 @@ describe('AI decision cards follow the interface language', () => {
     act(() => setLocale('pt-BR'));
     expect(screen.queryByText(/^Return .* to warning if it is critical$/)).toBeNull();
     expect(
-      screen.getByText(/^Passar .* para alerta se estiver em estado crítico$/)
+      screen.getByText(/^Voltar .* para alerta se estiver em estado crítico$/)
     ).toBeInTheDocument();
     // Numbers in the reasoning read in the new language too.
     expect(
@@ -135,7 +135,7 @@ describe('AI decision cards follow the interface language', () => {
     render(<DecisionHistoryPanel />);
     act(() => setLocale('pt-BR'));
     expect(
-      screen.getByText(/^Passar .* para alerta se estiver em estado crítico$/)
+      screen.getByText(/^Voltar .* para alerta se estiver em estado crítico$/)
     ).toBeInTheDocument();
   });
 });

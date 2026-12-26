@@ -20,8 +20,6 @@ export const dockMessages = defineMessages({
     enterFullscreen: 'Enter fullscreen',
     awaitingItems: (p: { count: string; n: number }) =>
       p.n === 1 ? '1 item awaiting attention' : `${p.count} items awaiting attention`,
-    openQuestions: (p: { count: string; n: number }) =>
-      p.n === 1 ? '1 question for you' : `${p.count} questions for you`,
     newEntriesCount: (p: { count: string; n: number }) =>
       p.n === 1 ? '1 new entry' : `${p.count} new entries`,
 
@@ -54,8 +52,6 @@ export const dockMessages = defineMessages({
     enterFullscreen: 'Entrar em tela cheia',
     awaitingItems: (p: { count: string; n: number }) =>
       p.n === 1 ? '1 item aguardando atenção' : `${p.count} itens aguardando atenção`,
-    openQuestions: (p: { count: string; n: number }) =>
-      p.n === 1 ? '1 pergunta para você' : `${p.count} perguntas para você`,
     newEntriesCount: (p: { count: string; n: number }) =>
       p.n === 1 ? '1 novo verbete' : `${p.count} novos verbetes`,
 

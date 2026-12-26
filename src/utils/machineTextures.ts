@@ -27,7 +27,6 @@ import {
   MeshStandardMaterial,
   type ColorSpace,
 } from 'three';
-import { SHIP_MACHINE_TEXTURES } from '../constants/machineTextureShipping';
 import { useGraphicsStore, GraphicsQuality } from '../stores/graphicsStore';
 import {
   isCompressionAvailable,
@@ -244,7 +243,7 @@ export function getModelTextures(
 ): MachineTextures {
   const enableTextures = useGraphicsStore.getState().graphics.enableMachineTextures;
 
-  if (!SHIP_MACHINE_TEXTURES || !enableTextures) {
+  if (!enableTextures) {
     return { roughness: null, normal: null, ao: null };
   }
 
@@ -275,7 +274,7 @@ export function useModelTextures(modelType: ModelType): MachineTextures {
   const quality = useGraphicsStore((state) => state.graphics.quality);
 
   // Early return for low/medium quality
-  if (!SHIP_MACHINE_TEXTURES || !enableTextures || quality === 'low' || quality === 'medium') {
+  if (!enableTextures || quality === 'low' || quality === 'medium') {
     return { roughness: null, normal: null, ao: null };
   }
 

@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as lighting from './ExteriorLighting';
 import * as factory from '../FactoryExterior';
-import { FIELD_GATE_CROSSING } from '../../constants/branLayout';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { RAILWAY_ROAD_WAYS } from '../../constants/railwayRoadLayout';
 import { SPLAT_BOUNDS, TerrainChannel } from '../terrain/terrainTypes';
@@ -65,8 +64,7 @@ function factoryExteriorPaths() {
     end: [end[0], end[2]] as readonly [number, number],
     width,
   }));
-  // The way through the farm's field gate is one slab with its gate, `yardLife/branYardShape.ts`.
-  return [...literal, ...spread, ...railwayRoad, FIELD_GATE_CROSSING];
+  return [...literal, ...spread, ...railwayRoad];
 }
 
 /** Where a segment crosses (or touches within its half-width) a kerb run's line. */
@@ -162,9 +160,6 @@ describe('perimeter hardstanding edge', () => {
     let worstOutside = 0;
     for (const run of buildPerimeterKerbRuns()) {
       const vertical = run.side === 'east' || run.side === 'west';
-      // The back lorry yard is poured on a plane of its own, not on this map: its kerb is
-      // in truckYardKerb.switchedOn.test.ts.
-      if ((vertical ? run.from : run.line) < PERIMETER_KERB_RECT.minZ - 5) continue;
       for (let along = run.from + 3; along < run.to - 3; along += 2.3) {
         const point = (offset: number) => {
           const across = run.line + run.outward * offset;

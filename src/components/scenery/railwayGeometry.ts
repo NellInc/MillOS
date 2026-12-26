@@ -37,12 +37,6 @@ export class RailwayGeometry {
     return this;
   }
 
-  /** A finished part that brings its own colours, one to a vertex. Not indexed. */
-  keep(geometry: THREE.BufferGeometry, project = true): this {
-    this.parts.push({ geometry, project });
-    return this;
-  }
-
   /**
    * Axis-aligned box from two opposite corners, in either order. A negative
    * size makes `BoxGeometry` inside out (each face lands on the far side with
@@ -141,16 +135,6 @@ export class RailwayGeometry {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     return this.add(geometry, colour, false);
-  }
-
-  /** How many parts there are, to `takeBack` to. */
-  get size(): number {
-    return this.parts.length;
-  }
-
-  /** Drops every part added since there were `size` of them. */
-  takeBack(size: number): void {
-    for (const { geometry } of this.parts.splice(size)) geometry.dispose();
   }
 
   get empty(): boolean {

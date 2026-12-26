@@ -38,8 +38,6 @@ export const INDOOR_SKY_TERM = visualTerm('litIndoorSky');
  */
 
 const RESWEEP_FRAMES = 30;
-const MAX_RESWEEP_FRAMES = 480;
-const QUIET_SWEEPS_BEFORE_BACKOFF = 3;
 
 /**
  * Sun-facing gate control (`shaders/interiorLighting.ts`, D-125): the same
@@ -174,22 +172,14 @@ function useDefineControl(term: string, current: number, control: DefineSwitch):
   // Tagging switches the term OFF, so it is active only while the control is 0.
   const [enabled, setEnabled] = useState(current <= 0);
   const framesUntilSweep = useRef(0);
-  const sweepInterval = useRef(RESWEEP_FRAMES);
-  const quietSweeps = useRef(0);
 
   useEffect(
     () =>
       onVisualTerm(term, (value) => {
         const off = value <= 0;
         // Applied synchronously so the next held frame already shows it.
-        if (off) {
-          control.sweep(scene);
-          sweepInterval.current = RESWEEP_FRAMES;
-          quietSweeps.current = 0;
-          framesUntilSweep.current = RESWEEP_FRAMES;
-        } else {
-          control.release();
-        }
+        if (off) control.sweep(scene);
+        else control.release();
         setEnabled(off);
       }),
     [scene, term, control]
@@ -198,8 +188,6 @@ function useDefineControl(term: string, current: number, control: DefineSwitch):
   useEffect(() => {
     if (!enabled) return;
     control.sweep(scene);
-    sweepInterval.current = RESWEEP_FRAMES;
-    quietSweeps.current = 0;
     framesUntilSweep.current = RESWEEP_FRAMES;
     return () => control.release();
   }, [enabled, scene, control]);
@@ -208,20 +196,8 @@ function useDefineControl(term: string, current: number, control: DefineSwitch):
     if (!enabled) return;
     framesUntilSweep.current -= 1;
     if (framesUntilSweep.current > 0) return;
-    const newlyTagged = control.sweep(scene);
-    const batchesSettled =
-      typeof document === 'undefined' ||
-      document.documentElement.dataset.millosStaticBatchesPending === '0';
-    if (newlyTagged > 0 || !batchesSettled) {
-      quietSweeps.current = 0;
-      sweepInterval.current = RESWEEP_FRAMES;
-    } else {
-      quietSweeps.current += 1;
-      if (quietSweeps.current >= QUIET_SWEEPS_BEFORE_BACKOFF) {
-        sweepInterval.current = Math.min(MAX_RESWEEP_FRAMES, sweepInterval.current * 2);
-      }
-    }
-    framesUntilSweep.current = sweepInterval.current;
+    framesUntilSweep.current = RESWEEP_FRAMES;
+    control.sweep(scene);
   });
 }
 

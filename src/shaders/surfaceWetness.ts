@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { WET_LOOK, WET_LOOK_GLSL } from './wetGround';
 
 /**
  * Wet exterior ground.
@@ -12,11 +11,7 @@ import { WET_LOOK, WET_LOOK_GLSL } from './wetGround';
  * Water darkens a porous surface (the film fills the pores, so less light is
  * scattered back out) and lowers its roughness toward a thin specular sheet.
  */
-export const SURFACE_WETNESS = {
-  value: 0,
-  /** The look that wetness takes (`uWetLook`, `wetGround.ts`); bind it wherever the chunk below goes. */
-  look: WET_LOOK,
-};
+export const SURFACE_WETNESS = { value: 0 };
 
 /** Albedo kept and roughness kept at full wetness. */
 export const WET_GROUND = { albedo: 0.7, roughness: 0.42 } as const;
@@ -51,8 +46,7 @@ void millosWetGround( inout vec3 albedo, inout float roughness ) {
  * by `worldSurface.ts` and `TerrainMaterial.tsx` so terrain asphalt and poured
  * apron slabs share bit-identical wet mirror sheen and 2700K Mill bounce.
  */
-// ART A8: `OLD_PUDDLE_GLSL` goes when A8 is on for good; the chunk is then `WET_LOOK_GLSL`.
-export const OLD_PUDDLE_GLSL = /* glsl */ `
+export const WET_PUDDLE_REFLECTION_GLSL = /* glsl */ `
 void millosWetPuddleReflection(
   vec3 worldPos,
   vec3 worldNormal,
@@ -102,5 +96,3 @@ void millosWetPuddleReflection(
   }
 }
 `;
-
-export const WET_PUDDLE_REFLECTION_GLSL = `${WET_LOOK_GLSL}${OLD_PUDDLE_GLSL}`;

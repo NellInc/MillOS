@@ -36,7 +36,7 @@ vi.mock('@react-three/drei', () => ({
 }));
 
 // An open patch of the hall floor, clear of machines and belts.
-const FORKLIFT = { x: -33, z: 6 };
+const FORKLIFT = { x: -30, z: 10 };
 const press = (code: string, type: 'keydown' | 'keyup' = 'keydown') =>
   window.dispatchEvent(new KeyboardEvent(type, { code }));
 
@@ -155,18 +155,13 @@ it('cannot board a forklift working a load, or one out of reach', () => {
   expect(useForkliftDriveStore.getState().inReachId).toBeNull();
 });
 
-// Escape used to end the walk and throw the driver out with it. It frees the
-// mouse now; leaving the walk itself still hands the forklift back.
-it('Escape keeps the driver in the seat; leaving first person gets out of the forklift', () => {
-  const view = render(<FirstPersonController />);
+it('leaving first person (ESC) gets out of the forklift', () => {
+  render(<FirstPersonController />);
   act(() => harness.lock());
   act(() => harness.frame({}, 1 / 60));
   act(() => press('KeyE'));
   expect(useForkliftDriveStore.getState().drivenId).toBe('forklift-1');
   act(() => harness.unlock());
-  expect(useForkliftDriveStore.getState().drivenId).toBe('forklift-1');
-  expect(useUIStore.getState()).toMatchObject({ fpsMode: true, fpsDragLook: true });
-  view.unmount();
   expect(useForkliftDriveStore.getState().drivenId).toBeNull();
 });
 

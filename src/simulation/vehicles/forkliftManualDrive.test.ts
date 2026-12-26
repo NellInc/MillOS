@@ -303,9 +303,8 @@ describe('stepLaneReturn', () => {
 
   it('backs off and turns when its nose is against a belt, then rejoins (seen live)', () => {
     // Where a driver left FLT01 in the browser: nose into the shipping
-    // conveyor's corner, which a forward-only return never cleared. The sack
-    // lift (B2) stands at that corner now, so it stops 0.6 m further out.
-    let vehicle = createManualForkliftState({ x: -15.75, z: 40.1, heading: 2.03 });
+    // conveyor's corner, which a forward-only return never cleared.
+    let vehicle = createManualForkliftState({ x: -15.23, z: 39.81, heading: 2.03 });
     let laneReturn: LaneReturnState = createLaneReturnState();
     let rejoin: number | null = null;
     let parked = false;

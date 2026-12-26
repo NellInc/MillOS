@@ -36,8 +36,9 @@ describe('PredictiveMaintenancePanel completed task and the open prediction', ()
     });
   });
 
-  // A prediction open beside a listed task still names a failure window that
-  // the completed service has removed. Start closes it when the service begins (D7), and it
+  // A prediction raised after the task was booked (the first one is
+  // acknowledged by Schedule) still names a failure window that the completed
+  // service has removed. Start closes it when the service begins (D7), and it
   // stays closed when the service is performed.
   it('stops listing the machine prediction once the service starts, and after it is done', () => {
     const store = useBreakdownStore.getState;

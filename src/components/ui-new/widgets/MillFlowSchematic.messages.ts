@@ -29,7 +29,7 @@ export const millFlowSchematicMessages = defineMessages({
     heading: 'Fluxo do processo',
     stageSilos: 'Silos',
     stageMills: 'Moinhos de rolos',
-    stageSifters: 'Plansifters',
+    stageSifters: 'Peneiras planas',
     stagePackers: 'Ensacadeiras',
     stateOperating: 'Em fluxo',
     stateStarved: 'Sem entrada',

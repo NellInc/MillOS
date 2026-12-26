@@ -52,14 +52,6 @@ import {
   type FoliageKind,
 } from '../../textures/foliage';
 import { applyWindShader } from './WindDriver';
-import { createLawnTuft, lawnTuftTint, poseLawnTuft } from './lawnTuft';
-import { groundCoverMaterial } from './groundCoverMaterial';
-import { artOn } from '../../runtime/artSwitches';
-import { inTheMap } from '../../shaders/shadowEdge';
-import { createJoinedFarCloud, createJoinedFarTrunk, OAK_BARK } from './farTreeJoin';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { fieldPlace } from './valleyTrees/oldPlaces';
-import { TreeStand } from './valleyTrees/TreeStand';
 import { createTreeMatrix } from './treeForms';
 import { composeWorldSurface } from '../../utils/worldSurface';
 import { useInstanceDistanceLod } from '../performance/DistanceLod';
@@ -647,16 +639,14 @@ export const createFoliageMaterial = (
     // whose `vColor *= color;` reads a `color` attribute this geometry does not
     // have - an absent attribute reads (0,0,0,1) and every leaf goes black.
   });
-  inTheMap(material);
   applyWindShader(material, {
     heightRef: 6.0,
     strengthScale: 1.0,
     cacheKey: `millos_foliage_${kind}_v1`,
-    crown: true, // E6
   });
   // Crown occlusion, light through the leaves and per-tree tone, composed on
   // the wind and under the world surface (foliageShading.ts).
-  applyFoliageShading(material, kind === 'needle' ? 'needle' : 'leaf');
+  applyFoliageShading(material);
   // COMPOSED, not applied. `applyWorldSurface` declines any material that
   // already owns an `onBeforeCompile`, which is every swaying material in this
   // repo - so `WORLD_SURFACE_PROFILES.vegetation` was authored and reached
@@ -697,7 +687,6 @@ const createFoliageDepthMaterial = (
     heightRef: 6.0,
     strengthScale: 1.0,
     cacheKey: `millos_foliage_${kind}_v1_depth`,
-    crown: true, // E6
   });
   return depth;
 };
@@ -746,7 +735,7 @@ applyWindShader(CLUTTER_MATERIAL, {
   strengthScale: 0.9,
   cacheKey: 'millos_clutter_v1',
 });
-applyFoliageShading(CLUTTER_MATERIAL, 'grass');
+applyFoliageShading(CLUTTER_MATERIAL);
 applyFoliageCoverage(CLUTTER_MATERIAL);
 // See `createFoliageMaterial` for why this is composed rather than applied, and
 // why the field is sampled at the rest vertex. The tufts are 0.42 m across and
@@ -756,7 +745,6 @@ applyFoliageCoverage(CLUTTER_MATERIAL);
 composeWorldSurface(CLUTTER_MATERIAL, 'vegetation', {
   cacheKey: `millos_clutter_v1_${FOLIAGE_SHADING_VERSION}`,
   worldRest: true,
-  overrides: { weatherWet: artOn('A8') },
 });
 
 // Lit, not basic: an unlit decal would still read as daylight dirt at night
@@ -969,30 +957,22 @@ const pineCanopy = () =>
     (x, y, z) => foliageDepthAt(x, y, z, 3.1, 1.45, 1.9)
   );
 
-// ART A5: createFarCloud goes from here when A5 is on for good.
-const farCloud = artOn('A5') ? createJoinedFarCloud : createFarCloud;
-
 const SPECIES: Record<TreeSpecies, SpeciesDef> = {
   oak: {
     trunk: createTrunkGeometry(OAK_TRUNK_PROFILE),
-    // ART A5: the flat-topped far bole goes when A5 is on for good.
-    trunkFar: artOn('A5')
-      ? createJoinedFarTrunk(OAK_TRUNK_PROFILE, 5, 3.6)
-      : createTrunkGeometry(farTrunkProfile(OAK_TRUNK_PROFILE, 5), 8),
+    trunkFar: createTrunkGeometry(farTrunkProfile(OAK_TRUNK_PROFILE, 5), 8),
     canopy: speciesCloud(SPECIES_CROWN_HABITS.oak),
     canopyBefore: createCanopyCage({ radius: 1.85, height: 1.55, centerY: 3.3, taper: 0 }),
-    canopyFar: farCloud(SPECIES_CROWN_HABITS.oak),
-    trunkMaterial: OAK_BARK,
+    canopyFar: createFarCloud(SPECIES_CROWN_HABITS.oak),
+    trunkMaterial: TREE_MATERIALS.trunk,
     kind: 'broadleaf',
   },
   birch: {
     trunk: createTrunkGeometry(BIRCH_TRUNK_PROFILE),
-    trunkFar: artOn('A5')
-      ? createJoinedFarTrunk(BIRCH_TRUNK_PROFILE, 4, 4.1)
-      : createTrunkGeometry(farTrunkProfile(BIRCH_TRUNK_PROFILE, 4), 8),
+    trunkFar: createTrunkGeometry(farTrunkProfile(BIRCH_TRUNK_PROFILE, 4), 8),
     canopy: speciesCloud(SPECIES_CROWN_HABITS.birch),
     canopyBefore: createCanopyCage({ radius: 1.25, height: 1.5, centerY: 3.6, taper: 0.15 }),
-    canopyFar: farCloud(SPECIES_CROWN_HABITS.birch),
+    canopyFar: createFarCloud(SPECIES_CROWN_HABITS.birch),
     trunkMaterial: TREE_MATERIALS.birchTrunk,
     kind: 'broadleaf',
   },
@@ -1004,7 +984,7 @@ const SPECIES: Record<TreeSpecies, SpeciesDef> = {
     canopyFar: null,
     // Pine reuses the oak bark map; there is no dedicated pine trunk material
     // in sharedMaterials and adding one is not this domain's file.
-    trunkMaterial: OAK_BARK,
+    trunkMaterial: TREE_MATERIALS.trunk,
     kind: 'needle',
   },
 };
@@ -1228,38 +1208,19 @@ SpeciesGroup.displayName = 'SpeciesGroup';
  */
 export const InstancedTreeField: React.FC<{ trees: readonly TreeInstance[] }> = React.memo(
   ({ trees }) => {
-    const branching = useArtSwitch('E2');
-    const stand = useMemo(
-      () =>
-        trees.flatMap((t) =>
-          branching && t.type !== 'pine'
-            ? [
-                fieldPlace(
-                  t.position,
-                  t.type ?? 'oak',
-                  (t.scale ?? 1) * foliageJitter(t.position).scaleJitter
-                ),
-              ]
-            : []
-        ),
-      [trees, branching]
-    );
     const buckets = useMemo<SpeciesBucket[]>(() => {
       const map = new Map<TreeSpecies, TreeInstance[]>();
       trees.forEach((t) => {
         const species = t.type ?? 'oak';
-        // ART E2: the oak and birch of SPECIES go when E2 is on for good.
-        if (branching && species !== 'pine') return;
         const list = map.get(species);
         if (list) list.push(t);
         else map.set(species, [t]);
       });
       return Array.from(map.entries()).map(([species, items]) => ({ species, items }));
-    }, [trees, branching]);
+    }, [trees]);
 
     return (
       <>
-        {stand.length > 0 && <TreeStand trees={stand} />}
         {buckets.map((bucket) => (
           <SpeciesGroup key={bucket.species} bucket={bucket} />
         ))}
@@ -1432,7 +1393,6 @@ export function clutterVisibleCount(
  * Never casts shadows; it receives existing shadows so tufts do not glow
  * beneath buildings. No extra shadow-pass draws.
  */
-let lawnTuft: THREE.BufferGeometry | undefined;
 export const InstancedGrassClutter: React.FC<{ spec: ClutterSpec }> = React.memo(({ spec }) => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
@@ -1441,16 +1401,7 @@ export const InstancedGrassClutter: React.FC<{ spec: ClutterSpec }> = React.memo
   useLayoutEffect(() => {
     const mesh = meshRef.current;
     if (!mesh || placements.length === 0) return;
-    if (artOn('E4')) mesh.updateWorldMatrix(true, false);
     placements.forEach((p, i) => {
-      if (artOn('E4')) {
-        poseLawnTuft(_obj, p);
-        _obj.updateMatrix();
-        mesh.setMatrixAt(i, _obj.matrix);
-        mesh.setColorAt(i, lawnTuftTint(p, mesh.matrixWorld, _color));
-        return;
-      }
-      // ART E4: goes when E4 is on for good.
       _obj.position.set(p.x, p.y, p.z);
       _obj.rotation.set(0, p.rot, 0);
       _obj.scale.set(p.s, p.s * (0.8 + p.tint * 0.5), p.s);
@@ -1487,11 +1438,7 @@ export const InstancedGrassClutter: React.FC<{ spec: ClutterSpec }> = React.memo
     <instancedMesh
       ref={meshRef}
       name="authored-grass-margin-clusters"
-      args={
-        artOn('E4')
-          ? [(lawnTuft ??= createLawnTuft()), groundCoverMaterial(), placements.length]
-          : [CLUTTER_GEOMETRY, CLUTTER_MATERIAL, placements.length]
-      }
+      args={[CLUTTER_GEOMETRY, CLUTTER_MATERIAL, placements.length]}
       // Never CASTS: shadow-pass fragment work on alpha-tested cards is the
       // fastest way to blow the farm's budget. Does RECEIVE - `receiveShadow`
       // is a bool uniform, not a define, so it costs no extra program, and

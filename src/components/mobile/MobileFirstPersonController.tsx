@@ -1,18 +1,13 @@
 import { spawnAtHome } from '../../stores/walkShift';
-import { noteStanding, rememberWalkPlace, returnToWalkPlace } from '../../stores/walkPlace';
-import { arriveAtTheGate } from '../../stores/welcomeMemory';
-import { lookPitchScale, lookYawScale } from '../../stores/lookSettings';
 import { carryPassenger, leaveRoute, route42 } from '../../stores/route42Ride';
 import { galleryLift } from '../../stores/galleryLift';
-import { galleryStair } from '../../stores/galleryStair';
 import { SEATED_EYE, useWheelchairMode } from '../../stores/wheelchairMode';
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Forklift, Hand, Move } from 'lucide-react';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
-import { useUIStore } from '../../stores/uiStore';
 import { clampWalkingSpawn } from '../../utils/castleNavigation';
 import { sampleWalkingGroundHeight, moveWalkingPosition } from '../../utils/stepFreeNavigation';
 import { findFreeWalkingSpawn, walkingCollides } from '../../utils/firstPersonSpawn';
@@ -25,7 +20,7 @@ import {
   resetManualForkliftInput,
   useForkliftDriveStore,
 } from '../../stores/forkliftDriveStore';
-import { forkliftStepDownPoint, publishForkliftInReach } from '../../utils/forkliftBoarding';
+import { forkliftInReach, forkliftStepDownPoint } from '../../utils/forkliftBoarding';
 import {
   activateAimedInteractable,
   clearAimedInteractable,
@@ -38,12 +33,6 @@ import { linkSceneInteractables, unlinkSceneInteractables } from '../../utils/sc
 import { updateSiloCard } from '../worldCard/worldCardStore';
 import { inspectingOnFoot } from '../../hooks/useWalkLesson';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { useFootSight } from '../../hooks/useFootSight';
-import { WalkingCompany } from '../../utils/walkingCompany';
-import { artOn } from '../../runtime/artSwitches';
-import { WalkRig } from '../../utils/walkRig';
-import { OnFoot } from '../onFoot/OnFoot';
-import { StepRhythmSwitch } from '../onFoot/StepRhythmSwitch';
 
 // Movement configuration: paces come from utils/walkingPace.ts (D16), as on desktop.
 
@@ -66,8 +55,6 @@ const _aimDirection = new THREE.Vector3();
  * on, as E and a click do on desktop (FirstPersonController's `interact`).
  */
 let aimCamera: THREE.Camera | null = null;
-/** The walker's rig while the controller is mounted (H2), told when a tap acted. */
-let aimRig: WalkRig | null = null;
 
 /**
  * Activate whatever the view is on (the school bell). Called in the tap itself,
@@ -83,9 +70,7 @@ export function activateMobileAim(): boolean {
   )
     return false;
   aimCamera.getWorldDirection(_aimDirection);
-  const acted = activateAimedInteractable(aimCamera.position, _aimDirection);
-  if (acted && aimRig) aimRig.used += 1;
-  return acted;
+  return activateAimedInteractable(aimCamera.position, _aimDirection);
 }
 
 /** True when a player standing at (x, z) would overlap the world edge or an obstacle. */
@@ -111,9 +96,6 @@ const findFreeSpawn = (x: number, z: number): [number, number] =>
 export const MobileFirstPersonController: React.FC = () => {
   const chair = useWheelchairMode((s) => s.enabled);
   const PLAYER_HEIGHT = chair ? SEATED_EYE : FIRST_PERSON_EYE_HEIGHT;
-  // Read by the spawn effect's cleanup: a change means the chair, not the end of the walk.
-  const eyeNow = useRef(PLAYER_HEIGHT);
-  eyeNow.current = PLAYER_HEIGHT;
   const { camera, gl, scene } = useThree();
   const velocity = useRef(new THREE.Vector3());
   const direction = useRef(new THREE.Vector3());
@@ -132,39 +114,24 @@ export const MobileFirstPersonController: React.FC = () => {
   const climbHeight = useRef<number | null>(null);
   const siloAtTop = useRef<string | null>(null);
 
-  // The walker's weight and body (H2). Its dip is off the eye before the place is saved below.
-  const [rig] = useState(() => (artOn('H2') ? new WalkRig() : null));
-  useEffect(() => {
-    if (!rig) return;
-    aimRig = rig;
-    return () => {
-      if (aimRig === rig) aimRig = null;
-      rig.release(camera);
-    };
-  }, [camera, PLAYER_HEIGHT, rig]);
-
   // Set initial position and FOV for FPS mode
   useEffect(() => {
     // Remember the orbit pose so leaving first-person returns to the same view.
     const prevFov = camera instanceof THREE.PerspectiveCamera ? camera.fov : null;
     const prevPosition = camera.position.clone();
 
-    const onWalk = useUIStore.getState().fpsMode;
-    // A later walk goes on from where the last one stopped (walkPlace.ts).
-    const segments = getTerrainGridSegments(useGraphicsStore.getState().graphics.quality);
-    if (
-      !returnToWalkPlace(camera, PLAYER_HEIGHT, segments) &&
-      !arriveAtTheGate(camera, PLAYER_HEIGHT, segments)
-    ) {
-      const currentX = camera.position.x;
-      const currentZ = camera.position.z;
-      let [spawnX, spawnZ] = clampWalkingSpawn(currentX, currentZ, PLAYER_RADIUS);
-      [spawnX, spawnZ] = findFreeSpawn(spawnX, spawnZ);
+    const currentX = camera.position.x;
+    const currentZ = camera.position.z;
+    let [spawnX, spawnZ] = clampWalkingSpawn(currentX, currentZ, PLAYER_RADIUS);
+    [spawnX, spawnZ] = findFreeSpawn(spawnX, spawnZ);
 
-      const groundY = sampleWalkingGroundHeight(spawnX, spawnZ, segments);
-      camera.position.set(spawnX, PLAYER_HEIGHT + groundY, spawnZ);
-      camera.lookAt(0, PLAYER_HEIGHT, 0);
-    }
+    const groundY = sampleWalkingGroundHeight(
+      spawnX,
+      spawnZ,
+      getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
+    );
+    camera.position.set(spawnX, PLAYER_HEIGHT + groundY, spawnZ);
+    camera.lookAt(0, PLAYER_HEIGHT, 0);
 
     // Initialize euler from camera
     euler.current.setFromQuaternion(camera.quaternion);
@@ -182,10 +149,6 @@ export const MobileFirstPersonController: React.FC = () => {
     aimCamera = camera;
 
     return () => {
-      // First, while the rides and the cab still say where the player is.
-      // Sitting down or standing up mid-walk happens on the spot, too.
-      if (onWalk && (!useUIStore.getState().fpsMode || eyeNow.current !== PLAYER_HEIGHT))
-        rememberWalkPlace(camera);
       leaveRoute();
       galleryLift.reset();
       if (aimCamera === camera) aimCamera = null;
@@ -204,9 +167,6 @@ export const MobileFirstPersonController: React.FC = () => {
       }
     };
   }, [camera, PLAYER_HEIGHT]);
-  // After it, so that the lift's own near plane is back before the orbit's.
-  useFootSight(camera);
-  const [company] = useState(() => new WalkingCompany());
 
   // Touch-to-look handlers
   useEffect(() => {
@@ -245,10 +205,8 @@ export const MobileFirstPersonController: React.FC = () => {
       const deltaY = e.targetTouches[0].clientY - touchStartRef.current.y;
 
       // Apply rotation with smoothing for better feel
-      targetEuler.current.y -= deltaX * LOOK_SENSITIVITY * lookYawScale();
-      targetEuler.current.x = limitPitch(
-        targetEuler.current.x - deltaY * LOOK_SENSITIVITY * lookPitchScale()
-      );
+      targetEuler.current.y -= deltaX * LOOK_SENSITIVITY;
+      targetEuler.current.x = limitPitch(targetEuler.current.x - deltaY * LOOK_SENSITIVITY);
 
       touchStartRef.current = {
         x: e.targetTouches[0].clientX,
@@ -285,7 +243,7 @@ export const MobileFirstPersonController: React.FC = () => {
   const checkCollision = collides;
 
   // Per-frame update: camera look (touch-drag) and D-pad movement.
-  const walkFrame = (delta: number) => {
+  useFrame((_, delta) => {
     if (inspectingOnFoot()) {
       touchStartRef.current = null;
       targetEuler.current.copy(euler.current);
@@ -312,7 +270,7 @@ export const MobileFirstPersonController: React.FC = () => {
     const riding =
       carryPassenger(camera, PLAYER_HEIGHT) ||
       galleryLift.carry(camera, PLAYER_HEIGHT, delta, !!drive.drivenId);
-    if ((drive.drivenId || riding || galleryStair.climbing) && writtenYawRef.current !== null) {
+    if ((drive.drivenId || riding) && writtenYawRef.current !== null) {
       // In a seat the forklift carries the camera and turns it with the cab
       // (ForkliftSystem). Fold that turn into the look, or the write below
       // would undo it and the view would stay fixed while the truck turns.
@@ -333,14 +291,10 @@ export const MobileFirstPersonController: React.FC = () => {
     camera.quaternion.setFromEuler(euler.current);
     writtenYawRef.current = _cameraLook.setFromQuaternion(camera.quaternion).y;
     linkSceneInteractables(scene);
-    noteStanding(camera);
     writeFirstPersonPose(camera.position.x, camera.position.z, writtenYawRef.current);
 
     if (riding || galleryLift.upstairs) {
-      if (!riding && rig)
-        rig.walkUpstairs(camera, dpadDirection?.x ?? 0, -(dpadDirection?.y ?? 0), isSprinting, dt);
-      // ART H2: goes when H2 is on for good
-      else if (!riding && dpadDirection)
+      if (!riding && dpadDirection)
         galleryLift.walk(camera, dpadDirection.x, -dpadDirection.y, isSprinting, dt);
       drive.setInReach(null);
       if (riding) clearAimedInteractable();
@@ -388,12 +342,7 @@ export const MobileFirstPersonController: React.FC = () => {
       const climb = dpadDirection ? -dpadDirection.y : 0;
       const eye = Math.min(
         ladder.height,
-        Math.max(
-          groundEye,
-          (climbHeight.current ?? groundEye) +
-            // ART H2: the plain product goes when H2 is on for good
-            (rig ? rig.easeClimb(climb * LADDER_CLIMB_SPEED, dt) : climb * LADDER_CLIMB_SPEED * dt)
-        )
+        Math.max(groundEye, (climbHeight.current ?? groundEye) + climb * LADDER_CLIMB_SPEED * dt)
       );
       climbHeight.current = eye;
       camera.position.y = eye;
@@ -418,9 +367,9 @@ export const MobileFirstPersonController: React.FC = () => {
     climbHeight.current = null;
     updateSiloCard(siloAtTop, chair ? (ladder?.siloId ?? null) : null);
     camera.position.y = groundEye;
-    // Room for the people walking by, whether or not the thumb is moving.
-    company.stand(scene, camera.position, PLAYER_HEIGHT, chair, segments, dt, true);
-    publishForkliftInReach(camera.position.x, camera.position.y, camera.position.z, segments);
+    drive.setInReach(
+      forkliftInReach(camera.position.x, camera.position.y, camera.position.z, segments)
+    );
     // What the view ray is on, for the context button (the school bell).
     camera.getWorldDirection(_aimDirection);
     updateAimedInteractable(camera.position, _aimDirection);
@@ -435,8 +384,7 @@ export const MobileFirstPersonController: React.FC = () => {
     }
 
     // No movement input this frame — look is already applied above, so just stop here.
-    // With H2 a walk runs out over its last half step instead.
-    if (direction.current.length() === 0 && !rig) return;
+    if (direction.current.length() === 0) return;
 
     // Normalize diagonal movement
     direction.current.normalize();
@@ -461,10 +409,6 @@ export const MobileFirstPersonController: React.FC = () => {
     velocity.current.set(0, 0, 0);
     velocity.current.addScaledVector(_forward, -direction.current.z * speed * dt);
     velocity.current.addScaledVector(_right, direction.current.x * speed * dt);
-    if (rig)
-      rig.ease(camera.position, velocity.current, dt, segments, PLAYER_HEIGHT, chair, company);
-    // ART H2: goes when H2 is on for good
-    else company.bend(camera.position, velocity.current, dt);
 
     moveWalkingPosition(
       camera.position,
@@ -477,22 +421,9 @@ export const MobileFirstPersonController: React.FC = () => {
       chair ? 1.48 : 1.8,
       chair
     );
-  };
-  useFrame((_, delta) => {
-    rig?.begin(camera);
-    walkFrame(delta);
-    rig?.end(
-      camera,
-      delta,
-      PLAYER_HEIGHT,
-      chair,
-      previousSegments.current,
-      true,
-      climbHeight.current !== null
-    );
   });
 
-  return rig && <OnFoot rig={rig} chair={chair} />;
+  return null;
 };
 
 /**
@@ -521,7 +452,7 @@ export const MobileFPSInstructions: React.FC<{ visible: boolean; onDismiss: () =
       onClick={onDismiss}
     >
       <div
-        className="millos-glass millos-glass-thick rounded-2xl p-4 max-w-sm text-center mx-4"
+        className="millos-glass millos-glass-thick rounded-2xl p-4 max-w-xs text-center mx-4"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="mobile-fps-instructions-title" className="text-white text-sm font-semibold mb-3">
@@ -549,7 +480,6 @@ export const MobileFPSInstructions: React.FC<{ visible: boolean; onDismiss: () =
             <div className="text-white text-xs font-medium">{t('forklift')}</div>
           </div>
         </div>
-        {artOn('H2') && <StepRhythmSwitch />}
 
         <button
           type="button"

@@ -3,7 +3,6 @@ import { cleanup, render } from '@testing-library/react';
 import { SpatialAudioTracker } from './SpatialAudioTracker';
 import { audioManager } from '../utils/audioManager';
 import { useGraphicsStore } from '../stores/graphicsStore';
-import { resetLiveSky, stepLiveSky } from '../simulation/liveSky';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { getGlobalFrameCount, incrementGlobalFrame } from '../utils/frameThrottle';
 
@@ -115,23 +114,6 @@ describe('time-based spatial audio experiment', () => {
     step(1 / 144);
     expect(audioManager.updateTimeOfDay).toHaveBeenCalledWith(20.1);
     expect(audioManager.updateWeather).toHaveBeenCalledWith('rain');
-  });
-
-  it('lets the rain be heard when the storm brings it, not when the incident opens', () => {
-    try {
-      render(<SpatialAudioTracker />);
-      stepLiveSky(1, 13, false);
-      step(0);
-      useGameSimulationStore.setState({ weather: 'storm' });
-      stepLiveSky(1, 13.02, true);
-      step(1 / 60);
-      expect(audioManager.updateWeather).not.toHaveBeenCalledWith('storm');
-      for (let minute = 2; minute < 40; minute++) stepLiveSky(1, 13 + minute / 60, true);
-      step(1 / 60);
-      expect(audioManager.updateWeather).toHaveBeenLastCalledWith('storm');
-    } finally {
-      resetLiveSky();
-    }
   });
 
   it('bypasses the cadence at wall and dock transitions, retaining three-argument callers', () => {

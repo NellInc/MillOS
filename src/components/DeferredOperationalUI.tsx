@@ -17,7 +17,6 @@ import { AudioReactiveProvider } from './AudioReactiveProvider';
 import { MobileControlsOverlay, RotateDeviceOverlay } from './mobile/MobileControlsOverlay';
 import { CameraPresetIndicator } from './CameraController';
 import { FPSCrosshair, FPSInstructions } from './FirstPersonController';
-import { RideButton } from './camera/RideButton';
 import { WalkInspectionCard } from './ui-new/widgets/ProcessInspectionCard';
 import { closeWalkSubject, useWalkSubject, useRoomConsole } from '../hooks/useWalkLesson';
 import { MobileFPSInstructions } from './mobile/MobileFirstPersonController';
@@ -37,7 +36,6 @@ import {
 import type { ForkliftCrewPhase } from '../simulation/forkliftCrew';
 import { focusDockItem } from './ui-new/dock/focusDockItem';
 import { LiveRegionPortal } from './ui/LiveRegionPortal';
-import { PictureNotice } from './ui-new/PictureNotice';
 import { useModalDialogOpen } from './ui/useModalDialogOpen';
 import { useMobileControlStore } from '../stores/mobileControlStore';
 import { useChronicleStore } from '../stores/chronicleStore';
@@ -401,7 +399,6 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
                 </div>
               )}
             </dl>
-            <RideButton id={selectedForklift.id} className="mt-3 w-full justify-center" />
           </motion.aside>
         )}
       </AnimatePresence>
@@ -433,7 +430,6 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
           {qualityNotification ?? ''}
         </div>
       </LiveRegionPortal>
-      <PictureNotice />
       <AnimatePresence>
         {qualityNotification && (
           <motion.div
@@ -443,9 +439,7 @@ export const DeferredOperationalUI: React.FC<DeferredOperationalUIProps> = ({
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
             transition={prefersReducedMotion ? { duration: 0 } : undefined}
-            // On a phone held sideways the middle is where the partner's question
-            // and the delivery just made are read: it stands between them and the dock.
-            className={`pointer-events-none fixed left-1/2 top-1/2 [@media(max-height:500px)]:top-[66%] z-50 -translate-x-1/2 -translate-y-1/2 ${noticeCovered ? 'invisible' : ''}`}
+            className={`pointer-events-none fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 ${noticeCovered ? 'invisible' : ''}`}
           >
             <div
               className={`rounded-xl border px-6 py-4 text-center shadow-2xl backdrop-blur-xl ${

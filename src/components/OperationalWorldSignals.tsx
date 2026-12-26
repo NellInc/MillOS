@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useShallow } from 'zustand/react/shallow';
-import { incidentPlace, incidentUnitId, millDesignation } from '../constants/incidentPlaces';
-import type { Vec3Tuple } from '../constants/siteLayout';
+import { SITE_LAYOUT, type Vec3Tuple } from '../constants/siteLayout';
 import { POLYGON_OFFSET, RENDER_ORDER } from '../constants/renderLayers';
 import {
   useOperationsCampaignStore,
@@ -18,56 +17,85 @@ import { useUIStore } from '../stores/uiStore';
 import { SceneText } from './shared/SceneText';
 import { translate, useT } from '../i18n';
 import { operationalWorldSignalsMessages } from './OperationalWorldSignals.messages';
-import { registerIncidentBeacon } from './incidentOnFoot';
 
 type SignalPlacement = {
   readonly position: Vec3Tuple;
   readonly shortLabel: string;
 };
 
-/** The label's first line per kind; `{machine}` is the mill a hot bearing is on. */
-const SIGNAL_LABEL_KEYS = {
-  bearing_overheat: 'hotBearing',
-  dust_filter_pressure: 'filterPressureHigh',
-  power_sag: 'sitePowerDip',
-  delayed_truck: 'shippingTruckDelay',
-  supplier_contamination: 'grainLotHold',
-  packaging_shortage: 'packagingLow',
-  severe_rain: 'highRiverLevel',
-  control_network_degraded: 'networkDegraded',
-} as const satisfies Record<IncidentKind, keyof typeof operationalWorldSignalsMessages.en>;
-
 /**
  * Authored operational markers use the canonical site layout rather than a
  * second coordinate system. Each marker sits beside the affected asset, not
  * through it, so live incidents enrich the same world without creating the
- * central-factory pile-up that earlier scene variants caused. A kind that
- * names a machine stands beside the one that failed (`incidentPlace`).
- * Working if a bearing incident on RM103 stands by RM103 and is named for it.
+ * central-factory pile-up that earlier scene variants caused.
+ * `shortLabel` is a getter so it resolves in the language active when read.
  */
-export function operationalIncidentPlacement(
-  kind: IncidentKind,
-  machineId?: string | null
-): SignalPlacement {
-  return {
-    position: incidentPlace(kind, machineId),
-    shortLabel: translate(operationalWorldSignalsMessages, SIGNAL_LABEL_KEYS[kind], {
-      machine: millDesignation(incidentUnitId(kind, machineId)) ?? '',
-    }),
-  };
-}
-
-/** Each kind's place when its record names no machine. A getter, so the label
- * resolves in the language active when read. */
-export const OPERATIONAL_INCIDENT_PLACEMENTS = Object.defineProperties(
-  {},
-  Object.fromEntries(
-    Object.keys(SIGNAL_LABEL_KEYS).map((kind) => [
-      kind,
-      { enumerable: true, get: () => operationalIncidentPlacement(kind as IncidentKind) },
-    ])
-  )
-) as Readonly<Record<IncidentKind, SignalPlacement>>;
+export const OPERATIONAL_INCIDENT_PLACEMENTS: Readonly<Record<IncidentKind, SignalPlacement>> = {
+  bearing_overheat: {
+    position: [
+      SITE_LAYOUT.machines.rollerMills[0].position[0] -
+        SITE_LAYOUT.machineDimensions.rollerMill[0] / 2 -
+        1.4,
+      0.08,
+      SITE_LAYOUT.machines.rollerMills[0].position[2],
+    ],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'hotBearing');
+    },
+  },
+  dust_filter_pressure: {
+    position: [5.25, SITE_LAYOUT.datum.mezzanine + 0.08, SITE_LAYOUT.factory.zones.sifting + 2.75],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'filterPressureHigh');
+    },
+  },
+  power_sag: {
+    // Off the south end of the silo bank. The old point sat 5 m from Silo
+    // Epsilon's centre, inside its 6 m discharge enclosure.
+    position: [
+      SITE_LAYOUT.machines.silos[4].position[0],
+      0.04,
+      SITE_LAYOUT.machines.silos[4].position[2] - SITE_LAYOUT.machineDimensions.silo[2] / 2 - 2.5,
+    ],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'sitePowerDip');
+    },
+  },
+  delayed_truck: {
+    position: [24, 0.04, SITE_LAYOUT.docks.shipping.bayCentre[2] + 14],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'shippingTruckDelay');
+    },
+  },
+  supplier_contamination: {
+    position: [-22, 0.04, SITE_LAYOUT.docks.receiving.bayCentre[2] - 14],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'grainLotHold');
+    },
+  },
+  packaging_shortage: {
+    position: [
+      SITE_LAYOUT.machines.packers[0].position[0] - 5,
+      0.08,
+      SITE_LAYOUT.machines.packers[0].position[2],
+    ],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'packagingLow');
+    },
+  },
+  severe_rain: {
+    position: [118, SITE_LAYOUT.datum.water + 0.04, 116],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'highRiverLevel');
+    },
+  },
+  control_network_degraded: {
+    position: [SITE_LAYOUT.portals.eastService.centre[0] - 7, 0.08, -20],
+    get shortLabel() {
+      return translate(operationalWorldSignalsMessages, 'networkDegraded');
+    },
+  },
+};
 
 /** Readable phase text complements the existing colours, without changing state.
  * Working if Medium can identify a live incident and Low retains its cheap symbol.
@@ -76,18 +104,14 @@ export function shouldLabelOperationalSignals(quality: GraphicsQuality): boolean
   return quality !== 'low';
 }
 
-export function getOperationalSignalLabel(
-  kind: IncidentKind,
-  phase: IncidentPhase,
-  machineId?: string | null
-): string {
+export function getOperationalSignalLabel(kind: IncidentKind, phase: IncidentPhase): string {
   const phases: Record<IncidentPhase, string> = {
     raised: translate(operationalWorldSignalsMessages, 'phaseRaised'),
     acknowledged: translate(operationalWorldSignalsMessages, 'phaseAcknowledged'),
     mitigated: translate(operationalWorldSignalsMessages, 'phaseMitigated'),
     resolved: translate(operationalWorldSignalsMessages, 'phaseResolved'),
   };
-  return `${operationalIncidentPlacement(kind, machineId).shortLabel}\n${phases[phase]}`;
+  return `${OPERATIONAL_INCIDENT_PLACEMENTS[kind].shortLabel}\n${phases[phase]}`;
 }
 
 /** Scene inspection opens the existing response workspace, without acting on an incident.
@@ -330,34 +354,17 @@ const OperationalSignalMarker: React.FC<{
   const fpsMode = useUIStore((state) => state.fpsMode);
   // Subscribes to the language, so the translate()-based label below re-resolves on a switch.
   const t = useT(operationalWorldSignalsMessages);
-  const position = useMemo(
-    () => incidentPlace(incident.kind, incident.affectedMachineId),
-    [incident.kind, incident.affectedMachineId]
-  );
-  // On foot, a beacon the player can walk up to answers E like the school bell.
-  // Registered while it stands, so nothing is built or looked up per frame.
-  const { id, kind, title, affectedMachineId, phase } = incident;
-  useEffect(
-    () =>
-      phase === 'resolved'
-        ? undefined
-        : registerIncidentBeacon({ id, kind, title, affectedMachineId, phase }, position),
-    [id, kind, title, affectedMachineId, phase, position]
-  );
   if (incident.phase === 'resolved') return null;
 
-  const label = getOperationalSignalLabel(
-    incident.kind,
-    incident.phase,
-    incident.affectedMachineId
-  );
+  const placement = OPERATIONAL_INCIDENT_PLACEMENTS[incident.kind];
+  const label = getOperationalSignalLabel(incident.kind, incident.phase);
   const material = PHASE_MATERIALS[incident.phase];
   const ringMaterial = RING_MATERIALS[incident.phase];
 
   return (
     <group
       name={`operations-signal-${incident.kind}`}
-      position={position}
+      position={placement.position}
       userData={{
         operationalIncidentId: incident.id,
         incidentKind: incident.kind,

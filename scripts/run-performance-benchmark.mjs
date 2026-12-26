@@ -94,7 +94,6 @@ const flagArguments = new Set([
   'art',
   'compare-scada',
   'startup-only',
-  'player-startup',
   'gpu-timing',
   'headed',
   'report-only',
@@ -144,7 +143,6 @@ Options:
   --terms-off=<list>        Comma-separated visual terms (src/runtime/visualTerms.ts) set to
                             strength 0 before the sample; an unregistered name fails the run
   --network-profile=<name>  native or fast-3g; default native
-  --player-startup          Cold and warm order opening and first walk in the live overview
   --startup-only            Measure navigation to loading cover removal,
                             without the subsequent steady-state sample
   --max-cover-clear-ms=<n>  Optional startup latency budget; otherwise report the
@@ -167,18 +165,6 @@ function finiteNumber(value, fallback, minimum, maximum) {
   return Number.isFinite(parsed) ? Math.min(maximum, Math.max(minimum, parsed)) : fallback;
 }
 
-const playerStartup = hasFlag('player-startup');
-if (
-  playerStartup &&
-  process.argv
-    .slice(2)
-    .some(
-      (arg) =>
-        arg !== '--player-startup' &&
-        !/^--(quality|output|port|base-url|channel|executable-path|device-scale-factor)=/.test(arg)
-    )
-)
-  throw new Error('--player-startup measures only the live overview. See --help.');
 const options = {
   baseUrl: readArgument('base-url', ''),
   previewPort: finiteNumber(readArgument('port', '4173'), 4173, 1024, 65535),
@@ -194,7 +180,7 @@ const options = {
   // (2026-12-08, load average 360). The default is unchanged; the flag lets a
   // capture under load wait for its frame instead of losing the run.
   screenshotTimeoutMs: finiteNumber(readArgument('screenshot-timeout', '30'), 30, 5, 900) * 1000,
-  scenes: readArgument('scenes', playerStartup ? 'overview' : DEFAULT_SCENES.join(','))
+  scenes: readArgument('scenes', DEFAULT_SCENES.join(','))
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean),
@@ -506,60 +492,6 @@ function evaluateStartupBudget(snapshot, startup, diagnostics) {
     longestTask: Math.max(0, ...snapshot.longTasks.map((task) => task.duration)),
     diagnosticTriage: triage,
     effectiveDpr,
-  };
-}
-
-// Resource Timing counts completed page requests. It excludes in-flight
-// responses, worker-only fetches and opaque bytes hidden by the browser.
-async function trackWorldStartup(page) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
-  let cpu;
-  await page.exposeFunction('sampleWorldCpu', () => {
-    // CDP handles this asynchronously after the world marker. Retain sample
-    // time so report readers can see the lag. ScriptDuration includes JS
-    // callbacks as well as initial module evaluation on the renderer thread.
-    cpu ??= cdp.send('Performance.getMetrics').then(({ metrics }) => {
-      const values = Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
-      return {
-        sampledAtMs: (values.Timestamp - values.NavigationStart) * 1000,
-        scriptCpuMs: values.ScriptDuration * 1000,
-        taskCpuMs: values.TaskDuration * 1000,
-      };
-    });
-  });
-  await page.addInitScript(() => {
-    performance.setResourceTimingBufferSize(5000);
-    performance.addEventListener('resourcetimingbufferfull', () => {
-      window.startupBufferFull = true;
-    });
-    window.addEventListener('millos:world-ready', () => void window.sampleWorldCpu(), {
-      once: true,
-    });
-  });
-  return async () => {
-    const timing = await page.evaluate(() => {
-      const worldReadyMs = performance.getEntriesByName('millos:world-ready', 'mark')[0]?.startTime;
-      if (worldReadyMs == null || window.startupBufferFull) return null;
-      const requests = [
-        ...performance.getEntriesByType('navigation'),
-        ...performance.getEntriesByType('resource'),
-      ].filter((entry) => entry.responseEnd > 0 && entry.responseEnd <= worldReadyMs);
-      const scripts = requests.filter((entry) => /\.m?js$/.test(new URL(entry.name).pathname));
-      return {
-        worldReadyMs,
-        completedRequests: requests.length,
-        transferredBytes: requests.reduce((total, entry) => total + entry.transferSize, 0),
-        javaScriptTransferredBytes: scripts.reduce((total, entry) => total + entry.transferSize, 0),
-        javaScript: scripts.map((entry) => new URL(entry.name).pathname),
-      };
-    });
-    const sample = await cpu;
-    await cdp.detach();
-    if (!timing || !Number.isFinite(sample?.scriptCpuMs)) {
-      throw new Error('Incomplete world startup timing or Resource Timing buffer overflow');
-    }
-    return { ...timing, ...sample };
   };
 }
 
@@ -991,7 +923,6 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
   const pageErrors = [];
   const failedRequests = [];
   const networkProfile = NETWORK_PROFILES[options.networkProfile];
-  const worldTiming = options.startupOnly ? await trackWorldStartup(page) : null;
 
   if (networkProfile) {
     const cdp = await context.newCDPSession(page);
@@ -1082,7 +1013,6 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
   }
   const startup = await captureStartup(page);
   if (options.startupOnly) {
-    startup.throughWorldReady = await worldTiming();
     const snapshot = startup.runtime;
     if (!snapshot) throw new Error(`Runtime telemetry was unavailable for scene ${scene}`);
     const screenshotPath = path.join(options.output, `${scene}-startup.png`);
@@ -1296,166 +1226,6 @@ async function runScene(context, baseUrl, scene, scadaEnabled = options.scadaEna
   return result;
 }
 
-// A returning player on a fresh shift. The browser cache survives between pages,
-// while the isolated context's game state does not. No benchmark camera or frozen tick.
-async function measurePlayerStartup(context, baseUrl, cache) {
-  const page = await context.newPage();
-  page.setDefaultTimeout(30000);
-  const report = {
-    cache,
-    load: machineLoad(),
-    consoleErrors: [],
-    pageErrors: [],
-    failedRequests: [],
-  };
-  page.on('console', (message) => {
-    if (message.type() === 'error') report.consoleErrors.push(message.text());
-  });
-  page.on('pageerror', (error) => report.pageErrors.push(error.message));
-  page.on('requestfailed', (request) => {
-    report.failedRequests.push({ url: request.url(), error: request.failure()?.errorText });
-  });
-  page.on('response', (response) => {
-    if (response.status() >= 400)
-      report.failedRequests.push({ url: response.url(), error: String(response.status()) });
-  });
-  try {
-    const worldTiming = await trackWorldStartup(page);
-    await page.addInitScript(() => {
-      const stats = (window.startupProbe = { framesOver50Ms: 0, longestFrameMs: 0 });
-      let last;
-      function tick(now) {
-        if (last !== undefined) {
-          const gap = now - last;
-          if (gap > 50) stats.framesOver50Ms++;
-          stats.longestFrameMs = Math.max(stats.longestFrameMs, gap);
-        }
-        last = now;
-        if (!stats.walkMs) requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
-      window.addEventListener(
-        'keydown',
-        (event) => {
-          if (event.code === 'KeyW') stats.inputMs = event.timeStamp;
-        },
-        true
-      );
-    });
-    await page.goto(`${baseUrl}/?lang=en`, { waitUntil: 'commit', timeout: 60000 });
-    // The cover can open on a complete but slow world. Measure the player's
-    // actions there too, without granting that run a smooth startup pass.
-    await page.waitForFunction(
-      () =>
-        (document.documentElement.dataset.millosStartupReady === 'true' ||
-          document.documentElement.dataset.millosStartupDegraded === 'true') &&
-        !document.querySelector('[data-millos-loading-cover]') &&
-        performance.getEntriesByName('millos:loading-cover-cleared', 'mark').length > 0 &&
-        !document.querySelector('[role="dialog"][aria-modal="true"] [role="progressbar"]'),
-      null,
-      { timeout: 180000 }
-    );
-    const order = page.getByRole('button', { name: /^Open the commitment:/ });
-    await page.evaluate(() => {
-      document.addEventListener(
-        'click',
-        (event) => {
-          const button = event.target.closest('button[aria-label^="Open the commitment:"]');
-          if (!button) return;
-          window.startupProbe.orderClickMs = performance.now();
-          window.startupProbe.order = button.getAttribute('aria-label');
-        },
-        true
-      );
-    });
-    await order.click();
-    const card = page.getByRole('region', { name: 'Your shift commitment' });
-    await card.waitFor();
-    report.orderOpenMs = await page.evaluate(() => performance.now());
-    // First verified response to a player action, including automation latency.
-    report.firstUsableControlMs = report.orderOpenMs;
-    report.throughWorldReady = await worldTiming();
-    await page.keyboard.press('Escape');
-    await card.waitFor({ state: 'hidden' });
-    await page.keyboard.press('v');
-    await page.getByRole('button', { name: 'Use drag controls' }).click();
-    await page.waitForFunction(() =>
-      document.activeElement?.matches('canvas[data-millos-fps-entry]')
-    );
-    const origin = await page.evaluate(() => window.__MILLOS_RUNTIME__.cameraPosition());
-    await page.keyboard.down('w');
-    try {
-      await page.waitForFunction(
-        ([x, , z]) => {
-          const [nextX, , nextZ] = window.__MILLOS_RUNTIME__.cameraPosition();
-          if (Math.hypot(nextX - x, nextZ - z) < 0.05) return false;
-          window.startupProbe.walkMs = performance.now();
-          return true;
-        },
-        origin,
-        { timeout: 10000 }
-      );
-    } finally {
-      await page.keyboard.up('w');
-    }
-    const { quality, canvas } = await page.evaluate(() => {
-      const { quality, canvas } = window.__MILLOS_RUNTIME__.snapshot();
-      return { quality, canvas };
-    });
-    Object.assign(report, { quality, canvas, origin });
-    if (quality !== options.quality) throw new Error('Unexpected graphics quality');
-  } catch (error) {
-    report.error = String(error);
-  } finally {
-    Object.assign(
-      report,
-      await page
-        .evaluate(() => {
-          const resources = performance.getEntriesByType('resource');
-          const stats = window.startupProbe;
-          const mark = (name) => performance.getEntriesByName(name, 'mark')[0]?.startTime ?? null;
-          return {
-            ...stats,
-            firstFrameLoopMs: mark('millos:first-frame'),
-            worldReadyMs: mark('millos:world-ready'),
-            coverClearMs: mark('millos:loading-cover-cleared'),
-            startupDegraded: document.documentElement.dataset.millosStartupDegraded === 'true',
-            inputToWalkMs: stats.walkMs - stats.inputMs,
-            startupReadyMs: mark('millos:startup-ready'),
-            // A revalidated body can transfer headers. Chrome reports it as
-            // 'cache' even when transferSize is nonzero (304 on Vite preview).
-            cachedResources: resources.filter(
-              (r) =>
-                r.name.startsWith(location.origin + '/') &&
-                r.decodedBodySize > 0 &&
-                (r.deliveryType === 'cache' || r.transferSize === 0)
-            ).length,
-            transferredBytes: resources.reduce((sum, r) => sum + r.transferSize, 0),
-          };
-        })
-        .catch(() => ({}))
-    );
-    await page.close();
-  }
-  report.loadEnd = machineLoad();
-  const interactionPassed =
-    !report.error &&
-    report.orderClickMs > 0 &&
-    Number.isFinite(report.inputToWalkMs) &&
-    report.inputToWalkMs >= 0 &&
-    !classifyDiagnostics(report).actionable.length &&
-    (cache === 'cold' || report.cachedResources > 0);
-  const passed =
-    interactionPassed && !report.startupDegraded && Number.isFinite(report.startupReadyMs);
-  const result = { ...report, interactionPassed, passed };
-  console.log(JSON.stringify(result));
-  await writeFile(
-    path.join(options.output, `player-startup-${cache}.json`),
-    JSON.stringify(result, null, 2) + '\n'
-  );
-  if (!passed) process.exitCode = 1;
-}
-
 async function main() {
   await mkdir(options.output, { recursive: true });
   // Serialise against every other renderer on this machine. Concurrent GPU work
@@ -1541,40 +1311,22 @@ async function main() {
         // shipping image — so art review must capture with motion allowed.
         reducedMotion: options.artMode ? 'no-preference' : 'reduce',
         colorScheme: 'dark',
-        serviceWorkers: !playerStartup && options.networkProfile === 'native' ? 'allow' : 'block',
+        serviceWorkers: options.networkProfile === 'native' ? 'allow' : 'block',
       });
       try {
-        await context.addInitScript(
-          (tier) => {
-            if (tier && window === window.top) {
-              localStorage.clear();
-              localStorage.setItem(
-                'millos-ui',
-                JSON.stringify({ state: { hasSeenIntro: true }, version: 2 })
-              );
-              localStorage.setItem(
-                'millos-graphics',
-                JSON.stringify({ state: { graphics: { quality: tier } }, version: 6 })
-              );
-            }
-            localStorage.setItem(
-              'millos-audio',
-              JSON.stringify({
-                version: 2,
-                muted: true,
-                volume: 0,
-                musicEnabled: false,
-                musicVolume: 0,
-                machineVolume: 0,
-              })
-            );
-          },
-          playerStartup ? options.quality : null
-        );
-        if (playerStartup) {
-          for (const cache of ['cold', 'warm']) await measurePlayerStartup(context, baseUrl, cache);
-          return;
-        }
+        await context.addInitScript(() => {
+          localStorage.setItem(
+            'millos-audio',
+            JSON.stringify({
+              version: 2,
+              muted: true,
+              volume: 0,
+              musicEnabled: false,
+              musicVolume: 0,
+              machineVolume: 0,
+            })
+          );
+        });
         if (options.compareScada) {
           results.push(await runScene(context, baseUrl, scene, false));
           results.push(await runScene(context, baseUrl, scene, true));

@@ -10,7 +10,7 @@ export const workplaceStoreMessages = defineMessages({
     answerChecksFirst:
       'Answer the current mandate, refusal and optional-duty checks correctly before confirming understanding.',
     simulatedResponsesDisabled:
-      'Separate turns require each role’s decision. Simulated responses are disabled.',
+      'Separate turns require each role decision. Simulated responses are disabled.',
     endTurnBeforeSetup: 'End the participant turn before facilitator setup or settlement.',
     finishReplayBeforeObligations:
       'Finish or forget the matched replay before continuing workplace obligations.',
@@ -37,8 +37,6 @@ export const workplaceStoreMessages = defineMessages({
       'Deliver owed recovery and settle objections and reserved pay before archiving.',
     // Review 2: an archived season never loses its pool.
     settleSurplusBeforeArchive: 'Share the season’s surplus first.',
-    trialNeedsOpenOrder:
-      'That order is delivered. A trial needs one still to ship: wait for the mill’s next order.',
     reviewNotValidated: 'This review could not be validated for the archive.',
     openCommitmentRequired:
       'Choose an open, quality-qualified customer commitment with no active recovery challenge.',
@@ -62,56 +60,54 @@ export const workplaceStoreMessages = defineMessages({
     useCurrentTurn:
       'Passe para esta função e use a vez atual dela. Os facilitadores não podem registrar decisões dos participantes.',
     challengeCannotSpeak:
-      'Esta contestação roteirizada não pode falar por um participante. Passe a vez para a função afetada para que ela apresente a própria objeção.',
+      'Este desafio roteirizado não pode falar por um participante. Passe a vez para a função afetada para que ela apresente a própria objeção.',
     answerChecksFirst:
-      'Responda corretamente às verificações atuais de autorização, recusa e tarefa opcional antes de confirmar o entendimento.',
+      'Responda corretamente às verificações atuais de mandato, recusa e tarefa opcional antes de confirmar o entendimento.',
     simulatedResponsesDisabled:
-      'O modo “cada um na sua vez” exige a decisão de cada função. As respostas simuladas estão desativadas.',
+      'Jogar cada um na sua vez exige a decisão de cada função. As respostas simuladas estão desativadas.',
     endTurnBeforeSetup:
       'Encerre a vez do participante antes da configuração ou do acerto final pelo facilitador.',
     finishReplayBeforeObligations:
-      'Conclua ou descarte a reprodução pareada antes de continuar as obrigações do local de trabalho.',
+      'Conclua ou descarte a reprodução pareada antes de continuar os compromissos do local de trabalho.',
     chooseModeBeforeScenario:
       'Escolha o modo de interação somente antes de abrir um cenário ainda não iniciado.',
     chooseFictionalRole:
       'Encerre a vez anterior e escolha uma função fictícia em um cenário aberto, fora da reprodução.',
     knownAnswerRequired: 'Use uma resposta conhecida na vez atual do participante.',
     answerUnchanged: 'Resposta inalterada.',
-    roleDecisionsOnly: 'Na vez do participante, só são aceitas decisões da função.',
+    roleDecisionsOnly: 'O envio pelo participante aceita somente decisões de função.',
     readBeforeReload:
-      'Leia o local de trabalho atual fora da reprodução antes de ensaiar a recarga da página.',
+      'Leia o local de trabalho atual fora da reprodução antes de ensaiar o recarregamento.',
     reloadRehearsed:
-      'Ensaio local da recarga da página concluído. A autoridade futura expirou; a remuneração já ganha e o tempo de recuperação continuam em revisão.',
+      'Ensaio de recarregamento local concluído. A autoridade futura expirou; a remuneração e o tempo de recuperação conquistados continuam em revisão.',
     endTurnBeforeArchive: 'Encerre a vez do participante antes de arquivar.',
     endTurnBeforeLeave: 'Encerre a vez do participante antes de sair da temporada.',
     reviewChanged: 'A revisão mudou. Leia primeiro o resultado atual.',
     finishReplayFirst: 'Conclua ou descarte primeiro a reprodução pareada.',
     completeThreeShifts: 'Conclua os três turnos antes de arquivar uma revisão.',
     resumePausedBeforeArchive:
-      'Uma recarga da página pausou o turno final antes do fim. Retome-o e depois conclua-o ou encerre-o antes de arquivar.',
+      'Uma recarga pausou o turno final antes do fim. Retome-o e depois conclua-o ou encerre-o antes de arquivar.',
     resumeStoppedBeforeArchive:
       'Uma parada de segurança ou uma objeção pausou o turno final. Retome-o e depois conclua-o ou encerre-o antes de arquivar.',
     settleBeforeArchive:
       'Conceda o tempo de recuperação devido e resolva as objeções e a remuneração reservada antes de arquivar.',
     settleSurplusBeforeArchive: 'Faça primeiro o rateio das sobras da temporada.',
-    trialNeedsOpenOrder:
-      'Esse pedido já foi entregue. O teste precisa de um ainda por expedir: espere o próximo pedido do moinho.',
     reviewNotValidated: 'Não foi possível validar esta revisão para o arquivo.',
     openCommitmentRequired:
-      'Escolha um compromisso de cliente em aberto, aprovado pela qualidade e sem desafio de recuperação ativo.',
+      'Escolha um compromisso de cliente em aberto, qualificado pela qualidade e sem desafio de recuperação ativo.',
     firstDeliveryFirst: 'A temporada cooperativa começa depois da primeira entrega.',
     authoredRoleAnswers:
       'Você é o Ensaque. As outras funções respondem por si: ouça as respostas delas.',
     safetyStopHolds:
-      'A parada de segurança suspende este acordo. Nenhum trabalho novo durante uma emergência ou simulado.',
+      'A parada de segurança retém este acordo. Nenhum trabalho novo durante uma emergência ou simulado.',
     restartLineFirst: 'A linha continua parada. Pressione REINICIAR LINHA em Segurança primeiro.',
     endTurnBeforeActivation: 'Encerre a vez do participante antes da ativação pelo facilitador.',
     materialSessionChanged:
       'A sessão física de material mudou. Comprovantes históricos não podem autorizar um novo acordo.',
     freshAdviceRequired:
-      'A evidência do moinho ou o ritmo pretendido mudou. Ouça uma nova resposta do assessor e depois confirme novamente o entendimento e os votos.',
+      'A evidência da planta ou o ritmo pretendido mudou. Ouça uma nova resposta do conselheiro e depois confirme novamente o entendimento e os votos.',
     dispatchEvidenceRequired:
-      'É necessária evidência atual de expedição, aprovada pela qualidade, antes de financiar um teste.',
+      'É necessária evidência atual de expedição qualificada pela qualidade antes de financiar um teste.',
     seasonLeft: (p: { shift: number }) =>
       `Temporada encerrada antes do fim no turno ${formatFixed(p.shift, 0)} de 3. A remuneração, a recuperação e os comprovantes ficam em Temporadas encerradas antes do fim.`,
   },

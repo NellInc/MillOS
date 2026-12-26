@@ -40,7 +40,6 @@ it('keeps the creased stock inside the screen clearance with outward normals', (
 afterEach(() => {
   DISTANCE_LOD.enabled = true;
   DISTANCE_LOD.walkRows = 0;
-  DISTANCE_LOD.temporalRows = 0;
   setVisualTerm('journeyLettering', 1);
 });
 
@@ -101,35 +100,6 @@ it('keeps the original frustum test and honours zoom, resize, scale and caller-o
   detach();
   expect(label.intersectsFrustum).toBe(original);
   expect(Object.hasOwn(label, 'intersectsFrustum')).toBe(false);
-  label.geometry.dispose();
-  label.material.dispose();
-});
-
-it('resolves subpixel temporal paint from either approach and restores it on zoom', () => {
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.2));
-  const detach = cullDistantPaint(label, 0.2);
-  const camera = new THREE.PerspectiveCamera(60, 1.6, 0.5, 500);
-  function drawn(depth: number, zoom = 1) {
-    label.position.z = -depth;
-    label.updateMatrixWorld();
-    camera.zoom = zoom;
-    camera.updateProjectionMatrix();
-    return label.intersectsFrustum(
-      new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix)
-    );
-  }
-  expect(drawn(160)).toBe(true);
-  DISTANCE_LOD.temporalRows = 540;
-  expect(drawn(160)).toBe(false);
-  expect(drawn(90)).toBe(true);
-  expect(drawn(12)).toBe(true);
-  expect(drawn(90)).toBe(true);
-  expect(drawn(160, 2)).toBe(true);
-  expect(drawn(160)).toBe(false);
-  DISTANCE_LOD.temporalRows = 1080;
-  expect(drawn(160)).toBe(true);
-  expect(label.visible).toBe(true);
-  detach();
   label.geometry.dispose();
   label.material.dispose();
 });

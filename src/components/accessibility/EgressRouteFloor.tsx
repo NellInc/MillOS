@@ -10,10 +10,7 @@
  * runs; benchmarks and captures open no panel, so it is never drawn there.
  * Nobody moves (D-010): this marks routes, not an evacuation.
  *
- * With A16 on each route is lit like the floor it lies on (`egressRouteStrip.ts`); the
- * plain glowing strips go when A16 is on for good.
- *
- * The overlay is a guidance layer: it sits at
+ * The overlay is a guidance layer, not paint: it sits at
  * FLOOR_LAYERS.dynamicOverlay, writes no depth and takes the standard bias.
  * The per-frame check reads the forklifts' published positions into
  * preallocated footprints and allocates nothing.
@@ -31,9 +28,7 @@ import {
   blockingVehicle,
   type VehicleFootprint,
 } from '../../systems/accessibleEgress';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
 import { useEgressPreviewStore } from '../../systems/egressPreview';
-import { ROUTE_PAINT, createRouteStrip } from './egressRouteStrip';
 
 const CLEAR_COLOR = new THREE.Color('#22c55e');
 const BLOCKED_COLOR = new THREE.Color('#ef4444');
@@ -81,46 +76,10 @@ const ROUTE_SEGMENTS = STEP_FREE_EGRESS.map((egress) =>
 );
 
 const EgressRouteOverlay: React.FC = () => {
-  const painted = useArtSwitch('A16');
   const zoneMaterials = useMemo(
     () => STEP_FREE_EGRESS.map(() => overlayMaterial(CLEAR_COLOR.clone())),
     []
   );
-  /** ART A16: each zone's strip, clear and blocked, and the one paint they share. */
-  const strips = useMemo(
-    () =>
-      painted
-        ? {
-            zones: STEP_FREE_EGRESS.map((egress) => ({
-              clear: createRouteStrip(egress, ROUTE_PAINT.clear),
-              blocked: createRouteStrip(egress, ROUTE_PAINT.blocked),
-            })),
-            paint: new THREE.MeshStandardMaterial({
-              name: 'egress-route-strip',
-              vertexColors: true,
-              roughness: 0.7,
-              transparent: true,
-              opacity: 0.9,
-              depthWrite: false,
-              polygonOffset: true,
-              polygonOffsetFactor: POLYGON_OFFSET.standard.factor,
-              polygonOffsetUnits: POLYGON_OFFSET.standard.units,
-            }),
-          }
-        : null,
-    [painted]
-  );
-  React.useEffect(
-    () => () => {
-      strips?.zones.forEach(({ clear, blocked }) => {
-        clear.dispose();
-        blocked.dispose();
-      });
-      strips?.paint.dispose();
-    },
-    [strips]
-  );
-  const stripMeshes = useRef<(THREE.Mesh | null)[]>([]);
   const forkliftMaterial = useMemo(() => overlayMaterial(BLOCKED_COLOR.clone()), []);
   React.useEffect(
     () => () => {
@@ -159,8 +118,6 @@ const EgressRouteOverlay: React.FC = () => {
       const color = blocked ? BLOCKED_COLOR : CLEAR_COLOR;
       zoneMaterials[zone].color.copy(color);
       zoneMaterials[zone].emissive.copy(color);
-      const strip = stripMeshes.current[zone];
-      if (strip && strips) strip.geometry = strips.zones[zone][blocked ? 'blocked' : 'clear'];
     }
     for (let i = 0; i < footprints.length; i++) {
       const ring = forkliftRings.current[i];
@@ -175,50 +132,34 @@ const EgressRouteOverlay: React.FC = () => {
 
   return (
     <group renderOrder={RENDER_ORDER.dynamicOverlay}>
-      {strips
-        ? strips.zones.map(({ clear }, zone) => (
-            <mesh
-              key={STEP_FREE_EGRESS[zone].zoneId}
-              ref={(mesh) => {
-                stripMeshes.current[zone] = mesh;
-              }}
-              name="egress-route-strip"
-              geometry={clear}
-              material={strips.paint}
-              renderOrder={RENDER_ORDER.dynamicOverlay}
-              receiveShadow
-              dispose={null}
-            />
-          ))
-        : // ART A16: the glowing strips and rings go when A16 is on for good
-          STEP_FREE_EGRESS.map((egress, zone) => (
-            <group key={egress.zoneId}>
-              {ROUTE_SEGMENTS[zone].map((segment, i) => (
-                <group
-                  key={i}
-                  position={[segment.x, FLOOR_LAYERS.dynamicOverlay, segment.z]}
-                  rotation={[0, segment.heading, 0]}
-                >
-                  <mesh
-                    rotation={[-Math.PI / 2, 0, 0]}
-                    scale={[segment.length, ROUTE_WIDTH, 1]}
-                    material={zoneMaterials[zone]}
-                    renderOrder={RENDER_ORDER.dynamicOverlay}
-                  >
-                    <primitive object={ROUTE_SEGMENT_UNIT_PLANE} attach="geometry" dispose={null} />
-                  </mesh>
-                </group>
-              ))}
+      {STEP_FREE_EGRESS.map((egress, zone) => (
+        <group key={egress.zoneId}>
+          {ROUTE_SEGMENTS[zone].map((segment, i) => (
+            <group
+              key={i}
+              position={[segment.x, FLOOR_LAYERS.dynamicOverlay, segment.z]}
+              rotation={[0, segment.heading, 0]}
+            >
               <mesh
-                position={[egress.refuge[0], FLOOR_LAYERS.dynamicOverlay, egress.refuge[1]]}
                 rotation={[-Math.PI / 2, 0, 0]}
+                scale={[segment.length, ROUTE_WIDTH, 1]}
                 material={zoneMaterials[zone]}
                 renderOrder={RENDER_ORDER.dynamicOverlay}
               >
-                <primitive object={EGRESS_TARGET_RING_GEO} attach="geometry" dispose={null} />
+                <primitive object={ROUTE_SEGMENT_UNIT_PLANE} attach="geometry" dispose={null} />
               </mesh>
             </group>
           ))}
+          <mesh
+            position={[egress.refuge[0], FLOOR_LAYERS.dynamicOverlay, egress.refuge[1]]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            material={zoneMaterials[zone]}
+            renderOrder={RENDER_ORDER.dynamicOverlay}
+          >
+            <primitive object={EGRESS_TARGET_RING_GEO} attach="geometry" dispose={null} />
+          </mesh>
+        </group>
+      ))}
       {FORKLIFT_CREW_SITES.map((site, i) => (
         <mesh
           key={site.forkliftId}

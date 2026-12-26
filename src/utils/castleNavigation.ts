@@ -5,13 +5,6 @@ import {
   nearCanalBridge,
 } from '../constants/publicRealmLayout';
 import {
-  canalLockBlocks,
-  canalLockWalkingHeight,
-  nearCanalLock,
-} from '../constants/canalLockLayout';
-import { canalBankHeight } from '../constants/canalBanks';
-import { tunnelBankBlocks } from '../constants/tunnelBanks';
-import {
   SITE_LAYOUT,
   WORLD_RADIUS,
   RIVER_FOOTBRIDGE_DECK,
@@ -30,7 +23,6 @@ import {
   CASTLE_WALLS,
   CASTLE_ROCK_OUTLINE,
 } from '../constants/castleAccess';
-import { castleCourtBlocks, onCastleTerrace, throughCheek } from '../constants/castleCourt';
 import {
   sampleTerrainGroundHeight,
   MILLOS_RIVER_CONFIG,
@@ -166,12 +158,6 @@ export function sampleWalkingGroundHeight(x: number, z: number, segments: number
   if (riverBridge !== null) return Math.max(terrain, riverBridge);
   const bridge = canalBridgeWalkingHeight(x, z);
   if (bridge !== null) return Math.max(terrain, bridge);
-  // The lockside, its steps and the walks on shut gates (ART E8: null while it is off).
-  const lock = canalLockWalkingHeight(x, z);
-  if (lock !== null) return Math.max(terrain, lock);
-  // The grass banks against the canal's back (finWater: null while it is off).
-  const bank = canalBankHeight(x, z);
-  if (bank !== null) return Math.max(terrain, bank);
   // The town hall's ramp, its landings and both porticos (D-058).
   const townHall = townHallWalkingHeight(x, z);
   if (townHall !== null) return Math.max(terrain, townHall);
@@ -179,7 +165,7 @@ export function sampleWalkingGroundHeight(x: number, z: number, segments: number
   const [lx, lz] = castleLocalPosition(x, z);
   const stair = stairHeight(lx, lz) ?? approachHeight(lx, lz, segments);
   if (stair !== null) return Math.max(terrain, floorY(stair));
-  if ((Math.abs(lx) <= 15.925 && Math.abs(lz) <= 15.925) || onCastleTerrace(lx, lz))
+  if (Math.abs(lx) <= 15.925 && Math.abs(lz) <= 15.925)
     return Math.max(terrain, floorY(CASTLE_COURT_HEIGHT));
   // The stairs and court retain their authored floors; the bounded route and
   // surrounding footing use the same ridge triangles as the visible scenery.
@@ -231,12 +217,9 @@ export function castleBlocks(x: number, z: number, feet: number, radius = 0.4): 
     lz < 9.9 + r
   )
     return true;
-  // The arcade, the fountain, the tubs and the terrace's balustrade (ART F5: nothing while it is off).
-  if (castleCourtBlocks(lx, lz, y, r)) return true;
   const stair = stairHeight(lx, lz);
   if (
     lz >= 15.7 &&
-    !throughCheek(lz, r) &&
     lz < CASTLE_STAIR_END + r &&
     y < (stair ?? 3.2) + 0.72 &&
     Math.abs(lx - CASTLE_STAIR_X) > CASTLE_STAIR_WIDTH / 2 - r &&
@@ -258,10 +241,7 @@ export function walkingBlocks(
     castleBlocks(x, z, feet, radius) ||
     busShelterBlocks(x, z, feet, radius, bodyHeight) ||
     railwayStationBlocks(x, z, feet, radius, bodyHeight) ||
-    townHallBlocks(x, z, feet, radius) ||
-    tunnelBankBlocks(x, z, feet, radius) ||
-    // The canal's banks, its lock and the beams (ART E8), but for the footbridge over it.
-    (canalLockBlocks(x, z, feet, radius) && canalBridgeWalkingHeight(x, z) === null)
+    townHallBlocks(x, z, feet, radius)
   );
 }
 
@@ -303,8 +283,6 @@ export function moveWalkingPosition(
           nearCastle(position.x, position.z) ||
           nearCanalBridge(x, z) ||
           nearCanalBridge(position.x, position.z) ||
-          nearCanalLock(x, z) ||
-          nearCanalLock(position.x, position.z) ||
           nearRiverFootbridge(x, z) ||
           nearRiverFootbridge(position.x, position.z) ||
           nearRailwayStation(x, z) ||

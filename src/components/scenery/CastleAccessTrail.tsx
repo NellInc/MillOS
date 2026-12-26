@@ -9,7 +9,7 @@ import {
 } from '../../constants/siteLayout';
 import { CASTLE_WALKING_ROUTE, castleWorldPosition } from '../../utils/castleNavigation';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { mountainRidges } from '../environment/OptimizedSkySystem';
+import { MOUNTAIN_RIDGE_GEOMETRIES } from '../environment/OptimizedSkySystem';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
 import { TERRAIN_BOUNDS } from '../terrain/terrainTypes';
 
@@ -136,7 +136,7 @@ export function createCastleAccessTrailGeometry(segments: number): THREE.BufferG
   // Both anchored rings can carry ground; the camera-locked far ring cannot.
   // Lower clipped faces remain naturally occluded by the actual higher terrain.
   // This preserves the exact visible upper envelope without resampling slopes.
-  for (const geometry of mountainRidges().slice(1)) {
+  for (const geometry of MOUNTAIN_RIDGE_GEOMETRIES.slice(1)) {
     const p = geometry.getAttribute('position'),
       index = geometry.getIndex();
     const count = index ? index.count : p.count;

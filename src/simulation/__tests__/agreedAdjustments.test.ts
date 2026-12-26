@@ -37,7 +37,6 @@ import {
   DOCK_PLATFORM_OBSTACLES,
 } from '../../constants/factoryObstacles';
 import { hallDressingSolids } from '../../components/infrastructure/hallDressingLayout';
-import { FACILITY_FLOOR_TOP } from '../../components/facilities/facilityLayout';
 import { aiEngineMessages } from '../../utils/aiEngine.messages';
 import { aiAccommodationMessages } from '../../utils/aiAccommodation.messages';
 
@@ -113,10 +112,7 @@ describe('the people who use the adjustments', () => {
             expect(rise, `${person.id} at ${h}`).toBeLessThanOrEqual(run / 12 + 1e-9);
           // Anywhere off the ground and below the landing is on the ramp itself.
           const y = pose.position[1];
-          // The staff rooms' floor covering is 12 mm (art entry B18 takes tea in there),
-          // a level no wheel notices and no part of the town hall's ramp.
-          const onFinish = Math.abs(pose.position[0]) < 40 && y <= FACILITY_FLOOR_TOP + 1e-9;
-          if (pose.visible && !onFinish && y > 1e-6 && y < TOWN_HALL_RAMP.landingY - 1e-6) {
+          if (pose.visible && y > 1e-6 && y < TOWN_HALL_RAMP.landingY - 1e-6) {
             const [lx, lz] = toHall(pose.position[0], pose.position[2]);
             const ramp = townHallRampHeight(lx, lz);
             expect(ramp, `${person.id} on the ramp at ${h}`).not.toBeNull();
@@ -199,10 +195,9 @@ describe('the people who use the adjustments', () => {
   it('gives the railway road zebra dropped kerbs with blister paving on both', () => {
     const crossing = railwayRoadCrossing(LAKE_APPROACH_PATH);
     expect(crossing.aprons).toHaveLength(2);
-    // This zebra's two come first, then those of the valley walk's two zebras (art entry E9).
     const pads = crossingTactilePads();
-    expect(pads).toHaveLength(6);
-    for (const [index, pad] of pads.slice(0, 2).entries()) {
+    expect(pads).toHaveLength(2);
+    for (const [index, pad] of pads.entries()) {
       const apron = crossing.aprons[index];
       const edge = [apron[1], apron[apron.length - 2]];
       // Two corners on the dropped kerb's road edge, two 0.8 m back along the path.
@@ -253,9 +248,9 @@ describe('the people who use the adjustments', () => {
     const person = roster.get('mill-packing-quiet')!;
     for (const booking of QUIET_ROOM_BOOKINGS) {
       for (const at of [
-        booking.start + 0.03,
+        booking.start + 0.01,
         (booking.start + booking.end) / 2,
-        booking.end - 0.03,
+        booking.end - 0.01,
       ]) {
         const pose = sampleCommunityPerson(person, at);
         expect(pose.task, `${at}`).toBe('Break in the quiet room');

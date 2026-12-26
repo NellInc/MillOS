@@ -87,7 +87,7 @@ describe('the on-device operator reporting a refusal in Portuguese', () => {
     setLocale('pt-BR');
     for (let i = 0; i < 8; i++) await settle();
     const message = useUIStore.getState().alerts[0]?.message ?? '';
-    expect(message).toContain('Queda de tensão no moinho');
+    expect(message).toContain('Queda de tensão na unidade');
     expect(message).not.toContain('Site power sag');
   });
 });

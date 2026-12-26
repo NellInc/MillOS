@@ -1,6 +1,5 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
-import { LAKE_BASIN } from '../terrain/lakeBasin';
 import { createWaterfowl } from './Waterfowl';
 
 it.each(['bridge', 'lock', 'lake', 'pond'] as const)(
@@ -69,10 +68,8 @@ it.each(['bridge', 'lock', 'lake', 'pond'] as const)(
       expect(aspect).toBeGreaterThan(1.5);
       expect(travel).toBeGreaterThan(0);
       expect(draft).toBeGreaterThan(0.03);
-      // The lake lies in the ground, lower than the canal and the pond (art entry E4).
-      const water = reach === 'lake' ? LAKE_BASIN.waterLevel : 0.15;
-      expect(wakeLow).toBeGreaterThan(water);
-      expect(wakeHigh).toBeLessThan(water + 0.007);
+      expect(wakeLow).toBeGreaterThan(0.15);
+      expect(wakeHigh).toBeLessThan(0.157);
       expect(clearance).toBeGreaterThan(1.6);
       expect(bound).toBeGreaterThan(0);
       expect(mesh.geometry.index!.count / 3).toBeLessThan(6000);

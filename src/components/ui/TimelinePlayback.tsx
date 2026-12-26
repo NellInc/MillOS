@@ -326,7 +326,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                 [&::-webkit-slider-thumb]:shadow-lg
                 [&::-webkit-slider-thumb]:cursor-pointer"
                 />
-                <div className="flex justify-between text-[0.6875rem] text-slate-300 tabular-nums mt-1">
+                <div className="flex justify-between text-[10px] text-slate-300 tabular-nums mt-1">
                   {/* Both ends on one clock: plant only when both have a stamp. */}
                   <span>{formatEnd(availableRange.start)}</span>
                   <span>{formatEnd(availableRange.end)}</span>
@@ -447,7 +447,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
               <div className="border-t border-slate-700/50 pt-3">
                 <div className="flex items-center gap-1.5 mb-2">
                   <Brain className="w-3 h-3 text-purple-400" aria-hidden="true" />
-                  <span className="text-[0.6875rem] text-purple-300 uppercase tracking-wider">
+                  <span className="text-[10px] text-purple-300 uppercase tracking-wider">
                     {t('aiDecisions', { count: formatFixed(nearbyDecisions.length, 0) })}
                   </span>
                 </div>
@@ -466,7 +466,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                       />
                       <div className="min-w-0">
                         <div className="text-slate-200 truncate">{recordedAction(d, locale)}</div>
-                        <div className="text-[0.6875rem] tabular-nums text-slate-300">
+                        <div className="text-[10px] tabular-nums text-slate-300">
                           {formatPlantStamp(d.gameClock) ?? formatTime(d.timestamp)} ·{' '}
                           {tAi('decisionType', { value: d.type })}
                         </div>
@@ -483,7 +483,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                 <div className="text-lg font-mono tabular-nums text-cyan-400">
                   {formatFixed(decisionHistory.length, 0)}
                 </div>
-                <div className="text-[0.6875rem] text-slate-300 uppercase">{t('decisions')}</div>
+                <div className="text-[10px] text-slate-300 uppercase">{t('decisions')}</div>
               </div>
               {availableRange && (
                 <div className="text-center">
@@ -495,7 +495,7 @@ export const TimelinePlayback: React.FC<TimelinePlaybackProps> = ({ className = 
                       ) ?? availableRange.end - availableRange.start
                     )}
                   </div>
-                  <div className="text-[0.6875rem] text-slate-300 uppercase">{t('history')}</div>
+                  <div className="text-[10px] text-slate-300 uppercase">{t('history')}</div>
                 </div>
               )}
             </div>

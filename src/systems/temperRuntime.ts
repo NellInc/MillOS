@@ -203,9 +203,6 @@ export function temperWorld(
   return {
     raise: {
       shiftIndex: chronicle.shift,
-      ...(chronicle.signedAtMinute !== undefined
-        ? { signedAtMinute: chronicle.signedAtMinute }
-        : {}),
       cropYear: chronicle.crop.index,
       moisturePct: Math.round(readings.moisturePct * 10) / 10,
       base: atCoverEnd(TEMPER_REST_MINUTES + TEMPER_COVER_MINUTES),
@@ -237,9 +234,9 @@ export function runTemper(effect: {
     effect.option === 'dry-first' && Number.isFinite(effect.cost) && effect.cost > 0
       ? effect.cost
       : 0;
-  // The builds published up to December 2026 saved the Chronicle at once and the
-  // plant every 5 s: after a reload between the two, this card is answered again on
-  // a plant from before the first answer. The first one stands (answerTemper books it
+  // The Chronicle saves at once and the plant every 5 s: after a reload
+  // between the two, this card is answered again on a plant from before the
+  // first answer. The Chronicle's first answer stands (answerTemper books it
   // once), and the plant books the drying that answer booked, which its older
   // save does not hold (review 2).
   const prior = effect.key ? useChronicleStore.getState().temperAnswerFor(effect.key) : undefined;

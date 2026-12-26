@@ -94,7 +94,7 @@ describe('Workplace laboratory interface', () => {
     render(<WorkplaceLab />);
     open('Review');
     expect(
-      screen.getByText(/A reload paused this shift at minute 30, and every grant expired/)
+      screen.getByText(/A reload paused this shift at minute 30 and expired every grant/)
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resume the shift with fresh consent' }));
     const resumed = useWorkplaceStore.getState().workplace;

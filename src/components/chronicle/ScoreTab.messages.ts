@@ -1,20 +1,6 @@
 import { defineMessages } from '../../i18n';
 export const messages = defineMessages({
   en: {
-    challenge:
-      'Under Adjust the challenge, a first bronze adds one point ({total} with other scores unchanged). You trigger a real incident and cannot switch customers. Recover and dispatch up to {kg} kg in {hours} game hours while the delivery deadline keeps running.',
-    replayChallenge:
-      'Next charter, try a recovery challenge. You earned no recovery points this time. One bronze would bring the same run to {total}.',
-    replayInspection:
-      'Next charter, use Test batch each shift of The Inspection. A pass alone cannot clear a quality failure.',
-    replayWet:
-      'Next charter, try an on-time Riverside order during Wet Harvest with moisture meters in service or dry-first grain at the rolls.',
-    replayDry:
-      'Next charter, try the Riverside delivery with dry-first grain instead of relying on the meters.',
-    replayMeters:
-      'Next charter, try keeping Riverside on time with moisture meters and standard tempering.',
-    replayFull: 'Next charter, take the full historical route and aim for all five trials.',
-    replayShort: 'Next charter, try the short historical route with shorter trial windows.',
     m0: 'Trials',
     m1: 'Recovery challenges',
     m2: 'Era',
@@ -27,7 +13,7 @@ export const messages = defineMessages({
     m8: 'Final score',
     m9: 'Score so far',
     m10: 'You are as wise as {rank}.',
-    m11: 'The valley calls the mill {title}.',
+    m11: 'The valley calls it {title}.',
     m12: 'Epilogue',
     m13: 'Failed',
     m14: 'Under way',
@@ -54,21 +40,6 @@ export const messages = defineMessages({
     nextRankLabel: 'Progress to next rank',
   },
   'pt-BR': {
-    challenge:
-      'Em Ajustar o desafio, o primeiro bronze vale um ponto ({total} se o resto ficar igual). Você provoca uma ocorrência real e não pode trocar de cliente. Resolva a ocorrência e despache até {kg} kg em {hours} horas de jogo. O prazo de entrega continua correndo.',
-    replayChallenge:
-      'No próximo estatuto, tente um desafio de recuperação. Desta vez você não pontuou em recuperação. Com um bronze, a mesma partida chegaria a {total}.',
-    replayInspection:
-      'No próximo estatuto, use Testar lote em cada turno da Inspeção. A aprovação não apaga uma falha de qualidade.',
-    replayWet:
-      'No próximo estatuto, entregue no prazo à Riverside na Colheita Úmida com medidores de umidade em uso ou grãos secos antes da moagem.',
-    replayDry:
-      'No próximo estatuto, tente atender à Riverside com secagem prévia dos grãos em vez de depender dos medidores.',
-    replayMeters:
-      'No próximo estatuto, tente entregar à Riverside no prazo com medidores de umidade e condicionamento normal.',
-    replayFull: 'No próximo estatuto, tente a crônica histórica completa com as cinco provas.',
-    replayShort:
-      'No próximo estatuto, tente a crônica histórica curta com prazos menores para as provas.',
     m0: 'Provas',
     m1: 'Desafios de recuperação',
     m2: 'Era',
@@ -80,8 +51,8 @@ export const messages = defineMessages({
     m7: 'Modo de treinamento',
     m8: 'Pontuação final',
     m9: 'Pontuação até agora',
-    m10: 'Você tem tanta sabedoria quanto {rank}.',
-    m11: 'Para o vale, este é {title}.',
+    m10: 'Você tem a sabedoria de {rank}.',
+    m11: 'O vale o chama de {title}.',
     m12: 'Epílogo',
     m13: 'Falhou',
     m14: 'Em andamento',

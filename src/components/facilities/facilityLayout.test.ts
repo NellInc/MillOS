@@ -188,12 +188,6 @@ describe('staff facilities: placement in the hall', () => {
   });
 
   it("stays off the residents' walks, the forklift crews' stands and benches", () => {
-    const atTea = [
-      'mill-quality-bench',
-      'mill-operator-west',
-      'mill-operator-east',
-      'mill-engineer',
-    ];
     for (const person of COMMUNITY_ROSTER.filter((p) => p.district === 'mill')) {
       const stops = person.stops;
       for (let i = 0; i < stops.length; i++) {
@@ -202,9 +196,6 @@ describe('staff facilities: placement in the hall', () => {
         for (let k = 0; k <= 40; k++) {
           const x = a[0] + ((b[0] - a[0]) * k) / 40;
           const z = a[2] + ((b[2] - a[2]) * k) / 40;
-          // Four go in at the staff room's door for their tea (art entries B18, C4). Their way
-          // and the room at the table are held by constants/flourLab.test.ts and teaBreak.test.ts.
-          if (atTea.includes(person.id) && z < -27.7) continue;
           for (const f of occupied) expect(pointToRect(x, z, f), person.id).toBeGreaterThan(0.6);
         }
       }
@@ -306,8 +297,6 @@ describe('staff facilities: access', () => {
   it('the staff room has a lowered worktop with knee space and tables open at the ends', () => {
     const seats = FACILITY_SEATS.filter((s) => s.room === 'staff-room' && s.kind === 'chair');
     for (const s of seats) {
-      // The round tea table keeps its west side open instead (constants/flourLab.test.ts).
-      if (Math.hypot(s.position[0] + 14.5, s.position[2] + 31) < 1) continue;
       // Chairs sit only along the long sides (z), never at a table end (x).
       const table = FACILITY_FITTINGS.find(
         (f) =>

@@ -34,12 +34,9 @@ import {
   generateGalvanizedORM,
   generateMachineORM,
 } from '../textures/brushedMetal';
-import { artOn } from '../runtime/artSwitches';
 import { millFrontageMaps } from '../textures/brick';
 import { generateConcrete } from '../textures/concrete';
 import { getFloorMacroMaps } from '../textures/factoryFloorMacro';
-import { hallBrickMap, hallPaintedBrickMap } from '../textures/hallBrick';
-import { millBrickMap, millBrickNormal } from '../textures/millBrick';
 import { generateProceduralNormal } from '../textures/normalGenerator';
 import { generateEnamelORM } from '../textures/paintedMetal';
 import { getMachineDecalAtlas } from '../components/machines/machineDecalAtlas';
@@ -62,14 +59,7 @@ import {
   getTerrainGrassTexture,
   getTerrainSurfaceMaps,
 } from '../components/terrain/terrainTextures';
-import { parishChurchGlass, parishChurchSheet } from '../textures/parishChurchTextures';
 import { getRailwayStationTileMap, getRailwaySteamPuffMap } from '../textures/railwayStationTiles';
-import {
-  platformFlagsMap,
-  platformFlagsNormal,
-  stationRoofMap,
-  stationRoofNormal,
-} from '../textures/stationSurfaces';
 import {
   generateGravelPathColor,
   generateGravelPathNormal,
@@ -124,17 +114,9 @@ export const SCENE_TEXTURE_RECIPES = {
   galvanizedOrm: () => generateGalvanizedORM(),
   galvanizedNormalCorrugated: () => generateGalvanizedNormal(true),
   galvanizedNormalFlat: () => generateGalvanizedNormal(false),
-  // One recipe: the hall's brick is drawn from the frontage's, and the worker
-  // gives a recipe's texels away as soon as it is done.
-  millFrontage: () => ({
-    ...millFrontageMaps(),
-    hallBrick: hallBrickMap(),
-    ...(artOn('finBrick') && { millBrick: millBrickMap(), millBrickNormal: millBrickNormal() }),
-  }),
-  hallPaintedBrick: () => hallPaintedBrickMap(),
+  millFrontage: millFrontageMaps,
   millSkinNormal: () => generateProceduralNormal(256, 0.18, 24),
   // Exterior chunks, slowest first.
-  parishChurch: () => ({ ...parishChurchSheet(), glass: parishChurchGlass() }),
   tankFarmPadColor: () => generateContainmentPad(TANK_FARM_PAD_LAYOUT),
   broadleafAtlas: () => generateLeafAtlas(FOLIAGE_ATLAS_SIZE.broadleaf, 'broadleaf'),
   tankFarmPadRoughness: () => generateContainmentPadRoughness(TANK_FARM_PAD_LAYOUT),
@@ -154,17 +136,8 @@ export const SCENE_TEXTURE_RECIPES = {
   terrainGrass: () => getTerrainGrassTexture(),
   flourSackCloth: () => getFlourSackMaps(),
   spoutDetailNormal: () => generateProceduralNormal(256, 0.12, 16),
-  // FactoryExterior's Riverside station: its roof tiles and its platforms' flags
-  // (stationFinishMaterials; before finStation, RailwayStation `ROOF_MATERIAL`).
-  railwayStationTiles: () =>
-    artOn('finStation')
-      ? {
-          map: stationRoofMap(),
-          normalMap: stationRoofNormal(),
-          flags: platformFlagsMap(),
-          flagsNormal: platformFlagsNormal(),
-        }
-      : getRailwayStationTileMap(),
+  // FactoryExterior's Riverside station roof (RailwayStation `ROOF_MATERIAL`).
+  railwayStationTiles: () => getRailwayStationTileMap(),
   // RailwayTrain's steam billboards (`STEAM_MATERIAL`).
   railwaySteamPuff: () => getRailwaySteamPuffMap(),
   // Exterior landscape paving, gravel, canal ashlar, railway ballast/sleepers, and tarmac normal.

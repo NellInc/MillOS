@@ -42,7 +42,6 @@ registerAlertCatalog('paVoiceTest', catalog);
 
 // Working if each shown line is spoken once in the language active now, its
 // caption stays while the voice talks, and the voice stops when the line goes.
-// When the model is fetched is PAAnnouncementSystem.voiceLoading.gameplay.test.tsx.
 describe('PA voice', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -86,8 +85,9 @@ describe('PA voice', () => {
     });
   };
 
-  it('speaks the line once, after the opening quiet', async () => {
+  it('loads the language model and speaks the line once, after the opening quiet', async () => {
     render(<PAAnnouncementSystem />);
+    expect(voice.preparePAVoice).toHaveBeenCalledWith('en');
     expect(voice.speakPAVoice).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_001);
@@ -99,6 +99,7 @@ describe('PA voice', () => {
   it('speaks in Brazilian Portuguese when that is the language', async () => {
     setLocale('pt-BR');
     await showCaption();
+    expect(voice.preparePAVoice).toHaveBeenCalledWith('pt-BR');
     expect(voice.speakPAVoice).toHaveBeenCalledWith('Ensaque L2 reiniciado', 'pt-BR', 'Débora', 1);
   });
 

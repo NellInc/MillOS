@@ -7,7 +7,6 @@ import {
 import { shelterStepMetres } from '../../constants/stepFreePaths';
 import { sampleWalkingGroundHeight } from '../../utils/stepFreeNavigation';
 import { buildProcessPads } from '../infrastructure/OptimizedFactoryInfrastructure';
-import { ROUND_GRIPS } from '../village/rounds/roundsGrips';
 import { createWorkerFootwear } from './workerFootwear';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -26,7 +25,6 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import {
   createSeatedWorkerPose,
-  SKIRT_OVER_LAP,
   createWorkerHandPose,
   createWorkerGesture,
   easeWorkerGesture,
@@ -344,11 +342,10 @@ describe('cycling feet, saddle and handlebar anchors on actual authored rigs', (
             expect(foot.x).toBeCloseTo(sign * 0.16, 4);
             expect(foot.y).toBeCloseTo(0.412 + sign * 0.15 * Math.cos(phase), 4);
             expect(foot.z).toBeCloseTo(0.04 + sign * 0.15 * Math.sin(phase), 4);
-            // A palm on each grip of the round's bicycle, just over its middle (C12).
-            const palm = pos(`Middle1${side}`).lerp(pos(`Middle2${side}`), 0.5);
-            const [x, y, z] = ROUND_GRIPS.at;
-            const grip = new THREE.Vector3(sign * x, y + 0.024, z - 0.006);
-            expect(palm.distanceTo(grip), `${side} palm ${palm.toArray()}`).toBeLessThan(0.012);
+            const wrist = pos(`Wrist${side}`);
+            expect(wrist.x).toBeCloseTo(sign * 0.23, 3);
+            expect(wrist.y).toBeCloseTo(1.08, 3);
+            expect(wrist.z).toBeCloseTo(0.57, 3);
             expect(pos(`LowerLeg${side}`).z).toBeGreaterThan(-0.05);
             maxArmScale = Math.max(maxArmScale, scene.getObjectByName(`LowerArm${side}`)!.scale.y);
             maxLegScale = Math.max(maxLegScale, scene.getObjectByName(`LowerLeg${side}`)!.scale.y);
@@ -1241,8 +1238,7 @@ describe('actual private eye closure and task attention', () => {
     expect(
       new Set(civilians.map((id) => getWorkerAppearance('Resident', '', id).pantsColor)).size
     ).toBeGreaterThan(2);
-    // The mill's navy, after some washes (C7).
-    expect(getWorkerAppearance('Operator', '', 'w3').pantsColor).toBe('#476284');
+    expect(getWorkerAppearance('Operator', '', 'w3').pantsColor).toBe('#1e3a5f');
   });
 });
 
@@ -2107,15 +2103,7 @@ describe('actual-rig baker linen skinning and distant preservation', () => {
           .reduce((n, m) => n + m.geometry.attributes.position.count, 0);
         const far = lod.meshes.find((m) => m.castShadow === apron.castShadow)!;
         const mixer = new THREE.AnimationMixer(scene),
-          pose = createSeatedWorkerPose(
-            scene,
-            height,
-            0.96,
-            undefined,
-            'none',
-            false,
-            SKIRT_OVER_LAP
-          );
+          pose = createSeatedWorkerPose(scene, height, 0.96);
         const actual = new THREE.Vector3(),
           expected = new THREE.Vector3(),
           raw = new THREE.Vector3(),
@@ -5073,9 +5061,7 @@ it.each([
                     if (
                       Math.abs(point.x - pad.position[0]) <= pad.scale[0] / 2 &&
                       Math.abs(point.z - pad.position[2]) <= pad.scale[2] / 2 &&
-                      // They stand on it now, and the bare walking clip dips up to 13 mm into any
-                      // floor; the planned steps take that out in the game (C2).
-                      point.y < pad.position[1] + pad.scale[1] / 2 - 0.015
+                      point.y < pad.position[1] + pad.scale[1] / 2
                     )
                       buried++;
                 }

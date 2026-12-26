@@ -14,7 +14,7 @@ vi.mock('../../../utils/startupReadiness', async (original) => ({
 }));
 vi.mock('../../knowledge/LearningNote', () => ({ LearningNote: () => null }));
 import { HudResult } from './HudResult';
-import { chronicleDecisionWaiting, resetReorientation, returnOrder } from './reorientAfterRestore';
+import { resetReorientation } from './reorientAfterRestore';
 import { resetRestoreLatch } from '../../../systems/restoreLatch';
 import { FirstDeliveryJourney } from '../onboarding/PlayableShift';
 import { useUIStore } from '../../../stores/uiStore';
@@ -24,12 +24,6 @@ import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
 import { useProductionStore } from '../../../stores/productionStore';
 import { useBreakdownStore } from '../../../stores/breakdownStore';
 import { useQCLabStore } from '../../../stores/qcLabStore';
-import { useChronicleStore } from '../../../stores/chronicleStore';
-import { useIncidentReplayStore } from '../../../stores/incidentReplayStore';
-import { createInitialState, signCharter } from '../../../chronicle/engine';
-import { DEFAULT_CHARTER } from '../../../chronicle/charter';
-import { getRuntimeMode } from '../../../runtime/runtimeMode';
-import { setLocale } from '../../../i18n';
 import { useWorkplaceStore } from '../../../stores/workplaceStore';
 import { createWorkplace } from '../../../simulation/bilateralWorkplace';
 import { resetUnifiedTickState } from '../../../systems/UnifiedGameTick';
@@ -74,9 +68,8 @@ function Host() {
 }
 
 /** A shift saved mid-order (order-001, nothing shipped), then a reload that restores it. */
-function reloadMidOrder(play: () => void = () => {}) {
+function reloadMidOrder() {
   useOperationsCampaignStore.getState().initializeCampaign();
-  play();
   localStorage.setItem(PHYSICAL_SESSION_KEY, encodePhysicalSession(capturePhysicalSession()));
   resetPlant();
   dispose = installPhysicalSession();
@@ -113,52 +106,7 @@ afterEach(() => {
   removeOwners.forEach((f) => f());
   localStorage.clear();
   resetPlant();
-  act(() => setLocale('en'));
-  useChronicleStore.setState({ chronicle: createInitialState(), deferredPrompts: [] });
-  useIncidentReplayStore.setState({ replayMode: false });
-  vi.restoreAllMocks();
 });
-
-/** Every order in, none active, and one shift closed at grade B. */
-function closeProgramme() {
-  const state = useOperationsCampaignStore.getState();
-  useOperationsCampaignStore.setState({
-    orders: state.orders.map((order, index) => ({
-      ...order,
-      status: 'fulfilled' as const,
-      shippedKg: order.requiredKg,
-      completedAtMinute: 100 + index,
-    })),
-    activeOrderId: null,
-    reports: [
-      {
-        id: 'shift-1',
-        shiftKey: 'day-1',
-        shiftLabel: 'Morning shift',
-        startedAtMinute: 0,
-        endedAtMinute: 480,
-        metrics: state.shiftMetrics,
-        completedOrderIds: [],
-        openRisks: [],
-        grade: 'B',
-        summary: '',
-        gradeReasons: [],
-        decisions: [],
-      },
-    ],
-  });
-}
-const signedCharter = () => ({
-  ...signCharter(createInitialState(), DEFAULT_CHARTER, 5, {
-    reportId: null,
-    qcTestIds: [],
-    challengeIds: [],
-    orders: [],
-  }).state,
-  shift: 4,
-  pendingEvents: [],
-});
-const guide = () => screen.queryByRole('button', { name: /^(Expand delivery guide|Expandir)/ });
 
 describe('a returning player', () => {
   it('a reload shows the current order in the compact guide, once', () => {
@@ -221,98 +169,4 @@ describe('a returning player', () => {
     ready();
     expect(useUIStore.getState().journeyVisible).toBe(false);
   });
-
-  it('opens once with no order active, and says how the last shift went', () => {
-    reloadMidOrder(closeProgramme);
-    const view = render(<Host />);
-    ready();
-    expect(guide()).toBeVisible();
-    expect(screen.getByText('Last shift: grade B')).toBeVisible();
-    expect(screen.getByText('Programme complete, review your shift')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Close guided delivery' }));
-    view.unmount();
-    render(<Host />);
-    expect(useUIStore.getState().journeyVisible).toBe(false);
-  });
-
-  it.each([
-    ['en', 'Last shift: grade B · Chronicle: shift 4 of 63'],
-    ['pt-BR', 'Último turno: nota B · Crônica: turno 4 de 63'],
-  ] as const)('adds the charter shift when one is signed (%s)', (locale, line) => {
-    setLocale(locale);
-    useChronicleStore.setState({ chronicle: signedCharter(), deferredPrompts: [] });
-    reloadMidOrder(closeProgramme);
-    render(<Host />);
-    ready();
-    expect(screen.getByText(line)).toBeVisible();
-  });
-
-  it('says it only on the return, not on a guide opened later', () => {
-    reloadMidOrder(closeProgramme);
-    render(<Host />);
-    ready();
-    fireEvent.click(screen.getByRole('button', { name: 'Close guided delivery' }));
-    act(() => useUIStore.getState().startDeliveryJourney('order-001'));
-    fireEvent.click(screen.getByRole('button', { name: 'Compact delivery guide' }));
-    expect(screen.queryByText(/Last shift/)).toBeNull();
-  });
-
-  it('waits behind a Chronicle decision and opens once it is answered', () => {
-    const chronicle = { ...signedCharter(), upkeepShortfall: 30 };
-    useChronicleStore.setState({ chronicle, deferredPrompts: [] });
-    expect(chronicleDecisionWaiting()).toBe(true);
-    reloadMidOrder();
-    render(<Host />);
-    ready();
-    expect(guide()).toBeNull();
-    act(() => useChronicleStore.setState({ chronicle: { ...chronicle, upkeepShortfall: null } }));
-    expect(guide()).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Close guided delivery' }));
-    act(() => useChronicleStore.setState({ chronicle: { ...chronicle, shift: 5 } }));
-    expect(guide()).toBeNull();
-  });
-
-  it('does not wait for a decision put off with Think it over', () => {
-    useChronicleStore.setState({
-      chronicle: { ...signedCharter(), upkeepShortfall: 30 },
-      deferredPrompts: ['shortfall-4'],
-    });
-    expect(chronicleDecisionWaiting()).toBe(false);
-  });
-
-  it('shows nothing in a replay or a benchmark', () => {
-    useIncidentReplayStore.setState({ replayMode: true });
-    reloadMidOrder();
-    const view = render(<Host />);
-    ready();
-    expect(guide()).toBeNull();
-    view.unmount();
-    useIncidentReplayStore.setState({ replayMode: false });
-    resetReorientation();
-    const mode = getRuntimeMode();
-    const { benchmark } = mode;
-    Object.assign(mode, { benchmark: true });
-    try {
-      render(<Host />);
-      expect(guide()).toBeNull();
-    } finally {
-      Object.assign(mode, { benchmark });
-    }
-  });
-});
-
-it('picks the order being made, then one still open, then the last to close', () => {
-  useOperationsCampaignStore.getState().initializeCampaign();
-  const [first, second, third] = useOperationsCampaignStore.getState().orders;
-  const done = (order: typeof first, minute: number) => ({
-    ...order,
-    status: 'fulfilled' as const,
-    completedAtMinute: minute,
-  });
-  expect(returnOrder([first, second], second.id)?.id).toBe(second.id);
-  expect(returnOrder([done(first, 90), second], null)?.id).toBe(second.id);
-  expect(returnOrder([done(first, 90), done(second, 300), done(third, 200)], null)?.id).toBe(
-    second.id
-  );
-  expect(returnOrder([], null)).toBeNull();
 });

@@ -20,13 +20,7 @@ const runtime = vi.hoisted(() => ({
 vi.mock('../../../hooks/useMobileDetection', () => ({
   useMobileDetection: () => ({ isCompactLayout: false }),
 }));
-// The store is read as a hook as well as through getState (the guide's view button).
-vi.mock('../../CameraController', () => ({
-  CAMERA_PRESETS: [],
-  useCameraStore: Object.assign((pick: (camera: typeof runtime) => unknown) => pick(runtime), {
-    getState: () => runtime,
-  }),
-}));
+vi.mock('../../CameraController', () => ({ useCameraStore: { getState: () => runtime } }));
 vi.mock('../dock/Dock', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../dock/Dock')>();
   const modes: DockMode[] = ['overview', 'settings', 'chronicle'];

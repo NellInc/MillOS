@@ -5,7 +5,6 @@ import {
 } from '../../constants/siteLayout';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { MILL_BANK, MILL_BANKS_ON } from '../../constants/millBank';
 import {
   MACHINE_FINISH_GEOMETRY,
   MILL_CONTROL_FACE,
@@ -17,10 +16,6 @@ import {
 } from './machineFinishGeometry';
 import { MACHINE_PART_GEOMETRY } from './CompactMachines';
 import { DECAL_CELL, planMachineDecals } from './machineDecals';
-import { PACKER_FITTINGS } from './machineLivery';
-import { MILL_BANK_PARTS } from './MillBanks';
-import { createMillFeedColumnsGeometry } from './millBankGeometry';
-import { createMillBankNumbers } from './millBankLettering';
 import { MachineData, MachineType } from '../../types';
 
 /**
@@ -44,46 +39,6 @@ function planAuthoredDecals(subsets: Parameters<typeof planMachineDecals>[0]) {
   });
 }
 
-/** A bank as it stands (B11), its number apart: whatever could stand before it or behind it. */
-function standingBank(material: THREE.Material) {
-  const { stand, frame, controls } = MILL_BANK_PARTS!;
-  const meshes = [frame, controls, createMillFeedColumnsGeometry(true, true)].map(
-    (geometry) => new THREE.Mesh(geometry, material)
-  );
-  for (const x of MILL_BANK.offsets) {
-    const mesh = new THREE.Mesh(stand, material);
-    mesh.position.x = x;
-    meshes.push(mesh);
-  }
-  meshes.forEach((mesh) => mesh.updateMatrixWorld());
-  return meshes;
-}
-/** How far the first thing behind each of nine points of a board lies past the board's face. */
-function boardGaps(board: 'west' | 'front') {
-  const { x, y, z, width, height } = MILL_BANK.plates[board];
-  const west = board === 'west';
-  const inward = west ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, -1);
-  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const number = new THREE.Mesh(
-    createMillBankNumbers([{ id: 'rm-101', position: [0, 0, 0] }])!,
-    material
-  );
-  const bank = standingBank(material);
-  const gaps = [-0.48, 0, 0.48].flatMap((u) =>
-    [-0.48, 0, 0.48].map((v) => {
-      const from = west
-        ? new THREE.Vector3(-6, y + v * height, z + u * width)
-        : new THREE.Vector3(x + u * width, y + v * height, 6);
-      const ray = new THREE.Raycaster(from, inward);
-      const [face] = ray.intersectObject(number);
-      const [behind] = ray.intersectObjects(bank);
-      return (behind?.distance ?? Infinity) - face.distance;
-    })
-  );
-  material.dispose();
-  return gaps;
-}
-
 describe('instanced machine finish geometry', () => {
   it('keeps the fittings finite with usable normals and a bounded triangle budget', () => {
     let triangles = 0;
@@ -103,8 +58,8 @@ describe('instanced machine finish geometry', () => {
       triangles += (geometry.index?.count ?? position.count) / 3;
       expect(geometry.groups).toHaveLength(0);
     }
-    // Accepted concept plates add bounded mill/packer assemblies. The sifters' and packers' fronts
-    // are folded doors in real frames, on the draws the flat ones had (art entry B10).
+    // Accepted concept plates add bounded mill/packer assemblies, preserving
+    // the existing sifter family budget and using three shared extra draws.
     const count = (name: keyof typeof MACHINE_FINISH_GEOMETRY) => {
       const geometry = MACHINE_FINISH_GEOMETRY[name];
       return (geometry.index?.count ?? geometry.attributes.position.count) / 3;
@@ -112,11 +67,11 @@ describe('instanced machine finish geometry', () => {
     expect(count('millGuard') + count('millHardware') + count('millRecess')).toBeLessThan(3000);
     expect(
       count('sifterHardware') + count('sifterServiceFace') + count('sifterServiceRecess')
-    ).toBe(2486);
+    ).toBe(1788);
     expect(count('packerCovers') + count('packerHardware') + count('packerRecess')).toBeLessThan(
-      3300
+      900
     );
-    expect(triangles).toBeLessThan(8800);
+    expect(triangles).toBeLessThan(5688);
   });
 
   it('fits inside the existing machine service envelope', () => {
@@ -218,17 +173,16 @@ describe('instanced machine finish geometry', () => {
     body.position.y = 2.65;
     body.scale.set(3.7, 4.75, 3.45);
     body.updateMatrixWorld(true);
-    // The livery draws them, so that Low, which has no covers, has no dark sheets either (B10).
-    const gasket = new THREE.Mesh(PACKER_FITTINGS, material);
+    const gasket = new THREE.Mesh(MACHINE_FINISH_GEOMETRY.packerRecess, material);
     const covers = new THREE.Mesh(MACHINE_FINISH_GEOMETRY.packerCovers, material);
     const hardware = new THREE.Mesh(MACHINE_FINISH_GEOMETRY.packerHardware, material);
     try {
       for (const side of [-1, 1])
         for (const [y, z] of [
-          [2.37, 0],
-          [3.84, 0],
-          [3.1, 1.2],
-          [3.1, -1.2],
+          [2.3, 0],
+          [3.9, 0],
+          [3.1, 1.25],
+          [3.1, -1.25],
         ]) {
           const ray = new THREE.Raycaster(
             new THREE.Vector3(side * 4, y, z),
@@ -245,7 +199,7 @@ describe('instanced machine finish geometry', () => {
         type: MachineType.PACKER,
         position: [0, 0, 0],
       } as MachineData;
-      for (const decal of planAuthoredDecals({
+      for (const decal of planMachineDecals({
         silos: [],
         mills: [],
         sifters: [],
@@ -569,8 +523,7 @@ describe('instanced machine finish geometry', () => {
     }
     for (const y of [4.115, 4.895]) {
       const ray = new THREE.Raycaster(new THREE.Vector3(1.3, y, 6), new THREE.Vector3(0, 0, -1));
-      // Between two covers the ray meets the sheet they stand before, in their shadow gap (B10).
-      expect(ray.intersectObject(fascia)[0].point.z).toBeCloseTo(3.02, 5);
+      expect(ray.intersectObject(fascia)).toHaveLength(0);
     }
     const clamps = new THREE.Mesh(MACHINE_FINISH_GEOMETRY.sifterHardware, material);
     for (let tray = 0; tray < SIFTER_LAYOUT.trayCount; tray++) {
@@ -585,12 +538,6 @@ describe('instanced machine finish geometry', () => {
   });
 
   it('keeps the actual mill nameplate visible on the lower service strip', () => {
-    // A bank's (B11) is the board over its front: nothing of the bank stands before it.
-    if (MILL_BANKS_ON) {
-      for (const gap of boardGaps('front')) expect(gap).toBeGreaterThan(0);
-      return;
-    }
-    // ART B11: the rest goes when B11 is on for good
     const machine = {
       id: 'mill-1',
       type: MachineType.ROLLER_MILL,
@@ -629,15 +576,6 @@ describe('instanced machine finish geometry', () => {
   });
 
   it('seats the real side serial plate outside its cover, clear of vents and bolts', () => {
-    // A bank's (B11) is the board on its west end panel, held to the same two distances.
-    if (MILL_BANKS_ON) {
-      for (const gap of boardGaps('west')) {
-        expect(gap).toBeGreaterThan(0.005);
-        expect(gap).toBeLessThan(0.035);
-      }
-      return;
-    }
-    // ART B11: the rest goes when B11 is on for good
     const machine = {
       id: 'rm-101',
       type: MachineType.ROLLER_MILL,

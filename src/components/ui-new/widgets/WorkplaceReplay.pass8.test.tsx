@@ -108,7 +108,7 @@ describe('replay run review, eighth pass', () => {
     ];
     setLocale('pt-BR');
     render(<WorkplaceReplay seed={17} validSeed navigate={() => undefined} />);
-    expect(screen.getByText(/^Ensaque: trabalho extra 0,0 min/)).toBeInTheDocument();
+    expect(screen.getByText(/^Ensaque: extra 0,0 min/)).toBeInTheDocument();
     expect(screen.queryByText(/^Packing:/)).toBeNull();
   });
 });

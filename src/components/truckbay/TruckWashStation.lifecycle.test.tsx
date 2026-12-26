@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
 import React, { act, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createRoot, extend } from '@react-three/fiber';
 import { NodeIO } from '@gltf-transform/core';
@@ -12,8 +11,22 @@ import ErrorBoundary from '../ErrorBoundary';
 import { onVisualTerm } from '../../runtime/visualTerms';
 import { pageStaticMerge } from '../performance/passBatches';
 import { fitStaticIslands, holdBatchMatrices } from '../performance/staticVisibility';
+import { injectCloudShadow } from '../../shaders/skyClouds';
 import { rowSuffix, supplyLampRows, trackLampHost } from '../../shaders/lampRows';
-import { artOn } from '../../runtime/artSwitches';
+import {
+  SURFACE_WETNESS,
+  WET_GROUND_GLSL,
+  WET_PUDDLE_REFLECTION_GLSL,
+} from '../../shaders/surfaceWetness';
+import { visualTerm } from '../../runtime/visualTerms';
+import { SHELTER_GLSL } from '../../simulation/rainShelters';
+import {
+  CONCRETE_SLAB_GLSL,
+  HARDSTANDING_STRENGTH,
+  SLAB_JOINT_PITCH,
+  SLAB_JOINT_WIDTH,
+} from '../../utils/concreteSlab';
+import { AGEING_BODY_GLSL, AGEING_PARS_GLSL } from '../../utils/surfaceAgeing';
 
 // Execute current source declarations, actual manager and actual batcher on one
 // Three identity. R3F reconciles resources; the renderer never draws. Controlled
@@ -70,28 +83,29 @@ function evaluate(code: string, bindings: Record<string, unknown>, result: strin
     ...Object.values(bindings)
   );
 }
-/** Everything `file` imports, by name, so that a new import there cannot stop this file. */
-async function importsOf(file: string): Promise<Record<string, unknown>> {
-  const ast = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-  const found: Record<string, unknown> = {};
-  for (const node of ast.statements.filter(ts.isImportDeclaration)) {
-    const from = (node.moduleSpecifier as ts.StringLiteral).text;
-    const names = node.importClause?.namedBindings;
-    if (!from.startsWith('.') || !names || !ts.isNamedImports(names)) continue;
-    const module = await import(/* @vite-ignore */ resolve(dirname(file), from));
-    for (const { name, propertyName, isTypeOnly } of names.elements)
-      if (!isTypeOnly) found[name.text] = module[(propertyName ?? name).text];
-  }
-  return found;
-}
 const surfaces = evaluate(
   declarations('src/utils/worldSurface.ts'),
-  { THREE, ...(await importsOf('src/utils/worldSurface.ts')) },
+  {
+    THREE,
+    injectCloudShadow,
+    SURFACE_WETNESS,
+    WET_GROUND_GLSL,
+    WET_PUDDLE_REFLECTION_GLSL,
+    SHELTER_GLSL,
+    CONCRETE_SLAB_GLSL,
+    // worldSurface.ts imports these two as well; the evaluation binds every import.
+    HARDSTANDING_STRENGTH,
+    visualTerm,
+    SLAB_JOINT_PITCH,
+    SLAB_JOINT_WIDTH,
+    AGEING_BODY_GLSL,
+    AGEING_PARS_GLSL,
+  },
   '{pinnedSurfaceProfile,applyWorldSurface,applyDeclinedWorldSurface,ownsOnlyWorldSurface,applyBatchWorldSurface,WORLD_SURFACE_STRENGTH,WORLD_SURFACE_CACHE_KEY,resolveSurfaceProfile,resolveBatchSurfaceProfile,WORLD_SURFACE_PROFILES}'
 );
 const layout = evaluate(
   declarations('src/constants/siteLayout.ts'),
-  { artOn },
+  {},
   '{SITE_LAYOUT,landmarkLocalToWorld}'
 );
 const lighting = evaluate(

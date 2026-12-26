@@ -60,7 +60,7 @@ describe('on-device operator notices follow the language', () => {
     setLocale('pt-BR');
     const text = alertText(notice!);
     expect(text.title).toContain('IA no dispositivo');
-    expect(text.message).toContain('Queda de tensão no moinho');
+    expect(text.message).toContain('Queda de tensão na unidade');
     expect(text.message).toContain('reconhecida e mitigada');
   });
 
@@ -96,7 +96,7 @@ describe('on-device operator notices follow the language', () => {
     expect(keyedText(line!.copy, line!.message)).toBe('Site power sag. The AI has dealt with it.');
     setLocale('pt-BR');
     const caption = keyedText(line!.copy, line!.message);
-    expect(caption).toBe('Queda de tensão no moinho. A IA já resolveu.');
+    expect(caption).toBe('Queda de tensão na unidade. A IA já resolveu.');
   });
 
   it('reads a stand-down notice in Portuguese after the switch', async () => {

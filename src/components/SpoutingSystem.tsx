@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { applyWorldSurface } from '../utils/worldSurface';
 import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MachineData, MachineType } from '../types';
+import { MachineData } from '../types';
 import { SITE_LAYOUT, PROCESS_GALLERY_POST_X } from '../constants/siteLayout';
 import { audioManager } from '../utils/audioManager';
 import { useAudioInitialized } from '../hooks/useAudioState';
@@ -19,15 +19,6 @@ import { useMaterialFlowStore } from '../stores/materialFlowStore';
 import { isFlowAudible, lineMotionRate, machineFlowState } from '../simulation/lineFlow';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { createSightAssembly, fitSightPort, type SightPort } from './flow/spoutSightGlass';
-import { createGrainGlasses, fitGrainGlass } from './flow/grainGlass';
-import { bankSightPorts } from './flow/bankSightPorts';
-import { MillFeedColumns } from './flow/MillFeedColumns';
-import { buildSpoutFan } from './flow/spoutFan';
-import { createSpoutFanCraft } from './flow/spoutFanCraft';
-import { LIVERY } from './machines/machineLivery';
-import { dressLivery } from './machines/liveryFinish';
-import { MILL_BANKS_ON } from '../constants/millBank';
-import { artOn } from '../runtime/artSwitches';
 import { readSpoutPort, spoutTravel } from './flow/spoutTraffic';
 import { useShallow } from 'zustand/react/shallow';
 import { generateProceduralNormal } from '../textures/normalGenerator';
@@ -706,14 +697,6 @@ function InstancedPipeFlanges({ matrices }: { readonly matrices: readonly THREE.
   );
 }
 
-/** Long glasses with wheat, meal and flour in them (B3). */
-const LONG_GLASS = artOn('B3');
-/** What a glass shows between two parcels while its mill runs, kg/s. Only shown, never heard. */
-const TRICKLE = 2;
-
-/** Slim steep pipes from mills to sifters and down to the packers, on a few frames (B9). */
-const GREAT_FAN = artOn('B9');
-
 export const SpoutingSystem = React.memo<{
   machines: MachineData[];
   enableAudio?: boolean;
@@ -726,11 +709,6 @@ export const SpoutingSystem = React.memo<{
   const showGrain = useGraphicsStore((state) => state.graphics.enableGrainFlow);
   const reducedMotion = useReducedMotion();
   const machineKey = useMemo(() => spoutMachineKey(machines), [machines]);
-  const bankAnchors = useMemo(
-    () => machines.filter((m) => m.type === MachineType.ROLLER_MILL).map((m) => m.position),
-    // Stable layout key, not the machines array (status ticks constantly).
-    [machineKey]
-  );
 
   // Silhouette quality by tier. 8 radial segments on a 0.17 m pipe is a visible
   // octagon at interior camera distance; the routes are merged into 3 draw
@@ -748,20 +726,15 @@ export const SpoutingSystem = React.memo<{
     const dummy = new THREE.Object3D();
     const tangentTarget = new THREE.Vector3();
 
-    // ART B9: goes when B9 is on for good, with the racks, hangers and ports below
-    const fan = GREAT_FAN ? buildSpoutFan(machines) : null;
-    const spoutRoutes = fan ? fan.routes : buildSpoutRoutes(machines);
-    const radii = fan ? fan.radii : spoutRouteRadii(spoutRoutes);
+    const spoutRoutes = buildSpoutRoutes(machines);
+    const radii = spoutRouteRadii(spoutRoutes);
     const ports: SightPort[] = [];
     spoutRoutes.forEach((route, index) => {
       const { family, curve, length } = route;
       const steel = spoutTubeArcLengthUvs(
         createSpoutTubeGeometry(curve, radialSegments, radii[index])
       );
-      // ART B3: goes when B3 is on for good, with `spoutSightGlass.ts`
-      const fit = LONG_GLASS ? fitGrainGlass : fitSightPort;
-      // The fan's pipes are slimmer than the glasses they run into; the glass keeps its size.
-      const port = fit(route, fan ? SPOUT_PIPE_RADIUS : radii[index], steel, showGrain);
+      const port = fitSightPort(route, radii[index], steel, showGrain);
       if (port) ports.push(port);
       routeGeometries[family].push(steel);
 
@@ -779,12 +752,9 @@ export const SpoutingSystem = React.memo<{
         tangentTarget.copy(pt).add(tan);
         dummy.lookAt(tangentTarget);
         dummy.rotateX(Math.PI / 2);
-        if (fan)
-          dummy.scale.set(radii[index] / SPOUT_PIPE_RADIUS, 1, radii[index] / SPOUT_PIPE_RADIUS);
         dummy.updateMatrix();
         flangeMatrices.push(dummy.matrix.clone());
       }
-      if (fan) return;
 
       // An inspection port midway along every other spool, straight runs only:
       // a plate on a bend would stand off its curving wall.
@@ -804,12 +774,6 @@ export const SpoutingSystem = React.memo<{
         portMatrices.push(dummy.matrix.clone());
       }
     });
-
-    fan?.slim.forEach(({ family, curve, radius }) =>
-      routeGeometries[family].push(
-        spoutTubeArcLengthUvs(createSpoutTubeGeometry(curve, radialSegments, radius))
-      )
-    );
 
     const routes = (Object.entries(routeGeometries) as [PipeRouteFamily, THREE.BufferGeometry[]][])
       .map(([family, geometries]): PipeRouteMesh | null => {
@@ -832,12 +796,10 @@ export const SpoutingSystem = React.memo<{
       })
       .filter((route): route is PipeRouteMesh => route !== null);
 
-    const hangers = fan ? null : buildSpoutHangers(spoutRoutes, radii);
-    const frames = fan ? dressLivery(createSpoutFanCraft(fan).geometry) : null;
+    const hangers = buildSpoutHangers(spoutRoutes, radii);
 
-    const glaze = LONG_GLASS ? createGrainGlasses : createSightAssembly;
-    const inspection = showGrain && ports.length ? glaze(bankSightPorts(ports)) : null;
-    return { routes, flangeMatrices, portMatrices, hangers, frames, ports, inspection };
+    const inspection = showGrain && ports.length ? createSightAssembly(ports) : null;
+    return { routes, flangeMatrices, portMatrices, hangers, ports, inspection };
     // Stable layout key + tier, not the machines array (status ticks constantly).
   }, [machineKey, radialSegments, showGrain]);
 
@@ -870,17 +832,6 @@ export const SpoutingSystem = React.memo<{
           ? machineFlowState(port.machineId, production.machines, machineBuffers)
           : null;
       if (state === 'stopped' || state === 'faulted') port.kgPerSecond = 0;
-      const carried = port.kgPerSecond;
-      // Stock comes in parcels. A mill that runs on between two of them shows the last of one.
-      if (
-        LONG_GLASS &&
-        carried === 0 &&
-        port.route.family !== 'finished' &&
-        machineFlowState(port.machineId, production.machines, machineBuffers) === 'operating'
-      ) {
-        port.kgPerSecond = TRICKLE;
-        port.maizeFraction = previousMaize;
-      }
       if (previous !== port.kgPerSecond || previousMaize !== port.maizeFraction) changed = true;
 
       // Audio follows the same physical mouths even when the visual option
@@ -889,7 +840,7 @@ export const SpoutingSystem = React.memo<{
         enableAudio &&
         audioReady &&
         rate > 0 &&
-        carried > 0 &&
+        port.kgPerSecond > 0 &&
         isFlowAudible(state, game.gameSpeed, held);
       const { soundId, position } = port;
       if (audible && !playing.has(soundId)) {
@@ -898,8 +849,7 @@ export const SpoutingSystem = React.memo<{
       } else if (!audible && playing.delete(soundId)) audioManager.stopSpoutingSound(soundId);
     }
     if (changed) inspection?.refresh();
-    // Reduced motion stops the grain, not the filling. ART B3: `LONG_GLASS ||` goes with the old ones.
-    if (LONG_GLASS || !reducedMotion) inspection?.advance(spoutTravel(delta, rate), !reducedMotion);
+    if (!reducedMotion) inspection?.advance(spoutTravel(delta, rate));
     if (playing.size && shouldRunThisFrame(2)) {
       for (const id of playing) audioManager.updateSpoutingSpatialVolume(id);
     }
@@ -915,7 +865,6 @@ export const SpoutingSystem = React.memo<{
         geometry.dispose();
       });
       pipeData.inspection?.dispose();
-      pipeData.frames?.dispose();
     };
   }, [pipeData]);
 
@@ -942,24 +891,10 @@ export const SpoutingSystem = React.memo<{
           <primitive object={inspection.product} />
         </>
       )}
-      {MILL_BANKS_ON && <MillFeedColumns mills={bankAnchors} glass={inspection !== null} />}
       <InstancedPipeFlanges matrices={pipeData.flangeMatrices} />
       <SpoutInspectionPorts matrices={pipeData.portMatrices} />
-      {pipeData.frames && (
-        <mesh
-          name="spout-fan-frames"
-          geometry={pipeData.frames}
-          material={LIVERY}
-          castShadow
-          receiveShadow
-        />
-      )}
-      {pipeData.hangers && (
-        <>
-          <PipeSupports />
-          <SpoutHangers hangers={pipeData.hangers} />
-        </>
-      )}
+      <PipeSupports />
+      <SpoutHangers hangers={pipeData.hangers} />
     </group>
   );
 });

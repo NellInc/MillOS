@@ -20,14 +20,13 @@ import { coachTransfers, transferPaint } from './coachLivery';
 import { updateCoachGlass, vehicleOptics } from './vehicleOptics';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
+import { STANDARD_HOURS_PER_REAL_SECOND } from '../../simulation/communityLife';
 import { footprint, tyreShade, roadLight } from './vehicleFootprint';
 import { BUS_PORTAL, liftSurfaceY } from '../../constants/publicRealmLayout';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyVehicleSurface } from '../../utils/vehicleSurface';
 import { SceneText } from '../shared/SceneText';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
-import { ROUNDS_ON } from '../../simulation/villageRounds';
-import { CART_WHEELS_AT, roundsThings } from '../village/rounds/roundsThings';
 
 export interface CommunityBusPose {
   x: number;
@@ -45,8 +44,6 @@ export interface DeliveryHandcartPose {
   position: readonly [number, number, number];
   rotation: number;
   loaded: boolean;
-  /** C12: radians the handles are lifted, off its legs. */
-  tilt?: number;
 }
 export const COMMUNITY_BUS_LAYOUT = Object.freeze({
   width: 2.2,
@@ -1102,7 +1099,6 @@ export function CommunityBus({ pose }: { pose: CommunityBusPose }) {
     visible: false,
   });
   const movement = useRef(0);
-  const wiping = useRef(0);
   useFrame((_, delta) => {
     if (!root.current) return;
     const valid =
@@ -1124,14 +1120,12 @@ export function CommunityBus({ pose }: { pose: CommunityBusPose }) {
     root.current.rotation.y = pose.rotation;
     setCommunityBusLampLevel(EXTERIOR_LAMP_LEVEL.value);
     const game = useGameSimulationStore.getState();
-    // Its own seconds: the hour moves twice in one, and faster at a faster pace.
-    if (game.gameSpeed > 0) wiping.current += Math.min(delta, 0.1);
     setCoachWeather(
       pose.x,
       pose.z,
       EXTERIOR_LAMP_LEVEL.value,
       game.weather,
-      reduced ? 0 : wiping.current
+      reduced ? 0 : (game.gameDay * 24 + game.gameTime) / STANDARD_HOURS_PER_REAL_SECOND
     );
     updateCoachFrame(pose.x, pose.z, pose.rotation, EXTERIOR_LAMP_LEVEL.value);
     // Scheduled poses already include the whole opening stroke. Preserve
@@ -1237,8 +1231,6 @@ export function CommunityBus({ pose }: { pose: CommunityBusPose }) {
 }
 
 export function DeliveryHandcart({ pose }: { pose: DeliveryHandcartPose }) {
-  // ART C12: the old cart and its wheels go when C12 is on for good.
-  const own = ROUNDS_ON ? roundsThings() : undefined;
   const root = useRef<THREE.Group>(null);
   const load = useRef<THREE.Mesh>(null);
   const movement = useRef(0);
@@ -1258,8 +1250,7 @@ export function DeliveryHandcart({ pose }: { pose: DeliveryHandcartPose }) {
     previous.current.z = z;
     previous.current.visible = true;
     root.current.position.set(x, y, z);
-    if (pose.tilt === undefined) root.current.rotation.y = pose.rotation;
-    else root.current.rotation.set(pose.tilt, pose.rotation, 0, 'YXZ');
+    root.current.rotation.y = pose.rotation;
     if (load.current) load.current.visible = pose.loaded;
   });
   return (
@@ -1270,28 +1261,20 @@ export function DeliveryHandcart({ pose }: { pose: DeliveryHandcartPose }) {
       userData={{ noStaticBatch: true, dynamic: true }}
       dispose={null}
     >
+      <mesh geometry={COMMUNITY_TRANSIT_GEOMETRY.cart} material={PAINT} castShadow receiveShadow />
+      <RollingWheels
+        radius={0.27}
+        geometry={COMMUNITY_TRANSIT_GEOMETRY.cartWheel}
+        positions={CART_WHEELS}
+        movement={movement}
+      />
       <mesh
-        geometry={own?.cart ?? COMMUNITY_TRANSIT_GEOMETRY.cart}
+        ref={load}
+        geometry={COMMUNITY_TRANSIT_GEOMETRY.sacks}
         material={PAINT}
         castShadow
         receiveShadow
       />
-      <RollingWheels
-        radius={own ? 0.34 : 0.27}
-        geometry={own?.cartWheel ?? COMMUNITY_TRANSIT_GEOMETRY.cartWheel}
-        positions={own ? CART_WHEELS_AT : CART_WHEELS}
-        movement={movement}
-      />
-      {/* ART C12: the sacks go when C12 is on for good; the cart's load is in `VillageRounds`. */}
-      {!own && (
-        <mesh
-          ref={load}
-          geometry={COMMUNITY_TRANSIT_GEOMETRY.sacks}
-          material={PAINT}
-          castShadow
-          receiveShadow
-        />
-      )}
     </group>
   );
 }
@@ -1303,8 +1286,6 @@ export interface CommunityBicyclePose {
   visible: boolean;
   /** Right pedal begins at top dead centre; radians about the local +X axle. */
   pedalPhase: number;
-  /** C12: radians it leans, to its left. */
-  lean?: number;
 }
 
 export function CommunityBicycle({ pose }: { pose: CommunityBicyclePose }) {
@@ -1337,7 +1318,6 @@ export function CommunityBicycle({ pose }: { pose: CommunityBicyclePose }) {
     previous.current.visible = true;
     root.current.position.set(pose.x, 0, pose.z);
     root.current.rotation.y = pose.rotation;
-    if (pose.lean !== undefined) root.current.rotation.z = -pose.lean;
     const phase = Number.isFinite(pose.pedalPhase) ? pose.pedalPhase : 0;
     if (phase === lastPhaseRef.current) return;
     lastPhaseRef.current = phase;
@@ -1365,13 +1345,7 @@ export function CommunityBicycle({ pose }: { pose: CommunityBicyclePose }) {
       userData={{ noStaticBatch: true, dynamic: true }}
       dispose={null}
     >
-      {/* ART C12: the old frame on the road goes when C12 is on for good; parked ones keep it. */}
-      <mesh
-        geometry={ROUNDS_ON ? roundsThings().bicycle : COMMUNITY_BICYCLE_GEOMETRY.frame}
-        material={PAINT}
-        castShadow
-        receiveShadow
-      />
+      <mesh geometry={COMMUNITY_BICYCLE_GEOMETRY.frame} material={PAINT} castShadow receiveShadow />
       <RollingWheels
         radius={0.34}
         geometry={COMMUNITY_BICYCLE_GEOMETRY.wheel}

@@ -18,7 +18,6 @@ export const productionTargetWidgetMessages = defineMessages({
     statusPaused: 'PAUSED',
     statusAwaitingDispatch: 'AWAITING DISPATCH',
     statusOnTrack: 'ON TRACK',
-    statusAtRisk: 'AT RISK',
     statusBehind: 'BEHIND SCHEDULE',
   },
   'pt-BR': {
@@ -29,7 +28,7 @@ export const productionTargetWidgetMessages = defineMessages({
     dueInMinutes: 'Vence em {minutes}min',
     dueInHours: 'Vence em {hours}h',
     closeTracker: 'Fechar o acompanhamento da meta de produção',
-    progressLabel: 'Parte já expedida do programa',
+    progressLabel: 'Compromisso do programa expedido',
     shipped: 'Expedido:',
     target: 'Meta:',
     rate: 'Vazão:',
@@ -38,7 +37,6 @@ export const productionTargetWidgetMessages = defineMessages({
     statusPaused: 'PAUSADO',
     statusAwaitingDispatch: 'AGUARDANDO EXPEDIÇÃO',
     statusOnTrack: 'NO RITMO',
-    statusAtRisk: 'EM RISCO DE ATRASO',
     statusBehind: 'ATRASADO',
   },
 });

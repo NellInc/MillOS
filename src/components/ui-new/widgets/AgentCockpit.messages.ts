@@ -1,13 +1,12 @@
 import { defineMessages, formatGrouped } from '../../../i18n';
-import { PT_PARTS } from '../sidebar/MachineInspector.messages';
 
 type PreviewStatusParams = { status: string };
 type CostParams = { compute: string; latency: string; external: boolean };
 
 const PT_PREVIEW_STATUS: Record<string, string> = {
-  ready: 'pronta',
+  ready: 'pronto',
   'requires-approval': 'requer aprovação',
-  denied: 'negada',
+  denied: 'negado',
 };
 
 /** AgentResourceCostModel compute and latency classes, shown as words in pt-BR. */
@@ -166,10 +165,10 @@ const ptNumber = (text: string): string => {
 
 const PT_AGENT_TEXT: Record<string, string> = {
   // Situation brief exceptions (queryService collectHealthExceptions)
-  'Facility emergency is active.': 'Uma emergência no moinho está ativa.',
+  'Facility emergency is active.': 'Uma emergência na instalação está ativa.',
   'Forklift emergency stop is active.': 'A parada de emergência das empilhadeiras está ativa.',
   'Line idle until a person presses RESTART LINE; no agent command restarts it.':
-    'Linha ociosa até uma pessoa pressionar REINICIAR LINHA; nenhum comando de agente a reinicia.',
+    'Linha parada até uma pessoa pressionar REINICIAR LINHA; nenhum comando de agente a reinicia.',
   'SCADA is flagged live without a verified connection observation in the query projection.':
     'O SCADA está marcado como ao vivo sem uma observação de conexão verificada na projeção da consulta.',
   'External SCADA writes lack accepted endpoint, permission, allowlist, and far-side evidence.':
@@ -182,10 +181,10 @@ const PT_AGENT_TEXT: Record<string, string> = {
   'Consent, understanding, objections and funding checked.':
     'Consentimento, compreensão, objeções e financiamento verificados.',
   'Workshop and Pilot preparation have no plant control.':
-    'A Oficina e a Preparação do piloto não controlam o moinho.',
+    'A Oficina e a Preparação do piloto não controlam a planta.',
   'No new work during an emergency.': 'Nenhum trabalho novo durante uma emergência.',
   'The agreed local plan is active.': 'O plano local acordado está ativo.',
-  'Make the target order active.': 'Tornar ativo o pedido-alvo.',
+  'Make the target order active.': 'Tornar ativo o pedido alvo.',
   'Move any previous active order back to planned.':
     'Devolver o pedido ativo anterior ao estado planejado.',
   'Reset the execution recipe to planning.': 'Redefinir a receita de execução para o planejamento.',
@@ -195,8 +194,6 @@ const PT_AGENT_TEXT: Record<string, string> = {
   'Shipping transfer is already released.': 'A transferência de expedição já foi liberada.',
   'Order switching is held until the recovery challenge ends.':
     'A troca de pedido fica retida até o fim do desafio de recuperação.',
-  'Order switching is held while the workplace measures the order in hand.':
-    'A troca de pedido fica retida enquanto o pedido em andamento é medido.',
   'A recovery challenge incident must be acknowledged before mitigation.':
     'Uma ocorrência de desafio de recuperação deve ser reconhecida antes da mitigação.',
   'Order activation is held during an emergency.':
@@ -270,7 +267,7 @@ const PT_AGENT_TEXT: Record<string, string> = {
   'SCADA simulation service must be connected.':
     'O serviço de simulação SCADA deve estar conectado.',
   'Alarm must be active.': 'O alarme deve estar ativo.',
-  'Alarm must be unacknowledged.': 'O alarme deve estar sem reconhecimento.',
+  'Alarm must be unacknowledged.': 'O alarme ainda não pode ter sido reconhecido.',
   'Agent acknowledgement is restricted to the SimulationAdapter.':
     'O reconhecimento pelo agente é restrito ao SimulationAdapter.',
   'Alarm acknowledgement is recorded.': 'O reconhecimento do alarme está registrado.',
@@ -307,7 +304,7 @@ const PT_AGENT_TEXT: Record<string, string> = {
   'Grant does not include this runtime mode.': 'A autorização não inclui este modo de execução.',
   'Capability is unavailable in this runtime mode.':
     'A capacidade não está disponível neste modo de execução.',
-  'Target URI is outside grant scope.': 'O URI-alvo está fora do escopo da autorização.',
+  'Target URI is outside grant scope.': 'O URI alvo está fora do escopo da autorização.',
   'Capability exceeds the grant risk ceiling.':
     'A capacidade excede o teto de risco da autorização.',
   'Grant command budget is exhausted.': 'O limite de comandos da autorização se esgotou.',
@@ -332,7 +329,7 @@ const PT_AGENT_TEXT: Record<string, string> = {
   'A command cannot be approved by the actor that requested it.':
     'Um comando não pode ser aprovado pelo ator que o solicitou.',
   // Handler execution refusals (runtimeCommandHandlers execute)
-  'The safety stop holds this agreement.': 'A parada de segurança suspende este acordo.',
+  'The safety stop holds this agreement.': 'A parada de segurança retém este acordo.',
   'Agreement did not activate.': 'O acordo não foi ativado.',
 };
 
@@ -358,24 +355,20 @@ const PT_AGENT_PATTERNS: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArra
   [/^Incident phase is (\w+)\.$/, (m) => `A fase da ocorrência é ${PT_PHASE[m[1]] ?? m[1]}.`],
   [
     /^Record (\S+) for decision (.+)\.$/,
-    (m) => `Registrar a decisão ${m[2]} como ${PT_DECISION_DISPOSITION[m[1]] ?? m[1]}.`,
+    (m) => `Registrar ${PT_DECISION_DISPOSITION[m[1]] ?? m[1]} para a decisão ${m[2]}.`,
   ],
   [/^Decision (.+) must exist\.$/, (m) => `A decisão ${m[1]} deve existir.`],
   [/^Breakdown (.+) must be active\.$/, (m) => `A pane ${m[1]} deve estar ativa.`],
-  [
-    /^Missing parts: (.+)\.$/,
-    (m) =>
-      `Peças em falta: ${m[1]
-        .split(', ')
-        .map((part) => PT_PARTS[part] ?? part)
-        .join(', ')}.`,
-  ],
+  [/^Missing parts: (.+)\.$/, (m) => `Peças em falta: ${m[1]}.`],
   [
     /^Set batch (.+) disposition to (\w+)\.$/,
-    (m) => `Marcar o lote ${m[1]} como ${PT_BATCH_DISPOSITION[m[2]] ?? m[2]}.`,
+    (m) => `Definir a destinação do lote ${m[1]} como ${PT_BATCH_DISPOSITION[m[2]] ?? m[2]}.`,
   ],
   [/^Batch (.+) must exist\.$/, (m) => `O lote ${m[1]} deve existir.`],
-  [/^Batch disposition is (\w+)\.$/, (m) => `O lote está ${PT_BATCH_DISPOSITION[m[1]] ?? m[1]}.`],
+  [
+    /^Batch disposition is (\w+)\.$/,
+    (m) => `A destinação do lote é ${PT_BATCH_DISPOSITION[m[1]] ?? m[1]}.`,
+  ],
   [
     /^Quality dispatch release is required; current reason: (.+)\.$/,
     (m) =>
@@ -396,7 +389,7 @@ const PT_AGENT_PATTERNS: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArra
   [/^Unexpected domain mutations: (.+)\.$/, (m) => `Mutações inesperadas de domínio: ${m[1]}.`],
   [
     /^Domain scope held: an observer of the plant wrote (.+), not this command\.$/,
-    (m) => `Escopo de domínio mantido: um observador do moinho gravou ${m[1]}, não este comando.`,
+    (m) => `Escopo de domínio mantido: um observador da fábrica gravou ${m[1]}, não este comando.`,
   ],
   [/^Unknown capability: (.+)\.$/, (m) => `Capacidade desconhecida: ${m[1]}.`],
   [
@@ -409,7 +402,7 @@ const PT_AGENT_PATTERNS: ReadonlyArray<readonly [RegExp, (match: RegExpMatchArra
   ],
   [
     /^(.+) must equal the command target URI\.$/,
-    (m) => `${m[1].split(' or ').join(' ou ')} deve ser igual ao URI-alvo do comando.`,
+    (m) => `${m[1].split(' or ').join(' ou ')} deve ser igual ao URI alvo do comando.`,
   ],
   [/^Missing required parameter: (.+)\.$/, (m) => `Parâmetro obrigatório ausente: ${m[1]}.`],
   [/^Unknown parameter: (.+)\.$/, (m) => `Parâmetro desconhecido: ${m[1]}.`],
@@ -515,7 +508,7 @@ export const agentCockpitMessages = defineMessages({
     briefStatusLine: '{status} · versão {build}',
     revision: 'Revisão',
     authority: 'Autoridade',
-    scopedCommands: 'Comandos autorizados',
+    scopedCommands: 'Comandos com escopo',
     noActiveGrant: 'Nenhuma autorização ativa',
     exceptionQueue: 'Fila de exceções',
     noExceptions: 'Nenhuma exceção ou objeção em aberto.',
@@ -533,7 +526,7 @@ export const agentCockpitMessages = defineMessages({
       `Custo: processamento ${PT_COST_CLASS[p.compute] ?? p.compute}, latência ${PT_COST_CLASS[p.latency] ?? p.latency}, ${p.external ? 'com chamada externa' : 'sem chamada externa'}.`,
     receiptIssued: 'Comprovante emitido para esta prévia.',
     approveAndCommit: 'Aprovar exatamente esta prévia e executar',
-    commitPreview: 'Executar comando',
+    commitPreview: 'Executar prévia',
     pendingApprovals: 'Aprovações externas pendentes',
     inspectPendingPreview: 'Inspecionar prévia',
     requestedBy: 'Solicitado por {actor}',

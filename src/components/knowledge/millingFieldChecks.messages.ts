@@ -80,25 +80,24 @@ export const millingFieldChecksMessages = defineMessages({
 
     temperingPrompt:
       'Por que o trigo limpo recebe água até cerca de 15% de umidade e descansa antes da primeira quebra?',
-    temperingOpt0: 'Para extrair com água a proteína solúvel do grão',
-    temperingOpt1:
-      'Para dar resistência ao farelo, que sai em flocos maiores, e amaciar o endosperma',
+    temperingOpt0: 'Para lavar a proteína solúvel para fora do grão',
+    temperingOpt1: 'Para tornar o farelo mais resistente em flocos maiores e amaciar o endosperma',
     temperingOpt2: 'Para impedir o aquecimento do moinho de rolos',
     temperingTakeaway:
-      'O condicionamento torna o farelo mais resistente, para que saia em flocos maiores, e amacia o endosperma para uma redução limpa.',
+      'O condicionamento reforça a casca do farelo para sair em flocos maiores enquanto amacia o endosperma para uma redução limpa.',
 
     breakPrompt:
       'Como os rolos estriados de quebra e os rolos lisos de redução dividem o trabalho?',
     breakOpt0:
-      'Rolos estriados abrem o grão por cisalhamento para separar o endosperma do farelo; rolos lisos moem as semolinas em farinha',
+      'Rolos estriados abrem o grão por cisalhamento para separar o endosperma do farelo; rolos lisos moem a sêmola em farinha',
     breakOpt1:
-      'Rolos lisos abrem os grãos inteiros primeiro; rolos estriados dão polimento à farinha final',
+      'Rolos lisos abrem os grãos inteiros primeiro; rolos estriados polem a farinha final',
     breakOpt2:
       'Os dois pares giram na mesma velocidade para triturar o grão inteiro em uma passagem',
     breakTakeaway:
-      'A redução gradual abre o grão em rolos estriados com diferencial de velocidade (idealmente 2,5:1) antes de os rolos lisos reduzirem as semolinas purificadas.',
+      'A redução gradual abre o grão em rolos estriados com diferencial de velocidade (idealmente 2,5:1) antes de os rolos lisos reduzirem a sêmola purificada.',
 
-    purifiersPrompt: 'Por que deixar farelo fino nas semolinas prejudica a farinha branca?',
+    purifiersPrompt: 'Por que deixar farelo fino na sêmola prejudica a farinha branca?',
     purifiersOpt0:
       'O farelo concentra a maior parte dos minerais, elevando as cinzas e escurecendo a farinha',
     purifiersOpt1: 'O farelo se dissolve na água da massa e interrompe a fermentação',
@@ -107,7 +106,7 @@ export const millingFieldChecksMessages = defineMessages({
       'Os minerais ficam principalmente no farelo; os purificadores usam peneiras e correntes de ar para remover o farelo leve antes dos rolos lisos.',
 
     extractionPrompt:
-      'Do trigo moído, que fração aproximada vira farinha e que fração vira subproduto?',
+      'Aproximadamente que fração do trigo moído vira farinha versus subprodutos de moagem?',
     extractionOpt0: 'Cerca de 95% de farinha e 5% de subprodutos',
     extractionOpt1: 'Cerca de 50% de farinha e 50% de subprodutos',
     extractionOpt2: 'Cerca de 70 a 75% de farinha e 25 a 30% de farelo, farelinho e gérmen',
@@ -116,7 +115,7 @@ export const millingFieldChecksMessages = defineMessages({
 
     bakerPrompt:
       'O que indica um número de queda de Hagberg baixo (abaixo de 250 s) no trigo recebido?',
-    bakerOpt0: 'Glúten extraforte ideal para fermentações longas',
+    bakerOpt0: 'Glúten extra forte ideal para fermentações longas',
     bakerOpt1: 'Alta atividade enzimática de grão germinado, gerando massa pegajosa',
     bakerOpt2: 'Grão seco demais que precisa de descanso mais longo',
     bakerTakeaway:
@@ -136,7 +135,7 @@ export const millingFieldChecksMessages = defineMessages({
       'O relato descreve o que queimou após a explosão. O ponto de origem fica em aberto.',
     biasPrompt:
       'Uma proposta contradiz o registro do lote. Você a aceita porque o parceiro recomendou. Que erro é esse?',
-    biasOpt0: 'Comissão: seguir uma recomendação apesar das evidências em contrário',
+    biasOpt0: 'Comissão: seguir uma orientação apesar das evidências em contrário',
     biasOpt1: 'Omissão: deixar passar um evento que o sistema não sinalizou',
     biasOpt2: 'Nenhum, pois outra pessoa concordou',
     biasTakeaway:
@@ -145,10 +144,10 @@ export const millingFieldChecksMessages = defineMessages({
     dustPrompt:
       'Por que uma explosão secundária de poeira de farinha costuma ser muito mais destrutiva que a primeira?',
     dustOpt0:
-      'A explosão primária levanta a poeira acumulada e forma uma nuvem maior, que se inflama no prédio todo',
+      'A explosão primária levanta a poeira acumulada em uma nuvem maior que se inflama pelo prédio',
     dustOpt1: 'O vapor de água do condicionamento se transforma em gás hidrogênio',
     dustOpt2: 'A farinha só queima depois de ensacada em papel',
     dustTakeaway:
-      'Mesmo uma pequena explosão primária pode erguer a poeira depositada e formar uma grande nuvem combustível; por isso a limpeza rigorosa e os dutos vedados são essenciais.',
+      'Mesmo uma pequena explosão primária suspende a poeira depositada em uma grande nuvem combustível, tornando essenciais a limpeza rigorosa e os dutos vedados.',
   },
 });

@@ -15,7 +15,6 @@ import {
 } from './ConveyorSystem';
 import { SHARED_GEOMETRIES } from '../utils/sharedMaterials';
 import { CONVEYOR_MATERIALS } from './conveyors/conveyorSurfaces';
-import { SLIM_BELT } from './conveyors/beltFrameCraft';
 import { CONVEYOR_LAYOUT } from '../constants/siteLayout';
 import { sanitizeGraphicsSettings, useGraphicsStore } from '../stores/graphicsStore';
 import { getFlourSackGeometry, FLOUR_SACK_PRINT_GEOMETRY } from '../utils/flourSacks';
@@ -317,9 +316,8 @@ describe('exact current SideRails: actual React/R3F lifecycle', () => {
   });
 });
 
-// ART finFloor: goes with the high rails; the slim belts stand without them.
-describe.skipIf(SLIM_BELT)('emitted support contact and clearance', () => {
-  it('seats all 66 brackets on the frame ledge while clearing the belt, its idlers and cargo', async () => {
+describe('emitted support contact and clearance', () => {
+  it('seats all 66 brackets on the frame ledge while clearing the belt, drive details and cargo', async () => {
     const previousGraphics = useGraphicsStore.getState().graphics;
     const { render } = await mountedRoot();
     const epsilon = 1e-5;
@@ -347,9 +345,12 @@ describe.skipIf(SLIM_BELT)('emitted support contact and clearance', () => {
     };
     const overlap = (a: THREE.Box3, b: THREE.Box3, axis: 'x' | 'y' | 'z') =>
       Math.min(a.max[axis], b.max[axis]) - Math.max(a.min[axis], b.min[axis]);
+    const gap = (a: THREE.Box3, b: THREE.Box3, axis: 'x' | 'y' | 'z') =>
+      Math.max(a.min[axis] - b.max[axis], b.min[axis] - a.max[axis]);
 
     try {
-      // Low hides the generated motor, so the belts mount without an asset loader or mock.
+      // Low hides the generated motor. The independently reachable detail flag
+      // mounts real drum/cap/bearing meshes without an asset loader or mock.
       useGraphicsStore.setState({
         graphics: {
           ...sanitizeGraphicsSettings({ quality: 'low', enableProceduralTextures: true }),
@@ -362,7 +363,11 @@ describe.skipIf(SLIM_BELT)('emitted support contact and clearance', () => {
       checkMatrices(brackets(scene));
 
       // These narrow source contracts make the continuous bounds below valid:
-      // cargo stays in its lane with fixed yaw in [-.05,.05] while moving along X.
+      // only the first drive group rotates, its rotation is in XY, and cargo
+      // stays in its lane with fixed yaw in [-.05,.05] while moving along X.
+      expect(sourceText.match(/ref=\{i === 0 \? driveRollerRef : undefined\}/g)).toHaveLength(1);
+      expect(sourceText.match(/driveRollerRef\.current\.rotation\.z\s*=/g)).toHaveLength(1);
+      expect(sourceText).not.toMatch(/driveRollerRef\.current\.rotation\.[xy]\s*=/);
       expect(sourceText).toMatch(/rotation:\s*\(Math\.random\(\) - 0\.5\) \* 0\.1/);
       expect(sourceText).toContain(
         'position: [getFlourBagStartX(i, bagCount), FLOUR_BAG_BASE_Y, 0]'
@@ -396,22 +401,35 @@ describe.skipIf(SLIM_BELT)('emitted support contact and clearance', () => {
           expect(entries).toHaveLength(1);
           return entries[0];
         };
-        // Channels and lattice, the idlers in them, and a closed loop of rubber (art entry B10).
-        const frame = bounds(one(meshes.filter((mesh) => mesh.name === 'belt-frame')), inverseRun);
-        const idlers = bounds(
-          one(meshes.filter((mesh) => mesh.name === 'belt-idlers')),
+        const frame = bounds(
+          one(meshes.filter((mesh) => isBox(mesh, run.length, 0.5, 2.2))),
           inverseRun
         );
         const belt = bounds(
-          one(meshes.filter((mesh) => mesh.geometry.name === 'belt-loop')),
+          one(meshes.filter((mesh) => isBox(mesh, run.length, 0.1, 2))),
           inverseRun
         );
-        // Nothing that turns stands above the ledge the brackets are seated on.
-        expect(idlers.max.y).toBeLessThanOrEqual(frame.max.y + epsilon);
         const railBoxes = meshes
           .filter((mesh) => isBox(mesh, run.length - 4, 0.1, 0.15))
           .map((mesh) => bounds(mesh, inverseRun));
         expect(railBoxes).toHaveLength(2);
+        const caps = meshes.filter((mesh) => {
+          const parameters = (mesh.geometry as THREE.CylinderGeometry).parameters;
+          return (
+            mesh.geometry.type === 'CylinderGeometry' &&
+            parameters.radiusTop === 0.15 &&
+            parameters.radiusBottom === 0.15 &&
+            parameters.height === 0.05
+          );
+        });
+        const bearings = meshes.filter((mesh) => isBox(mesh, 0.15, 0.15, 0.08));
+        const driveCount = Math.max(1, Math.floor((run.length - 4) / 4) + 1);
+        expect(caps).toHaveLength(driveCount * 2);
+        expect(bearings).toHaveLength(driveCount * 2);
+        const driveGroups = [...new Set(bearings.map((mesh) => mesh.parent!))].sort(
+          (a, b) => a.position.x - b.position.x
+        );
+        expect(driveGroups).toHaveLength(driveCount);
         const instance = brackets(group)[0];
         for (let index = 0; index < instance.count; index++) {
           const post = bounds(instance, inverseRun, index);
@@ -440,6 +458,31 @@ describe.skipIf(SLIM_BELT)('emitted support contact and clearance', () => {
           expect(overlap(post, rail, 'y')).toBeGreaterThanOrEqual(0.05 - epsilon);
           expect(overlap(post, rail, 'z')).toBeGreaterThanOrEqual(0.04 - epsilon);
           expect(post.intersectsBox(belt)).toBe(false);
+          for (const cap of caps) {
+            // Z separation is unchanged throughout the first group's XY spin.
+            expect(gap(post, bounds(cap, inverseRun), 'z')).toBeGreaterThanOrEqual(0.01 - epsilon);
+          }
+          for (const bearing of bearings) {
+            if (bearing.parent !== driveGroups[0]) {
+              expect(post.min.y - bounds(bearing, inverseRun).max.y).toBeGreaterThanOrEqual(
+                0.015 - epsilon
+              );
+            } else {
+              const half = geometryBounds(bearing.geometry)
+                .getSize(new THREE.Vector3())
+                .multiplyScalar(0.5);
+              const radius =
+                Math.hypot(half.x, half.y) + Math.hypot(bearing.position.x, bearing.position.y);
+              const centre = new THREE.Vector3().setFromMatrixPosition(
+                new THREE.Matrix4().multiplyMatrices(inverseRun, bearing.parent!.matrixWorld)
+              );
+              const sweepGap = Math.max(
+                post.min.x - (centre.x + radius),
+                centre.x - radius - post.max.x
+              );
+              expect(sweepGap).toBeGreaterThanOrEqual(0.35 - epsilon);
+            }
+          }
           if (run.id === CONVEYOR_LAYOUT.shipping.id) {
             const innerEdge = positive ? post.min.z : -post.max.z;
             expect(innerEdge - cargoLateralEnvelope).toBeGreaterThanOrEqual(0.56 - epsilon);

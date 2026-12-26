@@ -8,32 +8,10 @@ import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../../constants/renderLayers';
 import { millFrontageMaps } from '../../textures/brick';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { addRoofLanterns, type MillRoof } from './millLanterns';
-import { addRoofDustPlant, addSifterDuct } from './roofDustPlant';
 import { createLinearDataTexture } from '../../utils/textureGenerator';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { artOn } from '../../runtime/artSwitches';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { gableHouse, healSlivers, ridgeBed, roofBedAt } from './frontageRepairs';
-import { BELFRY_RISE, openBelfry } from './belfry';
-import { MillBell } from './MillBell';
-import { StackVapour } from './StackVapour';
-import { addFrontPorch, PORCH_LANTERNS } from '../entrance/frontPorch';
-import { FRONT_DOOR } from '../../constants/frontEntrance';
-import { hallBrickMap, hallBrickMaterial, hallBrickTile, lifeSizeBrick } from './hallMasonry';
-import { pierWork, wallCourse } from './millBrickwork';
-import { GoodShift } from '../goodShift/GoodShift';
-import { millFlagpole } from '../goodShift/millFlag';
-import { towerLouvre, towerPiers } from './clockTower';
-import { addHallWalls, frontagePostFoot, yardLight } from './hallWalls';
-import { shownHour } from '../../runtime/openingHour';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
-import { clearOfSetts } from './windowSpill';
-import { lanternGlowMaterial } from './lanternGlow';
-import { HALL_FILL_UNDO } from '../../shaders/interiorLighting';
-import { afterDark, HALL_AFTER_DARK } from '../../shaders/hallAfterDark';
-import { SURFACE_WETNESS } from '../../shaders/surfaceWetness';
-import { LOW_SUN_BRICK, LOW_SUN_STONE, lowSunOn } from './lowSunWalls';
 
 const stone = '#decba9',
   ashlar = '#a69a86',
@@ -51,7 +29,6 @@ const ring = (outer: number, inner: number, x: number, y: number, z: number) =>
 // One running bond at true scale on all four elevations. The second UV set
 // locates the warm wall wash below each of the small cornice luminaires.
 function masonrySurface(g: THREE.BufferGeometry) {
-  const [across, up] = hallBrickTile();
   const p = g.getAttribute('position'),
     uv = g.getAttribute('uv'),
     n = g.getAttribute('normal');
@@ -65,7 +42,7 @@ function masonrySurface(g: THREE.BufferGeometry) {
       y = p.getY(i),
       z = p.getZ(i);
     const side = Math.abs(n.getX(i)) > 0.7;
-    uv.setXY(i, (side ? z : x) / across, (Math.abs(n.getY(i)) > 0.7 ? z : y) / up);
+    uv.setXY(i, (side ? z : x) / 2.56, (Math.abs(n.getY(i)) > 0.7 ? z : y) / 2.56);
     if (n.getZ(i) > 0.7) wash.setXY(i, (x - box.min.x) / width, (y - box.min.y) / height);
   }
   g.setAttribute('uv1', wash);
@@ -90,7 +67,6 @@ function wallWash() {
   return t;
 }
 
-// ART finBrick: goes when finBrick is on for good (`pierWork` stands there then).
 function pier(b: PlotGeometry, t: PlotGeometry, lit: PlotGeometry, x: number, corner: boolean) {
   const w = corner ? 1.55 : 1.34;
   // At pavement height this is a facing on the existing wall. All projecting
@@ -232,14 +208,7 @@ function arcade(t: PlotGeometry, lit: PlotGeometry, x: number, width: number, lo
 
 // A ventilated Dutch gable over the end of a bay. The roof returns to the
 // existing pitched deck, outside the six central roof-light wells.
-function gable(
-  b: PlotGeometry,
-  t: PlotGeometry,
-  lit: PlotGeometry,
-  x: number,
-  depth: number,
-  looks: FrontageLooks
-) {
+function gable(b: PlotGeometry, t: PlotGeometry, lit: PlotGeometry, x: number, depth: number) {
   const profile = new THREE.Shape();
   profile.moveTo(-9.23, -0.49);
   for (let j = -5; j <= 5; j++) {
@@ -251,9 +220,14 @@ function gable(
   }
   profile.lineTo(9.23, -0.49);
   profile.closePath();
-  const face = new THREE.ExtrudeGeometry(profile, { depth: 0.635, bevelEnabled: false });
-  // ART A2gables: the face as triangulated goes when A2gables is on for good.
-  b.add((looks.whole ? healSlivers(face) : face).translate(x, eave, 0.165), '#f6e5d1');
+  b.add(
+    new THREE.ExtrudeGeometry(profile, { depth: 0.635, bevelEnabled: false }).translate(
+      x,
+      eave,
+      0.165
+    ),
+    '#f6e5d1'
+  );
   const wall = new THREE.Shape([
     new THREE.Vector2(-8.94, -0.56),
     new THREE.Vector2(8.94, -0.56),
@@ -261,34 +235,19 @@ function gable(
     new THREE.Vector2(0, 3.524),
     new THREE.Vector2(-8.94, 0.302),
   ]);
-  // ART A6: the house down to the eave goes when A6 is on for good.
   b.add(
-    looks.lifted
-      ? gableHouse(
-          wall.getPoints().map((q) => [q.x, q.y + eave] as const),
-          x,
-          0.252 - depth,
-          0.031,
-          depth > 6,
-          bounds.maxX
-        )
-      : new THREE.ExtrudeGeometry(wall, { depth: depth - 0.221, bevelEnabled: false }).translate(
-          x,
-          eave,
-          0.252 - depth
-        ),
+    new THREE.ExtrudeGeometry(wall, { depth: depth - 0.221, bevelEnabled: false }).translate(
+      x,
+      eave,
+      0.252 - depth
+    ),
     '#d7c4bb'
   );
   for (const s of [-1, 1]) {
     t.add(
-      // With A6 the foot of the slates stops in the deck too, 16 cm up the slope.
-      new THREE.BoxGeometry(looks.lifted ? 9.449 : 9.609, 0.243, depth)
+      new THREE.BoxGeometry(9.609, 0.243, depth)
         .rotateZ(-s * 0.345)
-        .translate(
-          x + s * (looks.lifted ? 4.3747 : 4.45),
-          eave + (looks.lifted ? 1.977 : 1.95),
-          -depth * 0.5 + 0.18
-        ),
+        .translate(x + s * 4.45, eave + 1.95, -depth * 0.5 + 0.18),
       slate
     );
     t.beam([x, eave + 4.03, 0.853], [x + s * 8.85, eave + 0.41, 0.853], 0.137, stone);
@@ -310,17 +269,9 @@ function gable(
 
 // The four hips carry an octagonal clock lantern. Rolled copper seams
 // pick out the slopes against the sky even when the glass is unlit.
-function clockLantern(
-  t: PlotGeometry,
-  lit: PlotGeometry,
-  z: number,
-  bell = false,
-  flagpole = false
-) {
+function clockLantern(t: PlotGeometry, lit: PlotGeometry, z: number) {
   const seat = 31.408,
     deck = 34.792;
-  // Open for its bell (F9), the lantern stands taller, or the yard would see no bell.
-  const up = bell ? BELFRY_RISE : 0;
   const verdigris = '#497f78';
   const roof = new THREE.CylinderGeometry(2.894, 7.18, deck - seat, 4, 1, false, Math.PI / 4)
     .scale(1, 1, 1.07)
@@ -348,45 +299,37 @@ function clockLantern(
   collar(34.963, 0.56, 2.256, 2.16, copper);
   collar(35.229, 0.115, 2.321, 2.29, brass);
   collar(35.502, 0.271, 2.413, 2.346, coal);
-  if (bell) openBelfry(t, lit, z);
-  else
-    // ART F9: the glazed lantern goes when F9 is on for good, with its bars below.
-    lit.add(
-      new THREE.CylinderGeometry(1.996, 1.996, 2.454, 8, 1, true, Math.PI / 8).translate(
-        0,
-        36.975,
-        z
-      ),
-      stone
-    );
+  lit.add(
+    new THREE.CylinderGeometry(1.996, 1.996, 2.454, 8, 1, true, Math.PI / 8).translate(
+      0,
+      36.975,
+      z
+    ),
+    stone
+  );
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4,
       corner = a + Math.PI / 8;
     const post = (r: number, y: number, at: number) =>
       [r * Math.sin(at), y, z + r * Math.cos(at)] as const;
-    t.box(
-      [0.208, 2.58 + up, 0.246],
-      post(2.026, 36.994 + up / 2, corner),
-      bell ? stone : steel,
-      corner
-    );
-    if (!bell) t.box([0.119, 2.44, 0.098], post(1.884, 36.973, a), copper, a);
-    for (const y of [35.925, 38.058 + up])
+    t.box([0.208, 2.58, 0.246], post(2.026, 36.994, corner), steel, corner);
+    t.box([0.119, 2.44, 0.098], post(1.884, 36.973, a), copper, a);
+    for (const y of [35.925, 38.058])
       t.box([0.326, 0.236, 0.313], post(2.046, y, corner), brass, corner);
-    if (!bell) t.box([1.57, 0.124, 0.14], post(1.918, 37.551, a), steel, a);
+    t.box([1.57, 0.124, 0.14], post(1.918, 37.551, a), steel, a);
   }
-  collar(38.179 + up, 0.31, 2.268, 2.51, coal);
-  collar(38.461 + up, 0.166, 2.568, 2.522, brass);
-  collar(38.592 + up, 0.159, 2.828, 2.708, copper);
+  collar(38.179, 0.31, 2.268, 2.51, coal);
+  collar(38.461, 0.166, 2.568, 2.522, brass);
+  collar(38.592, 0.159, 2.828, 2.708, copper);
   // Bell-cast roof, with the eave kicked out over the lights.
   const crown = [
-    [2.747, 38.708 + up],
-    [2.155, 38.977 + up],
-    [1.873, 39.378 + up],
-    [1.677, 40.053 + up],
-    [1.402, 40.633 + up],
-    [0.855, 41.108 + up],
-    [0.394, 41.278 + up],
+    [2.747, 38.708],
+    [2.155, 38.977],
+    [1.873, 39.378],
+    [1.677, 40.053],
+    [1.402, 40.633],
+    [0.855, 41.108],
+    [0.394, 41.278],
   ] as const;
   const shell = new THREE.LatheGeometry(
     crown.map(([r, y]) => new THREE.Vector2(r, y)),
@@ -407,48 +350,28 @@ function clockLantern(
       );
     }
   }
-  collar(41.238 + up, 0.333, 0.537, 0.409, coal);
-  collar(41.53 + up, 0.132, 0.477, 0.445, brass);
-  if (flagpole) millFlagpole(t, z, up);
-  // ART C14: the spike goes when C14 is on for good.
-  else t.add(new THREE.CylinderGeometry(0.044, 0.11, 2.098, 8).translate(0, 42.596 + up, z), brass);
-  t.add(new THREE.SphereGeometry(0.358, 12, 7).translate(0, 41.966 + up, z), brass);
+  collar(41.238, 0.333, 0.537, 0.409, coal);
+  collar(41.53, 0.132, 0.477, 0.445, brass);
+  t.add(new THREE.CylinderGeometry(0.044, 0.11, 2.098, 8).translate(0, 42.596, z), brass);
+  t.add(new THREE.SphereGeometry(0.358, 12, 7).translate(0, 41.966, z), brass);
 }
 
-function clockhouse(
-  b: PlotGeometry,
-  t: PlotGeometry,
-  lit: PlotGeometry,
-  lifted: boolean,
-  bell?: boolean,
-  louvred?: boolean,
-  flagpole?: boolean
-) {
+function clockhouse(b: PlotGeometry, t: PlotGeometry, lit: PlotGeometry) {
   // A lantern above the shipping gable, with the clock carried clear of
   // the truck opening on the same pair of flanking masonry piers.
   const [, cy] = CLOCK_AT;
   const centre = -3.78;
-  // Its front stands on the wall; with A6 the rest starts inside the roof deck.
-  const [deck, crown] = [ridgeBed(4.33), eave + 9.042];
-  if (lifted) {
-    b.box([8.66, 9.14, 0.835], [0, eave + 4.472, 0.5175], '#fae8d7');
-    b.box([8.66, crown - deck, 8.595], [0, (crown + deck) / 2, -4.1975], '#fae8d7');
-  } else b.box([8.66, 9.14, 9.43], [0, eave + 4.472, centre], '#fae8d7'); // ART A6: goes
+  b.box([8.66, 9.14, 9.43], [0, eave + 4.472, centre], '#fae8d7');
   for (const s of [-1, 1]) {
     t.box([0.541, 8.708, 0.429], [s * 3.938, 26.318, 1.13], stone);
-    const quoin = lifted ? roofBedAt(3.921) : 22.124;
-    t.box([0.582, 30.586 - quoin, 0.54], [s * 3.921, (30.586 + quoin) / 2, centre - 4.687], ashlar);
+    t.box([0.582, 8.462, 0.54], [s * 3.921, 26.355, centre - 4.687], ashlar);
     for (let j = -1; j <= 1; j++) {
       const z = centre + j * 2.48;
       t.box([0.131, 4.48, 1.837], [s * 4.367, cy, z], coal);
-      if (louvred) towerLouvre(t, s, cy, z);
-      else {
-        // ART finYard: goes when finYard is on for good, with the lit head and its bars below.
-        lit.box([0.077, 4.142, 1.593], [s * 4.45, cy, z], stone);
-        for (let i = -2; i <= 2; i++)
-          t.box([0.164, 0.113, 1.756], [s * 4.489, cy + i * 0.759, z], steel);
-        t.box([0.169, 4.222, 0.111], [s * 4.523, cy, z], steel);
-      }
+      lit.box([0.077, 4.142, 1.593], [s * 4.45, cy, z], stone);
+      for (let i = -2; i <= 2; i++)
+        t.box([0.164, 0.113, 1.756], [s * 4.489, cy + i * 0.759, z], steel);
+      t.box([0.169, 4.222, 0.111], [s * 4.523, cy, z], steel);
       t.box([0.212, 0.237, 2.037], [s * 4.428, cy - 2.26, z], stone);
       // The arched heads sit on the old glazing bars and return to the brick.
       const headY = cy + 2.023;
@@ -466,7 +389,6 @@ function clockhouse(
           .translate(s * 4.464, headY, z),
         stone
       );
-      if (louvred) continue;
       lit.add(
         new THREE.CircleGeometry(0.797, 16, 0, Math.PI)
           .rotateY((s * Math.PI) / 2)
@@ -491,14 +413,8 @@ function clockhouse(
     [31.022, 9.96, steel],
     [31.304, 10.22, copper],
   ] as const)
-    if (lifted && y < deck)
-      t.box(
-        [w, 0.326, (w + 0.71) / 2 + centre - 0.1],
-        [0, y, (w + 0.71) / 4 + centre / 2 + 0.05],
-        colour
-      );
-    else t.box([w, 0.326, w + 0.71], [0, y, centre], colour);
-  clockLantern(t, lit, centre, bell, flagpole);
+    t.box([w, 0.326, w + 0.71], [0, y, centre], colour);
+  clockLantern(t, lit, centre);
   // A wheel of lights faces the grain intake. Its casing beds into the
   // rear wall so the concentric reveals have a solid return in side views.
   const back = centre - 4.716;
@@ -554,45 +470,9 @@ function clockhouse(
   );
 }
 
-/** Which of the art report's changes the frontage is built with. */
-export interface FrontageLooks {
-  /** A2gables: gable faces with no broken triangles. */
-  whole: boolean;
-  /** A6: the brick behind the gables starts at the roof. */
-  lifted: boolean;
-  /** B15: solid walls at the back and on the west side, and a base under the glass. */
-  walls: boolean;
-  /** B16: the windows' light on the ground is left to the ground. */
-  shapes?: boolean;
-  /** F9: the lantern stands open round a bell. */
-  bell?: boolean;
-  /** B23: the front's door for people stands in a brick porch. */
-  porch?: boolean;
-  /** finBrick: bricks of life size, and one brick, band and foot round every corner. */
-  life?: boolean;
-  /** B21: the sifters' dust collectors, fan house and stack on the west side of the roof. */
-  dust?: boolean;
-  /** finYard: the clock tower on two piers, louvres in its sides, no discs of light before it. */
-  tower?: boolean;
-  /** C14: a flagpole in place of the spike on the clock tower's crown. */
-  flagpole?: boolean;
-}
-const looksNow = (): FrontageLooks => ({
-  whole: artOn('A2gables'),
-  lifted: artOn('A6'),
-  walls: artOn('B15'),
-  shapes: artOn('B16'),
-  bell: artOn('F9'),
-  porch: artOn('B23'),
-  life: artOn('finBrick'),
-  dust: artOn('B21'),
-  tower: artOn('finYard'),
-  flagpole: artOn('C14'),
-});
-
 // All projections use one local convention: outward is +Z, zero at the
 // original wall. Turn and merge the four faces once, never in the render loop.
-export function buildMillFrontage(roof?: MillRoof, looks: FrontageLooks = looksNow()) {
+export function buildMillFrontage(roof?: MillRoof) {
   const brick = new PlotGeometry(),
     trim = new PlotGeometry(),
     lamps = new PlotGeometry();
@@ -605,13 +485,10 @@ export function buildMillFrontage(roof?: MillRoof, looks: FrontageLooks = looksN
     const b = new PlotGeometry(),
       t = new PlotGeometry(),
       lit = new PlotGeometry();
-    /** Brick no cornice lamp hangs over (ART finYard). */
-    const unlit: THREE.BufferGeometry[] = [];
     const reach = dock ? bounds.maxZ : bounds.maxX;
     const half = dock ? bounds.maxX : bounds.maxZ;
     const xs = dock ? [-39.5, -20, -16.4, 16.4, 20, 39.5] : [-49.53, -30, -10, 10, 30, 49.53];
-    const bonded = looks.life ? xs.map((x) => pierWork(b, t, lit, x, half, eave, dock)) : [];
-    if (!looks.life) for (const x of xs) pier(b, t, lit, x, Math.abs(x) > half - 1);
+    for (const x of xs) pier(b, t, lit, x, Math.abs(x) > half - 1);
     const bays = dock ? [-30, 30] : [-40, -20, 0, 20, 40];
     for (const x of bays) {
       const edge = Math.abs(x) > half - 11;
@@ -633,17 +510,9 @@ export function buildMillFrontage(roof?: MillRoof, looks: FrontageLooks = looksN
               door.wallZ === reach * Math.cos(angle) &&
               Math.abs(door.x * door.outward - along) < PERSONNEL_DOOR.landing.width / 2 + 0.103
           );
-        const porch = looks.porch && looks.walls && angle === 0 && portal;
-        const bottom = porch
-          ? FRONT_DOOR.porch.top - 0.9 // inside the porch's gable
-          : portal
-            ? PERSONNEL_DOOR.openingTop + 0.463
-            : looks.walls
-              ? frontagePostFoot(angle)
-              : 0.858;
+        const bottom = portal ? PERSONNEL_DOOR.openingTop + 0.463 : 0.858;
         t.box([0.205, 8.508 - bottom, 0.246], [along, (8.508 + bottom) / 2, 0.559], steel);
-        // ART B23: the front's own steel canopy goes when B23 is on for good.
-        if (portal && !porch) {
+        if (portal) {
           const u = portal.x * portal.outward;
           const canopy = PERSONNEL_DOOR.landing.width + 0.34;
           t.box([canopy, 0.234, 1.681], [u, bottom - 0.117, 1.091], steel);
@@ -651,18 +520,11 @@ export function buildMillFrontage(roof?: MillRoof, looks: FrontageLooks = looksN
           lit.box([1.281, 0.062, 0.188], [u, bottom - 0.258, 1.712], stone);
         }
       }
-      if (dock || Math.abs(x) === 20) gable(b, t, lit, mid, dock ? 6.872 : 5.78, looks);
+      if (dock || Math.abs(x) === 20) gable(b, t, lit, mid, dock ? 6.872 : 5.78);
     }
-    if (looks.life) {
-      wallCourse(t, half, [20.731, 21.553], [0.2635, 0.6205], copper);
-      wallCourse(t, half, [21.827, 22.037], [0.194, 1.086], stone);
-      wallCourse(t, half, [20.414, 20.648], [0.405, 1.001], coal);
-    } else {
-      // ART finBrick: goes when finBrick is on for good.
-      t.box([half * 2, 0.822, 0.357], [0, 21.142, 0.442], copper);
-      t.box([half * 2 + 0.207, 0.21, 0.892], [0, 21.932, 0.64], stone);
-      t.box([half * 2, 0.234, 0.596], [0, 20.531, 0.703], coal);
-    }
+    t.box([half * 2, 0.822, 0.357], [0, 21.142, 0.442], copper);
+    t.box([half * 2 + 0.207, 0.21, 0.892], [0, 21.932, 0.64], stone);
+    t.box([half * 2, 0.234, 0.596], [0, 20.531, 0.703], coal);
     for (let i = -half + 1; i < half; i += 2)
       t.box([0.327, 0.363, 0.597], [i, 21.651, 0.713], ashlar);
     if (dock) {
@@ -677,34 +539,18 @@ export function buildMillFrontage(roof?: MillRoof, looks: FrontageLooks = looksN
       t.add(archStrip(0, 15.071, 0.959, 15.704, 4.758, 0.291, 0.271), stone);
       fanlight(t, lit, 0, 15.071, 15.704, 4.758, true);
       if (angle === 0) {
-        clockhouse(b, t, lit, looks.lifted, looks.bell, looks.tower, looks.flagpole);
-        if (looks.tower) unlit.push(...towerPiers(b, t));
+        clockhouse(b, t, lit);
         t.box([12.586, 2.97, 0.374], [-30, 21.206, 0.975], coal);
         t.box([12.205, 2.717, 0.096], [-30, 21.206, 1.205], brass);
       }
     }
     b.parts.forEach(masonrySurface);
-    for (const g of unlit) (g.getAttribute('uv1').array as Float32Array).fill(0);
-    for (const bond of bonded) bond();
-    const porch = looks.porch && looks.walls && angle === 0;
-    if (looks.walls) addHallWalls(angle, b, t, porch);
-    if (porch) addFrontPorch(b, t, lit);
     for (const [from, to] of [
       [b, brick],
       [t, trim],
       [lit, lamps],
     ])
       for (const part of from.parts) to.parts.push(part.translate(0, 0, reach).rotateY(angle));
-  }
-  if (looks.dust) {
-    const house = new PlotGeometry();
-    addRoofDustPlant(trim, house, lamps);
-    for (const part of house.parts) {
-      masonrySurface(part);
-      // No cornice lamp hangs over it, so no lamp washes its brick.
-      (part.getAttribute('uv1').array as Float32Array).fill(0);
-      brick.parts.push(part);
-    }
   }
   // The lantern joinery shares this permanent shadow batch, independent
   // of batten LOD. Glass stays in its own single non-casting submission.
@@ -714,16 +560,14 @@ export function buildMillFrontage(roof?: MillRoof, looks: FrontageLooks = looksN
     brick: brick.finish(),
     trim: trim.finish({ keepIndices: true }),
     lamps: lamps.finish({ keepIndices: true }),
-    spill: buildWindowSpill(looks.walls, looks.shapes, looks.porch && looks.walls, looks.tower),
+    spill: buildWindowSpill(),
   };
 }
 
 // Direct spill from the glazed bays. Project the mullions at the wall, then
 // widen their penumbra across the paving. One additive mesh, no point lights.
 // The falloff is baked at construction; the exterior dimmer drives the batch.
-// ART B16: the light on the ground is worked out in the ground's own light instead
-// (`shaders/hallLightPlan.ts`), and only the halos stay here.
-function buildWindowSpill(walls: boolean, shapes = false, porch = false, tower = false) {
+function buildWindowSpill() {
   const pos: number[] = [],
     col: number[] = [],
     index: number[] = [];
@@ -756,8 +600,7 @@ function buildWindowSpill(walls: boolean, shapes = false, porch = false, tower =
       const depths = [0.44, 1.2, 1.85, 3.2, 5.1, 8.6, 13.7, 18];
       const start = pos.length / 3,
         across = 40;
-      // ART B16: goes when B16 is on for good.
-      for (const [j, z] of shapes ? [] : depths.entries())
+      for (const [j, z] of depths.entries())
         for (let k = 0; k <= across; k++) {
           const ratio = k / across,
             f = ratio * 2 - 1;
@@ -765,8 +608,7 @@ function buildWindowSpill(walls: boolean, shapes = false, porch = false, tower =
           const opening = 1 - Math.exp(-z * 0.78);
           const pane = 1 - Math.pow(Math.cos(ratio * Math.PI * 8), 8) * 0.66 * Math.exp(-z * 0.34);
           const apron = 0.057 + 0.165 * Math.exp(-z * 0.45);
-          const lit = walls ? yardLight(yaw, x + f * (10.15 + 0.46 * z), z) : 1;
-          const falloff = lit * (1 - THREE.MathUtils.smoothstep(z, 2, 18));
+          const falloff = 1 - THREE.MathUtils.smoothstep(z, 2, 18);
           project(
             yaw,
             x + f * (10.15 + 0.46 * z),
@@ -784,29 +626,8 @@ function buildWindowSpill(walls: boolean, shapes = false, porch = false, tower =
       glow(yaw, x, 8.46, reach + 1.19, 1.672, 1.21, 0.117);
     }
   }
-  if (porch) {
-    // The porch lamps' halos, and the light that falls on the doorstep.
-    for (const [u, y, v] of PORCH_LANTERNS) glow(0, u, y, bounds.maxZ + v + 0.12, 0.62, 0.62, 0.2);
-    const start = pos.length / 3;
-    const [u, v] = [FRONT_DOOR.x, bounds.maxZ + 1.7];
-    project(0, u, 0.012, v, 0.22);
-    for (const [r, a] of [
-      [0.45, 0.13],
-      [1, 0],
-    ])
-      for (let i = 0; i < 24; i++) {
-        const turn = (i * Math.PI) / 12;
-        project(0, u + 2.9 * r * Math.cos(turn), 0.012, v + 2.6 * r * Math.sin(turn), a);
-        const [k, next] = [start + 1 + i, start + 1 + ((i + 1) % 24)];
-        if (r < 1) index.push(start, next, k);
-        else index.push(k, next, next + 24, k, next + 24, k + 24);
-      }
-  }
-  // ART finYard: both discs go when finYard is on for good. From the side they lay beside the tower.
-  if (!tower) {
-    glow(0, 0, CLOCK_AT[1], CLOCK_AT[2] + 0.29, 5.05, 5.05, 0.074);
-    glow(0, 0, 36.975, bounds.maxZ - 1.411, 4.089, 3.68, 0.094);
-  }
+  glow(0, 0, CLOCK_AT[1], CLOCK_AT[2] + 0.29, 5.05, 5.05, 0.074);
+  glow(0, 0, 36.975, bounds.maxZ - 1.411, 4.089, 3.68, 0.094);
   const g = new THREE.BufferGeometry().setIndex(index);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
@@ -835,14 +656,10 @@ function clockPointer(length: number, width: number) {
   outline.closePath();
   return outline;
 }
-// ART endView: broader, as on a tower that is read from the road. The thin ones were lost in the
-// evening, when the sun falls straight on the dial.
-const BOLD_HANDS = artOn('endView');
-const hourPointer = clockPointer(1.692, BOLD_HANDS ? 0.4 : 0.232);
-const minutePointer = clockPointer(2.45, BOLD_HANDS ? 0.29 : 0.159);
+const hourPointer = clockPointer(1.692, 0.232);
+const minutePointer = clockPointer(2.45, 0.159);
 
 const noPick = () => {};
-const NIGHT_HALL = artOn('endNight');
 const spill = new THREE.MeshBasicMaterial({
   vertexColors: true,
   blending: THREE.AdditiveBlending,
@@ -852,103 +669,25 @@ const spill = new THREE.MeshBasicMaterial({
   polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
   polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
 });
-// ART D20: `spill` itself goes when D20 is on for good. The setts light themselves.
-const spillOffSetts = clearOfSetts(spill);
 const wash = wallWash();
 const masonry = new THREE.MeshStandardMaterial({
   ...millFrontageMaps(),
-  ...(artOn('B15') && { map: hallBrickMap() }), // ART B15: the darkest bricks lifted.
   normalScale: new THREE.Vector2(0.79, 0.79),
   emissiveMap: wash,
   emissive: '#ffc083',
   vertexColors: true,
   roughness: 0.856,
 });
-const trimPaint = () =>
-  applyWorldSurface(
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.515, metalness: 0.112 }),
-    'painted'
-  );
-const painted = trimPaint();
-
-/** What rain takes from the brick and from the stone and paint: soaked, they are this much darker. */
-const RAIN_DARKENS = { brick: 0.34, trim: 0.2 } as const;
-let lifeSize: ReturnType<typeof lifeSizeFrontage> | undefined;
-/**
- * The frontage in bricks of life size. The lamps' wash falls ON the brick, as light:
- * added over it, as it was, it painted the wall orange whatever the brick's own colour.
- */
-function lifeSizeFrontage() {
-  const lamplight = wallWash();
-  const data = lamplight.image.data as Uint8Array;
-  for (let i = 0; i < data.length; i += 4) {
-    data[i + 1] = Math.round(data[i + 1] * 0.78);
-    data[i + 2] = Math.round(data[i + 2] * 0.5);
-  }
-  return {
-    brick: lifeSizeBrick('mill-brick', { lightMap: lamplight, lightMapIntensity: 0 }),
-    // The gallery indoors shares `painted`, and no rain falls there.
-    trim: trimPaint(),
-  };
-}
+const painted = applyWorldSurface(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.515, metalness: 0.112 }),
+  'painted'
+);
 const lens = new THREE.MeshStandardMaterial({
   color: '#fff3c8',
   roughness: 0.44,
   emissive: '#ffe4a2',
 });
-const lanternGlow = lanternGlowMaterial();
 const hands = new THREE.MeshStandardMaterial({ color: coal, roughness: 0.71 });
-
-/**
- * The gallery's floor from below (finMills): iron plates, each joint under a riveted
- * strap. The joists cross the long straps; the short ones stand clear of the throats.
- */
-function deckSeams(g: PlotGeometry, under: number, z: number) {
-  const strap = '#39464a';
-  const rivet = new THREE.ConeGeometry(0.028, 0.02, 4, 1, true)
-    .rotateX(Math.PI)
-    .translate(0, under - 0.024, 0);
-  const joint = (x: number, at: number, wide: number, deep: number) => {
-    g.box([wide, 0.024, deep], [x, under - 0.004, at], strap);
-    const long = wide > deep;
-    const count = Math.floor(Math.max(wide, deep) / 0.72);
-    for (let i = 0; i < count; i++) {
-      const along = (i - (count - 1) / 2) * 0.72;
-      for (const s of [-0.05, 0.05])
-        g.add(
-          rivet.clone().translate(x + (long ? along : s), 0, at + (long ? s : along)),
-          '#66767a'
-        );
-    }
-  };
-  for (const s of [-1, 1]) {
-    for (const across of [1.55, 3.1]) joint(0, z + s * across, 42.8, 0.17);
-    for (const x of [-17.5, -12.5, -7.5, 0, 7.5, 12.5, 17.5]) joint(x, z + s * 2.325, 0.17, 1.38);
-    for (const x of [-18.6, -13.6, -8.6, -3.6, 3.6, 8.6, 13.6, 18.6])
-      joint(x, z + s * 3.86, 0.17, 1.35);
-  }
-  rivet.dispose();
-}
-
-/**
- * The gallery post's head (finMills): boxed in like its shaft and splayed to the knees on
- * either side. Its bare flanges, square to the light, shone as two blank white strips.
- */
-function galleryHead() {
-  const plan = [
-    [0.3, 0.08],
-    [0.2, 0.2],
-    [-0.2, 0.2],
-    [-0.3, 0.08],
-    [-0.3, -0.08],
-    [-0.2, -0.2],
-    [0.2, -0.2],
-    [0.3, -0.08],
-  ].map(([x, z]) => new THREE.Vector2(x, z));
-  return new THREE.ExtrudeGeometry(new THREE.Shape(plan), { depth: 2.0, bevelEnabled: false })
-    .rotateX(-Math.PI / 2)
-    .translate(0, -0.93, 0);
-}
 
 // Cast knees and fluted capitals on the original gallery posts. The north
 // girder has three short brackets where the flour spouts pass under its lip.
@@ -977,9 +716,6 @@ export function buildGalleryCastings() {
     .rotateZ(Math.PI / 2)
     .translate(2.15, -2.115, 0);
   const bead = new THREE.TorusGeometry(0.213, 0.027, 4, 16).translate(0.5, -0.47, 0);
-  // ART finMills: goes when finMills is on for good.
-  const mills = artOn('finMills');
-  const head = galleryHead();
   for (const side of [-1, 1]) {
     const line = z + side * 4.8;
     const face = line + side * 0.197;
@@ -1026,11 +762,6 @@ export function buildGalleryCastings() {
         frame.rolled([0.47, 0.118, 0.47], [x, y, line], steel, 0.028);
         frame.box([0.417, 0.041, 0.417], [x, y + 0.078, line], brass);
       }
-      if (mills) {
-        frame.add(head.clone().translate(x, cap - 0.95, line), steel);
-        for (const f of [-1, 1])
-          frame.box([0.045, 1.44, 0.062], [x, cap - 0.99, line + f * 0.194], copper);
-      }
       frame.rolled([0.74, 0.523, 0.15], [x, cap + 0.36, face + side * 0.114], copper, 0.031);
       for (const dx of [-0.215, 0.215])
         for (const dy of [0.235, 0.485]) {
@@ -1044,16 +775,9 @@ export function buildGalleryCastings() {
         frame.box([0.055, 0.246, 0.123], [x + dx, cap + 0.326, face + side * 0.25], brass);
     }
   }
-  if (mills) deckSeams(frame, cap + 0.7, z);
-  if (artOn('B21'))
-    addSifterDuct(
-      frame,
-      SITE_LAYOUT.machines.sifters.map((s) => s.position[0])
-    );
   cast.dispose();
   edging.dispose();
   bead.dispose();
-  head.dispose();
   return { castings: frame.finish(), lenses: lamps.finish() };
 }
 
@@ -1088,35 +812,7 @@ export function MillFrontage({
   roof: MillRoof;
   glass: THREE.MeshStandardMaterial;
 }) {
-  const whole = useArtSwitch('A2gables'),
-    lifted = useArtSwitch('A6'),
-    walls = useArtSwitch('B15'),
-    lantern = useArtSwitch('B16'),
-    bell = useArtSwitch('F9'),
-    porch = useArtSwitch('B23'),
-    planned = useArtSwitch('B22') || lantern,
-    life = useArtSwitch('finBrick'),
-    dust = useArtSwitch('B21'),
-    tower = useArtSwitch('finYard'),
-    flagpole = useArtSwitch('C14'),
-    spilt = useArtSwitch('D20') ? spillOffSetts : spill;
-  const g = useMemo(
-    () =>
-      buildMillFrontage(roof, {
-        whole,
-        lifted,
-        walls,
-        shapes: lantern,
-        bell,
-        porch,
-        life,
-        dust,
-        tower,
-        flagpole,
-      }),
-    [roof, whole, lifted, walls, lantern, bell, porch, life, dust, tower, flagpole]
-  );
-  const outside = life ? (lifeSize ??= lifeSizeFrontage()) : null;
+  const g = useMemo(() => buildMillFrontage(roof), [roof]);
   const hours = useRef<THREE.Group>(null),
     minutes = useRef<THREE.Group>(null);
   useEffect(
@@ -1126,57 +822,23 @@ export function MillFrontage({
     [g]
   );
   useFrame(() => {
-    const time = shownHour(useGameSimulationStore.getState().gameTime);
+    const time = useGameSimulationStore.getState().gameTime;
     if (hours.current && minutes.current) {
       hours.current.rotation.z = (-time * Math.PI) / 6;
       minutes.current.rotation.z = -(time % 1) * Math.PI * 2;
     }
-    spilt.opacity = EXTERIOR_LAMP_LEVEL.value;
-    spilt.visible = spilt.opacity > 0.001;
+    spill.opacity = EXTERIOR_LAMP_LEVEL.value;
+    spill.visible = spill.opacity > 0.001;
     lens.emissiveIntensity = EXTERIOR_LAMP_LEVEL.value * 1.66;
     masonry.emissiveIntensity = EXTERIOR_LAMP_LEVEL.value * 0.846;
-    if (life) {
-      const { brick, trim } = (lifeSize ??= lifeSizeFrontage());
-      brick.lightMapIntensity = EXTERIOR_LAMP_LEVEL.value * 6.5;
-      const soaked = 1 - RAIN_DARKENS.brick * SURFACE_WETNESS.value;
-      lowSunOn(brick.color.setScalar(soaked), LOW_SUN_BRICK);
-      hallBrickMaterial().color.copy(brick.color);
-      lowSunOn(trim.color.setScalar(1 - RAIN_DARKENS.trim * SURFACE_WETNESS.value), LOW_SUN_STONE);
-    }
-    lanternGlow.visible = spilt.visible;
-    HALL_FILL_UNDO.key.y = planned ? EXTERIOR_LAMP_LEVEL.value : 0;
-    if (NIGHT_HALL) HALL_AFTER_DARK.value = afterDark(time) * EXTERIOR_LAMP_LEVEL.value;
   });
   return (
     <group name="mill-frontage">
       {g.glazing && <mesh geometry={g.glazing} material={glass} raycast={noPick} />}
-      {g.glazing && lantern && (
-        <mesh
-          name="roof-lantern-glow"
-          geometry={g.glazing}
-          material={lanternGlow}
-          raycast={noPick}
-        />
-      )}
-      <mesh
-        geometry={g.brick}
-        material={outside ? outside.brick : masonry}
-        castShadow
-        receiveShadow
-        raycast={noPick}
-      />
-      <mesh
-        geometry={g.trim}
-        material={outside ? outside.trim : painted}
-        castShadow
-        receiveShadow
-        raycast={noPick}
-      />
-      <mesh geometry={g.spill} material={spilt} raycast={noPick} />
+      <mesh geometry={g.brick} material={masonry} castShadow receiveShadow raycast={noPick} />
+      <mesh geometry={g.trim} material={painted} castShadow receiveShadow raycast={noPick} />
+      <mesh geometry={g.spill} material={spill} raycast={noPick} />
       <mesh geometry={g.lamps} material={lens} raycast={noPick} />
-      {bell && <MillBell />}
-      {flagpole && <GoodShift />}
-      {dust && <StackVapour />}
       <group position={CLOCK_AT} name="mill-clock">
         <group ref={hours}>
           <mesh position={[0, 0, 0.011]} material={hands} raycast={noPick}>

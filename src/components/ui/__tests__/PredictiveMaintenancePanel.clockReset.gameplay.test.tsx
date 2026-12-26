@@ -31,21 +31,21 @@ describe('Predictive window after the plant clock is wound back', () => {
 
   it('keeps the 30 minutes that were left, then counts them down', () => {
     render(<PredictiveMaintenancePanel />);
-    expect(screen.getByText('Estimated window: 30 min of game time left')).toBeVisible();
+    expect(screen.getByText('Estimated window: 30 min game time left')).toBeVisible();
 
     act(() => useGameSimulationStore.getState().clearPersistedState());
     expect(useGameSimulationStore.getState().gameTime).toBe(10);
-    expect(screen.getByText('Estimated window: 30 min of game time left')).toBeVisible();
+    expect(screen.getByText('Estimated window: 30 min game time left')).toBeVisible();
 
     // The next tick re-raises it at the new clock; the clock then runs 15 min.
     act(() => {
       useBreakdownStore.getState().tickDowntime(1);
       useGameSimulationStore.setState({ gameTime: 10.25 });
     });
-    expect(screen.getByText('Estimated window: 15 min of game time left')).toBeVisible();
+    expect(screen.getByText('Estimated window: 15 min game time left')).toBeVisible();
   });
 
-  it('reads the same to any other reader once the clock has moved on', () => {
+  it('agrees with what Schedule books against once the clock has moved on', () => {
     useGameSimulationStore.getState().clearPersistedState();
     useBreakdownStore.getState().tickDowntime(1);
     useGameSimulationStore.setState({ gameTime: 10.25 });

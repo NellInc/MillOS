@@ -15,7 +15,6 @@ import { registerAlertCatalog } from '../i18n/alertCopy';
 import {
   DEMURRAGE_COST_PER_HOUR,
   INCIDENT_DEFINITIONS,
-  WASTE_COST_PER_KG,
   orderReachable,
   useOperationsCampaignStore,
   type CampaignActor,
@@ -26,11 +25,10 @@ import { useProductionStore } from '../stores/productionStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { useTruckScheduleStore } from '../stores/truckScheduleStore';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
-import { requestBenchTest, useQCLabStore } from '../stores/qcLabStore';
+import { useQCLabStore } from '../stores/qcLabStore';
 import { useUIStore } from '../stores/uiStore';
 import { PART_PRICE, useBreakdownStore } from '../stores/breakdownStore';
 import { energyTariffPerKwh, getSiteDemandKw } from '../utils/energyCalculations';
-import { grainInShipped } from '../simulation/grainPrice';
 import { incidentTitle } from '../stores/incidentText';
 import {
   incidentResponse,
@@ -73,6 +71,8 @@ const bellCopy = (locale: Locale) => {
 const bellText = defineMessages({ en: bellCopy('en'), 'pt-BR': bellCopy('pt-BR') });
 registerAlertCatalog(ALERT_CATALOG, bellText);
 
+/** The ledger's waste rate a kg (operationsCampaignStore tickCampaign wasteCost). */
+const WASTE_COST_PER_KG = 0.18;
 /** The dock as the projection carries it (partnerProposalRuntime DOCK_TURN_MINUTES, DOCK_LOAD_KG). */
 const DOCK_TURN_MINUTES = 83;
 const DOCK_LOAD_KG = 4450;
@@ -94,10 +94,9 @@ const chronicleOwned = () =>
  * open incident that is neither plant-origin nor owned by
  * the Chronicle has no route out (endPlantIncidents skips it, restoreIncident
  * has nothing to restore). The Chronicle resolves every incident it owns before
- * letting go (releaseHazards), and the builds published up to December 2026 saved
- * that at once and the plant up to 5 s later, so a save left in that gap restores
- * it open. Resolve it again, as its owner already did. Working if no open incident
- * is left without an owner.
+ * letting go (releaseHazards), and saves at once while the plant saves up to
+ * 5 s later, so a reload in that gap restores it open. Resolve it again, as its
+ * owner already did. Working if no open incident is left without an owner.
  */
 export function resolveOrphanIncidents(): void {
   const campaign = useOperationsCampaignStore.getState();
@@ -114,8 +113,8 @@ export function resolveOrphanIncidents(): void {
 /**
  * Run with resolveOrphanIncidents after a restore, for the same save gap: the Chronicle's duct fire is the
  * plant's crisis (source 'chronicle'). The Chronicle hands it back
- * (resolve_fire, releaseHazards), and a save left before the plant's own
- * restores the fire stop with no Chronicle fire left to suppress, and
+ * (resolve_fire, releaseHazards) and saves at once; a reload before the plant
+ * saves restores the fire stop with no Chronicle fire left to suppress, and
  * resolveEmergency refuses while a crisis is active. chronicleStore.observe
  * releases only the reverse case, and only while a charter is active.
  */
@@ -184,37 +183,14 @@ function delayFacts(inputs: PartnerTickInputs, delayMinutes: number) {
   );
 }
 
-const openSupplierAlerts = () =>
-  useQCLabStore
+/** Flour the open supplier alerts hold, kg. */
+function heldBySupplierAlerts(): number {
+  const alerts = useQCLabStore
     .getState()
     .qcLab.contaminationAlerts.filter(
       (alert) => alert.type === 'supplier_notification' && alert.resolution === null
     );
-
-/**
- * "Test first" does what it says: every batch the supplier alerts hold goes to
- * the bench for its retest, and the last pass closes the alert, which is what
- * lets trucks load again. Before this each batch waited for its own Retest
- * press in the Overview, and no truck left meanwhile. False while there is an
- * alert and nothing to ask for: flour from its grain is still to be packed.
- */
-function retestSupplierHolds(): boolean {
-  const alerts = openSupplierAlerts();
-  if (alerts.length === 0) return true;
-  let asked = false;
-  // The one asked for last is tested first, so the oldest goes last.
-  for (const batchId of [...new Set(alerts.flatMap((alert) => alert.batchIds ?? []))].reverse())
-    asked = requestBenchTest(batchId, 'retest') || asked;
-  return asked;
-}
-
-/**
- * Flour the open supplier alerts hold, kg, and what the books charge to scrap
- * it: its disposal and the grain in it, which leaves stock held.
- */
-function heldBySupplierAlerts(): { kg: number; cost: number } {
-  const alerts = openSupplierAlerts();
-  if (alerts.length === 0) return { kg: 0, cost: 0 };
+  if (alerts.length === 0) return 0;
   const named = new Set(alerts.flatMap((alert) => alert.batchIds ?? []));
   return useMaterialFlowStore
     .getState()
@@ -222,47 +198,10 @@ function heldBySupplierAlerts(): { kg: number; cost: number } {
       (batch) => batch.disposition === 'hold' && (named.has(batch.id) || named.size === 0)
     )
     .reduce(
-      (sum, batch) => {
-        const kg = Number.isFinite(batch.availableKg) ? Math.max(0, batch.availableKg) : 0;
-        const grain = grainInShipped([{ type: batch.materialType, amount: kg }]);
-        return { kg: sum.kg + kg, cost: sum.cost + kg * WASTE_COST_PER_KG + grain };
-      },
-      { kg: 0, cost: 0 }
+      (sum, batch) =>
+        sum + (Number.isFinite(batch.availableKg) ? Math.max(0, batch.availableKg) : 0),
+      0
     );
-}
-
-/** The mill a plant-raised hot bearing put down, while the plant is free to end it. */
-const bearingMill = (incident: OperationalIncident): string | null =>
-  incident.kind === 'bearing_overheat' &&
-  incident.origin === 'plant' &&
-  // A recovery challenge ends its own incident.
-  useOperationsCampaignStore.getState().activeChallenge?.incidentId !== incident.id
-    ? incident.affectedMachineId
-    : null;
-
-/** Game minutes an answer is priced over: a hot bearing's repair, else the plant's two hours. */
-function incidentMinutes(incident: OperationalIncident): number {
-  const mill = bearingMill(incident);
-  const repair = mill ? useBreakdownStore.getState().getBreakdownForMachine(mill) : undefined;
-  if (!repair) return PLANT_INCIDENT_MINUTES;
-  const left = repair.estimatedRepairTime * (1 - repair.repairProgress / 100);
-  return Number.isFinite(left)
-    ? Math.min(PLANT_INCIDENT_MINUTES, Math.max(1, Math.round(left)))
-    : PLANT_INCIDENT_MINUTES;
-}
-
-/**
- * A hot bearing the plant raised is over once its mill is repaired. It lasted
- * its two hours before, so the sign and the effect stood at a mill already
- * running, for an hour or more. The tick's call, after endPlantIncidents.
- */
-export function endRepairedBearings(): void {
-  for (const incident of useOperationsCampaignStore.getState().incidents) {
-    if (incident.phase !== 'mitigated' || !incident.effectApplied) continue;
-    const mill = bearingMill(incident);
-    if (mill && !useBreakdownStore.getState().getBreakdownForMachine(mill))
-      useOperationsCampaignStore.getState().resolveIncident(incident.id, 'controller');
-  }
 }
 
 function incidentFacts(
@@ -278,8 +217,7 @@ function incidentFacts(
     incident.kind === 'delayed_truck'
       ? delayFacts(inputs, delayMinutes)
       : { lateMinutes: 0, lateCost: 0 };
-  const recall =
-    incident.kind === 'supplier_contamination' ? heldBySupplierAlerts() : { kg: 0, cost: 0 };
+  const recallKg = incident.kind === 'supplier_contamination' ? heldBySupplierAlerts() : 0;
   return {
     incidentId: incident.id,
     incidentKind: incident.kind,
@@ -287,7 +225,7 @@ function incidentFacts(
     machineId: incident.affectedMachineId,
     qualityPenalty: definition.qualityPenalty,
     energyMultiplier: definition.energyMultiplier,
-    minutes: incidentMinutes(incident),
+    minutes: PLANT_INCIDENT_MINUTES,
     lineStamp: Math.round(stampWithoutIncidents(inputs) * 10) / 10,
     openMinimums: openMinimums(),
     energyCostPerHour: energyCostPerHour(),
@@ -297,8 +235,8 @@ function incidentFacts(
     servicePartPrice: PART_PRICE.filters,
     // A filter change is a part, not a unit service: the sifter keeps running.
     serviceMinutes: 0,
-    recallKg: Math.round(recall.kg),
-    recallCost: Math.round(recall.cost * 100) / 100,
+    recallKg: Math.round(recallKg),
+    recallCost: Math.round(recallKg * WASTE_COST_PER_KG * 100) / 100,
   };
 }
 
@@ -373,33 +311,18 @@ export function runIncidentResponse(
 const filterInStores = () => useBreakdownStore.getState().partsInventory.filters > 0;
 
 /**
- * Whether an answer's action has still to run: once its incident is met, and
- * for the retests after it is over too, because the lab's hold outlasts the
- * incident that raised it.
- */
-function actionDue(incident: OperationalIncident): boolean {
-  if (incident.responseActed) return false;
-  const action = incidentResponse(incident.kind, incident.response)?.action;
-  if (action === undefined) return false;
-  return incident.phase === 'mitigated' || (action === 'retest' && incident.phase === 'resolved');
-}
-
-/**
  * An answered incident's action, once, when it is met: a relief lorry, a
- * filter from stores, the lab's retests, a recall. True when it ran (or there
- * was nothing to do).
+ * filter from stores, a recall. True when it ran (or there was nothing to do).
  */
 function actOn(incidentId: string, hooks: TickHooks | null): boolean {
   const campaign = useOperationsCampaignStore.getState();
   const incident = campaign.incidents.find((candidate) => candidate.id === incidentId);
   const response = incident ? incidentResponse(incident.kind, incident.response) : null;
-  if (!incident || !response || !actionDue(incident)) return false;
-  // Nothing to test yet: the answer stands, and the next tick asks again.
-  if (response.action === 'retest' && !retestSupplierHolds()) return true;
+  if (!incident || !response || incident.responseActed || incident.phase !== 'mitigated')
+    return false;
   campaign.markIncidentResponseActed(incidentId);
   switch (response.action) {
     case 'none':
-    case 'retest':
       return true;
     case 'relief': {
       const minutes =
@@ -419,19 +342,14 @@ function actOn(incidentId: string, hooks: TickHooks | null): boolean {
       return useBreakdownStore.getState().consumePart('filters');
     case 'recall': {
       const qc = useQCLabStore.getState();
-      const alerts = openSupplierAlerts();
+      const alerts = qc.qcLab.contaminationAlerts.filter(
+        (alert) => alert.type === 'supplier_notification' && alert.resolution === null
+      );
       let recalled = false;
       for (const alert of alerts)
         recalled =
-          // The flour it holds, which is what the card prices. Without a scope the
-          // recall takes every lot the notice names, which is every silo.
-          qc.resolveContaminationAlert(
-            alert.id,
-            'recalled',
-            'Operations campaign controller',
-            '',
-            alert.batchIds
-          ) || recalled;
+          qc.resolveContaminationAlert(alert.id, 'recalled', 'Operations campaign controller') ||
+          recalled;
       return recalled || alerts.length === 0;
     }
   }
@@ -445,7 +363,9 @@ function actOn(incidentId: string, hooks: TickHooks | null): boolean {
 export function actOnMetIncidents(hooks: TickHooks | null): void {
   for (const incident of useOperationsCampaignStore.getState().incidents)
     if (
-      actionDue(incident) &&
+      incident.phase === 'mitigated' &&
+      incident.response !== undefined &&
+      !incident.responseActed &&
       incidentResponse(incident.kind, incident.response)?.action !== 'none'
     )
       actOn(incident.id, hooks);

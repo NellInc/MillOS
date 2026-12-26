@@ -1,11 +1,5 @@
 import * as THREE from 'three';
-import {
-  AMBIENT_DAY,
-  SUN_KEY_NOON,
-  getOvercastDeck,
-  lowSunShare,
-} from '../../simulation/atmosphere';
-import { artOn, artTerm } from '../../runtime/artSwitches';
+import { AMBIENT_DAY, SUN_KEY_NOON } from '../../simulation/atmosphere';
 import { visualTerm } from '../../runtime/visualTerms';
 
 /**
@@ -63,12 +57,6 @@ export function keyGoldenBoost(goldenHour: number, overcastWeight: number): numb
 }
 
 /**
- * ART endView: how much of the amber the evening key keeps. All of it painted brick,
- * stone, lorry and dial one salmon; a camera that sees an evening gives part of it back.
- */
-const AMBER_KEPT = artOn('endView') ? 0.6 : 1;
-
-/**
  * How far toward amber the key has gone: `goldenHour` cubed (D-124). A 7
  * degree sun in clear air is about 3800 K, linear (1, 0.6, 0.3); the deep
  * amber belongs to the last couple of degrees. Cubed, 17.25 (goldenHour 0.83)
@@ -81,7 +69,7 @@ export function keyAmberShare(goldenHour: number, strength = LOW_SUN_KEY_TERM.va
   // Fifth form of the low-sun arm: squared (0.69 at 17.25, linear key (1, 0.5,
   // 0.24)) where cubed (0.57) left the sunlit apron at red - blue 22, which
   // read as afternoon. The arm off keeps the contract's cube.
-  return g * g * (g + (1 - g) * s) * AMBER_KEPT;
+  return g * g * (g + (1 - g) * s);
 }
 
 /**
@@ -116,57 +104,29 @@ export const LOW_SUN_KEY_GAIN = 1.69;
  */
 export const LOW_SUN_KEY_GAIN_APPLIED = { value: 1 };
 
-/** ART endView: how much of the raise is kept. All of it bleached cream walls, paper and paint. */
-export const GAIN_KEPT = artOn('endView') ? 0.6 : 1;
-
 const clampShare = (share: number) => Math.min(1, Math.max(0, Number.isFinite(share) ? share : 0));
 
 export function lowSunKeyGain(goldenHour: number, strength = LOW_SUN_KEY_TERM.value): number {
   const g = Math.min(1, Math.max(0, Number.isFinite(goldenHour) ? goldenHour : 0));
   const s = Math.min(1, Math.max(0, Number.isFinite(strength) ? strength : 0));
-  return 1 + LOW_SUN_KEY_GAIN * GAIN_KEPT * g * s;
-}
-
-const SUNSET_AMBER = artTerm('A19');
-
-/**
- * How far into the amber hour the key's COLOUR stands (A19): by the sun's
- * height alone. `goldenHour` is that times how much of the sun is still there,
- * so read as a colour it drained the light back to day cream within minutes of
- * sunset, while the light itself was still strong: the silos went from gold to
- * noon silver under an orange sky. How strong the light is stays with
- * `goldenHour`; `lowSunShare` equals it to the last bit while the sun is up.
- * Under a closed deck (rain, storm) no low sun is left to hold on to, so there
- * the old fading stands: copper silos under a grey sky looked wrong.
- */
-export function keyAmberHour(
-  goldenHour: number,
-  solarElevation: number,
-  cloudCoverage = 0
-): number {
-  const low = Number.isFinite(solarElevation) ? lowSunShare(solarElevation) : goldenHour;
-  // ART A19: the old share goes when A19 is on for good
-  return (
-    goldenHour + (low - goldenHour) * SUNSET_AMBER.value * (1 - getOvercastDeck(cloudCoverage))
-  );
+  return 1 + LOW_SUN_KEY_GAIN * g * s;
 }
 
 /**
- * The key's colour: day to golden by `keyAmberShare(amberHour)`, then toward
+ * The key's colour: day to golden by `keyAmberShare(goldenHour)`, then toward
  * moonlight by the moon's share of the total key, times `lowSunKeyGain`.
  * Writes `target` and returns it.
  */
 export function keyLightColour(
   target: THREE.Color,
   goldenHour: number,
-  moonShare: number,
-  amberHour = goldenHour
+  moonShare: number
 ): THREE.Color {
   const gain = 1 + (lowSunKeyGain(goldenHour) - 1) * (1 - clampShare(moonShare));
   LOW_SUN_KEY_GAIN_APPLIED.value = gain;
   return target
     .copy(KEY_LIGHT_DAY)
-    .lerp(KEY_LIGHT_GOLDEN, keyAmberShare(amberHour))
+    .lerp(KEY_LIGHT_GOLDEN, keyAmberShare(goldenHour))
     .lerp(KEY_LIGHT_MOON, moonShare)
     .multiplyScalar(gain);
 }

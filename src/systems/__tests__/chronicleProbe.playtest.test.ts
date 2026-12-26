@@ -30,12 +30,11 @@
  *   contractor when one is offered and nothing is installing, reads every note,
  *   and acknowledges and mitigates every plant incident (PlayableShift's next
  *   action). It also answers every floor card the game asks (a kind whose
- *   delegation reads "ask": by default the early programme, the grain intake,
- *   a buyer's contract and the next programme's size) as it appears, with the
- *   pick the card shows, so it takes an early programme when the card shows
- *   "take". It runs no test the game does not ask for. Before 13 November it
- *   left those cards to their windows (MILLOS_CHRONICLE_PROBE_CARDS=leave plays
- *   it so).
+ *   delegation reads "ask": the early programme and the grain intake by
+ *   default) as it appears, with the pick the card shows, so it takes an early
+ *   programme when the card shows "take". It runs no test the game does not ask
+ *   for. Before 13 November it left those cards to their windows
+ *   (MILLOS_CHRONICLE_PROBE_CARDS=leave plays it so).
  * - skilled: attentive, and prepares: asks to be asked about early programmes
  *   and takes every one ("take") through every tonnage trial's window (outside
  *   them it answers the card's pick), runs Test batch on Overview
@@ -72,10 +71,17 @@ import { useChronicleStore } from '../../stores/chronicleStore';
 import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import { usePartnerProposalStore } from '../../stores/partnerProposalStore';
-import { BENCH_CONTROL_SOURCE, requestBenchTest, useQCLabStore } from '../../stores/qcLabStore';
+import {
+  BENCH_CONTROL_SOURCE,
+  OPERATOR_CONTROL_SOURCE,
+  readAgainstOrder,
+  useQCLabStore,
+} from '../../stores/qcLabStore';
 import { answerPartnerProposal } from '../partnerProposalRuntime';
+import { firstOrderOwed } from '../../simulation/shipmentPlan';
 import type { TemperFacts } from '../../simulation/temperProposal';
 import { DEFAULT_CHARTER } from '../../chronicle/charter';
+import { qcReadingsForLots } from '../../chronicle/cropYears';
 import {
   canAfford,
   choiceAvailable,
@@ -101,8 +107,7 @@ import { RANKS } from '../../chronicle/scoring';
 import { standingOf } from '../../chronicle/certifier';
 import type { ChronicleEventChoice, ChronicleLength, FrontId } from '../../chronicle/types';
 
-// A shard of eight runs took 99 minutes on a shared machine (24 December 2026).
-vi.setConfig({ testTimeout: 10_800_000 });
+vi.setConfig({ testTimeout: 3_600_000 });
 
 const OUT = process.env.MILLOS_CHRONICLE_PROBE_OUT;
 const GATES = process.env.MILLOS_CHRONICLE_PROBE_GATES;
@@ -332,12 +337,52 @@ interface ProposalLog {
   temper?: { moisture: number; base: number; standard: number; dried: number; minimums: number[] };
 }
 
-/** OverviewPanel's Test batch on the newest batch it is offered on; the bench runs it. */
+/** OverviewPanel's Test batch (runConformingTest, 'initial') on the newest batch it is offered on. */
 function pressTestBatch(): boolean {
-  const batch = [...useMaterialFlowStore.getState().productionBatches]
+  const flow = useMaterialFlowStore.getState();
+  const batch = [...flow.productionBatches]
     .reverse()
     .find((b) => b.disposition === 'released' && !b.awaitingTest && b.availableKg > 0);
-  return !!batch && requestBenchTest(batch.id, 'initial');
+  if (!batch) return false;
+  const orders = useOperationsCampaignStore.getState().orders;
+  const order = firstOrderOwed(orders, batch.materialType) ?? null;
+  const { grade, passed } = readAgainstOrder(
+    batch.qualityScore,
+    order?.recipe.minimumQuality ?? null
+  );
+  const readings = qcReadingsForLots(
+    batch.sourceContributions.map((source) => ({
+      crop: flow.sourceLots.get(source.lotId)?.crop,
+      amountKg: source.amount,
+    }))
+  );
+  const sourceLotIds = [...new Set(batch.sourceContributions.map((source) => source.lotId))];
+  const lab = useQCLabStore.getState();
+  lab.startQCTest(batch.packerId, {
+    batchId: batch.id,
+    sourceLotIds,
+    testType: 'initial',
+    controlSource: OPERATOR_CONTROL_SOURCE,
+  });
+  lab.completeQCTest({
+    machineId: batch.packerId,
+    batchId: batch.id,
+    sourceLotIds,
+    testType: 'initial',
+    controlSource: OPERATOR_CONTROL_SOURCE,
+    grade,
+    moistureContent: readings.moistureContent,
+    proteinLevel: readings.proteinLevel,
+    ashContent: readings.ashContent,
+    particleSize: readings.particleSize,
+    ...(readings.fallingNumber !== null ? { fallingNumber: readings.fallingNumber } : {}),
+    ...(order ? { orderId: order.id, minimumQuality: order.recipe.minimumQuality } : {}),
+    ...(typeof batch.qualityScore === 'number' && Number.isFinite(batch.qualityScore)
+      ? { qualityScore: batch.qualityScore }
+      : {}),
+    passed,
+  });
+  return true;
 }
 
 const BAD_CROPS = new Set(['wet', 'sprouted']);

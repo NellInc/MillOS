@@ -37,11 +37,8 @@ import {
   decodePhysicalSession,
   encodePhysicalSession,
   MAX_SAVE_BYTES,
-  MAX_SAVE_VALUES,
-  PHYSICAL_SESSION_KEY,
   SAVED_LOGBOOK_TAIL,
 } from '../physicalSession';
-import { PREVIOUS_SAVE_ROOM_BYTES, writeGameCopy } from '../gameCopy';
 import { useSafetyStore } from '../../stores/safetyStore';
 import { useAchievementsStore } from '../../stores/achievementsStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -129,15 +126,15 @@ const size = (value: unknown) =>
     return v;
   }).length;
 
-/** Values validateTree visits: it counts the record as read, its compact lot lists whole. */
+/** Values decode's validateTree would visit, counted on the encoded record. */
 function nodeCount(raw: string): number {
   let count = 0;
   const walk = (value: unknown) => {
     count += 1;
-    if (!value || typeof value !== 'object' || value instanceof Date) return;
-    for (const inner of value instanceof Map ? value.values() : Object.values(value)) walk(inner);
+    if (value && typeof value === 'object')
+      for (const inner of Object.values(value as Record<string, unknown>)) walk(inner);
   };
-  walk(decodePhysicalSession(raw));
+  walk(JSON.parse(raw));
   return count;
 }
 
@@ -225,8 +222,8 @@ function play({ gameDays, layers, onSample }: PlayOptions) {
     if (layers && firstDelivered && !seasonStarted)
       seasonStarted = useWorkplaceStore.getState().startMission('cooperative', 17).changed;
     // The next programme as soon as the book is closed, as canAcceptNextProgramme
-    // reads it (a forfeited, cancelled order closes too). The season no longer
-    // holds it (workplaceHolds), so the partner may already have; a second call does nothing.
+    // reads it (a forfeited, cancelled order closes too). Left to the partner,
+    // the open season's linked review keeps it from accepting.
     if (
       useOperationsCampaignStore
         .getState()
@@ -331,20 +328,11 @@ describe('the worst realistic save, at about shift 20', () => {
   let outcome: ReturnType<typeof play>;
   let raw = '';
   let bytes = 0;
-  let companions = 0;
-  let copyBytes = 0;
   beforeAll(() => {
     installHarness();
     outcome = play({ gameDays: 7, layers: true });
     raw = encodePhysicalSession(capturePhysicalSession());
     bytes = raw.length * 2;
-    // The whole game's text, as the previous good save keeps it.
-    copyBytes = writeGameCopy(raw).length * 2;
-    companions = Object.entries(
-      (JSON.parse(writeGameCopy(raw)) as { records: Record<string, unknown> }).records
-    )
-      .filter(([key]) => key !== PHYSICAL_SESSION_KEY)
-      .reduce((sum, [key, record]) => sum + (key.length + JSON.stringify(record).length) * 2, 0);
     const campaign = useOperationsCampaignStore.getState();
     const windowed = capturePhysicalSession();
     const unwindowed =
@@ -356,8 +344,7 @@ describe('the worst realistic save, at about shift 20', () => {
         `(${((bytes / BUDGET_BYTES) * 100).toFixed(1)}% of ${BUDGET_BYTES}); ` +
         `without the logbook and report windows ${unwindowed} ` +
         `(${((unwindowed / BUDGET_BYTES) * 100).toFixed(1)}%); lots ${useMaterialFlowStore.getState().sourceLots.size}, ` +
-        `shipped ${Math.round(useMaterialFlowStore.getState().shippedKg)} kg, received ${Math.round(useMaterialFlowStore.getState().receivedKg)} kg; ` +
-        `the game's other records ${companions}, a whole copy ${copyBytes}, with ${campaign.reports.length} reports\n`
+        `shipped ${Math.round(useMaterialFlowStore.getState().shippedKg)} kg, received ${Math.round(useMaterialFlowStore.getState().receivedKg)} kg\n`
     );
   }, 900_000);
   afterAll(removeHarness);
@@ -378,7 +365,7 @@ describe('the worst realistic save, at about shift 20', () => {
 
   it('stays 15% inside the write gate and the load node budget, and a fresh page restores it', () => {
     expect(bytes).toBeLessThan(MAX_SAVE_BYTES * 0.85);
-    expect(nodeCount(raw)).toBeLessThan(MAX_SAVE_VALUES * 0.85);
+    expect(nodeCount(raw)).toBeLessThan(200_000 * 0.85);
     for (const store of [
       useProductionStore,
       useMaterialFlowStore,
@@ -410,13 +397,6 @@ describe('the worst realistic save, at about shift 20', () => {
   it('meets the 15% headroom under the 750,000-byte budget', () => {
     expect(bytes).toBeLessThan(BUDGET_BYTES * (1 - HEADROOM));
   });
-
-  // The previous good save is a second copy of the game, and a game set aside a
-  // third. Working if all of them fit the room keepPreviousSave allows with this
-  // record.
-  it('has room for the previous good save and a game set aside', () => {
-    expect(bytes + companions + copyBytes + copyBytes).toBeLessThan(PREVIOUS_SAVE_ROOM_BYTES);
-  });
 });
 
 /**
@@ -434,8 +414,6 @@ const FLAT_TOLERANCE = 0.1;
 describe('a whole chronicle of the worst case', () => {
   const largest = new Map<number, number>();
   let refusedAtShift: number | null = null;
-  let largestRecord = '';
-  let largestValues = 0;
   beforeAll(() => {
     installHarness();
     try {
@@ -445,24 +423,21 @@ describe('a whole chronicle of the worst case', () => {
         onSample: (day) => {
           const shift = Math.ceil(day * 3 - 1e-9);
           try {
-            const record = encodePhysicalSession(capturePhysicalSession());
-            if (record.length > largestRecord.length) largestRecord = record;
-            largest.set(shift, Math.max(largest.get(shift) ?? 0, record.length * 2));
+            const bytes = encodePhysicalSession(capturePhysicalSession()).length * 2;
+            largest.set(shift, Math.max(largest.get(shift) ?? 0, bytes));
           } catch {
             refusedAtShift ??= shift;
             return false;
           }
         },
       });
-      // Written is not enough: the largest of them has to read back too.
-      largestValues = nodeCount(largestRecord);
     } finally {
       removeHarness();
     }
     process.stderr.write(
       `\n[whole chronicle] largest record by ten shifts: ${[30, 40, 50, 60]
         .map((from) => `${from}-${from + 9}: ${windowMax(from)}`)
-        .join(', ')}; the largest holds ${largestValues} values\n`
+        .join(', ')}\n`
     );
   }, 3_600_000);
   const windowMax = (from: number) =>
@@ -472,8 +447,6 @@ describe('a whole chronicle of the worst case', () => {
     expect(refusedAtShift).toBeNull();
     expect(Math.max(...largest.keys())).toBeGreaterThanOrEqual(63);
     expect(Math.max(...largest.values())).toBeLessThan(BUDGET_BYTES * 1.5);
-    expect(largestValues).toBeGreaterThan(0);
-    expect(largestValues).toBeLessThan(MAX_SAVE_VALUES * 0.85);
   });
 
   it(`stays flat from shift 30 to 63, within ${FLAT_TOLERANCE * 100}%`, () => {

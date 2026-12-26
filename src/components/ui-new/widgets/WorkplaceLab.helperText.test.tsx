@@ -278,7 +278,7 @@ describe('D14: a held Continue says why, at the control', () => {
     act(() => setLocale('pt-BR'));
     expect(
       screen.getByRole('button', { name: 'Continuar para o próximo turno da campanha' })
-    ).toHaveAccessibleDescription('Aguarda a concessão da recuperação devida.');
+    ).toHaveAccessibleDescription('Aguarda a entrega da recuperação devida.');
   });
 
   it('names an open objection', () => {

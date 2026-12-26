@@ -1,7 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { shownHour } from '../../runtime/openingHour';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import {
@@ -11,10 +10,8 @@ import {
   sampleCelestial,
   SUN_KEY_NOON,
 } from '../../simulation/atmosphere';
-import { artOn } from '../../runtime/artSwitches';
 import { visualTerm } from '../../runtime/visualTerms';
 import { TONE_EXPOSURE } from '../../constants/colorGrade';
-import { HALL_AFTER_DARK } from '../../shaders/hallAfterDark';
 import { HALL_FILL_UNDO } from '../../shaders/interiorLighting';
 import { LOW_SUN_KEY_GAIN_APPLIED } from './keyLight';
 
@@ -292,12 +289,6 @@ export const DUSK_FILL_PLATEAU = 0.78;
  * `litGoldenExposure` is its paired control.
  */
 export const GOLDEN_EXPOSURE_LIFT = 1.23;
-/**
- * Low draws straight to the screen, without the lens that darkens the corners on the tiers
- * above, and its pictures stood about 5 levels brighter throughout. ART B13: the test goes when
- * B13 is on for good.
- */
-const LOW_EXPOSURE = artOn('B13') ? 0.92 : 1;
 export const GOLDEN_EXPOSURE_TERM = visualTerm('litGoldenExposure');
 const SIN_DEG = (degrees: number) => Math.sin((degrees * Math.PI) / 180);
 
@@ -1078,9 +1069,7 @@ function applyEnvironmentMap(material: THREE.Material): void {
     return;
   }
 
-  // An aisle probe owns its local PMREM until it restores the sky. A later
-  // adoption sweep must not swap the sky back under the local shader.
-  if (material.defines?.MILLOS_HALL_PROBE || !shouldAdoptEnvironmentMap(material)) return;
+  if (!shouldAdoptEnvironmentMap(material)) return;
   if (candidate.envMap === _envMapTexture) return;
   candidate.envMap = _envMapTexture;
   _envMapTouched += 1;
@@ -1280,8 +1269,7 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
     // `SunShadowRig` then rewrites the position entirely. The atmosphere model
     // is pure and cheap, so ask it directly - the same thing `FactoryExterior`
     // and `OptimizedExterior` already do.
-    const { gameDay, gameTime: plantHour, weather } = useGameSimulationStore.getState();
-    const gameTime = shownHour(plantHour);
+    const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
     const lastKey = lastAtmoKeyRef.current;
     const atmosphere = atmosphereRef.current;
     if (
@@ -1301,9 +1289,6 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
     // included. A scalar write, no recompile.
     gl.toneMappingExposure =
       TONE_EXPOSURE *
-      (LOW_EXPOSURE !== 1 && useGraphicsStore.getState().graphics.quality === 'low'
-        ? LOW_EXPOSURE
-        : 1) *
       (1 +
         (goldenExposureLift(celestial.sunDirection[1]) - 1) *
           clamp01(GOLDEN_EXPOSURE_TERM.value) *
@@ -1419,8 +1404,6 @@ export function SceneEnvironmentIBL(): React.JSX.Element {
       undo.ground.z = _hueTaken.ground.b * giveBack;
       const keyGain = LOW_SUN_KEY_GAIN_APPLIED.value;
       undo.key.x = keyGain > 0 ? (1 / keyGain - 1) * giveBack : 0;
-      // endNight: against a hall full of lamps the moon draws no window on the wall (0 by day).
-      undo.key.x = (1 + undo.key.x) * (1 - HALL_AFTER_DARK.value) - 1;
       hemisphere.intensity = 1;
       hemisphere.color.copy(_legacySky);
       hemisphere.groundColor.copy(_legacyGround);

@@ -51,7 +51,7 @@ export const productionStoreMessages = defineMessages({
     rejectedByControlLayer: 'Rejeitada pela camada de controle',
     maintenanceMachineNotFound: 'Máquina não encontrada',
     maintenanceRepairLockout:
-      'Bloqueio de reparo: conclua e verifique a ordem de serviço; depois, solicite o reinício.',
+      'Bloqueio de reparo: conclua e verifique a ordem de serviço; depois, solicite a nova partida.',
     maintenanceBelowMinimumWear:
       'O desgaste está em {wear}%, abaixo do mínimo de {minimum}% para manutenção: a máquina ainda opera com eficiência total.',
     maintenanceCompleteTitle: 'Manutenção concluída',

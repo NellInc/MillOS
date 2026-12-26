@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { artOn } from '../../runtime/artSwitches';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 
 // Each deferred scene chunk is replaced by a stub whose module factory counts
@@ -39,13 +38,6 @@ vi.mock(
   '../OperationalWorldSignals',
   () => (count('OperationalWorldSignals'), { OperationalWorldSignals: stub })
 );
-vi.mock('../trouble/TroubleSignals', () => (count('TroubleSignals'), { TroubleSignals: stub }));
-vi.mock('../trouble/DuctFire', () => (count('DuctFire'), { DuctFire: stub }));
-vi.mock('../shade/MoverShade', () => (count('MoverShade'), { MoverShade: stub }));
-vi.mock('../birds/YardPigeons', () => (count('YardPigeons'), { YardPigeons: stub }));
-vi.mock('../flock/SheepField', () => (count('SheepField'), { SheepField: stub }));
-vi.mock('../riverLife/RiverLife', () => (count('RiverLife'), { RiverLife: stub }));
-vi.mock('../smallWings/SmallWings', () => (count('SmallWings'), { SmallWings: stub }));
 
 // Every lazy chunk the first scene render reaches on the default (medium) tier.
 // Cascade ('K') and the Ultra holograms are fetched on demand later.
@@ -61,13 +53,7 @@ const FIRST_RENDER_CHUNKS = [
   'FairytaleCastle',
   'FarmArea',
   'VillageArea',
-  'TroubleSignals',
-  'MoverShade',
-  ...(artOn('B7') ? ['DuctFire'] : []),
-  ...(artOn('G2') ? ['YardPigeons'] : []),
-  ...(artOn('G4') ? ['SheepField'] : []),
-  ...(artOn('G6') ? ['RiverLife'] : []),
-  ...(artOn('G9') ? ['SmallWings'] : []),
+  'OperationalWorldSignals',
   'StrategicOverlay3D',
   'blueprint',
   'PostProcessing',
@@ -89,8 +75,6 @@ describe('MillScene deferred chunk preload', () => {
     for (const name of FIRST_RENDER_CHUNKS) {
       expect(loads.get(name), `${name} was not preloaded exactly once`).toBe(1);
     }
-    // Trouble at a machine is shown by `TroubleSignals` now (ART B5).
-    expect(loads.get('OperationalWorldSignals')).toBeUndefined();
     expect(loads.get('CascadeVisualization')).toBeUndefined();
     expect(loads.get('HolographicDisplays')).toBeUndefined();
   });

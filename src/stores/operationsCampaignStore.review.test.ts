@@ -145,7 +145,7 @@ describe('shift grades follow customer commitments (row 24)', () => {
     );
     expect(shiftGradeReasons(basis, 'en')).toEqual([
       'No customer commitments this shift.',
-      'Still open at close, not yet acknowledged: Roller mill bearing overheat. R.M. 101 tripped on an overheated bearing.',
+      'Still open at close, not yet acknowledged: Roller mill bearing overheat. R.M. 101 bearing temperature is rising toward the trip point.',
     ]);
     expect(describeShiftTryNext(basis, null, 'en')).toBe(
       'Try next: acknowledge and mitigate Roller mill bearing overheat in Overview as soon as it is raised, then resolve it before the shift closes.'
@@ -155,10 +155,10 @@ describe('shift grades follow customer commitments (row 24)', () => {
     );
     // Saved in English, read in pt-BR: the incident is named in the reader's language.
     expect(shiftGradeReasons(basis, 'pt-BR')[1]).toMatch(
-      /^Ainda aberta no fechamento, sem reconhecimento: Superaquecimento de mancal no moinho de rolos\. O R\.M\. 101 desarmou/
+      /^Ainda aberta no fechamento, sem reconhecimento: Superaquecimento de rolamento no moinho de rolos\. A temperatura do rolamento do R\.M\. 101/
     );
     expect(describeShiftTryNext(basis, null, 'pt-BR')).toMatch(
-      /^Tente a seguir: reconheça e mitigue Superaquecimento de mancal no moinho de rolos/
+      /^Tente a seguir: reconheça e mitigue Superaquecimento de rolamento no moinho de rolos/
     );
     // A report saved before the location was kept still names what is open.
     const { openIncidents: _kept, ...older } = basis;
@@ -304,7 +304,7 @@ describe('the review says why and what to try next (row 23)', () => {
       'Grade C needs at most 2 open risks when the shift closes; you carried 3: Wheat low; Order due; Packer jam.'
     );
     expect(describeShiftGap(basis, 'D', 'pt-BR')).toBe(
-      'Nota C permite no máximo 2 riscos abertos quando o turno fecha; você levou 3: Wheat low; Order due; Packer jam.'
+      'Nota C exige no máximo 2 riscos abertos quando o turno fecha; você levou 3: Wheat low; Order due; Packer jam.'
     );
     expect(describeShiftGap({ ...basis, risks: ['Wheat low'] }, 'B', 'en')).toBe(
       'Grade A needs no open risks when the shift closes; you carried 1: Wheat low.'
@@ -439,14 +439,14 @@ describe('review explanations use the same combined issue allowance as grading',
       1,
       'C',
       'Grade B allows 1 issue across open risks and late deliveries; this shift had 1 open risk (Wheat low) and 1 late delivery.',
-      'Nota B permite 1 problema no total entre riscos abertos e entregas atrasadas; este turno teve 1 risco aberto (Wheat low) e 1 entrega atrasada.',
+      'Nota B permite 1 ocorrência no total entre riscos abertos e entregas atrasadas; este turno teve 1 risco aberto (Wheat low) e 1 entrega atrasada.',
     ],
     [
       ['Wheat low', 'Order due', 'Packer jam'],
       1,
       'D',
       'Grade C allows 2 issues across open risks and late deliveries; this shift had 3 open risks (Wheat low; Order due; Packer jam) and 1 late delivery.',
-      'Nota C permite 2 problemas no total entre riscos abertos e entregas atrasadas; este turno teve 3 riscos abertos (Wheat low; Order due; Packer jam) e 1 entrega atrasada.',
+      'Nota C permite 2 ocorrências no total entre riscos abertos e entregas atrasadas; este turno teve 3 riscos abertos (Wheat low; Order due; Packer jam) e 1 entrega atrasada.',
     ],
   ] as const)('accounts for both risk and delivery counts', (risks, late, grade, en, pt) => {
     const basis = feedbackBasis([...risks], late),

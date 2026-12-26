@@ -3,7 +3,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import {
   createAccessoryDetail,
   journeyFitting,
@@ -38,13 +38,6 @@ import {
 import { coachKeepsake } from './coachKeepsakes';
 import { WORKER_EYE_CENTRES } from './SharedWorkerGeometries';
 import { routeLeg } from '../../simulation/route42';
-import { artTerm } from '../../runtime/artSwitches';
-
-// The old rims are part of the clothes only without C6: there each head has a pair of its own.
-const sculpted = artTerm('C6').value;
-afterEach(() => {
-  artTerm('C6').value = sculpted;
-});
 import { sampleCommunityBus } from '../../simulation/communityLife';
 
 it('exchanges a look across the aisle and gives the open door priority', () => {
@@ -125,7 +118,6 @@ it('drops subpixel fittings independently of body and tool visibility and restor
 });
 
 it('keeps clothing on the seated riders and both sightlines clear on the borrowed rigs', async () => {
-  artTerm('C6').value = 0;
   for (const id of ['meadow-post', 'meadow-traveller']) {
     const a = getWorkerAppearance('Passenger', '', id);
     const { scene, animations } = await dressedRig(a.bodyType);
@@ -188,7 +180,6 @@ it('keeps clothing on the seated riders and both sightlines clear on the borrowe
 }, 120000);
 
 it('sews the waistcoats onto the moving shirts in one near draw without borrowing the shared buffers', async () => {
-  artTerm('C6').value = 0;
   for (const id of ['meadow-post', 'meadow-traveller', 'village-shopkeeper']) {
     const a = getWorkerAppearance(id === 'village-shopkeeper' ? 'Shopkeeper' : 'Passenger', '', id);
     const { scene, animations } = await dressedRig(a.bodyType);
@@ -605,57 +596,6 @@ it('answers a real visitor at their eye height, keeping hands on mobility aids, 
     expect(acknowledgeVisitor({ ...motion, ...extra }, person, 1, player)).toBe(false);
   }
 });
-
-it.each(['masculine', 'feminine'] as const)(
-  'clears both swinging soles and restores the %s walk after a cart grip',
-  async (body) => {
-    const { scene, animations } = await dressedRig(body);
-    const height = body === 'masculine' ? 0.96 : 1.04;
-    const root = new THREE.Group();
-    root.scale.set(1.02, height, 1.02);
-    root.add(scene);
-    const clip = animations.find((c) => c.name === 'worker-walk')!;
-    const pose = createSeatedWorkerPose(
-      scene,
-      height,
-      1.02,
-      animations.find((c) => c.name === 'worker-break')
-    );
-    const mixer = new THREE.AnimationMixer(scene);
-    mixer.clipAction(clip).play();
-    const stride =
-      clip.duration *
-      CLIP_GROUND_SPEED[body].walk *
-      scene.getObjectByName('CharacterArmature')!.scale.x;
-    const point = new THREE.Vector3();
-    const pelvis = scene.getObjectByName('Body')!;
-    for (const phase of [0.3, 0.8]) {
-      mixer.setTime(phase * clip.duration);
-      root.updateMatrixWorld(true);
-      const before = pelvis.matrixWorld.clone();
-      expect(pose.applyGroundContact(undefined, phase, stride, false, 1, body)).toBe(true);
-      pose.applyTask('push');
-      root.updateMatrixWorld(true);
-      let swing = Infinity,
-        stance = Infinity;
-      scene.traverse((o) => {
-        const mesh = o as THREE.SkinnedMesh;
-        if (!mesh.isSkinnedMesh || !mesh.parent?.name.includes('Worker_Feet')) return;
-        for (let j = 0; j < mesh.geometry.attributes.position.count; j++) {
-          mesh.getVertexPosition(j, point).applyMatrix4(mesh.matrixWorld);
-          if (point.x > 0 === phase > 0.5) swing = Math.min(swing, point.y);
-          else stance = Math.min(stance, point.y);
-        }
-      });
-      expect(swing).toBeGreaterThan(0.025);
-      expect(stance).toBeGreaterThanOrEqual(-0.0001);
-      expect(stance).toBeLessThan(0.005);
-      pose.restore();
-      root.updateMatrixWorld(true);
-      expect(pelvis.matrixWorld.elements).toEqual(before.elements);
-    }
-  }
-);
 
 it('locks both real soles throughout loaded midstance on both rigs, including the faster right run track', async () => {
   for (const body of ['masculine', 'feminine'] as const) {

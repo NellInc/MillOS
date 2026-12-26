@@ -117,8 +117,8 @@ describe.each(['en', 'pt-BR'] as const)('MachineInspector without helper text (%
     const line =
       locale === 'en'
         ? 'The facility is stopped. Clear the stop before restarting a unit.'
-        : 'O moinho está parado. Encerre a parada antes de reiniciar uma máquina.';
-    const restart = screen.getByRole('button', { name: /^(Restart Unit|Reiniciar máquina)$/ });
+        : 'O moinho está parado. Libere a parada antes de reiniciar uma máquina.';
+    const restart = screen.getByRole('button', { name: /^(Restart Unit|Reiniciar unidade)$/ });
     expect(restart).toBeDisabled();
     expect(screen.getByText(line)).toBeVisible();
     expect(restart).toHaveAccessibleDescription(line);

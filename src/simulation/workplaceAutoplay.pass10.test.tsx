@@ -54,8 +54,8 @@ describe('automatic season notices follow a language switch (pass ten)', () => {
     const held = notice('Automatic cooperative season held');
     setLocale('pt-BR');
     expect(alertText(held)).toEqual({
-      title: 'Temporada cooperativa automática suspensa',
-      message: 'O limite de segurança ou de modo de controle suspende a demonstração automática.',
+      title: 'Temporada cooperativa automática retida',
+      message: 'O limite de segurança ou de modo de controle retém a demonstração automática.',
     });
   });
 

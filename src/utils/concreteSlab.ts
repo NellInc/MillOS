@@ -32,7 +32,6 @@
  */
 
 import { visualTerm } from '../runtime/visualTerms';
-import { artOn } from '../runtime/artSwitches';
 
 /**
  * THE WORKED SURFACE: what a yard's use leaves on its slabs, `matHardstanding`.
@@ -82,55 +81,6 @@ export const HARDSTANDING_STRENGTH = visualTerm('matHardstanding');
 
 /** Joint crossings between gullies, both axes (`millosHardstandingWear`). */
 export const HARDSTANDING_GULLY_EVERY = 4;
-
-/**
- * The finish of a poured yard (endGround): the broom drawn across the wet slab, in lines a
- * centimetre apart and in wider drags; the pours that were floated smooth instead; and the
- * blots and rain stains of years, which run on over the joints. Tone and sheen only: broom
- * lines stand a few tenths of a millimetre, which no eye at walking height sees as height.
- * The lines go before they reach a pixel, each on the footprint across it.
- */
-const BROOMED_GLSL = /* glsl */ `
-  float broomed = 0.25 + 0.75 * smoothstep( 0.25, 0.6, hA );
-  float drawn = xz.y + xz.x * 0.05 * ( hB - 0.5 );
-  float drag = ( millosSlabNoise( vec2( xz.x * 0.45 + hD * 9.0, drawn * 17.0 ) ) - 0.5 )
-    * ( 1.0 - smoothstep( 0.012, 0.045, fw2.y ) );
-  float lines = ( millosSlabNoise( vec2( xz.x * 1.7 + hC * 9.0, drawn * 105.0 ) ) - 0.5 )
-    * ( 1.0 - smoothstep( 0.0025, 0.0085, fw2.y ) );
-  tint *= 1.0 + broomed * ( 0.11 * drag + 0.20 * lines );
-  rough += broomed * ( 0.08 * drag + 0.10 * lines );
-  // Rain and dust dry in blots a stride or two across, darker where feet and wheels bring dirt.
-  float blots = millosSlabNoise( xz * 0.21 + 3.7 ) * 0.6 + millosSlabNoise( xz * 1.45 + 8.1 ) * 0.4;
-  float dirty = smoothstep( 0.46, 0.74, blots );
-  tint *= mix( vec3( 1.035 ), vec3( 0.84, 0.835, 0.82 ), dirty );
-  rough += 0.05 * dirty;
-`;
-
-/**
- * How much smoother fresh oil makes the slab. At 0.55 the stain was a mirror for the noon sun: from
- * the receiving view one lay on the apron as a cream blob, brighter than the crossing's paint.
- * ART endYard: 0.55 goes when endYard is on for good.
- */
-const FRESH_OIL = artOn('endYard') ? '0.16' : '0.55';
-
-/**
- * How a spill lies on the slab. Smooth, dark and round it was the soft shadow of something that is
- * not there, before the hall's own door. Old oil has soaked in and been walked off again: it is
- * broken by the grain of the concrete, fades outwards, and keeps little of its gloss, which lay on
- * the car park as a white blot toward the noon sun (finPaving).
- * ART finPaving: 0.45 and 0.5 go when finPaving is on for good.
- */
-const OIL = artOn('finPaving')
-  ? {
-      solid: '0.3',
-      run: '0.7',
-      soaked: `
-    float oilGrain = 0.55 * millosSlabNoise( local * 6.1 + hC * 29.0 )
-      + 0.45 * mix( 0.5, millosSlabNoise( local * 19.0 + hC * 29.0 ), fine );
-    oil *= 0.3 + 0.7 * smoothstep( 0.3, 0.7, oilGrain );
-    oilFresh *= 0.3;`,
-    }
-  : { solid: '0.45', run: '0.5', soaked: '' };
 
 const HARDSTANDING_WEAR_GLSL = /* glsl */ `
 uniform float uMatHardstanding;
@@ -183,7 +133,7 @@ void millosHardstandingWearFw( vec2 xz, float pitch, vec2 fwXZ, out vec3 tint, o
   // Curing mottle, metre-scale, its own field per pour.
   float mottle = millosSlabNoise( xz * 0.62 + cell * 3.1 );
   tint *= 1.0 + ( mottle - 0.5 ) * 0.16;
-${artOn('endGround') ? BROOMED_GLSL : ''}
+
   // Where the yard is used: a ~25 m field, not the slab grid, so drips and
   // repairs gather in some bays and leave others clean.
   float use = millosSlabNoise( cell * 0.23 + vec2( 5.3, 1.7 ) );
@@ -194,11 +144,11 @@ ${artOn('endGround') ? BROOMED_GLSL : ''}
     vec2 oilAt = pitch * ( 0.08 + 0.84 * vec2( hD, hB ) );
     float oilR = 0.1 + 0.62 * hC * hC;
     vec2 oilD = ( local - oilAt ) * vec2( 1.0, 0.6 + 0.8 * hG );
-    float oilWarp = ( millosSlabNoise( local * 2.7 + hA * 17.0 ) - 0.5 ) * ${OIL.run} * oilR;
-    float oil = 1.0 - smoothstep( oilR * ${OIL.solid}, oilR + fw, length( oilD ) + oilWarp );
-    float oilFresh = step( 0.5, hA );${OIL.soaked}
+    float oilWarp = ( millosSlabNoise( local * 2.7 + hA * 17.0 ) - 0.5 ) * 0.5 * oilR;
+    float oil = 1.0 - smoothstep( oilR * 0.45, oilR + fw, length( oilD ) + oilWarp );
+    float oilFresh = step( 0.5, hA );
     tint *= mix( vec3( 1.0 ), vec3( 0.5, 0.47, 0.43 ), oil * ( 0.45 + 0.3 * hF + 0.25 * oilFresh ) );
-    rough -= oil * mix( 0.12, ${FRESH_OIL}, oilFresh );
+    rough -= oil * mix( 0.12, 0.55, oilFresh );
   }
 
   // The odd patch repair, cut out and refilled: bitumen, or a paler mortar.

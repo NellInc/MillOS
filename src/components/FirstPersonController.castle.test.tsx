@@ -14,10 +14,6 @@ import { WORLD_RADIUS } from '../constants/siteLayout';
 import { SITE_WALK_SPEED } from '../utils/walkingPace';
 /** Frames at 60 Hz that cover what `frames` covered at the old 12 m/s walk. */
 const OUTDOOR_FRAMES = (frames: number) => Math.ceil((frames * 12) / SITE_WALK_SPEED);
-/** Half a second on their feet: the last step runs out and the eye is at its height again (H2). */
-const comeToRest = () => {
-  for (let i = 0; i < 60; i++) harness.frame({}, 1 / 60);
-};
 const harness = vi.hoisted(() => ({
   camera: null as unknown as THREE.PerspectiveCamera,
   frame: (_: unknown, _dt: number) => {},
@@ -72,13 +68,12 @@ it('climbs, stops in the courtyard, then descends using only W and S', () => {
   key('keydown', 'KeyW');
   for (let i = 0; i < OUTDOOR_FRAMES(150); i++) harness.frame({}, 1 / 60);
   key('keyup', 'KeyW');
-  comeToRest();
+  harness.frame({}, 1 / 60);
   expect(castleLocalPosition(camera.position.x, camera.position.z)[1]).toBeLessThan(8);
   expect(camera.position.y).toBeCloseTo(castleWorldPosition(7.2, 3.2, 0)[1] + 1.7, 4);
   key('keydown', 'KeyS');
   for (let i = 0; i < OUTDOOR_FRAMES(170); i++) harness.frame({}, 1 / 60);
   key('keyup', 'KeyS');
-  comeToRest();
   expect(castleLocalPosition(camera.position.x, camera.position.z)[1]).toBeGreaterThan(25);
   expect(camera.position.y).toBeCloseTo(
     sampleWalkingGroundHeight(camera.position.x, camera.position.z, 64) + 1.7,
@@ -95,7 +90,6 @@ it('steps onto the actual river deck from ground level with the default walking 
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
   for (let i = 0; i < OUTDOOR_FRAMES(150); i++) harness.frame({}, 1 / 60);
   window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
-  comeToRest();
   expect(camera.position.z).toBeLessThan(-125);
   expect(camera.position.y).toBeCloseTo(4.1, 5);
 });

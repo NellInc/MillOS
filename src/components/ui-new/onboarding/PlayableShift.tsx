@@ -1,30 +1,4 @@
-import { CapacityTicker, ContractOffer, MillBook, Receipt } from './MillBook';
-import {
-  FirstContracts,
-  FirstTruckGuess,
-  FirstTruckVerdict,
-  skipFirstInspection,
-  useFirstDelivery,
-  watchFirstDelivery,
-} from './FirstOrderChoices';
-import { firstDeliveryLine, firstDeliveryStage } from './firstDeliveryStages';
-import { firstOrderMessages } from './FirstOrderChoices.messages';
-import { FirstShiftsList } from './FirstShifts';
-import { WalkShiftAction } from '../../game/WalkShiftAction';
-import { PalletJob } from '../../game/PalletJob';
-import { ReceiptPractice } from '../../knowledge/ReceiptPractice';
-import { useMobileDetection } from '../../../hooks/useMobileDetection';
-import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
-import { PartnerMatter } from '../../PartnerAgreements';
-import {
-  choiceAtClose,
-  closesAtMinute,
-  decidedAtClose,
-} from '../../../simulation/partnerProposals';
-import { optionName, proposalSubject } from '../../../simulation/partnerProposalText';
-import { openProposalCard } from '../../proposalCardFocus';
-import { plantClock } from '../../ProposalMissingFact';
-import { useWatchQuestion } from '../hud/questionOnScreen';
+import { CapacityTicker, MillBook, Receipt } from './MillBook';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -32,9 +6,7 @@ import { Minimize2, X } from 'lucide-react';
 import { useUIStore } from '../../../stores/uiStore';
 import { useMobileControlStore } from '../../../stores/mobileControlStore';
 import { dispatchOpenWorkspace } from '../../../utils/millosNavigation';
-import { formatPlantStamp, quantizeElapsedMinute } from '../../../utils/timeFormatting';
-import { useSavedShiftStore } from '../../../stores/savedShiftStore';
-import { WayBackButton } from '../../WayBackButton';
+import { quantizeElapsedMinute } from '../../../utils/timeFormatting';
 import {
   NOTICE_HOLDERS,
   selectChosenPace,
@@ -50,16 +22,16 @@ import { FollowOnNotice, WorkplaceLeaveSeason } from '../widgets/WorkplaceCampai
 import {
   firstDeliveryFulfilled,
   useWorkplaceStore,
-  workplaceHoldsNow,
   workplaceReasonText,
 } from '../../../stores/workplaceStore';
-import { useWorkplaceHold } from '../../../hooks/useWorkplaceHold';
-import { improvementSummary } from '../../../simulation/workplaceImprovement';
+import {
+  improvementSummary,
+  improvementObligations,
+} from '../../../simulation/workplaceImprovement';
 import {
   campaignOutcomes,
   campaignTotals,
   formatKg,
-  seasonEnded,
   shiftResumable,
   campaignShiftPause,
 } from '../../../simulation/workplaceCampaign';
@@ -80,40 +52,27 @@ import { useBreakdownStore } from '../../../stores/breakdownStore';
 import { useChronicleStore } from '../../../stores/chronicleStore';
 import { noteCharterOfferOpened } from '../../../chronicle/funnel';
 import {
-  debriefLayers,
   deriveOperationsPlay,
   nextLayerWorkspace,
-  offeredLayers,
   type NextLayer,
   RECOVERY_CHALLENGE_TARGET_KG,
   RECOVERY_CHALLENGE_WINDOW_MINUTES,
 } from '../../../simulation/operationsPlay';
 import { operationsPlayMessages } from '../../../simulation/operationsPlay.messages';
-import { firstShifts } from '../../../simulation/firstShifts';
 import { openRush } from '../../../simulation/programmes';
 import { LearningNote } from '../../knowledge/LearningNote';
-import { ConstraintView, GrainRoute, showGrainStop, YieldTrial } from './GrainRoute';
-import {
-  deriveDeliveryDeadline,
-  deriveDeliveryJourney,
-  loadsStillNeeded,
-  shownShippedKg,
-} from './deliveryJourney';
+import { GrainRoute, showGrainStop, YieldTrial } from './GrainRoute';
+import { deriveDeliveryDeadline, deriveDeliveryJourney, shownShippedKg } from './deliveryJourney';
 import { MachineType, type MachineData } from '../../../types';
 import type { CustomerOrder, ShiftCampaignReport } from '../../../stores/operationsCampaignStore';
-import { formatFixed, formatGrouped, useLocale, useT, upperFirst } from '../../../i18n';
-import { keepSigns } from '../../../utils/keepSigns';
+import { formatFixed, formatGrouped, useLocale, useT } from '../../../i18n';
 import {
-  describeAwaitedAnswers,
-  decisionAtStake,
   describeOrderOutcome,
   describeShiftGap,
-  describeShiftFindings,
   describeShiftOee,
   describeShiftProposals,
   describeShiftPurchases,
   describeShiftTryNext,
-  formatShiftDuration,
   nothingDueYet,
   shiftGradeReasons,
   shiftHeadline,
@@ -125,17 +84,12 @@ import { playableShiftMessages } from './PlayableShift.messages';
 import { openRepairWorkspace } from '../openRepairWorkspace';
 import { useProductionStore } from '../../../stores/productionStore';
 import { useMaterialFlowStore } from '../../../stores/materialFlowStore';
-import { describeDrill, drillsOfShift } from '../../../systems/drillHistory';
 import { productPathQuality } from '../../../systems/UnifiedGameTick';
-import { chronicleShifts } from '../../../chronicle/schedule';
 import { qualityMargins } from '../../../chronicle/margins';
 import { grainPenalties } from '../../../chronicle/grainStamp';
 import { meetsMinimum } from '../../../simulation/shipmentPlan';
 import { focusDockItem } from '../dock/focusDockItem';
-import { isBenchmarkRuntime } from '../../../runtime/runtimeMode';
 import { customerDisplayName } from '../../../stores/customerNames';
-import { shiftPictureWords } from '../../../utils/pictureWords';
-import { ResultPictureButton } from '../ResultPictureButton';
 
 const BUTTON =
   'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-cyan-300/30 bg-cyan-400/[0.08] px-3 py-2 text-xs font-semibold text-cyan-100 transition-colors motion-reduce:transition-none hover:border-cyan-300/45 hover:bg-cyan-400/18 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300';
@@ -156,39 +110,15 @@ const JOURNEY_FRAME =
  * Working if an inspection or a panel visit on a phone brings the card back
  * compact, and a new or replayed guided delivery, or closing it, opens expanded.
  */
-const useJourneyCompactStore = create<{
-  orderId: string | null;
-  compact: boolean;
-  /** Opened for a player coming back to a saved mill: the card says where they left off. */
-  returning: boolean;
-}>(() => ({ orderId: null, compact: false, returning: false }));
+const useJourneyCompactStore = create<{ orderId: string | null; compact: boolean }>(() => ({
+  orderId: null,
+  compact: false,
+}));
 const resetJourneyCompact = () =>
-  useJourneyCompactStore.setState({ orderId: null, compact: false, returning: false });
+  useJourneyCompactStore.setState({ orderId: null, compact: false });
 /** The card's own collapse, for a returning player's guide (hud/reorientAfterRestore). */
-export const showReturnGuide = (orderId: string) =>
-  useJourneyCompactStore.setState({ orderId, compact: true, returning: true });
-
-/** Where a returning player left off: the last shift's grade, and the charter's shift. */
-function ReturnLine() {
-  const t = useT(playableShiftMessages);
-  const last = useOperationsCampaignStore((s) => s.reports.at(-1));
-  const charter = useChronicleStore(
-    useShallow((s) => {
-      if (s.chronicle.status !== 'active') return null;
-      const total = chronicleShifts(s.chronicle.charter);
-      return { shift: Math.min(s.chronicle.shift, total), total };
-    })
-  );
-  const parts = [
-    last && (last.grade === null ? t('returnUngraded') : t('returnGrade', { grade: last.grade })),
-    charter &&
-      t('returnCharter', {
-        shift: formatFixed(charter.shift, 0),
-        total: formatFixed(charter.total, 0),
-      }),
-  ].filter(Boolean);
-  return parts.length ? <p className="mt-1 text-xs text-slate-200">{parts.join(' · ')}</p> : null;
-}
+export const showJourneyCompact = (orderId: string) =>
+  useJourneyCompactStore.setState({ orderId, compact: true });
 // startDeliveryJourney is the only writer that empties the inspection record,
 // with a fresh array on every call, so a new empty array marks a new run. The
 // watch starts with the first card and stays: a replay can land while the
@@ -223,41 +153,7 @@ function DeliveryDeadline({
   );
 }
 
-// Both the return guide and the handover use the live card, including a
-// booked intake answer. Never offer an expired action from a closed report.
-function NextDecision() {
-  const t = useT(playableShiftMessages);
-  const locale = useLocale();
-  const proposals = usePartnerProposalStore((s) => s.proposals);
-  const next = proposals
-    .filter((p) => p.status === 'open')
-    .sort((a, b) => closesAtMinute(a) - closesAtMinute(b))[0];
-  const remaining = useOperationsCampaignStore((s) =>
-    next ? Math.ceil(closesAtMinute(next) - s.elapsedMinutes) : 0
-  );
-  const onScreen = useWatchQuestion(remaining > 0 ? next?.id : undefined);
-  if (!next || remaining <= 0) return null;
-  const line = next.bookedIntake
-    ? 'bookedDecision'
-    : decidedAtClose(next) === 'nobody'
-      ? 'unansweredDecision'
-      : 'nextDecision';
-  return (
-    <button
-      ref={onScreen}
-      type="button"
-      className={`${BUTTON} mt-2 w-full text-left tabular-nums`}
-      onClick={() => openProposalCard(next.id)}
-    >
-      {t(line, {
-        subject: upperFirst(proposalSubject(next, locale)),
-        answer: optionName(next.kind, choiceAtClose(next), locale),
-        left: formatShiftDuration(remaining, locale),
-      })}
-    </button>
-  );
-}
-
+/** Names who holds the clock, beside every pace control. A player pause needs no note. */
 /** A workplace status line: the stored text, and the result whose keyed reason follows the language. */
 type StatusLine = { message: string; result?: WorkplaceTransitionResult };
 const statusLineText = (line: StatusLine): string =>
@@ -267,8 +163,6 @@ const NOTICE_EXIT_LABEL = {
   restoreFailed: 'continueWithoutSave',
   scada: 'resumeClock',
 } as const satisfies Record<NoticeHolder, string>;
-const NOTICE_EXIT =
-  'mt-1 min-h-11 rounded-lg bg-slate-700 px-3 py-1.5 text-left text-xs font-bold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
 const isNoticeHolder = (holder: string): holder is NoticeHolder =>
   (NOTICE_HOLDERS as readonly string[]).includes(holder);
 
@@ -281,50 +175,30 @@ const isNoticeHolder = (holder: string): holder is NoticeHolder =>
 export function PaceHoldNote({ refusal = 0 }: { refusal?: number }) {
   const holder = useGameSimulationStore(selectClockHolder);
   const releaseNoticeHold = useGameSimulationStore((s) => s.releaseNoticeHold);
-  // Only a refused save has these; a replay that could not be undone holds the
-  // clock the same way with nothing to set aside.
-  const refusedSave = useSavedShiftStore((s) => (holder === 'restoreFailed' ? s.refused : null));
   const pace = useT(paceMessages);
   // The player's own pauses (a chosen Paused, or P) are never refused and the
   // HUD's paused chip names them with their key: no line here. In Portuguese
   // the P line fell below the guide card's fold at 1280 x 720.
   if (!holder || holder === 'player' || holder === 'shortcut') return null;
-  const why = pace(refusedSave?.recordUnread ? 'recordUnread' : `heldBy_${holder}`);
   return (
     <div className="mt-1">
       {refusal > 0 ? (
         <p key={refusal} role="alert" className="text-xs leading-5 font-semibold text-amber-100">
-          {why}
+          {pace(`heldBy_${holder}`)}
         </p>
       ) : (
         <p className="text-xs leading-5 text-amber-200" aria-live="polite">
-          {why}
+          {pace(`heldBy_${holder}`)}
         </p>
       )}
       {isNoticeHolder(holder) && (
-        <div className="flex flex-col">
-          {refusedSave?.setAside && !refusedSave.noRoom ? (
-            <>
-              {refusedSave.previous && (
-                <button type="button" onClick={refusedSave.previous.load} className={NOTICE_EXIT}>
-                  {pace('loadPreviousSave', {
-                    when: formatPlantStamp(refusedSave.previous.clock) ?? '',
-                  })}
-                </button>
-              )}
-              <button type="button" onClick={refusedSave.setAside} className={NOTICE_EXIT}>
-                {pace('setSaveAside')}
-              </button>
-            </>
-          ) : (
-            // Part of the scene is missing, so no mill can be saved here, or the
-            // browser has no room to set the save aside: these offer it as a file.
-            refusedSave && <WayBackButton />
-          )}
-          <button type="button" onClick={() => releaseNoticeHold(holder)} className={NOTICE_EXIT}>
-            {pace(refusedSave ? 'playUnsaved' : NOTICE_EXIT_LABEL[holder])}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => releaseNoticeHold(holder)}
+          className="mt-1 min-h-11 rounded bg-slate-700 px-3 text-xs font-bold text-white hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          {pace(NOTICE_EXIT_LABEL[holder])}
+        </button>
       )}
     </div>
   );
@@ -365,7 +239,7 @@ export function TeachingPace({ releases }: { releases?: 'workplace' } = {}) {
             if (value > 0 && value !== before)
               recordOperatorAction({ kind: 'pace', gameSpeed: value });
           }}
-          className="min-h-11 min-w-0 max-w-full rounded-lg border border-cyan-200/15 bg-[#040e17]/90 px-2.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="min-h-11 rounded-lg border border-cyan-200/15 bg-[#040e17]/90 px-2.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           {PACE_GAME_SPEEDS.map((value) => (
             <option key={value} value={value}>
@@ -406,10 +280,6 @@ function NextLayerButtons({ layers }: { layers: readonly NextLayer[] }) {
     </>
   );
 }
-
-/** Whether a season is being played: its own button has nothing to start. */
-const useSeasonRunning = () =>
-  useWorkplaceStore((s) => !!s.workplace.campaign && !seasonEnded(s.workplace));
 
 /** The incidents the Chronicle raised: their next action is its Restore controls. */
 const ownedIncidentIds = (owned: readonly { incidentId: string }[]) =>
@@ -479,42 +349,21 @@ export function FirstDeliveryJourney({
     })
   );
   const order = campaign.orders.find((item) => item.id === ui.orderId) ?? null;
-  const rateHeld = useWorkplaceHold('lineRate') !== null;
   const productionSpeed = useProductionStore((s) => s.productionSpeed);
-  // The tour's own order asks one thing at a time (firstDeliveryStages): the
-  // inspection, the guess about the first truck, then the verdict on it.
-  // Working if no stage of that card needs scrolling at 1366x768.
-  const firstT = useT(firstOrderMessages);
-  const firstDelivery = useFirstDelivery();
-  const firstOrder = order?.id === FIRST_ORDER_ID ? order : null;
   const guide = deriveDeliveryJourney(
     order,
     campaign.execution,
-    ui.inspected || (firstOrder !== null && !!firstDelivery.skippedInspection),
+    ui.inspected,
     shippingTruck,
     fault.workOrderId ? fault : null,
     productionSpeed
   );
-  const firstLoadKg = campaign.execution.dispatchLoad.capacityKg;
-  const firstStage =
-    firstOrder && firstDeliveryStage(guide, firstOrder, firstLoadKg, firstDelivery.guess);
-  const firstLine =
-    firstStage &&
-    firstDeliveryLine(firstStage, guide, campaign.execution, order?.recipe.label ?? '', (value) =>
-      formatGrouped(Math.round(Number.isFinite(value) ? value : 0))
-    );
-  // On the first card a stopped second load says why instead of drawing its bar.
-  const truckLoad =
-    firstStage === 'guess' || (firstStage === 'gone' && firstLine) ? undefined : guide.loading;
-  const questionId = useId();
   const sceneFocused = useJourneyCompactStore((s) => s.compact && s.orderId === ui.orderId);
-  const returning = useJourneyCompactStore((s) => s.returning && s.orderId === ui.orderId);
   const setSceneFocused = useCallback(
     (compact: boolean) => useJourneyCompactStore.setState({ orderId: ui.orderId, compact }),
     [ui.orderId]
   );
   useEffect(watchJourneyRuns, []);
-  useEffect(watchFirstDelivery, []);
   const expandButton = useRef<HTMLButtonElement>(null);
   const collapseButton = useRef<HTMLButtonElement>(null);
   const firstFocus = useRef(true);
@@ -647,7 +496,6 @@ export function FirstDeliveryJourney({
   const receiptTitle = forfeited ? t('deliveryForfeited') : t('deliveryFulfilled');
   const chronicleOwned = useChronicleStore((s) => s.chronicle.ownedIncidents);
   const play = deriveOperationsPlay(campaign, ownedIncidentIds(chronicleOwned));
-  const seasonRunning = useSeasonRunning();
   const currentOrder =
     completed && play.nextAction.kind !== 'programme' && play.activeOrder?.id !== order?.id
       ? play.activeOrder
@@ -676,17 +524,12 @@ export function FirstDeliveryJourney({
   const compactWorkspace = completed ? completedWorkspace : guide.workspace;
   if (completed && !sceneFocused)
     return (
-      <section
-        ref={cardRef}
-        data-shift-guide="receipt"
-        aria-label={t('guidedDelivery')}
-        className={`${JOURNEY_FRAME} p-4`}
-      >
+      <section ref={cardRef} aria-label={t('guidedDelivery')} className={`${JOURNEY_FRAME} p-4`}>
         <div className="flex items-center justify-between gap-2">
           <h2
             ref={headingRef}
             tabIndex={-1}
-            className={`mr-auto font-semibold text-white ${HEADING_FOCUS}`}
+            className={`font-semibold text-white ${HEADING_FOCUS}`}
           >
             {receiptTitle}
           </h2>
@@ -737,9 +580,6 @@ export function FirstDeliveryJourney({
                   })}
           </p>
         )}
-        {firstOrder?.status === 'fulfilled' && firstDelivery.guess != null && (
-          <FirstTruckVerdict order={firstOrder} stage="gone" onReceipt />
-        )}
         {/* The receipt stays, but the order being made now is the goal on
             screen. Working if a later order reads its customer, shipped of
             required and due time until the programme completes. Not live:
@@ -779,21 +619,8 @@ export function FirstDeliveryJourney({
                   ? t('openChronicle')
                   : t('openScada')}
           </button>
-          <NextLayerButtons layers={offeredLayers(play.nextLayers, seasonRunning)} />
+          <NextLayerButtons layers={play.nextLayers} />
         </div>
-        {order?.status === 'fulfilled' && (
-          <div className="mt-2">
-            <WalkShiftAction />
-            {/* What the first card no longer asks, kept for after the delivery. */}
-            {firstOrder && (
-              <>
-                <FirstContracts held={rateHeld} />
-                <YieldTrial corn={firstOrder.recipe.sourceMaterial === 'corn_grain'} />
-              </>
-            )}
-          </div>
-        )}
-        {forfeited && <ReceiptPractice topic={order?.qualityFailureKg ? 'quality' : 'dispatch'} />}
         {order && !forfeited && (
           <details className="mt-2 text-xs text-slate-300">
             <summary className="min-h-11 cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
@@ -811,12 +638,7 @@ export function FirstDeliveryJourney({
   // still records the real inspection, and Guide restores the full lesson.
   if (sceneFocused)
     return (
-      <section
-        ref={cardRef}
-        data-shift-guide="compact"
-        aria-label={t('guidedDelivery')}
-        className={`${JOURNEY_FRAME} p-3`}
-      >
+      <section ref={cardRef} aria-label={t('guidedDelivery')} className={`${JOURNEY_FRAME} p-3`}>
         <div className="flex items-center justify-between gap-3">
           <h2
             ref={headingRef}
@@ -845,7 +667,6 @@ export function FirstDeliveryJourney({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        {returning && <ReturnLine />}
         {/* Once the first order is in, the compact card carries the same
             current goal as the full one instead of that order's status. */}
         {completed ? (
@@ -885,7 +706,6 @@ export function FirstDeliveryJourney({
         )}
         <TeachingPace />
         <CapacityTicker />
-        <NextDecision />
         {!completed && order && guide.view && <GrainRoute />}
         {compactWorkspace && (
           <button
@@ -908,20 +728,11 @@ export function FirstDeliveryJourney({
       </section>
     );
   return (
-    <section
-      ref={cardRef}
-      data-shift-guide="delivery"
-      aria-label={t('guidedDelivery')}
-      className={`${JOURNEY_FRAME} p-4`}
-    >
+    <section ref={cardRef} aria-label={t('guidedDelivery')} className={`${JOURNEY_FRAME} p-4`}>
       <div className="flex items-center justify-between gap-2">
         {/* Replay guide points this card at the live order; only the tour's
             own first order is "your first delivery". */}
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className={`mr-auto font-semibold text-white ${HEADING_FOCUS}`}
-        >
+        <h2 ref={headingRef} tabIndex={-1} className={`font-semibold text-white ${HEADING_FOCUS}`}>
           {order && order.id !== FIRST_ORDER_ID
             ? t('deliveryFor', { customer: customerDisplayName(order.customer) })
             : t('firstDelivery')}
@@ -955,91 +766,61 @@ export function FirstDeliveryJourney({
           : t('awaitingOrder')}
       </p>
       <DeliveryDeadline order={order} elapsedMinutes={campaign.elapsedMinutes} />
-      {/* The first card leaves the pace to the HUD's clock, which opens the
-          same controls, and keeps only who is holding it. */}
-      {firstOrder && firstStage ? (
-        <>
-          <PaceHoldNote />
-          <FirstTruckVerdict
-            order={firstOrder}
-            stage={firstStage}
-            loadsLeft={loadsStillNeeded(firstOrder, campaign.execution.dispatchLoad)}
-            loading={!!guide.loading}
-          />
-        </>
-      ) : (
-        <>
-          <TeachingPace />
-          <CapacityTicker />
-        </>
-      )}
+      {/* Pace sits with the deadline it is read against, above the fold, so it
+          is visible at 1366x768 without scrolling the card. */}
+      <TeachingPace />
+      <CapacityTicker />
       <h3
         ref={lessonRef}
-        id={questionId}
         tabIndex={-1}
         aria-live="polite"
-        className={`${firstOrder ? 'mt-2' : 'mt-3'} font-semibold text-white ${HEADING_FOCUS}`}
+        className={`mt-3 font-semibold text-white ${HEADING_FOCUS}`}
       >
-        {firstStage === 'guess' ? firstT('question') : guide.title}
+        {guide.title}
       </h3>
-      {firstOrder ? (
-        firstStage === 'guess' ? (
-          <FirstTruckGuess order={firstOrder} capacityKg={firstLoadKg} questionId={questionId} />
-        ) : (
-          firstLine && <p className="mt-2 text-sm leading-5 text-slate-200">{firstLine}</p>
-        )
-      ) : (
-        <p className="mt-2 text-sm leading-6 text-slate-200">{guide.detail}</p>
-      )}
-      {truckLoad && truckLoad.capacityKg > 0 && (
-        <div className={firstOrder ? 'mt-2' : 'mt-3'}>
+      <p className="mt-2 text-sm leading-6 text-slate-200">{guide.detail}</p>
+      {guide.loading && guide.loading.capacityKg > 0 && (
+        <div className="mt-3">
           <p className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-cyan-100">
             <span>{t('truckLoad')}</span>
             <span className="tabular-nums">
               {t('truckLoadValue', {
-                loaded: formatKg(truckLoad.loadedKg),
-                capacity: formatKg(truckLoad.capacityKg),
+                loaded: formatKg(guide.loading.loadedKg),
+                capacity: formatKg(guide.loading.capacityKg),
               })}
             </span>
           </p>
           <progress
             aria-label={t('truckLoad')}
             aria-valuetext={t('truckLoadValueText', {
-              loaded: formatKg(truckLoad.loadedKg),
-              capacity: formatKg(truckLoad.capacityKg),
+              loaded: formatKg(guide.loading.loadedKg),
+              capacity: formatKg(guide.loading.capacityKg),
             })}
-            max={truckLoad.capacityKg}
+            max={guide.loading.capacityKg}
             value={Math.min(
-              truckLoad.capacityKg,
-              Math.max(0, Number.isFinite(truckLoad.loadedKg) ? truckLoad.loadedKg : 0)
+              guide.loading.capacityKg,
+              Math.max(0, Number.isFinite(guide.loading.loadedKg) ? guide.loading.loadedKg : 0)
             )}
             className="mt-2 h-2 w-full overflow-hidden rounded-full border-0 bg-slate-700/80 [&::-moz-progress-bar]:bg-cyan-400 [&::-webkit-progress-bar]:bg-slate-700/80 [&::-webkit-progress-value]:bg-cyan-400"
           />
         </div>
       )}
-      {(!firstOrder || (firstStage === 'wait' && firstDelivery.guess == null)) && (
-        <p className="mt-2 text-xs tabular-nums text-slate-300">
-          {t('inspectionStatus', {
-            inspection: ui.inspected ? t('inspectionRecorded') : t('inspectionWaiting'),
-            delivery:
-              order?.status === 'fulfilled'
-                ? t('deliveryStatusFulfilled')
-                : t('kgDispatched', { kg: formatKg(order ? shownShippedKg(order) : 0) }),
-          })}
-        </p>
-      )}
-      {/* A hold stops the first truck: the note says what else can. */}
-      {firstOrder && guide.quality && <LearningNote entryId={guide.entryId} />}
+      <p className="mt-2 text-xs tabular-nums text-slate-300">
+        {t('inspectionStatus', {
+          inspection: ui.inspected ? t('inspectionRecorded') : t('inspectionWaiting'),
+          delivery:
+            order?.status === 'fulfilled'
+              ? t('deliveryStatusFulfilled')
+              : t('kgDispatched', { kg: formatKg(order ? shownShippedKg(order) : 0) }),
+        })}
+      </p>
       {/* The lesson's next actions stay pinned in the card's scroll box; the
           note and Skip keep their order below. The sticky edge is inset by the
           card's 1rem padding, so the row pins into it and covers it: nothing
           scrolls half-visible beneath the buttons. Working if Show/Open stay
-          visible at 1280x657 without scrolling the card, with no text under them.
-          On the first card the row is the last thing in the card. */}
+          visible at 1280x657 without scrolling the card, with no text under them. */}
       {(guide.view || guide.workspace) && (
-        <div
-          className={`sticky bottom-[-1rem] -mx-4 flex flex-wrap gap-2 border-t border-cyan-200/15 bg-slate-950 px-4 ${firstOrder ? '-mb-4 mt-2 pt-2 pb-4' : 'mt-3 pt-3 pb-7'} [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2`}
-        >
+        <div className="sticky bottom-[-1rem] -mx-4 mt-3 flex flex-wrap gap-2 border-t border-cyan-200/15 bg-slate-950 px-4 pt-3 pb-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:pb-2">
           {guide.inspect && inspectButton(BUTTON)}
           {guide.view && (
             <button
@@ -1073,33 +854,33 @@ export function FirstDeliveryJourney({
                   : t('openOverview')}
             </button>
           )}
-          {firstStage === 'inspect' && (
-            <button
-              type="button"
-              className="min-h-11 rounded-xl px-2 text-xs text-cyan-200 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-              onClick={() => {
-                skipFirstInspection();
-                requestAnimationFrame(() => (lessonRef.current ?? headingRef.current)?.focus());
-              }}
-            >
-              {firstT('skipInspection')}
-            </button>
-          )}
         </div>
       )}
-      {!firstOrder && (
-        <>
-          {order && guide.view && (
-            <YieldTrial key={order.id} corn={order.recipe.sourceMaterial === 'corn_grain'} />
-          )}
-          <LearningNote entryId={guide.entryId} />
-          <LearningNote entryId={guide.millingEntryId} />
-          <button type="button" className={`${BUTTON} mt-3`} onClick={() => closeGuide()}>
-            {t('skipGuide')}
-          </button>
-        </>
+      {order && guide.view && (
+        <YieldTrial key={order.id} corn={order.recipe.sourceMaterial === 'corn_grain'} />
       )}
+      <LearningNote entryId={guide.entryId} />
+      <LearningNote entryId={guide.millingEntryId} />
+      <button type="button" className={`${BUTTON} mt-3`} onClick={() => closeGuide()}>
+        {t('skipGuide')}
+      </button>
     </section>
+  );
+}
+
+function linkedReviewPending(state: WorkplaceState) {
+  if (state.improvement)
+    return (
+      state.phase !== 'review' ||
+      !state.improvement.verdict ||
+      improvementObligations(state).length > 0
+    );
+  return (
+    !!state.campaign?.mission &&
+    (state.campaign.shift !== 2 ||
+      state.phase !== 'review' ||
+      state.members.some((member) => member.recoveryOwedMinutes > 0) ||
+      state.objections.some((objection) => objection.status === 'open'))
   );
 }
 
@@ -1296,7 +1077,6 @@ const EXPLANATION_ONLY = [
 ] as const;
 
 export function OperationsPlayCard() {
-  const { isCompactLayout } = useMobileDetection();
   const t = useT(playableShiftMessages);
   const playT = useT(operationsPlayMessages);
   // Project only changing campaign references; the panel host never subscribes to ticks.
@@ -1365,10 +1145,7 @@ export function OperationsPlayCard() {
   // Kept as the transition result, so its keyed reason re-renders in the
   // language active now (the stored text is the fallback).
   const [missionFeedback, setMissionFeedback] = useState<StatusLine | null>(null);
-  const customerHold = useWorkplaceHold('customer');
-  const programmeHold = useWorkplaceHold('programme');
-  const rateHeld = useWorkplaceHold('lineRate') !== null;
-  const seasonRunning = useSeasonRunning();
+  const reviewPending = linkedReviewPending(workplace);
   const gameSpeed = useGameSimulationStore((s) => s.gameSpeed);
   // Incidents the Chronicle raised are restored there, so the next action
   // routes them to it (deriveOperationsPlay's 'chronicle').
@@ -1399,9 +1176,9 @@ export function OperationsPlayCard() {
     !!leadConstraint &&
     (leadConstraint.id === 'dispatch-isolated' || leadConstraint.id.startsWith('recipe-feed-'));
   const nextLabel = awaitingResponse ? t('awaitingUpdate') : play.nextAction.label;
-  // A programme waits while a handoff trial is measured; the last delivery can
-  // turn the focused button into it, so it is inert rather than disabled (as below).
-  const programmeHeld = play.nextAction.kind === 'programme' && programmeHold !== null;
+  // A programme waits for the linked review; the last delivery can turn the
+  // focused button into it, so it is inert rather than disabled (as below).
+  const programmeHeld = play.nextAction.kind === 'programme' && reviewPending;
   const nextInert = awaitingResponse || programmeHeld;
   // Steps that only open a workspace explained the plant under their button
   // (D-012); the button says where it goes. A block reason or a route state
@@ -1442,10 +1219,10 @@ export function OperationsPlayCard() {
     // by the ordinary game tick before controller restoration becomes available.
     if (action.kind === 'resume') {
       const simulation = useGameSimulationStore.getState();
-      if (simulation.gameSpeed === 0) simulation.choosePace(STANDARD_GAME_SPEED);
+      if (simulation.gameSpeed === 0) simulation.setGameSpeed(STANDARD_GAME_SPEED);
     }
     if (action.kind === 'resolve') state.finishChallengeRecovery('operator');
-    if (action.kind === 'programme' && !workplaceHoldsNow().programme)
+    if (action.kind === 'programme' && !linkedReviewPending(useWorkplaceStore.getState().workplace))
       state.acceptNextProgramme('operator');
     if (action.kind === 'repair') openRepairWorkspace();
     else if (action.kind === 'chronicle') dispatchOpenWorkspace('chronicle');
@@ -1455,13 +1232,7 @@ export function OperationsPlayCard() {
   };
   return (
     <section aria-label={t('shiftCommitment')} className={CARD}>
-      <h3
-        data-overview-section="commitment"
-        tabIndex={-1}
-        className="scroll-mt-8 rounded font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-      >
-        {t('shiftCommitment')}
-      </h3>
+      <h3 className="font-semibold text-white">{t('shiftCommitment')}</h3>
       {snapshot.orders.some(
         (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
       ) && (
@@ -1469,10 +1240,13 @@ export function OperationsPlayCard() {
           {t('activeCommitment')}
           <select
             value={snapshot.activeOrderId ?? ''}
-            disabled={snapshot.activeChallenge !== null || customerHold !== null}
+            disabled={snapshot.activeChallenge !== null || reviewPending}
             onChange={(event) => {
               const current = useOperationsCampaignStore.getState();
-              if (!current.activeChallenge && !workplaceHoldsNow().customer)
+              if (
+                !current.activeChallenge &&
+                !linkedReviewPending(useWorkplaceStore.getState().workplace)
+              )
                 current.activateOrder(event.target.value, 'operator');
             }}
             className="mt-1 min-h-11 w-full rounded border border-slate-600 bg-slate-800 px-2 text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
@@ -1489,15 +1263,11 @@ export function OperationsPlayCard() {
               ))}
           </select>
           {/* Only why the select is held; no hint under a free control (D-012). */}
-          {(snapshot.activeChallenge || customerHold) && (
+          {(snapshot.activeChallenge || reviewPending) && (
             <span className="mt-1 block leading-5">
               {snapshot.activeChallenge
                 ? t('switchChallengeHint')
-                : customerHold === 'season'
-                  ? t('switchReviewHint', {
-                      customer: customerDisplayName(play.activeOrder?.customer ?? ''),
-                    })
-                  : t(customerHold === 'replay' ? 'switchReplayHint' : 'switchHandoffHint')}
+                : t(workplace.improvement ? 'switchHandoffHint' : 'switchReviewHint')}
             </span>
           )}
         </label>
@@ -1507,7 +1277,7 @@ export function OperationsPlayCard() {
           (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
         );
         if (openOrders.length < 2) return null;
-        const switchLocked = snapshot.activeChallenge !== null || customerHold !== null;
+        const switchLocked = snapshot.activeChallenge !== null || reviewPending;
         return (
           <ul
             aria-label={t('openOrdersHeading')}
@@ -1529,22 +1299,24 @@ export function OperationsPlayCard() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold">{customerDisplayName(order.customer)}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[0.6875rem] tabular-nums text-slate-300">
+                      <span className="truncate font-semibold">
+                        {customerDisplayName(order.customer)}
+                      </span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-300">
                         {t('orderMinSpec', {
                           minimum: formatGrouped(order.recipe.minimumQuality),
                         })}
                       </span>
                       {typeof order.rushPremiumPercent === 'number' &&
                         order.rushPremiumPercent > 0 && (
-                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[0.6875rem] tabular-nums text-amber-200">
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-200">
                             {t('orderRushTag', {
                               premium: formatFixed(order.rushPremiumPercent, 0),
                             })}
                           </span>
                         )}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.6875rem] tabular-nums text-slate-300">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] tabular-nums text-slate-300">
                       <span>{order.recipe.label}</span>
                       <span>
                         {formatKg(shownShippedKg(order))} / {formatKg(order.requiredKg)} kg
@@ -1557,7 +1329,7 @@ export function OperationsPlayCard() {
                     </div>
                   </div>
                   {isActive ? (
-                    <span className="shrink-0 rounded bg-cyan-500/20 px-2 py-1 text-[0.6875rem] font-semibold text-cyan-200">
+                    <span className="shrink-0 rounded bg-cyan-500/20 px-2 py-1 text-[10px] font-semibold text-cyan-200">
                       {t('orderActiveBadge')}
                     </span>
                   ) : (
@@ -1569,10 +1341,13 @@ export function OperationsPlayCard() {
                       })}
                       onClick={() => {
                         const current = useOperationsCampaignStore.getState();
-                        if (!current.activeChallenge && !workplaceHoldsNow().customer)
+                        if (
+                          !current.activeChallenge &&
+                          !linkedReviewPending(useWorkplaceStore.getState().workplace)
+                        )
                           current.activateOrder(order.id, 'operator');
                       }}
-                      className="min-h-9 shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 text-[0.6875rem] font-semibold text-slate-100 transition-colors motion-reduce:transition-none hover:bg-slate-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      className="min-h-9 shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2.5 text-[11px] font-semibold text-slate-100 transition-colors motion-reduce:transition-none hover:bg-slate-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                     >
                       {t('orderRunNext')}
                     </button>
@@ -1615,8 +1390,7 @@ export function OperationsPlayCard() {
       </p>
       <DeliveryDeadline order={play.activeOrder} elapsedMinutes={snapshot.elapsedMinutes} />
       {play.activeOrder && <ActiveOrderSpecMargin order={play.activeOrder} />}
-      <ConstraintView order={play.activeOrder} execution={snapshot.execution} />
-      <MillBook held={rateHeld} />
+      <MillBook held={reviewPending} />
       {leadConstraint && (
         <p className="mt-2 text-amber-200">
           {hardBlock ? t('blocked') : t('attention')}: {leadConstraint.label}.{' '}
@@ -1649,9 +1423,7 @@ export function OperationsPlayCard() {
       {(grainCost !== 0 || partsCost !== 0 || stockHeld !== 0) && (
         <div role="group" aria-label={t('purchases')} className="mt-2 text-xs leading-5">
           <p className="font-semibold text-slate-100">{t('purchases')}</p>
-          <p>
-            {keepSigns(describeShiftPurchases({ grainCost, partsCost, stockHeld }, locale) ?? '')}
-          </p>
+          <p>{describeShiftPurchases({ grainCost, partsCost, stockHeld }, locale)}</p>
         </div>
       )}
       {play.challengeProgress && (
@@ -1704,15 +1476,9 @@ export function OperationsPlayCard() {
           {t('acceptNextHint')}
         </p>
       )}
-      {firstDone && <WalkShiftAction />}
-      {isCompactLayout && (
-        <div className="mt-2 [&>div]:rounded-lg">
-          <PalletJob />
-        </div>
-      )}
       {play.nextLayers.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <NextLayerButtons layers={offeredLayers(play.nextLayers, seasonRunning)} />
+          <NextLayerButtons layers={play.nextLayers} />
         </div>
       )}
       {/* What the next action does, after the buttons: before them, the
@@ -1885,58 +1651,21 @@ function ShiftReportArticle({
   const purchasesLine = describeShiftPurchases(report.metrics, locale);
   // The partner's compared proposals, each with who decided and its comparison.
   // Their log lines are listed here once, not again under choices or narration.
-  const recorded = describeShiftProposals(report, locale);
-  const settled = usePartnerProposalStore((s) => s.proposals);
-  const awaited = describeAwaitedAnswers(report, settled, plantClock, locale);
-  const proposals = [...recorded, ...awaited];
-  const answered =
-    awaited.length > 0 ||
-    !!report.proposals?.some(
-      (record) =>
-        record?.resolution?.decidedBy === 'operator' || record?.resolution?.decidedBy === 'agent'
-    );
-  const findings = describeShiftFindings(report, locale);
-  const safetyEvents = useGameSimulationStore((s) => s.safetyEvents);
-  const drills = drillsOfShift(safetyEvents, report.shiftKey);
-  const decision = !provisional && decisionAtStake(report.proposals, locale);
-  const actuals =
-    !provisional &&
-    [
-      report.metrics?.dispatchedKg,
-      report.metrics?.maintenanceCost,
-      report.metrics?.demurrageCost,
-      report.metrics?.latePenalties,
-      report.startedAtMinute,
-      report.endedAtMinute,
-    ].every(Number.isFinite);
+  const proposals = describeShiftProposals(report, locale);
   const listedApart = (wording: { key?: string } | null | undefined) =>
-    recorded.length > 0 && wording?.key === 'proposalRecord';
+    proposals.length > 0 && wording?.key === 'proposalRecord';
   const choices = report.choices?.filter((choice) => !listedApart(choice.wording));
   const narration = report.narration?.filter(
     (_, index) => !listedApart(report.narrationWording?.[index])
   );
   const outcomes = report.orderOutcomes ?? [];
-  const qualityLoss = outcomes.some(
-    (order) => order.qualityFailureKg > 0 || order.forfeit?.reason === 'unreachable'
-  );
-  const missedTruck = outcomes.some(
-    (order) =>
-      order.forfeit?.reason === 'late' ||
-      (order.completedAtMinute ?? report.endedAtMinute) > order.dueAtMinute + 1e-6
-  );
   const onTimeCount = outcomes.filter(
     (outcome) =>
       !outcome.forfeit &&
       outcome.completedAtMinute !== null &&
       outcome.completedAtMinute <= outcome.dueAtMinute + 1e-6
   ).length;
-  // An order still open and not yet due is neither on time nor late.
-  const dueCount = outcomes.filter(
-    (outcome) =>
-      outcome.forfeit ||
-      outcome.completedAtMinute !== null ||
-      report.endedAtMinute > outcome.dueAtMinute + 1e-6
-  ).length;
+  const dueCount = outcomes.length;
   const netMargin =
     report.metrics && Number.isFinite(report.metrics.revenue) ? shiftMargin(report.metrics) : null;
   const showScorecard = report.grade !== null || dueCount > 0 || netMargin !== null;
@@ -1965,7 +1694,7 @@ function ShiftReportArticle({
           className="millos-well mt-2 grid grid-cols-3 gap-1.5 rounded-xl p-2.5 text-center"
         >
           <div>
-            <dt className="text-[0.6875rem] uppercase tracking-wider text-slate-300">
+            <dt className="text-[10px] uppercase tracking-wider text-slate-300">
               {t('scorecardGrade')}
             </dt>
             <dd
@@ -1985,7 +1714,7 @@ function ShiftReportArticle({
             </dd>
           </div>
           <div>
-            <dt className="text-[0.6875rem] uppercase tracking-wider text-slate-300">
+            <dt className="text-[10px] uppercase tracking-wider text-slate-300">
               {t('scorecardOnTime')}
             </dt>
             <dd className="mt-0.5 font-mono text-sm font-bold tabular-nums text-white">
@@ -1993,7 +1722,7 @@ function ShiftReportArticle({
             </dd>
           </div>
           <div>
-            <dt className="text-[0.6875rem] uppercase tracking-wider text-slate-300">
+            <dt className="text-[10px] uppercase tracking-wider text-slate-300">
               {t('scorecardNet')}
             </dt>
             <dd
@@ -2014,39 +1743,14 @@ function ShiftReportArticle({
           </div>
         </dl>
       )}
-      {decision && (
-        <p className="mt-2 text-sm leading-6 text-cyan-100">
-          {t('decisionStake', {
-            subject: decision.subject,
-            answer: decision.answer,
-            spread: formatFixed(decision.spread, 2),
-          })}
-        </p>
-      )}
-      {actuals && (
-        <p className="mt-1 text-xs tabular-nums text-slate-200">
-          {t('shiftActuals', {
-            kg: formatGrouped(Math.round(report.metrics.dispatchedKg)),
-            duration: formatShiftDuration(report.endedAtMinute - report.startedAtMinute, locale),
-            cost: formatFixed(
-              report.metrics.maintenanceCost +
-                report.metrics.demurrageCost +
-                report.metrics.latePenalties,
-              2
-            ),
-          })}
-        </p>
-      )}
       {/* Older C to F reports saved their reasons as the summary too. */}
-      {summary !== reasons.join(' ') && (
-        <p className="mt-1 text-xs leading-5">{keepSigns(summary)}</p>
-      )}
+      {summary !== reasons.join(' ') && <p className="mt-1 text-xs leading-5">{summary}</p>}
       <ul className="mt-2 list-inside list-disc text-xs leading-5">
         {reasons.map((reason, index) => (
-          <li key={index}>{keepSigns(reason)}</li>
+          <li key={index}>{reason}</li>
         ))}
         {oeeLine && <li>{oeeLine}</li>}
-        {purchasesLine && <li>{keepSigns(purchasesLine)}</li>}
+        {purchasesLine && <li>{purchasesLine}</li>}
       </ul>
       {report.orderOutcomes && report.orderOutcomes.length > 0 && (
         <>
@@ -2062,8 +1766,6 @@ function ShiftReportArticle({
       )}
       {gap && <p className="mt-2 text-xs leading-5">{gap}</p>}
       {tryNext && <p className="mt-1 text-xs leading-5 text-cyan-100">{tryNext}</p>}
-      {qualityLoss && <ReceiptPractice topic="quality" />}
-      {missedTruck && <ReceiptPractice topic="dispatch" />}
       {proposals.length > 0 && (
         <>
           <h5 className="mt-2 text-xs font-semibold text-white">{t('proposalsHeading')}</h5>
@@ -2074,32 +1776,9 @@ function ShiftReportArticle({
           </ul>
         </>
       )}
-      {findings.length > 0 && (
-        <>
-          <h5 className="mt-2 text-xs font-semibold text-white">{t('findingsHeading')}</h5>
-          <ul className="list-inside list-disc text-xs leading-5">
-            {findings.map((line, index) => (
-              <li key={index}>{line}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {drills.length > 0 && (
-        <>
-          <h5 className="mt-2 text-xs font-semibold text-white">{t('drillsHeading')}</h5>
-          <ul className="list-inside list-disc text-xs leading-5 tabular-nums">
-            {drills.map((drill) => (
-              <li key={drill.id}>{describeDrill(drill)}</li>
-            ))}
-          </ul>
-        </>
-      )}
       {choices ? (
         <>
-          {/* Answers to the partner stand under its own heading above. */}
-          {(choices.length > 0 || !answered) && (
-            <h5 className="mt-2 text-xs font-semibold text-white">{t('choicesHeading')}</h5>
-          )}
+          <h5 className="mt-2 text-xs font-semibold text-white">{t('choicesHeading')}</h5>
           {choices.length ? (
             <ul className="list-inside list-disc text-xs leading-5">
               {choices.map((choice, index) => (
@@ -2111,7 +1790,7 @@ function ShiftReportArticle({
               ))}
             </ul>
           ) : (
-            !answered && <p className="text-xs">{t('noChoices')}</p>
+            <p className="text-xs">{t('noChoices')}</p>
           )}
           {narration && narration.length > 0 && (
             <details className="mt-2">
@@ -2159,15 +1838,12 @@ function ShiftReportArticle({
 
 export function ShiftDebrief() {
   const workplace = useWorkplaceStore((s) => s.workplace);
-  const programmeHold = useWorkplaceHold('programme');
+  const reviewPending = linkedReviewPending(workplace);
   const reports = useOperationsCampaignStore((s) => s.reports);
-  const unsigned = useChronicleStore((s) => s.chronicle.status === 'unsigned');
-  const offering = unsigned && !isBenchmarkRuntime();
-  const layers = debriefLayers(reports.length, offering);
   const canNext = useOperationsCampaignStore((s) => deriveOperationsPlay(s).canAcceptNextProgramme);
   const t = useT(playableShiftMessages);
   // Inert, not disabled, so a press can say why (D-012: no caption under it).
-  const acceptBlocked = !canNext || programmeHold !== null;
+  const acceptBlocked = !canNext || reviewPending;
   const acceptHintId = useId();
   const [acceptRefused, setAcceptRefused] = useState(false);
   useEffect(() => {
@@ -2191,7 +1867,6 @@ export function ShiftDebrief() {
   );
   // Reports give the live view the same window watermark the saved ones use.
   const provisional = selectProvisionalShiftReport({ ...open, reports });
-  const first = offering ? firstShifts(reports, provisional) : null;
   // The shift label, not the clock: this re-renders three times a day, not every tick.
   const currentShift = useGameSimulationStore((s) => s.currentShift);
   // Leaving unmounts the summary that holds the Leave button, so its message
@@ -2208,22 +1883,11 @@ export function ShiftDebrief() {
     <section aria-label={t('savedReports')} className={CARD}>
       <h3
         ref={headingRef}
-        data-overview-section="debrief"
         tabIndex={-1}
-        className="scroll-mt-8 rounded font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        className="rounded font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
       >
         {t('shiftDebrief')}
       </h3>
-      <NextDecision />
-      <PartnerMatter />
-      {first && (
-        <FirstShiftsList shifts={first}>
-          <NextLayerButtons layers={layers} />
-        </FirstShiftsList>
-      )}
-      {reports.length > 1 && (
-        <ContractOffer className={`${BUTTON} mt-2 w-full text-left tabular-nums`} />
-      )}
       {provisional && <ShiftReportArticle report={provisional} provisional />}
       {/* The newest closed shift is in view; older ones stay one click away.
           Working if a shift that just closed is readable without expanding. */}
@@ -2239,16 +1903,6 @@ export function ShiftDebrief() {
       ) : (
         <>
           <ShiftReportArticle report={reports[reports.length - 1]} />
-          <ResultPictureButton
-            kind="shift"
-            words={() =>
-              shiftPictureWords(
-                reports[reports.length - 1],
-                usePartnerProposalStore.getState().proposals
-              )
-            }
-            className={`${BUTTON} mt-2 w-full gap-2`}
-          />
           {reports.length > 1 && (
             <details className="mt-2">
               <summary className="min-h-11 cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
@@ -2276,14 +1930,6 @@ export function ShiftDebrief() {
           {statusLineText(leftMessage)}
         </p>
       )}
-      {/* The Chronicle is offered on every debrief from the first closed shift
-          until a charter is signed: the programme cards' own offer passes in the
-          tick the partner takes the next programme. */}
-      {layers.length > 0 && !first?.done && (
-        <div className="mt-3">
-          <NextLayerButtons layers={layers} />
-        </div>
-      )}
       <button
         type="button"
         className={`${BUTTON} mt-3 aria-disabled:opacity-40`}
@@ -2295,7 +1941,7 @@ export function ShiftDebrief() {
             return;
           }
           if (
-            !workplaceHoldsNow().programme &&
+            !linkedReviewPending(useWorkplaceStore.getState().workplace) &&
             useOperationsCampaignStore.getState().acceptNextProgramme('operator')
           )
             headingRef.current?.focus();

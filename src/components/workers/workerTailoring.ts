@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { artOn } from '../../runtime/artSwitches';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
-import { journeyCollar, journeyHat } from './workerJourney';
 import { cutWaistcoat } from './workerWaistcoat';
-import { applyWorldSurface, weaveOnlyBelow } from '../../utils/worldSurface';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { WORKER_EYE_CENTRES } from './SharedWorkerGeometries';
 import type { WorkerAppearance } from './workerTypes';
 
@@ -42,7 +40,7 @@ export function createAccessoryDetail() {
   };
 }
 
-export type Course = [radius: number, height: number, dye: string];
+type Course = [radius: number, height: number, dye: string];
 
 // Turn a section from the underside, over the welt and back inside. The seam
 // wraps to column zero, including its normals. Work in millimetres throughout.
@@ -80,8 +78,6 @@ function turn(
   plot.add(g, '#ffffff');
   g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
 }
-
-export type TurnSection = typeof turn;
 
 // A shallow, bound straw brim. The curly cut underneath is 260 mm high,
 // so the crown needs room at the sides as well as over the parting.
@@ -260,8 +256,7 @@ function neckwear(plot: PlotGeometry, a: WorkerAppearance) {
   const small = a.bodyType === 'feminine';
   const point = a.hairStyle === 'medium' || a.workAction === 'bake' || a.hairStyle === 'short';
   const dye =
-    a.kerchief ??
-    (a.coachRole === 'reader'
+    a.coachRole === 'reader'
       ? '#2a8077'
       : a.coachRole === 'post'
         ? '#d58a32'
@@ -273,7 +268,7 @@ function neckwear(plot: PlotGeometry, a: WorkerAppearance) {
               : '#8e3425'
             : a.hairStyle === 'ponytail'
               ? '#b9602a'
-              : '#354856');
+              : '#354856';
   const dark = '#282a32',
     light = '#f2cd89';
   turn(
@@ -308,7 +303,7 @@ function neckwear(plot: PlotGeometry, a: WorkerAppearance) {
   );
 }
 
-export function civilianSpectacles(a: WorkerAppearance) {
+function civilianSpectacles(a: WorkerAppearance) {
   return a.workAction === 'stocktake' || a.hairStyle === 'medium' || a.hairStyle === 'bald';
 }
 
@@ -323,9 +318,7 @@ export function journeyFitting(
 ) {
   if (
     a.hasHardHat ||
-    a.hatOff ||
-    // C16: a coat takes one too, but only where a look asks for it by its dye.
-    (a.hasLabCoat && !a.kerchief && !a.hat && !a.bag) ||
+    a.hasLabCoat ||
     a.hasVest ||
     (a.hasSafetyGlasses && !consoleDuty) ||
     a.hasHearingProtection
@@ -338,12 +331,10 @@ export function journeyFitting(
   const headRest = source.skeleton.boneInverses[head].clone().invert();
   if (Math.abs(headRest.elements[13] - 1.587) > 0.002) return null;
   const plot = new PlotGeometry();
-  if (a.hat) journeyHat(plot, a.hat, turn);
-  else if (a.workAction === 'garden') fieldHat(plot);
+  if (a.workAction === 'garden') fieldHat(plot);
   else if (a.workAction === 'none' && a.hairStyle === 'ponytail' && a.bodyType === 'masculine')
     watchCap(plot, a.coachRole === 'reader');
-  // ART C6: these rims go when C6 is on for good; workerFace.ts fits a pair to each head.
-  else if (civilianSpectacles(a) && !a.hasSafetyGlasses && !artOn('C6')) {
+  else if (civilianSpectacles(a) && !a.hasSafetyGlasses) {
     spectacles(
       plot,
       a.bodyType === 'feminine',
@@ -360,20 +351,8 @@ export function journeyFitting(
     part.scale(0.001, 0.001, 0.001).applyMatrix4(headRest);
   }
   const start = plot.parts.length;
-  if (
-    a.workAction !== 'garden' &&
-    a.workAction !== 'stocktake' &&
-    a.kerchief !== null &&
-    (a.kerchief || !a.hasLabCoat)
-  )
-    neckwear(plot, a);
-  // ART C7: this collar goes when C7 is on for good; the one-piece coat has its own.
-  if (a.hasLabCoat && a.bag && !artOn('C7')) journeyCollar(plot, a, turn);
+  if (a.workAction !== 'garden' && a.workAction !== 'stocktake') neckwear(plot, a);
   for (let i = start; i < plot.parts.length; i++) plot.parts[i].scale(0.001, 0.001, 0.001);
-  // C6: without the old rims, a shopkeeper's waistcoat is all there is.
-  const bare = plot.parts.length === 0;
-  if (bare && !shirt) return null;
-  if (bare) plot.add(new THREE.PlaneGeometry(0.01, 0.01, 1, 1), '#24232b');
   let geometry = plot.finish({ keepIndices: true });
   geometry.applyMatrix4(source.bindMatrix.clone().invert());
   const total = geometry.attributes.position.count;
@@ -401,8 +380,6 @@ export function journeyFitting(
       if (dressed) {
         geometry.dispose();
         geometry = dressed;
-        // Cut on the shirt as worn, so the wearer's figure is in it already.
-        geometry.userData.cutAsWorn = total;
       }
     }
   }
@@ -413,12 +390,6 @@ export function journeyFitting(
       metalness: 0,
     }),
     'fabric'
-  );
-  // Scarf and waistcoat are woven. The hat and spectacles in the same draw are not:
-  // they start 80 mm above the head joint, and the collar stops below it.
-  weaveOnlyBelow(
-    material,
-    new THREE.Vector3(0, 1.62, 0).applyMatrix4(source.bindMatrix.clone().invert()).y
   );
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = 'journey-clothes';

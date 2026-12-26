@@ -1,12 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   useMaterialFlowStore,
   type ProductionBatch,
   type SourceLot,
 } from '../../../stores/materialFlowStore';
-import { BENCH_TEST_MINUTES, stepLabBench, useQCLabStore } from '../../../stores/qcLabStore';
-import { shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
+import { useQCLabStore } from '../../../stores/qcLabStore';
 import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
 import type { CropAttributes } from '../../../chronicle/types';
 import { BatchGenealogySection } from './OverviewPanel';
@@ -49,16 +48,6 @@ const SPROUTED: CropAttributes = {
   fallingNumberS: 232,
 };
 
-/** Run the bench for one whole test: a press only asks for it. */
-const runBench = () =>
-  act(() =>
-    stepLabBench(
-      BENCH_TEST_MINUTES,
-      shipmentOrdersFrom(useOperationsCampaignStore.getState().orders),
-      () => false
-    )
-  );
-
 const row = (id: string) => within(screen.getByText(id.toUpperCase()).closest('li')!);
 
 describe('the QC lab shows what it measures', () => {
@@ -81,8 +70,7 @@ describe('the QC lab shows what it measures', () => {
       sourceLots: new Map([['lot-sprouted', lot('lot-sprouted', SPROUTED)]]),
     });
     render(<BatchGenealogySection />);
-    fireEvent.click(row('batch-0001').getByRole('button', { name: /^Test batch/ }));
-    runBench();
+    fireEvent.click(row('batch-0001').getByRole('button', { name: 'Test batch' }));
 
     const result = useQCLabStore.getState().qcLab.testHistory.at(-1)!;
     expect(result.fallingNumber).toBe(232);
@@ -104,8 +92,7 @@ describe('the QC lab shows what it measures', () => {
       sourceLots: new Map([['lot-plain', lot('lot-plain')]]),
     });
     render(<BatchGenealogySection />);
-    fireEvent.click(row('batch-0002').getByRole('button', { name: /^Test batch/ }));
-    runBench();
+    fireEvent.click(row('batch-0002').getByRole('button', { name: 'Test batch' }));
 
     const result = useQCLabStore.getState().qcLab.testHistory.at(-1)!;
     expect('fallingNumber' in result).toBe(false);
@@ -152,11 +139,9 @@ describe('player lab actions are attributed to the operator', () => {
       sourceLots: new Map([['lot-plain', lot('lot-plain')]]),
     });
     render(<BatchGenealogySection />);
-    fireEvent.click(screen.getByRole('button', { name: /^Test batch/ }));
-    runBench();
+    fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
     fireEvent.click(screen.getByRole('button', { name: 'Place hold' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Retest and release/ }));
-    runBench();
+    fireEvent.click(screen.getByRole('button', { name: 'Retest and release' }));
     fireEvent.click(screen.getByRole('button', { name: 'Place hold' }));
     fireEvent.click(screen.getByRole('button', { name: 'Recall batch' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm recall' }));

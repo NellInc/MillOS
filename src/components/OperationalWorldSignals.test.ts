@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMachineObstacles } from '../constants/factoryObstacles';
-import { MILL_BANK_PLACES, MILL_BANKS_ON } from '../constants/millBank';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 import {
   INCIDENT_DEFINITIONS,
@@ -54,25 +53,13 @@ describe('operational world signal placement', () => {
   });
 
   it('anchors machine incidents beside their actual production zones', () => {
-    // The marker's ring is 1.25 m in radius, and lies clear of the mill beside it.
-    if (MILL_BANKS_ON) {
-      // A bank (B11) is met from the front: within its length, its ring off the plinth.
-      const [x, , z] = OPERATIONAL_INCIDENT_PLACEMENTS.bearing_overheat.position;
-      const [bank] = MILL_BANK_PLACES;
-      expect(x).toBeGreaterThan(bank.minX);
-      expect(x).toBeLessThan(bank.maxX);
-      expect(z - 1.25).toBeGreaterThan(bank.maxZ);
-      expect(z - 1.25).toBeLessThan(bank.maxZ + 0.25);
-    } else {
-      // ART B11: goes when B11 is on for good
-      expect(OPERATIONAL_INCIDENT_PLACEMENTS.bearing_overheat.position[2]).toBe(
-        SITE_LAYOUT.factory.zones.milling
-      );
-      expect(OPERATIONAL_INCIDENT_PLACEMENTS.bearing_overheat.position[0] + 1.25).toBeLessThan(
-        SITE_LAYOUT.machines.rollerMills[0].position[0] -
-          SITE_LAYOUT.machineDimensions.rollerMill[0] / 2
-      );
-    }
+    expect(OPERATIONAL_INCIDENT_PLACEMENTS.bearing_overheat.position[2]).toBe(
+      SITE_LAYOUT.factory.zones.milling
+    );
+    expect(OPERATIONAL_INCIDENT_PLACEMENTS.bearing_overheat.position[0] + 1.25).toBeLessThan(
+      SITE_LAYOUT.machines.rollerMills[0].position[0] -
+        SITE_LAYOUT.machineDimensions.rollerMill[0] / 2
+    );
     expect(OPERATIONAL_INCIDENT_PLACEMENTS.dust_filter_pressure.position[2]).toBeCloseTo(
       SITE_LAYOUT.factory.zones.sifting + 2.75
     );

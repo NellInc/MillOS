@@ -1,7 +1,6 @@
 import { SITE_LAYOUT } from '../constants/siteLayout';
 import { MachineType } from '../types';
 import { resolveMaterialTransport } from './materialTransport';
-import { spoutRunCurve } from '../components/flow/spoutRoutes';
 import {
   PLANNING_DOCKS,
   PLANNING_VIEW,
@@ -56,7 +55,7 @@ export function layoutPlanSvg(
       if (flows.has(key) || !route.route) return '';
       flows.add(key);
       const segment = snapshot.segments[index];
-      const points = spoutRunCurve(route.route)
+      const points = route.route.curve
         .getPoints(80)
         .map((point) => `${n(x(point.x))},${n(z(point.z))}`)
         .join(' ');
@@ -242,7 +241,7 @@ export function layoutPlanDxf(snapshot: LayoutSnapshot, proposal: LogisticsPropo
     const key = `${route.fromMachineId}>${route.toMachineId}`;
     if (!route.route || seen.has(key)) continue;
     seen.add(key);
-    const points = spoutRunCurve(route.route).getPoints(80);
+    const points = route.route.curve.getPoints(80);
     points
       .slice(1)
       .forEach((point, index) =>

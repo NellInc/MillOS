@@ -8,7 +8,6 @@ import { windmillStages, useWindmillLearningStore } from '../../../stores/windmi
 import { miniMapMessages } from '../../game/MiniMap.messages';
 import { windmillLearningMessages } from './WindmillLearningCard.messages';
 import { WindmillLearningCard } from './WindmillLearningCard';
-import { FinishedWorks } from './FinishedWorks';
 import {
   hasInspectionTrial,
   inspectionChoiceOrder,
@@ -481,8 +480,6 @@ export function ProcessInspectionCard({
               {!fromWalk && `${subject?.name}: `}
               {lesson(`title${stage}`)}
             </h3>
-            {/* The Inspector lists these itself, beside the machine's status. */}
-            {fromWalk && stage === 0 && <FinishedWorks machineId={id} />}
             {fromWalk && subject?.kind === 'packer' && stage === 0 && (
               <PackerSample key={id} id={id} />
             )}

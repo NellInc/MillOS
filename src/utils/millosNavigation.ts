@@ -10,7 +10,6 @@ export const MILLOS_NAV_EVENTS = {
   focusMachine: 'millos:focus-machine',
   openWorkspace: 'millos:open-operations-workspace',
   openDatalinks: 'millos:open-datalinks',
-  walkTo: 'millos:walk-to',
 } as const;
 
 export type OperationsWorkspaceTarget =
@@ -42,12 +41,6 @@ export function dispatchFocusMachine(machineId: string): void {
 export function dispatchOpenWorkspace(workspace: OperationsWorkspaceTarget): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(MILLOS_NAV_EVENTS.openWorkspace, { detail: workspace }));
-}
-
-/** On foot: point the walk's directions at a place, by its goal (walkDirections.ts). */
-export function dispatchWalkTo(goal: string): void {
-  if (typeof window === 'undefined' || !goal) return;
-  window.dispatchEvent(new CustomEvent(MILLOS_NAV_EVENTS.walkTo, { detail: goal }));
 }
 
 export function dispatchOpenDatalinks(entryId?: string): void {

@@ -194,19 +194,19 @@
       tactical:
         'Active every 6 seconds: deterministic rule engine handles overheating triggers, preventive work orders, and dock interlocks completely offline at zero token cost.',
       strategic:
-        'Off in this mode. Choose Strategic or Hybrid to give a language model a say.',
+        'Paused in Heuristic mode. Switch to Hybrid or Strategic to bring contextual multi-shift reasoning into the control room.',
     },
     strategic: {
       tactical:
-        'Off in this mode, so every suggestion you read comes from the model.',
+        'Paused in Strategic-only mode so you can observe pure model proposals across weather shifts, cascade risks, and batch priorities.',
       strategic:
-        'When the mill changes, at most every 45 seconds, the model reads the machines, the weather and the day’s output, and a connected one the orders too. It names up to three things to look at and says why.',
+        'Active every 45 seconds: evaluates why output is trailing, weighing restart costs against maintenance headroom to emit priced multi-step floor proposals.',
     },
     hybrid: {
       tactical:
         'Monitors every machine threshold deterministically every 6 seconds: catches overheating, raises preventive work orders, and coordinates forklift bay safety interlocks offline.',
       strategic:
-        'When the mill changes, at most every 45 seconds, a language model reads the machines, the weather and the day’s output, and a connected one the orders too. It names up to three things to look at and says why.',
+        'Links Silo Delta load, Roller Mill 103 vibration, and an approaching storm every 45 seconds to propose diverting intake to Epsilon and staging outbound pallets indoors before 14:00.',
     },
   };
 

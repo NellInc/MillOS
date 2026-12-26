@@ -1,10 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FORKLIFT_BEACON } from './forkliftBeacon';
-import { FORKLIFT_CAB_LAMP, FORKLIFT_CAB_ROOF } from '../../constants/forkliftCab';
-import { FORKLIFT_SEAT_VIEW } from '../../constants/forkliftSeatView';
-import { createForkliftDash } from './forkliftDash';
-import { createForkliftFootWell } from './forkliftFootWell';
 
 /**
  * STRUCTURE ADDED TO THE AUTHORED FORKLIFT (forklift.glb), in its model space.
@@ -38,15 +34,6 @@ export const FORKLIFT_GUARD = {
   roof: { bottom: 1.725, minZ: -0.64, maxZ: 0.06 },
   sleeve: 0.075,
 } as const;
-/** The entry grab handle beside the front post on the forklift's right: its middle, and how it leans. */
-export const FORKLIFT_GRAB_HANDLE = {
-  x: -FORKLIFT_GUARD.postX - 0.075,
-  y: 1.25,
-  z: 0.29,
-  /** Metres along the forklift for each metre up. */
-  lean: (0.235 - 0.345) / (1.46 - 1.04),
-  radius: 0.017,
-} as const;
 /**
  * What the dock and drive code measure of the authored model
  * (`FORKLIFT_TIER_FOOTPRINTS.authored`): nothing added may stand past the mast
@@ -60,18 +47,6 @@ export const FORKLIFT_TIER_FOOTPRINT_LIMITS = {
 /** Top of the slatted roof: the beacon's base stands on it. */
 export const FORKLIFT_GUARD_TOP =
   FORKLIFT_BEACON.mountHeight.authored + FORKLIFT_BEACON.base.bottom;
-/**
- * The guard with head room (art D1): the roof 20 cm up, the front posts' lean
- * carried on to meet it, and every post down to the deck, since the authored
- * tubes they used to sleeve are hidden with it.
- */
-export const FORKLIFT_GUARD_RAISED = {
-  postX: FORKLIFT_GUARD.postX,
-  rearPost: { from: [0.65, -0.634], to: [1.93, -0.55] },
-  frontPost: { from: [0.65, 0.468], knee: [1.8, 0.135], to: [1.935, -0.02] },
-  roof: { ...FORKLIFT_GUARD.roof, bottom: FORKLIFT_CAB_ROOF.authored.bottom },
-  sleeve: 0.07,
-} as const;
 export const FORKLIFT_MAST_CHANNEL = {
   minX: 0.24,
   maxX: 0.312,
@@ -89,20 +64,6 @@ export const FORKLIFT_BACKREST = {
   halfWidth: 0.21,
 } as const;
 
-/**
- * Tines a pallet's weight could hang on, 3.4 cm thick at the heel, under the file's
- * own thin ones, which become their worn top; they stay inside the pallet's pockets (y 0.025 to 0.085).
- */
-export const FORKLIFT_TINE = {
-  x: 0.1105,
-  width: 0.082,
-  heelZ: 0.72,
-  tipZ: 1.31,
-  bottom: 0.028,
-  thick: 0.034,
-  heelTop: 0.4,
-} as const;
-
 const UP = new THREE.Vector3(0, 1, 0);
 function box(min: P3, max: P3) {
   return new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]).translate(
@@ -111,12 +72,12 @@ function box(min: P3, max: P3) {
     (min[2] + max[2]) / 2
   );
 }
-/** Square bar from a to b, or a flat one `across` metres wide in x. */
-function bar(a: P3, b: P3, size: number, across = size) {
+/** Square bar from a to b. */
+function bar(a: P3, b: P3, size: number) {
   const start = new THREE.Vector3(...a);
   const end = new THREE.Vector3(...b);
   const dir = end.clone().sub(start);
-  const g = new THREE.BoxGeometry(across, dir.length() + size * 0.5, size);
+  const g = new THREE.BoxGeometry(size, dir.length() + size * 0.5, size);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()));
   return g.translate(...start.add(end).multiplyScalar(0.5).toArray());
 }
@@ -204,23 +165,12 @@ function castCounterweightTop(): THREE.BufferGeometry[] {
 
 /**
  * Guard sleeves, frame, slatted top, beacon mount, grab handle, counterweight
- * top: the flat slab, or with `cast` the casting above. `dash` (art D2) adds
- * the dash and console, with their levers unless the driver's seat draws them
- * moving, and front posts that are narrow across the driver's view.
+ * top: the flat slab, or with `cast` the casting above.
  */
-export function createForkliftGuardGeometry(
-  cast = false,
-  raised = false,
-  dash: 'none' | 'levers' | 'driven' = 'none'
-): THREE.BufferGeometry {
-  const G = raised ? FORKLIFT_GUARD_RAISED : FORKLIFT_GUARD;
-  const fitted = raised && dash !== 'none';
-  const { along, across } = fitted
-    ? FORKLIFT_SEAT_VIEW.post
-    : { along: G.sleeve - 0.005, across: G.sleeve - 0.005 };
-  const parts: THREE.BufferGeometry[] = raised ? createForkliftFootWell() : [];
-  if (fitted) parts.push(...createForkliftDash(dash === 'levers'));
-  const top = raised ? FORKLIFT_CAB_ROOF.authored.top : FORKLIFT_GUARD_TOP;
+export function createForkliftGuardGeometry(cast = false): THREE.BufferGeometry {
+  const G = FORKLIFT_GUARD;
+  const parts: THREE.BufferGeometry[] = [];
+  const top = FORKLIFT_GUARD_TOP;
   for (const s of [-1, 1]) {
     const x = s * G.postX;
     parts.push(
@@ -234,16 +184,14 @@ export function createForkliftGuardGeometry(
       bar(
         [x, G.frontPost.from[0], G.frontPost.from[1]],
         [x, G.frontPost.knee[0], G.frontPost.knee[1]],
-        along,
-        across
+        G.sleeve - 0.005
       )
     );
     parts.push(
       bar(
         [x, G.frontPost.knee[0], G.frontPost.knee[1]],
         [x, G.frontPost.to[0], G.frontPost.to[1]],
-        along,
-        across
+        G.sleeve - 0.005
       )
     );
     // Side rails of the roof frame.
@@ -260,14 +208,17 @@ export function createForkliftGuardGeometry(
     parts.push(box([x - 0.015, top - 0.04, -0.6], [x + 0.015, top, 0.02]));
   }
   // Beacon mount plate.
-  const [plateZ, plate] = raised ? [FORKLIFT_CAB_LAMP.z, 0.065] : [FORKLIFT_BEACON.mountZ, 0.11];
-  parts.push(box([-plate, top - 0.012, plateZ - plate], [plate, top, plateZ + plate]));
+  parts.push(
+    box(
+      [-0.11, top - 0.012, FORKLIFT_BEACON.mountZ - 0.11],
+      [0.11, top, FORKLIFT_BEACON.mountZ + 0.11]
+    )
+  );
   // Entry grab handle on the left front post, with two stand-offs.
-  const hx = FORKLIFT_GRAB_HANDLE.x;
-  parts.push(tube([hx, 1.04, 0.345], [hx, 1.46, 0.235], FORKLIFT_GRAB_HANDLE.radius));
-  const stand = -G.postX - (fitted ? 0.01 : 0.03);
-  parts.push(tube([hx, 1.06, 0.34], [stand, 1.06, 0.34], 0.014));
-  parts.push(tube([hx, 1.44, 0.24], [stand, 1.44, 0.24], 0.014));
+  const hx = -G.postX - 0.075;
+  parts.push(tube([hx, 1.04, 0.345], [hx, 1.46, 0.235], 0.017));
+  parts.push(tube([hx, 1.06, 0.34], [-G.postX - 0.03, 1.06, 0.34], 0.014));
+  parts.push(tube([hx, 1.44, 0.24], [-G.postX - 0.03, 1.44, 0.24], 0.014));
   if (cast) {
     parts.push(...castCounterweightTop());
     return merge(parts, 'forklift-guard-detail-cast');
@@ -310,30 +261,8 @@ export function createForkliftMastGeometry(): THREE.BufferGeometry {
   return merge(parts, 'forklift-mast-detail');
 }
 
-/** A tine, L-shaped: a thick heel up the carriage, the blade ground thin toward its tip. */
-function tine(x: number): THREE.BufferGeometry {
-  const T = FORKLIFT_TINE;
-  const side = new THREE.Shape(
-    (
-      [
-        [T.heelZ, T.heelTop],
-        [T.heelZ, T.bottom],
-        [T.tipZ, T.bottom],
-        [T.tipZ, T.bottom + 0.011],
-        [T.heelZ + 0.36, T.bottom + T.thick],
-        [T.heelZ + 0.075, T.bottom + T.thick],
-        [T.heelZ + T.thick, T.bottom + T.thick + 0.045],
-        [T.heelZ + T.thick, T.heelTop],
-      ] as const
-    ).map(([z, y]) => new THREE.Vector2(z, y))
-  );
-  return new THREE.ExtrudeGeometry(side, { depth: T.width, bevelEnabled: false })
-    .rotateY(-Math.PI / 2)
-    .translate(x + T.width / 2, 0, 0);
-}
-
-/** Load backrest, lift chains and their sheaves: these ride with the carriage. `tines` (art D2) are of real thickness. */
-export function createForkliftCarriageGeometry(tines = false): THREE.BufferGeometry {
+/** Load backrest, lift chains and their sheaves: these ride with the carriage. */
+export function createForkliftCarriageGeometry(): THREE.BufferGeometry {
   const b = FORKLIFT_BACKREST;
   const parts: THREE.BufferGeometry[] = [];
   for (const s of [-1, 1]) {
@@ -352,7 +281,6 @@ export function createForkliftCarriageGeometry(tines = false): THREE.BufferGeome
     parts.push(
       box([x - 0.011, b.bottom, b.minZ + 0.003], [x + 0.011, b.top - 0.04, b.maxZ - 0.003])
     );
-  if (tines) for (const s of [-1, 1]) parts.push(tine(s * FORKLIFT_TINE.x));
   // Lift chains from the carriage up over a sheave at the inner upright's head.
   for (const s of [-1, 1]) {
     const x = s * 0.13;

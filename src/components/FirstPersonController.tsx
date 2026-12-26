@@ -1,22 +1,13 @@
-import { clockIn, spawnAtHome } from '../stores/walkShift';
-import {
-  carriedOnWalk,
-  noteStanding,
-  rememberWalkPlace,
-  returnToWalkPlace,
-} from '../stores/walkPlace';
-import { arriveAtTheGate } from '../stores/welcomeMemory';
+import { spawnAtHome } from '../stores/walkShift';
 import { carryPassenger, leaveRoute, requestRoute, useRoutePrompt } from '../stores/route42Ride';
 import { galleryLift, requestGallery, useLiftPrompt } from '../stores/galleryLift';
-import { galleryStair } from '../stores/galleryStair';
 import { routeMessages } from './FirstPersonController.messages';
-import { walkKeyMessages } from './walkKeys.messages';
+import { miniMapMessages } from './game/MiniMap.messages';
 import { SEATED_EYE, useWheelchairMode } from '../stores/wheelchairMode';
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { PointerLockControls } from '@react-three/drei';
-import { stepArrowLook, useCapturedLook, useDragLook } from '../hooks/useDragLook';
-import { claimMouse, noteMouseFreed } from '../hooks/walkMouse';
+import { stepArrowLook, useDragLook } from '../hooks/useDragLook';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { Hand, Mouse, X } from 'lucide-react';
 import * as THREE from 'three';
@@ -24,14 +15,9 @@ import { clampShelterVerticalMovement } from '../constants/publicRealmLayout';
 import { clampWalkingSpawn } from '../utils/castleNavigation';
 import { sampleWalkingGroundHeight, moveWalkingPosition } from '../utils/stepFreeNavigation';
 import { findFreeWalkingSpawn, walkingCollides } from '../utils/firstPersonSpawn';
-import { walksIntoForklift } from '../simulation/vehicles/forkliftOnFoot';
 import { getTerrainGridSegments } from './terrain/terrainTypes';
 import { useGraphicsStore } from '../stores/graphicsStore';
-import {
-  isPlayerHold,
-  selectClockHolder,
-  useGameSimulationStore,
-} from '../stores/gameSimulationStore';
+import { selectClockHolder, useGameSimulationStore } from '../stores/gameSimulationStore';
 import { paceMessages } from '../simulation/pace.messages';
 import { useUIStore } from '../stores/uiStore';
 import { useMobileControlStore } from '../stores/mobileControlStore';
@@ -56,12 +42,8 @@ import {
   resetManualForkliftInput,
   useForkliftDriveStore,
 } from '../stores/forkliftDriveStore';
-import { forkliftStepDownPoint, publishForkliftInReach } from '../utils/forkliftBoarding';
-import {
-  boardingRefusalMessages,
-  driverHoldMessages,
-  forkliftWorkMessages,
-} from '../stores/forkliftDriveStore.messages';
+import { forkliftInReach, forkliftStepDownPoint } from '../utils/forkliftBoarding';
+import { forkliftWorkMessages } from '../stores/forkliftDriveStore.messages';
 import {
   activateAimedInteractable,
   clearAimedInteractable,
@@ -76,12 +58,6 @@ import { WorldCard } from './worldCard/WorldCard';
 import { ProcessReadout, useProcessReadout } from './infrastructure/ProcessReadout';
 import { updateSiloCard, useWorldCardStore } from './worldCard/worldCardStore';
 import { inspectingOnFoot, lessonOpen, useWalkLesson } from '../hooks/useWalkLesson';
-import { useFootSight } from '../hooks/useFootSight';
-import { WalkingCompany } from '../utils/walkingCompany';
-import { artOn } from '../runtime/artSwitches';
-import { WalkRig } from '../utils/walkRig';
-import { OnFoot } from './onFoot/OnFoot';
-import { StepRhythmSwitch } from './onFoot/StepRhythmSwitch';
 
 /** View direction scratch for the activation's aim test (no per-frame allocation). */
 const _aimDirection = new THREE.Vector3();
@@ -169,9 +145,6 @@ interface FirstPersonControllerProps {
 export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ onLockChange }) => {
   const chair = useWheelchairMode((s) => s.enabled);
   const PLAYER_HEIGHT = chair ? SEATED_EYE : FIRST_PERSON_EYE_HEIGHT;
-  // Read by the spawn effect's cleanup: a change means the chair, not the end of the walk.
-  const eyeNow = useRef(PLAYER_HEIGHT);
-  eyeNow.current = PLAYER_HEIGHT;
   const { camera, gl, scene } = useThree();
   const controlsRef = useRef<any>(null);
   const velocity = useRef(new THREE.Vector3());
@@ -186,10 +159,6 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
   );
 
-  // The walker's weight and body (H2). Its dip is off the eye before the place is saved below.
-  const [rig] = useState(() => (artOn('H2') ? new WalkRig() : null));
-  useEffect(() => () => rig?.release(camera), [camera, PLAYER_HEIGHT, rig]);
-
   // Set initial position and FOV for FPS mode
   useEffect(() => {
     // Remember the orbit pose so leaving first-person returns to the same view
@@ -197,27 +166,23 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     const prevFov = camera instanceof THREE.PerspectiveCamera ? camera.fov : null;
     const prevPosition = camera.position.clone();
 
-    const onWalk = useUIStore.getState().fpsMode;
-    // A later walk goes on from where the last one stopped (walkPlace.ts).
-    const segments = getTerrainGridSegments(useGraphicsStore.getState().graphics.quality);
-    if (
-      !returnToWalkPlace(camera, PLAYER_HEIGHT, segments) &&
-      !arriveAtTheGate(camera, PLAYER_HEIGHT, segments)
-    ) {
-      // Spawn at current camera XZ position, projected to ground level
-      // Preserve valid castle access; unrelated exterior cameras retain valley bounds.
-      const currentX = camera.position.x;
-      const currentZ = camera.position.z;
-      let [spawnX, spawnZ] = clampWalkingSpawn(currentX, currentZ, PLAYER_RADIUS);
-      [spawnX, spawnZ] = findFreeSpawn(spawnX, spawnZ);
+    // Spawn at current camera XZ position, projected to ground level
+    // Preserve valid castle access; unrelated exterior cameras retain valley bounds.
+    const currentX = camera.position.x;
+    const currentZ = camera.position.z;
+    let [spawnX, spawnZ] = clampWalkingSpawn(currentX, currentZ, PLAYER_RADIUS);
+    [spawnX, spawnZ] = findFreeSpawn(spawnX, spawnZ);
 
-      const groundY = sampleWalkingGroundHeight(spawnX, spawnZ, segments);
-      camera.position.set(spawnX, PLAYER_HEIGHT + groundY, spawnZ);
-      camera.lookAt(0, PLAYER_HEIGHT, 0);
-    }
+    const groundY = sampleWalkingGroundHeight(
+      spawnX,
+      spawnZ,
+      getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
+    );
+    camera.position.set(spawnX, PLAYER_HEIGHT + groundY, spawnZ);
     currentHeight.current = camera.position.y;
     verticalSpeed.current = 0;
     jumpRequested.current = false;
+    camera.lookAt(0, PLAYER_HEIGHT, 0);
 
     // Set wide FOV for FPS mode
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -227,10 +192,6 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
 
     // Restore the orbit pose and release pointer lock when unmounting (exiting FPS mode)
     return () => {
-      // First, while the rides and the cab still say where the player is.
-      // Sitting down or standing up mid-walk happens on the spot, too.
-      if (onWalk && (!useUIStore.getState().fpsMode || eyeNow.current !== PLAYER_HEIGHT))
-        rememberWalkPlace(camera);
       leaveRoute();
       galleryLift.reset();
       camera.position.copy(prevPosition);
@@ -244,9 +205,6 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       }
     };
   }, [camera, PLAYER_HEIGHT, gl.domElement]);
-  // After it, so that the lift's own near plane is back before the orbit's.
-  useFootSight(camera);
-  const [company] = useState(() => new WalkingCompany());
 
   // Keyboard handlers
   //
@@ -258,8 +216,8 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   // game movement. It is also immune to Shift and AltGr changing the character.
   /**
    * The activation: board the forklift in reach, or leave the one being driven;
-   * otherwise use what the player is looking at (the school bell), or clock in
-   * at the gate. Forklifts keep precedence. E and a left click do it; F is only fullscreen (Nell,
+   * otherwise use what the player is looking at (the school bell). Forklifts
+   * keep precedence. E and a left click do it; F is only fullscreen (Nell,
    * 2026-11-07). True when it acted.
    */
   const interact = useCallback((): boolean => {
@@ -279,51 +237,22 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       return true;
     }
     camera.getWorldDirection(_aimDirection);
-    const acted = activateAimedInteractable(camera.position, _aimDirection);
-    if (acted && rig) rig.used += 1;
-    return acted || clockIn();
-  }, [camera, rig]);
-
-  // A player who looks with the captured mouse has it back from a click on the
-  // floor. One who chose the drag controls is never captured by a click.
-  const capturedOnce = useRef(false);
-  const handleLockRef = useRef<() => void>(() => undefined);
-  const clickWorld = useCallback((): boolean => {
-    const recapture = () =>
-      capturedOnce.current &&
-      claimMouse(gl.domElement, () => {
-        useUIStore.setState({ fpsDragLook: false });
-        handleLockRef.current();
-      });
-    // From a seat the first click is only for the mouse: it never steps down.
-    if (capturedOnce.current && carriedOnWalk()) return recapture();
-    return interact() || recapture();
-  }, [gl.domElement, interact]);
+    return activateAimedInteractable(camera.position, _aimDirection);
+  }, [camera]);
 
   const handleBlur = useCallback(() => {
     pressedKeys.clear();
     jumpRequested.current = false;
     resetManualForkliftInput();
-    rig?.halt();
-  }, [rig]);
+  }, []);
   const dragLook = useDragLook(
     gl.domElement,
     camera,
     MOUSE_SENSITIVITY,
-    clickWorld,
+    interact,
     handleBlur,
     lessonOpen
   );
-  useCapturedLook(camera, isLocked, MOUSE_SENSITIVITY);
-  // Drag look can begin while the mouse is still captured (E at an incident's
-  // beacon). The library drops its unlock listener as it is disabled, so
-  // handleUnlock never hears of it. Working if the freed cursor crosses the
-  // screen without turning the view, and no held key walks on.
-  useEffect(() => {
-    if (!dragLook || !isLocked.current) return;
-    isLocked.current = false;
-    handleBlur();
-  }, [dragLook, handleBlur]);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (
@@ -416,11 +345,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   const releasedForLesson = useWalkLesson(gl.domElement, isLocked, handleBlur);
 
   // Collision detection
-  const checkCollision = useCallback(
-    (x: number, z: number) =>
-      collides(x, z) || walksIntoForklift(x, z, camera.position.x, camera.position.z),
-    [camera]
-  );
+  const checkCollision = collides;
 
   const currentHeight = useRef(PLAYER_HEIGHT);
   // The forklift last driven, until the player is back on their feet.
@@ -430,7 +355,7 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
   const siloAtTop = useRef<string | null>(null);
 
   // Movement update
-  const walkFrame = (delta: number) => {
+  useFrame((_, delta) => {
     if (inspectingOnFoot()) return;
     if (spawnAtHome(camera, PLAYER_HEIGHT, previousSegments.current)) {
       currentHeight.current = camera.position.y;
@@ -439,19 +364,12 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       jumpRequested.current = false;
       isClimbing.current = false;
     }
-    if (galleryStair.setDown) {
-      // A chair on the stair is put on a floor: stay there, don't fall from the old height.
-      galleryStair.setDown = false;
-      currentHeight.current = camera.position.y;
-      verticalSpeed.current = 0;
-    }
     linkSceneInteractables(scene);
     const freeLook = dragLook && !lessonOpen();
     if (freeLook) stepArrowLook(camera, pressedKeys, delta);
     const riding =
       carryPassenger(camera, PLAYER_HEIGHT) ||
       galleryLift.carry(camera, PLAYER_HEIGHT, delta, !!useForkliftDriveStore.getState().drivenId);
-    noteStanding(camera);
     writeFirstPersonPose(
       camera.position.x,
       camera.position.z,
@@ -460,10 +378,13 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
     if (riding || galleryLift.upstairs) {
       if (!riding && (isLocked.current || freeLook)) {
         const input = getNavigationIntent(pressedKeys, !dragLook);
-        const dt = clampNavigationDelta(delta);
-        if (rig) rig.walkUpstairs(camera, input.strafe, input.forward, input.sprint, dt);
-        // ART H2: goes when H2 is on for good
-        else galleryLift.walk(camera, input.strafe, input.forward, input.sprint, dt);
+        galleryLift.walk(
+          camera,
+          input.strafe,
+          input.forward,
+          input.sprint,
+          clampNavigationDelta(delta)
+        );
       }
       useForkliftDriveStore.getState().setInReach(null);
       jumpRequested.current = false;
@@ -476,21 +397,6 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       } else clearAimedInteractable();
       return;
     }
-    // Room for the people walking by, whether or not the mouse is held.
-    if (
-      !useForkliftDriveStore.getState().drivenId &&
-      !seatedInRef.current &&
-      company.stand(
-        scene,
-        camera.position,
-        PLAYER_HEIGHT,
-        chair,
-        previousSegments.current,
-        clampNavigationDelta(delta),
-        verticalSpeed.current === 0 && !isClimbing.current
-      )
-    )
-      currentHeight.current = camera.position.y;
     if (!isLocked.current && !freeLook) return;
     const movementDelta = clampNavigationDelta(delta);
     const keyboardIntent = getNavigationIntent(pressedKeys, !dragLook);
@@ -512,12 +418,16 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       currentHeight.current = exitForklift(camera, seatedInRef.current);
       seatedInRef.current = null;
     }
-    publishForkliftInReach(
-      camera.position.x,
-      camera.position.y,
-      camera.position.z,
-      getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
-    );
+    useForkliftDriveStore
+      .getState()
+      .setInReach(
+        forkliftInReach(
+          camera.position.x,
+          camera.position.y,
+          camera.position.z,
+          getTerrainGridSegments(useGraphicsStore.getState().graphics.quality)
+        )
+      );
     // What the view ray is on, for the crosshair prompt (the school bell).
     camera.getWorldDirection(_aimDirection);
     updateAimedInteractable(camera.position, _aimDirection);
@@ -571,17 +481,9 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       jumpRequested.current = false;
       verticalSpeed.current = 0;
 
-      if (rig)
-        velocity.current.y = rig.easeClimb(
-          (keyboardIntent.forward + verticalInput) * climbSpeed,
-          movementDelta
-        );
-      else {
-        // ART H2: goes when H2 is on for good
-        velocity.current.y += keyboardIntent.forward * climbSpeed * movementDelta;
-        // Q climbs down the ladder too.
-        velocity.current.y += verticalInput * climbSpeed * movementDelta;
-      }
+      velocity.current.y += keyboardIntent.forward * climbSpeed * movementDelta;
+      // Q climbs down the ladder too.
+      velocity.current.y += verticalInput * climbSpeed * movementDelta;
 
       // Allow some horizontal movement to guide onto/off ladder
       velocity.current.addScaledVector(right, direction.current.x * speed * 0.5 * movementDelta);
@@ -632,18 +534,6 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       previousSegments.current = terrainSegments;
       velocity.current.addScaledVector(forward, -direction.current.z * speed * movementDelta);
       velocity.current.addScaledVector(right, direction.current.x * speed * movementDelta);
-      if (rig)
-        rig.ease(
-          camera.position,
-          velocity.current,
-          movementDelta,
-          terrainSegments,
-          PLAYER_HEIGHT,
-          chair,
-          company
-        );
-      // ART H2: goes when H2 is on for good
-      else company.bend(camera.position, velocity.current, movementDelta);
 
       // A jump keeps the walker's ground rules (no stepping onto water), and
       // its raised feet let it hop onto a ledge a plain step could not climb.
@@ -698,67 +588,42 @@ export const FirstPersonController: React.FC<FirstPersonControllerProps> = ({ on
       }
       camera.position.y = currentHeight.current;
     }
-  };
-  useFrame((_, delta) => {
-    rig?.begin(camera);
-    walkFrame(delta);
-    rig?.end(
-      camera,
-      delta,
-      PLAYER_HEIGHT,
-      chair,
-      previousSegments.current,
-      verticalSpeed.current === 0,
-      isClimbing.current
-    );
   });
 
   // Handle lock state changes
   const handleLock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = true;
-    capturedOnce.current = true;
     releasedForLesson.current = null;
     onLockChange?.(true);
   }, [onLockChange, releasedForLesson]);
-  handleLockRef.current = handleLock;
 
   const handleUnlock = useCallback(() => {
     if (useUIStore.getState().fpsDragLook) return;
     isLocked.current = false;
     handleBlur();
+    useForkliftDriveStore.getState().exit();
     clearAimedInteractable();
-    // Escape, or the window losing focus, frees the mouse and nothing else: the
-    // player stays where they are, seat included, with the drag controls. A
-    // lesson borrows the mouse instead, and gives it back when its card closes.
-    if (!releasedForLesson.current && useUIStore.getState().fpsMode) {
-      noteMouseFreed();
-      useUIStore.setState({ fpsDragLook: true });
-    }
     onLockChange?.(false);
+    // Released for a lesson: first person waits for the card to close.
+    if (releasedForLesson.current) return;
+
+    // Exit FPS mode when pointer lock is lost
+    useUIStore.getState().setFpsMode(false);
   }, [handleBlur, onLockChange, releasedForLesson]);
 
-  const controls = (
+  return (
     <PointerLockControls
       ref={controlsRef}
       enabled={!dragLook}
       domElement={gl.domElement}
-      // The instructions own handled native admission. Keep Drei's lock
-      // listeners, with no automatic document/canvas requests. Its mouse look
-      // is off: useCapturedLook turns the view at the player's speed.
+      // The instructions own handled native admission. Keep Drei's mouse
+      // and lock listeners, with no automatic document/canvas requests.
       selector=":not(*)"
-      pointerSpeed={0}
+      pointerSpeed={MOUSE_SENSITIVITY}
       onLock={handleLock}
       onUnlock={handleUnlock}
     />
-  );
-  return rig ? (
-    <>
-      {controls}
-      <OnFoot rig={rig} chair={chair} />
-    </>
-  ) : (
-    controls
   );
 };
 
@@ -774,9 +639,6 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const reading = useProcessReadout((s) => s.display !== null);
   const workOffer = useForkliftDriveStore((state) => state.workOffer);
   const workRefusal = useForkliftDriveStore((state) => state.workRefusal);
-  const driverHold = useForkliftDriveStore((state) => state.driverHold);
-  const refusedId = useForkliftDriveStore((state) => state.refusedId);
-  const boardingRefusal = useForkliftDriveStore((state) => state.refusal);
   const t = useT(forkliftPromptMessages);
   const bus = useRoutePrompt((s) => s.label);
   const lift = useLiftPrompt((s) => s.label);
@@ -795,12 +657,10 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
   const holdText =
     busHold === 'busDrill' || busHold === 'busStopped' || busHold === 'busClockHeld'
       ? tRoute(busHold)
-      : touch && isPlayerHold(busHold)
+      : touch && (busHold === 'player' || busHold === 'shortcut')
         ? tRoute('busPausedTouch')
         : busHold && pace(`heldBy_${busHold}`);
   const tWork = useT(forkliftWorkMessages);
-  const tHold = useT(driverHoldMessages);
-  const tRefusal = useT(boardingRefusalMessages);
   const tInteract = useT(interactPromptMessages);
   // A phone sheet is read, not walked through: the dot drew over its tabs.
   const sheetOpen = useMobileControlStore((state) => state.mobilePanelVisible);
@@ -891,24 +751,6 @@ export const FPSCrosshair: React.FC<{ touch?: boolean }> = ({ touch = false }) =
           {tWork(workRefusal)}
         </div>
       )}
-      {drivenId && !workRefusal && driverHold && (
-        <div
-          role="status"
-          data-testid="forklift-driver-hold"
-          className="absolute top-1/2 left-1/2 w-max max-w-[92vw] -translate-x-1/2 translate-y-20 rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white"
-        >
-          {tHold(driverHold)}
-        </div>
-      )}
-      {!touch && !route && !promptId && !greeting && !reading && refusedId && boardingRefusal && (
-        <div
-          role="status"
-          data-testid="forklift-boarding-refusal"
-          className="absolute top-1/2 left-1/2 w-max max-w-[92vw] -translate-x-1/2 translate-y-[min(24vh,13rem)] rounded-lg bg-slate-900/80 px-3 py-1.5 text-sm text-white"
-        >
-          {tRefusal(boardingRefusal, { tag: FORKLIFT_FLEET_TAGS[refusedId] ?? refusedId })}
-        </div>
-      )}
     </div>
   );
 };
@@ -918,7 +760,7 @@ const leaveWalk = () => useUIStore.getState().setFpsMode(false);
 
 export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: requested }) => {
   const t = useT(fpsInstructionsMessages);
-  const keys = useT(walkKeyMessages);
+  const map = useT(miniMapMessages);
   const chair = useWheelchairMode((s) => s.enabled);
   const dragLook = useUIStore((s) => s.fpsDragLook);
   const visible = requested && !dragLook;
@@ -1013,13 +855,13 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
 
   if (!visible) return null;
 
-  const row = (caps: string[], label: string, testId?: string) => (
+  const row = (keys: string[], label: string, testId?: string) => (
     <div
       data-testid={testId}
       className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 py-2"
     >
       <dt className="flex flex-wrap gap-1">
-        {caps.map((key) => (
+        {keys.map((key) => (
           <kbd
             key={key}
             className="rounded border border-slate-500/60 bg-slate-800 px-1.5 py-0.5 text-center font-mono text-xs text-white"
@@ -1099,16 +941,12 @@ export const FPSInstructions: React.FC<{ visible: boolean }> = ({ visible: reque
           {row([t('mouse')], t('lookAround'))}
           {row(['Shift'], t(chair ? 'faster' : 'sprint'))}
           {row([t(chair ? 'chair' : 'keySpace')], t(chair ? 'chairSiloAction' : 'jump'))}
-          {row(['E', t('keyClick')], keys('act'))}
-          {row(['G'], keys('map'))}
-          {row([','], keys('fleetMap'))}
-          {row(['9'], keys('picture'))}
+          {row(['E', t('keyClick')], t('forklift'))}
+          {row(['G'], map('stepFree'))}
           {row(['R', 'Q'], t('forks'), 'fps-help-forks')}
           {row(['X'], t('forkliftStop'), 'fps-help-forklift-stop')}
-          {row(['Esc'], keys('freeMouse'))}
-          {row(['V'], t('exitFirstPerson'))}
+          {row(['Esc', 'V'], t('exitFirstPerson'))}
         </dl>
-        {artOn('H2') && <StepRhythmSwitch />}
       </div>
     </div>
   );

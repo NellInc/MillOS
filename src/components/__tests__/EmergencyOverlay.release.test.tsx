@@ -71,7 +71,7 @@ describe('the forklift stop overlay carries its release', () => {
     setLocale('pt-BR');
     render(<EmergencyOverlay />);
     act(() => useSafetyStore.setState({ forkliftEmergencyStop: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Liberar as empilhadeiras' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar parada das empilhadeiras' }));
     expect(useSafetyStore.getState().forkliftEmergencyStop).toBe(false);
   });
 });

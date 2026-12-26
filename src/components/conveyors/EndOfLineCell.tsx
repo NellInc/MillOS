@@ -19,8 +19,6 @@ import {
   EOL_WRAPPER,
 } from './endOfLineLayout';
 import { END_OF_LINE_CRAFT, END_OF_LINE_MATERIALS } from './endOfLineCraft';
-import { EndOfLineSacks } from './EndOfLineSacks';
-import { artOn } from '../../runtime/artSwitches';
 
 // The pallet's timbers carry their own tone as a vertex colour.
 const TIMBER = applyWorldSurface(
@@ -137,21 +135,8 @@ export const EndOfLineCell: React.FC = () => (
         />
       ))}
     </group>
-    {/* ART B2: the plain sacks and their loads go when B2 is on for good */}
-    {artOn('B2') ? (
-      <EndOfLineSacks
-        timber={<mesh geometry={getFlourPalletGeometry().pallet} material={TIMBER} receiveShadow />}
-      />
-    ) : (
-      <>
-        <Infeed />
-        <Palletiser />
-        <Wrapper />
-        {EOL_OUTFEED_LOADS.map((load) => (
-          <FlourLoad key={load.z} position={[load.x, 0, load.z]} rotation={Math.PI / 2} />
-        ))}
-      </>
-    )}
+    <Infeed />
+    <Palletiser />
     <EmptyPalletStack
       position={[
         (EOL_MAGAZINE.minX + EOL_MAGAZINE.maxX) / 2,
@@ -160,5 +145,9 @@ export const EndOfLineCell: React.FC = () => (
       ]}
       count={EOL_MAGAZINE.count}
     />
+    <Wrapper />
+    {EOL_OUTFEED_LOADS.map((load) => (
+      <FlourLoad key={load.z} position={[load.x, 0, load.z]} rotation={Math.PI / 2} />
+    ))}
   </group>
 );

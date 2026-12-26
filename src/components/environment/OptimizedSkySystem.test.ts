@@ -24,7 +24,7 @@ import {
   OPTIMIZED_SKY_FRAGMENT_SHADER,
   overcastShadowRadius,
   OVERCAST_SKY,
-  mountainRidges,
+  MOUNTAIN_RIDGE_GEOMETRIES,
   CELESTIAL_RADIUS,
   createRidgeMaterial,
   RIDGE_CANOPY_PROFILE,
@@ -40,8 +40,7 @@ import {
   getRidgeBehindRangeHaze,
   getRidgeBehindRangeAerial,
   SUN_CORE_RADIANCE,
-  legacyFarRidge,
-  showLayer,
+  LEGACY_FAR_RIDGE_GEOMETRY,
 } from './OptimizedSkySystem';
 import { LANDSCAPE_GROVE_TREES } from '../exterior/ExteriorVegetation';
 import { sampleValleyGroundHeight } from '../terrain/splatMapGenerator';
@@ -54,9 +53,6 @@ import {
   sampleCelestial,
   SITE_LATITUDE_DEG,
 } from '../../simulation/atmosphere';
-
-const MOUNTAIN_RIDGE_GEOMETRIES = mountainRidges();
-const LEGACY_FAR_RIDGE_GEOMETRY = legacyFarRidge();
 
 describe('rendered horizon ambient handoff', () => {
   it('keeps cloud afterglow bounded, continuous and absent at noon and deep night', () => {
@@ -715,7 +711,7 @@ describe('single sun/moon shadowed key', () => {
   });
 });
 
-it('keeps every drawn range free of snow, and explicit finite snow caps on the old far wall', () => {
+it('retains explicit finite snow caps on the far range and snow-free rolling foothills', () => {
   // Check every vertex without constructing a matcher chain for each bound.
   for (const [ridge, geometry] of MOUNTAIN_RIDGE_GEOMETRIES.entries()) {
     const snow = geometry.getAttribute('ridgeSnow');
@@ -726,8 +722,11 @@ it('keeps every drawn range free of snow, and explicit finite snow caps on the o
       assert.ok(weight <= 1, `ridge ${ridge}, vertex ${i}: snow ${weight} above one`);
     }
   }
-  // The far range is an English moor (finHills).
-  for (const geometry of MOUNTAIN_RIDGE_GEOMETRIES) {
+  expect(
+    Array.from(MOUNTAIN_RIDGE_GEOMETRIES[0].getAttribute('ridgeSnow').array).filter((x) => x > 0.2)
+      .length
+  ).toBeGreaterThan(100);
+  for (const geometry of MOUNTAIN_RIDGE_GEOMETRIES.slice(1)) {
     expect(Array.from(geometry.getAttribute('ridgeSnow').array).every((x) => x === 0)).toBe(true);
   }
 
@@ -796,7 +795,7 @@ it('isolates the alpine finish to each far material, preserving shared snow/deta
 
 it('breaks long skyline chords on the high range without subdividing the valley or the foothills', () => {
   // Only the paired control splits exposed chords. The drawn range is a full grid.
-  expect(MOUNTAIN_RIDGE_GEOMETRIES[0].getAttribute('position').count).toBe((512 + 1) * (30 + 1));
+  expect(MOUNTAIN_RIDGE_GEOMETRIES[0].getAttribute('position').count).toBe((736 + 1) * (40 + 1));
   const far = LEGACY_FAR_RIDGE_GEOMETRY;
   const p = far.getAttribute('position');
   const n = far.getAttribute('normal');
@@ -1599,17 +1598,5 @@ describe('second pass backdrop (2026-12-11)', () => {
     const lights = createFarmLightGeometry().getAttribute('position');
     expect(lights.count).toBeGreaterThan(20);
     expect(lights.count).toBeLessThan(120);
-  });
-
-  it('draws a clear layer only while something of it shows', () => {
-    const stars = new THREE.PointsMaterial({ transparent: true, opacity: 0 });
-    for (const [opacity, drawn] of [
-      [0, false],
-      [0.4, true],
-      [1e-5, false],
-    ] as const) {
-      showLayer(stars, opacity);
-      expect([stars.opacity, stars.visible]).toEqual([opacity, drawn]);
-    }
   });
 });

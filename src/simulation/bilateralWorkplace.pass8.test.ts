@@ -12,7 +12,7 @@ describe('Workplace lane, eighth pass: templated receipts after a language switc
     const recorded = translate(wm, 'evShiftResumed', { minute: '37' });
     setLocale('pt-BR');
     expect(displayEventDetail(recorded)).toBe(
-      'Turno retomado no minuto 37 após uma recarga da página; continua quando todos consentirem de novo.'
+      'Turno retomado no minuto 37 após uma recarga; continua quando todos consentirem de novo.'
     );
   });
 
@@ -20,7 +20,7 @@ describe('Workplace lane, eighth pass: templated receipts after a language switc
     const recorded = translate(wm, 'evReviewBound', { upper: '1234.5', shipped: '600' });
     setLocale('pt-BR');
     expect(displayEventDetail(recorded)).toMatch(
-      /^Limite de saída condicional de 0 a 1\.234,5 kg; comprovantes válidos do turno 600 kg\./
+      /^Limite de saída condicional de 0 a 1\.234,5 kg; comprovantes qualificados do turno 600 kg\./
     );
   });
 

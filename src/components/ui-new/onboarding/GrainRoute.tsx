@@ -1,7 +1,4 @@
 import { useState } from 'react';
-import { create } from 'zustand';
-import type { CustomerOrder, OrderExecutionState } from '../../../stores/operationsCampaignStore';
-import { firstOrderMessages } from './FirstOrderChoices.messages';
 import { useShallow } from 'zustand/react/shallow';
 import { CAMERA_PRESETS, useCameraStore } from '../../CameraController';
 import { cameraControllerMessages } from '../../CameraController.messages';
@@ -60,87 +57,6 @@ export function showGrainStop(stop: Stop) {
   if (index < 0) return false;
   useCameraStore.getState().setPreset(index);
   return true;
-}
-
-type CameraState = ReturnType<typeof useCameraStore.getState>;
-const useVisit = create<{
-  origin?: ReturnType<NonNullable<CameraState['readOrbit']>>;
-  flight?: CameraState['targetPosition'];
-  stop?: Exclude<Stop, 'Sifting'>;
-}>(() => ({}));
-
-export function ConstraintView({
-  order,
-  execution,
-}: {
-  order: CustomerOrder | null;
-  execution: OrderExecutionState;
-}) {
-  const camera = useT(cameraControllerMessages);
-  const t = useT(firstOrderMessages);
-  const fps = useUIStore((s) => s.fpsMode);
-  const visit = useVisit();
-  const target = useCameraStore((s) => s.targetPosition);
-  const active = useCameraStore((s) => s.activePreset);
-  const origin = target && target === visit.flight ? visit.origin : undefined;
-  if (fps || (!origin && (!order || execution.orderId !== order.id))) return null;
-  const awaitingTruck =
-    execution.remainingKg > 0 &&
-    execution.finishedAvailableKg > 0 &&
-    execution.finishedAvailableKg >= execution.remainingKg - 1;
-  const stop =
-    execution.stage === 'quality_hold'
-      ? 'Packing'
-      : (execution.stage !== 'planning' && execution.stage !== 'milling') ||
-          (execution.stage === 'milling' && awaitingTruck)
-        ? 'Shipping'
-        : execution.sourceInventoryKg <= 0 && execution.stage === 'milling'
-          ? 'Silos'
-          : 'Milling';
-  return (
-    <div className="mt-1 text-sm text-cyan-100">
-      <button
-        type="button"
-        className="min-h-11 w-full rounded-lg bg-cyan-900/50 px-2 font-semibold hover:bg-cyan-800 focus-visible:outline-2 focus-visible:outline-white"
-        onClick={() => {
-          if (useUIStore.getState().fpsMode) return;
-          const state = useCameraStore.getState();
-          if (origin && state.targetPosition === visit.flight) {
-            useCameraStore.setState({
-              ...origin,
-              constraintFlight: null,
-              isAnimating: true,
-              lensReturning: false,
-              cancelledFlight: null,
-            });
-            useVisit.setState({}, true);
-          } else {
-            const previous =
-              state.readOrbit?.() ??
-              (state.targetPosition && state.targetLookAt
-                ? {
-                    activePreset: state.activePreset,
-                    targetPosition: state.targetPosition,
-                    targetLookAt: state.targetLookAt,
-                    targetFov: state.targetFov,
-                  }
-                : undefined);
-            if (showGrainStop(stop)) {
-              const flight = useCameraStore.getState().targetPosition;
-              useCameraStore.setState({ constraintFlight: flight });
-              useVisit.setState({ origin: previous, flight, stop });
-            }
-          }
-        }}
-      >
-        {origin ? t('back') : t('focus', { stage: camera('presetName', { name: stop }) })}
-      </button>
-      {origin &&
-        visit.stop === stop &&
-        active !== null &&
-        CAMERA_PRESETS[active]?.name === stop && <p role="status">{t(stop)}</p>}
-    </div>
-  );
 }
 
 export function GrainRoute() {

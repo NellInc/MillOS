@@ -331,51 +331,10 @@ describe('the early programme as a proposal', () => {
       '11,500 kg · 2 orders late by 45 min · shift grade B at best · net +£2,180'
     );
     expect(formatProposalPrice({ ...wait, lateDeliveries: 3 }, 'pt-BR')).toBe(
-      'nota do turno D no máximo · líquido £0'
+      'nenhum atrasado · nota do turno D no máximo · líquido £0'
     );
     expect(formatProposalPrice(wait, 'pt-BR')).toBe('nenhum atrasado · líquido £0');
     expect(formatProposalPrice({ ...take, net: -640 }, 'en')).toContain('net −£640');
-  });
-
-  it('counts as late only what leaves late, apart from what is at risk', () => {
-    // One 5,000 kg order leaves at 10, five minutes late; the other at 91,
-    // on time inside the forecast's margin.
-    const orders: CommitmentOrder[] = [
-      { kg: 5000, dueInMinutes: 5, priority: 'normal', product: 'flour', latePerKgHour: 0.02 },
-      {
-        kg: 5000,
-        dueInMinutes: 91 + margin / 2,
-        priority: 'normal',
-        product: 'flour',
-        latePerKgHour: 0.02,
-      },
-    ];
-    const base = offerOn(dock([]));
-    const facts = {
-      ...base.offer,
-      committedKg: 10_000,
-      orders,
-      ask: 1,
-      holdMinutes: 60,
-      dock: dock([]),
-      atMinute: 0,
-      takenAtMinute: 0,
-    };
-    const take = priceOption('commitment', 'take', facts);
-    expect(take).toMatchObject({ lateOrders: 2, lateDeliveries: 1 });
-    expect(formatProposalPrice(take, 'en')).toContain(
-      '1 order late by 5 min · 1 order at risk of lateness'
-    );
-    expect(formatProposalPrice(take, 'pt-BR')).toContain(
-      '1 pedido atrasado em 5 min · 1 pedido em risco de atraso'
-    );
-  });
-
-  it('never says none is late beside a grade that late deliveries cap', () => {
-    const wait = { ...priceOption('commitment', 'wait', {} as never), lateOrders: 0, net: 0 };
-    expect(formatProposalPrice({ ...wait, lateDeliveries: 2 }, 'en')).toBe(
-      'shift grade C at best · net £0'
-    );
   });
 
   it('a proposal saved before the dock was carried is priced and ranked as it was', () => {

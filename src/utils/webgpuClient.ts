@@ -14,7 +14,7 @@
  *   operator opts into local inference — kept off the eager app bundle.
  * - Circuit breaker guards against cascading WebGPU / OOM failures.
  * - Qwen3 reasoning is disabled via enable_thinking:false; stripReasoning() is a
- *   backstop so the strategic JSON parser stays robust and the strategic
+ *   backstop so the strategic JSON parser stays robust and the 45s strategic
  *   cadence is not blown by a multi-second reasoning pass.
  *
  * GPU NOTE: MillOS renders a heavy React Three Fiber scene every frame, so the
@@ -406,7 +406,7 @@ const CIRCUIT_BREAKER_RESET_MS = 30000;
 // without a deadline here a stalled worker (device lost, OOM thrash) leaves the
 // strategic layer's dedupe promise pending and its "analyzing" state stuck on.
 // Deliberately generous: a legitimate 2048-token run on a slow GPU can take well
-// over the strategic interval (strategicCadence.ts), and must not be killed as a hang.
+// over the 45 s strategic cadence, and must not be killed as a hang.
 const WEBGPU_GENERATION_TIMEOUT_MS = 120_000;
 
 // Heuristic VRAM floor (bytes) below which a 4B q4f16 model is likely to OOM.

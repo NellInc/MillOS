@@ -10,11 +10,6 @@ import {
   MILL_CONTROL_FACE,
   MILL_DRIVE_Z,
 } from './machineFinishGeometry';
-import { artOn } from '../../runtime/artSwitches';
-import { packerDoorSeams, sifterDoorIronmongery } from './machineDoorCraft';
-import { applyFinishStream } from '../performance/finishStream';
-import { millOn } from '../../constants/millFinish';
-import { dressLivery } from './liveryFinish';
 
 // The finish rides the existing service fittings, including the mill's
 // vibration, the plansifter's orbit and the inspection cutaway. All dimensions
@@ -164,7 +159,6 @@ function plansifter() {
     g.box([3.283, 0.085, 0.085], [0.45, y - 0.23, 3.228], ink);
     g.box([1.032, 0.088, 0.128], [0.45, y - 0.018, 3.272], bone);
   }
-  if (artOn('B10')) for (const part of sifterDoorIronmongery()) g.add(part, steel);
   return g.finish();
 }
 
@@ -199,13 +193,12 @@ function bagger() {
   moulding(g, [3.551, 0.132, 0.133], [0, 4.075, 1.747], ink);
   flange(g, 6.467, 0.832, 0.109, ochre);
   flange(g, 6.574, 0.783, 0.108, steel);
-  if (artOn('B10')) for (const part of packerDoorSeams()) g.add(part, ink);
   return g.finish();
 }
 
-export const MILL_FITTINGS = dressLivery(rollerMill());
-export const SIFTER_FITTINGS = dressLivery(plansifter());
-export const PACKER_FITTINGS = dressLivery(bagger());
+export const MILL_FITTINGS = rollerMill();
+export const SIFTER_FITTINGS = plansifter();
+export const PACKER_FITTINGS = bagger();
 export const LIVERY = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'machine-stove-enamel',
@@ -217,6 +210,3 @@ export const LIVERY = applyWorldSurface(
   'painted',
   { indoorBounce: 0.85 }
 );
-// Every shape's own finish in place of the one above (`liveryFinish.ts`).
-// ART finMills: the condition goes when finMills is on for good
-if (millOn(2)) applyFinishStream(LIVERY);

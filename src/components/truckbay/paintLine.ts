@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createLinearDataTexture, fbmNoise } from '../../utils/textureGenerator';
+import { createLinearDataTexture } from '../../utils/textureGenerator';
 
 /**
  * THIN DOCK PAINT, DRAWN SO IT CANNOT DASH.
@@ -80,64 +80,4 @@ export function paintLineMask(core: number, across: 'u' | 'v'): THREE.DataTextur
   texture.anisotropy = 8;
   masks.set(key, texture);
   return texture;
-}
-
-/** Metres of line one worn mask covers before it repeats, and its texels along that. */
-const WORN_METRES = 12;
-const WORN_LONG = 256;
-
-/**
- * The same mask with the paint worn along its length (finPaving): scuffed thin
- * where feet and wheels cross it, chipped at its edges, and gone in places.
- */
-export function wornPaintLineMask(core: number, across: 'u' | 'v'): THREE.DataTexture {
-  const key = `worn:${core.toFixed(4)}:${across}`;
-  const cached = masks.get(key);
-  if (cached) return cached;
-  const profile = paintLineProfile(core);
-  const width = across === 'u' ? MASK_SIZE : WORN_LONG;
-  const height = across === 'u' ? WORN_LONG : MASK_SIZE;
-  const data = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y += 1)
-    for (let x = 0; x < width; x += 1) {
-      const [side, along] = across === 'u' ? [x, y] : [y, x];
-      // Read round a circle, so the mask meets itself where it repeats.
-      const turn = (along / WORN_LONG) * Math.PI * 2;
-      const [cx, cz] = [Math.cos(turn), Math.sin(turn)];
-      const long = fbmNoise(20 + cx * 2.2, 30 + cz * 2.2, 3);
-      const chips = fbmNoise(60 + cx * 11 + side * 0.09, 70 + cz * 11 + side * 0.05, 2);
-      const kept = Math.max(0, Math.min(1, 0.2 + (long * 0.75 + chips * 0.6 - 0.32) * 1.9));
-      data.fill(
-        Math.round(profile[side] * kept * 255),
-        (y * width + x) * 4,
-        (y * width + x) * 4 + 3
-      );
-      data[(y * width + x) * 4 + 3] = 255;
-    }
-  const texture = createLinearDataTexture(data, width, height);
-  // The mesh gives its own length in repeats (`wornPaintRepeats`); the edge texels are bare.
-  texture.wrapS = across === 'u' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-  texture.wrapT = across === 'u' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-  texture.anisotropy = 8;
-  masks.set(key, texture);
-  return texture;
-}
-
-/** A line's quad with its own stretch of the worn mask, so no two lines wear alike. */
-export function wornPaintPlane(
-  quadWidth: number,
-  length: number,
-  along: 'x' | 'z',
-  place: number
-): THREE.PlaneGeometry {
-  const plane =
-    along === 'z'
-      ? new THREE.PlaneGeometry(quadWidth, length)
-      : new THREE.PlaneGeometry(length, quadWidth);
-  const uv = plane.getAttribute('uv');
-  const from = Math.abs(place * 0.381) % 1;
-  for (let i = 0; i < uv.count; i += 1)
-    if (along === 'z') uv.setY(i, from + (uv.getY(i) * length) / WORN_METRES);
-    else uv.setX(i, from + (uv.getX(i) * length) / WORN_METRES);
-  return plane;
 }

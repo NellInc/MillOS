@@ -21,11 +21,11 @@ describe('incident text follows the current language', () => {
     expect(incident.title).toBe('Site power sag');
 
     setLocale('pt-BR');
-    expect(incidentTitle(incident)).toBe('Queda de tensão no moinho');
+    expect(incidentTitle(incident)).toBe('Queda de tensão na unidade');
     expect(incidentDescription(incident)).not.toMatch(/voltage/i);
 
     const play = deriveOperationsPlay(useOperationsCampaignStore.getState());
-    expect(play.nextAction.consequence).toContain('Queda de tensão no moinho');
+    expect(play.nextAction.consequence).toContain('Queda de tensão na unidade');
     expect(play.nextAction.consequence).not.toContain('Site power sag');
   });
 

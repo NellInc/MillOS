@@ -293,7 +293,7 @@ export const MillFlowSchematic: React.FC<{
           {t('heading')}
         </h3>
         {!bottleneck && (
-          <span className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-emerald-300">
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300">
             <CheckCircle2 size={12} aria-hidden="true" />
             {t('stateOperating')}
           </span>
@@ -313,7 +313,7 @@ export const MillFlowSchematic: React.FC<{
         >
           <span className="flex min-w-0 items-center gap-1.5 leading-snug">
             <AlertTriangle size={13} className="shrink-0" aria-hidden="true" />
-            <span className="min-w-0">
+            <span className="truncate">
               {bottleneck.state === 'warning' && bottleneck.wear > 0
                 ? t('bottleneckWear', {
                     machine: bottleneck.machineName,
@@ -331,7 +331,7 @@ export const MillFlowSchematic: React.FC<{
               type="button"
               onClick={() => onFocusMachine(bottleneck.machineId)}
               aria-label={t('focusUnit', { machine: bottleneck.machineName })}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2.5 text-[0.6875rem] font-semibold text-white transition-colors motion-reduce:transition-none hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2.5 text-[11px] font-semibold text-white transition-colors motion-reduce:transition-none hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Focus size={12} aria-hidden="true" />
               {bottleneck.machineName}
@@ -407,15 +407,15 @@ export const MillFlowSchematic: React.FC<{
                 </div>
               )}
 
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 border-t border-white/5 pt-1">
-                <span className="truncate text-[0.6875rem] text-slate-300">
+              <div className="mt-1.5 flex items-center justify-between border-t border-white/5 pt-1">
+                <span className="truncate text-[10px] text-slate-300">
                   {stage.focusMachineName ?? ''}
                 </span>
                 <button
                   type="button"
                   onClick={() => dispatchOpenDatalinks(stage.guideId)}
                   aria-label={t('openGuide', { stage: stageName })}
-                  className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 rounded px-2 text-[0.6875rem] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded px-2 text-[10px] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   <BookOpen size={11} aria-hidden="true" />
                   {t('guideLabel')}
@@ -453,25 +453,23 @@ const StageSummary: React.FC<{
   wearLabel,
 }) => (
   <>
-    <div className="flex flex-wrap items-center justify-between gap-1">
-      <span className="inline-flex flex-1 items-center gap-1.5 text-[0.6875rem] font-semibold text-white">
-        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-cyan-400/15 border border-cyan-300/25 font-mono text-[0.6875rem] text-cyan-200">
+    <div className="flex items-center justify-between gap-1">
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white">
+        <span className="inline-flex h-4 w-4 items-center justify-center rounded-md bg-cyan-400/15 border border-cyan-300/25 font-mono text-[10px] text-cyan-200">
           {step}
         </span>
         {stageName}
       </span>
-      <span className="ml-auto font-mono text-[0.6875rem] tabular-nums text-slate-300">
-        {runningLabel}
-      </span>
+      <span className="font-mono text-[10px] tabular-nums text-slate-300">{runningLabel}</span>
     </div>
     <div className="mt-1 flex items-center justify-between gap-1">
-      <span className={`inline-flex items-center gap-1 text-[0.6875rem] font-medium ${badgeClass}`}>
+      <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${badgeClass}`}>
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
         {stateLabel}
       </span>
-      <span className="font-mono text-[0.6875rem] tabular-nums text-slate-200">{massLabel}</span>
+      <span className="font-mono text-[10px] tabular-nums text-slate-200">{massLabel}</span>
     </div>
-    <div className="mt-1 flex items-center justify-between gap-1 text-[0.6875rem] font-mono tabular-nums text-slate-300">
+    <div className="mt-1 flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums text-slate-300">
       <span>{powerLabel}</span>
       {maxWear >= 50 && (
         <span className={maxWear >= 80 ? 'text-rose-300 font-semibold' : 'text-amber-300'}>

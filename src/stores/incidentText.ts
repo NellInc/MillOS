@@ -1,7 +1,6 @@
-import { createTranslator, defineMessages, getLocale, translate, type Locale } from '../i18n';
+import { createTranslator, defineMessages, translate, type Locale } from '../i18n';
 import { registerAlertCatalog } from '../i18n/alertCopy';
 import { unifiedGameTickMessages as tickMessages } from '../systems/UnifiedGameTick.messages';
-import { millDesignation } from '../constants/incidentPlaces';
 import type { AlertData } from '../types';
 import type { IncidentKind, OperationalIncident } from './operationsCampaignStore';
 import { operationsCampaignMessages as messages } from './operationsCampaignStore.messages';
@@ -60,35 +59,10 @@ export function incidentTitle(
   return keys ? word(keys.title, locale) : incident.title;
 }
 
-/**
- * A hot bearing names the mill it is on: from the record's machine, else from
- * the designation in the line already filed (a shift review keeps only that).
- * Null for any other kind, and for a record that names no mill.
- */
-const bearingMill = (incident: {
-  kind: string;
-  description?: string;
-  affectedMachineId?: string | null;
-}): string | null =>
-  incident.kind !== 'bearing_overheat'
-    ? null
-    : (millDesignation(incident.affectedMachineId) ??
-      /R\.M\. \d+/.exec(incident.description ?? '')?.[0] ??
-      null);
-
 export function incidentDescription(
-  incident: {
-    kind: OperationalIncident['kind'] | string;
-    description: string;
-    affectedMachineId?: string | null;
-  },
+  incident: { kind: OperationalIncident['kind'] | string; description: string },
   locale?: Locale
 ): string {
-  const machine = bearingMill(incident);
-  if (machine)
-    return createTranslator(messages, locale ?? getLocale())('bearingOverheatDescriptionAt', {
-      machine,
-    });
   const keys = keysFor(incident.kind);
   return keys ? word(keys.description, locale) : incident.description;
 }
@@ -109,16 +83,10 @@ const alertWords = (locale: Locale) => {
       const keys = keysFor(p.kind);
       return keys ? campaign(keys.title) : '';
     },
-    // `machine` is absent on notices filed before it was kept.
-    incidentAlertMessage: (p: { kind: string; machine?: string }) =>
-      keysFor(p.kind)
-        ? tick('incidentAlert', {
-            description: incidentDescription(
-              { kind: p.kind, description: '', affectedMachineId: p.machine },
-              locale
-            ),
-          })
-        : '',
+    incidentAlertMessage: (p: { kind: string }) => {
+      const keys = keysFor(p.kind);
+      return keys ? tick('incidentAlert', { description: campaign(keys.description) }) : '';
+    },
   };
 };
 registerAlertCatalog(
@@ -128,17 +96,14 @@ registerAlertCatalog(
 
 /** Keys for the incident's bell notice; undefined for a kind this build does not define. */
 export function incidentAlertCopy(
-  incident: Pick<OperationalIncident, 'kind'> & { affectedMachineId?: string | null }
+  incident: Pick<OperationalIncident, 'kind'>
 ): AlertData['copy'] | undefined {
   return keysFor(incident.kind)
     ? {
         catalog: INCIDENT_ALERT_CATALOG,
         title: 'incidentAlertTitle',
         message: 'incidentAlertMessage',
-        params: {
-          kind: incident.kind,
-          ...(incident.affectedMachineId ? { machine: incident.affectedMachineId } : {}),
-        },
+        params: { kind: incident.kind },
       }
     : undefined;
 }

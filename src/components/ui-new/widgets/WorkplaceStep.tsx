@@ -295,134 +295,125 @@ export function WorkplaceStep({
       );
     });
 
-  // The columns take the width of their words: at fixed shares the Portuguese
-  // Confirm lay over the next column and the last heading ran out of the panel.
-  // At large interface text on a small phone they are wider than the panel, and
-  // the table scrolls sideways inside it.
   const table = (
-    <div className="overflow-x-auto">
-      <table
-        aria-label={t('roleTable')}
-        className="w-full border-collapse text-left max-sm:text-[0.75rem] max-sm:[&_button]:text-xs [&_button]:px-2"
-      >
-        <thead className="text-xs text-slate-300">
-          <tr>
-            <th scope="col" className="w-[32%] px-1 py-1 font-medium">
-              {t('colRole')}
-            </th>
-            <th scope="col" className="w-[27%] px-1 py-1 font-medium">
-              {t('colUnderstands')}
-            </th>
-            <th scope="col" className="px-1 py-1 font-medium">
-              {t('colVote')}
-            </th>
-            <th scope="col" className="px-1 py-1 font-medium">
-              {t('colCover')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-t border-slate-700">
-            <th scope="row" className="px-1 py-2 align-top font-semibold text-white">
-              {t('you', { role: packing.role })}
-              {resolveControls('packing')}
-            </th>
-            <td className="px-1 py-2 align-top">
-              {packing.understood ? (
-                t('yes')
-              ) : deliberating && checksPassed(campaign, 'packing') ? (
+    <table aria-label={t('roleTable')} className="w-full table-fixed border-collapse text-left">
+      <thead className="text-slate-300">
+        <tr>
+          <th scope="col" className="w-[34%] px-1 py-1 font-medium">
+            {t('colRole')}
+          </th>
+          <th scope="col" className="px-1 py-1 font-medium">
+            {t('colUnderstands')}
+          </th>
+          <th scope="col" className="px-1 py-1 font-medium">
+            {t('colVote')}
+          </th>
+          <th scope="col" className="px-1 py-1 font-medium">
+            {t('colCover')}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr className="border-t border-slate-700">
+          <th scope="row" className="px-1 py-2 align-top font-semibold text-white">
+            {t('you', { role: packing.role })}
+            {resolveControls('packing')}
+          </th>
+          <td className="px-1 py-2 align-top">
+            {packing.understood ? (
+              t('yes')
+            ) : deliberating && checksPassed(campaign, 'packing') ? (
+              <button
+                type="button"
+                className={button}
+                aria-label={t('understandsAria')}
+                aria-describedby={describedBy('table')}
+                onClick={() => answer('table', store.understand('packing'))}
+              >
+                {t('confirm')}
+              </button>
+            ) : (
+              t('notYet')
+            )}
+          </td>
+          <td className="px-1 py-2 align-top">
+            {packing.ballot !== null || !deliberating || !packing.understood ? (
+              ballotText(packing.ballot)
+            ) : (
+              <span className="flex flex-wrap gap-1">
                 <button
                   type="button"
                   className={button}
-                  aria-label={t('understandsAria')}
+                  aria-label={t('voteYesAria')}
                   aria-describedby={describedBy('table')}
-                  onClick={() => answer('table', store.understand('packing'))}
+                  onClick={() => votePacking(true)}
                 >
-                  {t('confirm')}
+                  {t('yes')}
                 </button>
-              ) : (
-                t('notYet')
-              )}
-            </td>
-            <td className="px-1 py-2 align-top">
-              {packing.ballot !== null || !deliberating || !packing.understood ? (
-                ballotText(packing.ballot)
-              ) : (
-                <span className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    className={button}
-                    aria-label={t('voteYesAria')}
-                    aria-describedby={describedBy('table')}
-                    onClick={() => votePacking(true)}
-                  >
-                    {t('yes')}
-                  </button>
-                  <button
-                    type="button"
-                    className={button}
-                    aria-label={t('voteNoAria')}
-                    aria-describedby={describedBy('table')}
-                    onClick={() => votePacking(false)}
-                  >
-                    {t('no')}
-                  </button>
-                </span>
-              )}
-            </td>
-            <td className="px-1 py-2 align-top">
-              {plan.optionalCoverMinutes &&
-              deliberating &&
-              packing.understood &&
-              packing.coverConsent === null ? (
-                <span className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    className={button}
-                    aria-label={t('coverYesAria')}
-                    onClick={() => answer('table', store.consentToCover('packing', true))}
-                  >
-                    {t('yes')}
-                  </button>
-                  <button
-                    type="button"
-                    className={button}
-                    aria-label={t('coverNoAria')}
-                    onClick={() => answer('table', store.consentToCover('packing', false))}
-                  >
-                    {t('no')}
-                  </button>
-                </span>
-              ) : (
-                coverText(packing.coverConsent)
-              )}
-            </td>
-          </tr>
-          {state.members
-            .filter((m) => m.id !== 'packing')
-            .map((m) => (
-              <tr key={m.id} className="border-t border-slate-700" data-role={m.id}>
-                <th scope="row" className="px-1 py-2 align-top font-semibold text-white">
-                  {m.role}
-                  {resolveControls(m.id)}
-                </th>
-                {cell(m.understood ? t('yes') : t('notYet'))}
-                {cell(ballotText(m.ballot))}
-                {cell(coverText(m.coverConsent))}
-              </tr>
-            ))}
-          <tr className="border-t border-slate-700" data-role={ADVISER}>
-            <th scope="row" className="px-1 py-2 align-top font-semibold text-white">
-              {t('adviser')}
-              {resolveControls(ADVISER)}
-            </th>
-            {cell(campaign.adviserAcknowledged ? t('yes') : t('notYet'))}
-            {cell(t('noBallot'))}
-            {cell(t('noCover'))}
-          </tr>
-        </tbody>
-      </table>
-    </div>
+                <button
+                  type="button"
+                  className={button}
+                  aria-label={t('voteNoAria')}
+                  aria-describedby={describedBy('table')}
+                  onClick={() => votePacking(false)}
+                >
+                  {t('no')}
+                </button>
+              </span>
+            )}
+          </td>
+          <td className="px-1 py-2 align-top">
+            {plan.optionalCoverMinutes &&
+            deliberating &&
+            packing.understood &&
+            packing.coverConsent === null ? (
+              <span className="flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  className={button}
+                  aria-label={t('coverYesAria')}
+                  onClick={() => answer('table', store.consentToCover('packing', true))}
+                >
+                  {t('yes')}
+                </button>
+                <button
+                  type="button"
+                  className={button}
+                  aria-label={t('coverNoAria')}
+                  onClick={() => answer('table', store.consentToCover('packing', false))}
+                >
+                  {t('no')}
+                </button>
+              </span>
+            ) : (
+              coverText(packing.coverConsent)
+            )}
+          </td>
+        </tr>
+        {state.members
+          .filter((m) => m.id !== 'packing')
+          .map((m) => (
+            <tr key={m.id} className="border-t border-slate-700" data-role={m.id}>
+              <th scope="row" className="px-1 py-2 align-top font-semibold text-white">
+                {m.role}
+                {resolveControls(m.id)}
+              </th>
+              {cell(m.understood ? t('yes') : t('notYet'))}
+              {cell(ballotText(m.ballot))}
+              {cell(coverText(m.coverConsent))}
+            </tr>
+          ))}
+        <tr className="border-t border-slate-700" data-role={ADVISER}>
+          <th scope="row" className="px-1 py-2 align-top font-semibold text-white">
+            {t('adviser')}
+            {resolveControls(ADVISER)}
+          </th>
+          {cell(campaign.adviserAcknowledged ? t('yes') : t('notYet'))}
+          {cell(t('noBallot'))}
+          {cell(t('noCover'))}
+        </tr>
+      </tbody>
+    </table>
   );
 
   return (

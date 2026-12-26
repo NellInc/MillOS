@@ -24,7 +24,7 @@ export const aiAccommodationMessages = defineMessages({
   'pt-BR': {
     assumption: 'Age pelo registro de ajustes combinados; não deduz nada sobre nenhuma pessoa.',
     agreedAdjustment: 'Ajuste combinado',
-    visualAlerts: 'Alarmes por luz e vibração',
+    visualAlerts: 'Alarmes como luz e vibração',
     pagerDelivery: 'Entrega no pager',
     confirmed: 'Confirmada',
     zone: 'Zona',

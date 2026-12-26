@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { endPeople } from './endPeople';
-import { artTerm } from '../../runtime/artSwitches';
-import { applyWorldSurface, composeWorldSurface, weaveOnlyBelow } from '../../utils/worldSurface';
+import { composeWorldSurface } from '../../utils/worldSurface';
 import type { WorkerAppearance, WorkerBodyType } from './workerTypes';
 
 /** The two draco meshes use different rest origins. Match the skinning
@@ -490,20 +488,15 @@ export function portraitSkin(
   material: THREE.MeshPhysicalMaterial,
   frame: THREE.Matrix4,
   body: WorkerBodyType,
-  saloon = false,
-  /** Bald with nothing on top (A11): no hat or fringe shades the brow. */
-  bare = false
+  saloon = false
 ) {
   // The coach already solves its own window transmission and the three
   // opal shades. The open-sky return would multiply that same light a
   // second time on the head, but not on the neck, hands or eyelids.
-  const key =
-    (saloon ? 'millos-portrait-saloon-v1_relief2' : 'millos-portrait-v5_relief2') +
-    (bare ? '_bare' : '');
+  const key = saloon ? 'millos-portrait-saloon-v1_relief2' : 'millos-portrait-v5_relief2';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.portraitFrame = { value: frame };
     shader.uniforms.portraitEye = { value: body === 'masculine' ? 0.108 : 0.103 };
-    shader.uniforms.uArtA3 = artTerm('A3');
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -523,7 +516,6 @@ vPortrait=(portraitFrame*vec4(position,1.)).xyz;`
 #define MILLOS_PORTRAIT
 varying vec3 vPortrait;
 uniform float portraitEye;
-uniform float uArtA3;
 float portraitSoft(vec2 d) {
   float t=saturate(1.-dot(d,d));
   return t*t;
@@ -552,7 +544,7 @@ float cupidP=portraitSoft(vec2((faceP.x-.006)/.021,(lipY-.0024)/.006));
 float lowerP=portraitSoft(vec2(lipX,(lipY+.0036)/.0056));
 float lipP=maskP*max(cupidP,lowerP);
 float chinP=maskP*portraitSoft(vec2(faceP.x/.020,(lipY+.010)/.005));
-float brimP=${bare ? '0.' : 'smoothstep(.11,.171,faceP.y)'};
+float brimP=smoothstep(.11,.171,faceP.y);
 float shadeP=max(max(.23*templeP,.41*brimP), max(.42*underP,.46*orbitP*maskP))+.18*chinP;
 diffuseColor.rgb *= (1.-shadeP*vec3(1.,.97,.86)) *
  (1.+blushP*vec3(.072,-.103,-.034)+lipP*vec3(.038,-.48,-.23));
@@ -586,10 +578,9 @@ ${
 float rimHeat=maskP*(.46*cheekP+.28*noseP+.36*lipP)+.34*earP;
 diffuseColor.rgb *= 1.+vec3(.06,-.09,-.02)*rimHeat;
 float hatShade=smoothstep(portraitEye-.033,portraitEye+.059,faceP.y);
-diffuseColor.rgb *= 1.-${bare ? '0.' : '.14'}*hatShade*(.47+.53*maskP);`
+diffuseColor.rgb *= 1.-.14*hatShade*(.47+.53*maskP);`
     : `// Soft tissue picks up cool bounced light in the shadow of the brow.
-// ART A3: goes when A3 is on for good. A face keeps the pigment of its neck.
-diffuseColor.rgb *= mix(vec3(1.),vec3(.95,1.075,1.13),maskP*(1.-uArtA3));`
+diffuseColor.rgb *= mix(vec3(1.),vec3(.95,1.075,1.13),maskP);`
 }`
       )
       .replace(
@@ -615,101 +606,24 @@ float dimP=1.-smoothstep(.025,.41,dot(reflectedLight.directDiffuse,vec3(.23,.67,
 // Keep the second, wider return sky-coloured rather than doubling red.
 vec3 returnP=mix(vec3(.12,.36,.49),vec3(.79,1.38,1.75),planeP)
  +profileP*profileP*vec3(.35,.74,.96);
-// ART A3: a face in shade is the colour of its owner's hands. The return above
-// multiplied green and blue by up to 3.1 and 3.7 and red by 2.1, on the head
-// alone. Its red share stays, for every channel alike.
-returnP=mix(returnP,vec3(returnP.r),uArtA3);
 reflectedLight.indirectDiffuse*=1.+returnP*dimP*(1.-.6*underP);
 // The soft highlight under the eye and at the nose is incident light,
 // separate from the worker's pigment. It disappears with the room light.
 vec3 bounceP=min(irradiance+.23*iblIrradiance,vec3(2.4));
 float catchP=planeP*planeP*(1.-underP)*(.49-.48*shadeP+
   maskP*(.49*cheekboneP+.36*lowerP+.38*bridgeP)+.74*noseP);
-reflectedLight.indirectSpecular+=bounceP*mix(vec3(.015,.018,.021),vec3(.018),uArtA3)*catchP*dimP;`
-      );
-    // Taut skin over a bare crown is smoother than a cheek, and catches a soft light.
-    if (bare)
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-roughnessFactor=mix(roughnessFactor,.43,smoothstep(.15,.215,vPortrait.y));`
+reflectedLight.indirectSpecular+=bounceP*vec3(.015,.018,.021)*catchP*dimP;`
       );
   };
   material.customProgramCacheKey = () => key;
   return composeWorldSurface(material, 'skin', { cacheKey: key });
 }
 
-/** The light a face returns to itself in shade (A3): the red share of the portrait's
- * sky return, for every channel alike, so it lifts the pigment and never tints it. */
-const FACE_RETURN = `
-vec3 partN=normal * mat3(viewMatrix);
-float partUp=smoothstep(-.67,.67,partN.y+.42*partN.x-.25*partN.z);
-float partShade=1.-smoothstep(.025,.41,dot(reflectedLight.directDiffuse,vec3(.23,.67,.1)));
-reflectedLight.indirectDiffuse*=1.+mix(.12,.79,partUp)*partShade;`;
-
-/** Lids and lips, which are meshes of their own, in the finish and light of the
- * face they grow from. A saloon has no such return (see `portraitSkin`). */
-export function facePart(saloon = false): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({
-    vertexColors: true,
-    roughness: 0.62,
-    envMapIntensity: 0.85,
-    sheen: 0.18,
-    sheenColor: '#ff9d7d',
-    sheenRoughness: 0.72,
-  });
-  if (saloon) return applyWorldSurface(material, 'skin');
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uArtA3 = artTerm('A3');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-#define MILLOS_PORTRAIT
-uniform float uArtA3;`
-      )
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FACE_RETURN}`);
-  };
-  material.customProgramCacheKey = () => 'millos-face-part-v1';
-  return composeWorldSurface(material, 'skin', { cacheKey: 'millos-face-part-v1' });
-}
-
-/** The strands of hair that has roots (endPeople): four widths, 20 to 1.8 mm, each gone
- * before it can shimmer. `vComb.y` counts 43 mm across the locks and `vComb.x` is 12 at the root. */
-const STRANDS = `
-vec4 strandPhase(){
-  float along=vComb.x-12.;
-  return vec4(13.5,31.,67.,150.)*vComb.y+vec4(.9,1.3,1.7,2.1)*sin(along*vec4(1.9,2.6,3.4,4.1)+vComb.y*vec4(1.7,2.9,4.3,3.1));
-}
-vec4 strandSeen(){
-  return 1.-smoothstep(vec4(.12,.05,.024,.011),vec4(.3,.13,.065,.028),vec4(fwidth(vComb.y)));
-}`;
-/** The strands' pigment. No strand is cut away: the depth of the whole shell is drawn
- * first, so a discarded pixel leaves a black hole and not the skin behind it. */
-const PIGMENT = `
-if(vComb.x>11.) diffuseColor.rgb*=1.+dot(sin(strandPhase())*strandSeen(),vec4(.09,.09,.08,.06));`;
-/** Each lock is round, so the light breaks from one to the next. */
-const ROUND_LOCKS = `
-if(vComb.x>11.){
-  vec4 slope=cos(strandPhase())*strandSeen()*vec4(.0081,.0093,.0080,.0052);
-  float rise=dot(slope,vec4(1.));
-  vec3 alongX=dFdx(-vViewPosition),alongY=dFdy(-vViewPosition);
-  vec3 r1=cross(alongY,normal),r2=cross(normal,alongX);
-  float area=dot(alongX,r1);
-  vec3 bent=abs(area)*normal-sign(area)*rise*(dFdx(vComb.y)*r1+dFdy(vComb.y)*r2);
-  if(abs(area)>.05*length(alongX)*length(alongY)) normal=normalize(bent);
-}`;
-
 /** A broad satin band across curved locks. The finer breakup is anchored to
  * the head, fades before it can shimmer, and borrows the incident irradiance
  * so dark hair can catch the window without glowing on a night shift. */
 export function groomHair(material: THREE.MeshStandardMaterial, frame?: THREE.Matrix4) {
   const rest = frame ?? new THREE.Matrix4();
-  // ART endPeople: one bright band ran unbroken over the crown and as good as doubled the
-  // light on white hair. It is a third as strong now, and breaks from lock to lock. The old
-  // band goes when endPeople is on for good.
-  const soft = endPeople('hair');
-  const key = soft ? 'millos-locks-v5' : 'millos-locks-v4';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.groomFrame = { value: rest };
     shader.vertexShader = shader.vertexShader
@@ -731,12 +645,7 @@ vComb = uv;`
         '#include <common>',
         `#include <common>
 varying vec3 vLock;
-varying vec2 vComb;${soft ? STRANDS : ''}`
-      )
-      .replace('#include <color_fragment>', `#include <color_fragment>${soft ? PIGMENT : ''}`)
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>${soft ? ROUND_LOCKS : ''}`
+varying vec2 vComb;`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -766,11 +675,11 @@ float crest = 1.-smoothstep(.05,.56,abs(groomN.y-.39+.36*groomN.x));
 float skySide = smoothstep(-.71,.52,groomN.y-.34*groomN.x+.25*groomN.z);
 float band = (.12+.88*crest+.78*edge*edge)*(.27+.73*skySide)*silk;
 reflectedLight.indirectSpecular += min(irradiance+.28*iblIrradiance,vec3(3.))
-  * ${soft ? 'mix(vec3(.012,.0115,.011),diffuseColor.rgb,.055)' : 'mix(vec3(.017,.016,.015),diffuseColor.rgb,.19)'}*band;
+  * mix(vec3(.017,.016,.015),diffuseColor.rgb,.19)*band;
 // A second, broken satin highlight across the larger locks.
 float ribbon = 1.-smoothstep(.035,.26,abs(groomN.y-.12*groomN.z+.14*ridge*curve-.56));
 reflectedLight.indirectSpecular += min(irradiance+.21*iblIrradiance,vec3(2.))
-  * ${soft ? 'vec3(.012,.011,.009)' : 'vec3(.035,.029,.022)'}*ribbon*skySide*(.66+.34*ridge*curve);
+  * vec3(.035,.029,.022)*ribbon*skySide*(.66+.34*ridge*curve);
 float fall=smoothstep(-.009,.093,vLock.y);
 float comb=mix(.62,1.13,fall)*(.59+.41*silk);
 reflectedLight.indirectDiffuse *= (1.06+.49*skySide)*comb;
@@ -778,9 +687,8 @@ reflectedLight.directDiffuse *= mix(1.,comb,atSide*.67);
 }`
       );
   };
-  material.customProgramCacheKey = () => key;
-  // Hair has its own strands above; the shop's cloth is not woven over them.
-  return weaveOnlyBelow(composeWorldSurface(material, 'fabric', { cacheKey: key }));
+  material.customProgramCacheKey = () => 'millos-locks-v4';
+  return composeWorldSurface(material, 'fabric', { cacheKey: 'millos-locks-v4' });
 }
 
 /** Paint both halves of the reflective harness in the same bind coordinates.
@@ -808,7 +716,6 @@ vVest=(position-vec3(0.,vestCut.x,.063))*vestCut.y;`
       .replace(
         '#include <common>',
         `#include <common>
-#define MILLOS_WEAVE_KEEP (1.-vestSilver)
 varying vec3 vVest;`
       )
       .replace(
@@ -835,16 +742,6 @@ float vestSilver;
   cloth=mix(cloth,vec3(.85,.64,.29),piping*(1.-smoothstep(.002,.008,pixel)));
   cloth=mix(cloth,vec3(.043,.065,.074),.87*bound);
   vec3 tapeColour=mix(vec3(.47,.58,.65),vec3(.85,.876,.83),smoothstep(-.015,.003,tape));
-  // Reflective tape is film, not cloth (A12): a fine diamond press, which goes
-  // before it can shimmer, in place of the weave.
-  if(uArtA12.y>.5){
-    vec2 press=vec2(vVest.x+vVest.z+vVest.y,vVest.x+vVest.z-vVest.y)/.0058;
-    vec2 facet=abs(fract(press)-.5);
-    float seen=1.-smoothstep(.1,.3,max(fwidth(press.x),fwidth(press.y)));
-    float line=smoothstep(.4,.47,max(facet.x,facet.y));
-    float tip=.5-facet.x-facet.y;
-    tapeColour*=1.+seen*(.16*tip-.2*line);
-  }
   diffuseColor.rgb=mix(mix(diffuseColor.rgb,cloth,coverage),tapeColour,vestSilver);
 }`
       )
@@ -863,20 +760,13 @@ roughnessFactor=mix(roughnessFactor,.32,vestSilver);`
  * high-visibility fabric, safety stripes or a moving arm's skin. */
 export function finishShirt(material: THREE.MeshStandardMaterial, appearance: WorkerAppearance) {
   const smaller = appearance.bodyType === 'feminine';
-  const variant =
-    appearance.hasHardHat || appearance.hatOff
-      ? appearance.hasVest
-        ? 0
-        : -1
-      : material.color.g > material.color.r
-        ? 1
-        : 2;
-  // ART endPeople: the check was laid on from the front, so along the top of a sleeve, the
-  // side everybody sees of a hanging arm, its lines smeared into scrawls. A sleeve now has
-  // its own, along the arm and round it, and the two run into each other over the shoulder. The scrawl goes when endPeople is on
-  // for good.
-  const sleeved = endPeople('check');
-  const key = sleeved ? 'millos-cut-cloth-v3' : 'millos-cut-cloth-v2';
+  const variant = appearance.hasHardHat
+    ? appearance.hasVest
+      ? 0
+      : -1
+    : material.color.g > material.color.r
+      ? 1
+      : 2;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.shirtFit = {
       value: new THREE.Vector3(smaller ? 1.521 : 1.55, smaller ? 1.09 : 0.95, variant),
@@ -945,16 +835,7 @@ varying vec3 vShirt;`
     float piping=1.-smoothstep(.0018-edge,.0018+edge,abs(drop));
     dye=mix(dye,flax,piping*.82*detail);
   } else if(shirtFit.z<1.5){
-    vec2 woven=vShirt.xy;${
-      sleeved
-        ? `
-    // The arm's own axis at rest, in the shirt's measure.
-    float armY=mix(.1045,.081,step(1.,shirtFit.y));
-    float round=armY+.0517*atan(down-armY,abs(vShirt.z+.029)+.003);
-    woven.y=mix(woven.y,round,smoothstep(.095,.165,side)*(1.-smoothstep(.15,.185,down)));`
-        : ''
-    }
-    vec2 check=abs(fract((woven+vec2(.26,.011))/.065)-.5);
+    vec2 check=abs(fract((vShirt.xy+vec2(.26,.011))/.065)-.5);
     vec2 bar=1.-smoothstep(vec2(.085),vec2(.174),check);
     vec2 pin=1.-smoothstep(vec2(.013),vec2(.039),abs(check-.323));
     dye*=1.+(.19-.51*(bar.x+bar.y))*detail;
@@ -982,6 +863,6 @@ varying vec3 vShirt;`
 }`
       );
   };
-  material.customProgramCacheKey = () => key;
-  return composeWorldSurface(material, 'fabric', { cacheKey: key });
+  material.customProgramCacheKey = () => 'millos-cut-cloth-v2';
+  return composeWorldSurface(material, 'fabric', { cacheKey: 'millos-cut-cloth-v2' });
 }

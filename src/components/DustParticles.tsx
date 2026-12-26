@@ -34,12 +34,9 @@ import { isMachineDischarging, machineFlowState } from '../simulation/lineFlow';
 import { shouldRunThisFrame, getThrottleLevel } from '../utils/frameThrottle';
 import { useShallow } from 'zustand/react/shallow';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { artOn } from '../runtime/artSwitches';
-import { floorOn } from '../constants/floorFinish';
 import { createColorDataTexture } from '../utils/textureGenerator';
 import { buildVapourSpriteAlpha, STEAM_PUFF, VAPOUR_SPRITE_SIZE } from './flow/vapourSprite';
 import { MILL_VENT_OFFSET, seedVentPuff } from './flow/ventPlume';
-import { fieldDust, hallDistance } from '../shaders/hallDistance';
 
 // ============================================================
 // Shared particle sprite
@@ -216,7 +213,6 @@ function animateDustParticles(entry: DustParticlesEntry, ticks: number) {
   if (!entry.meshRef.current) return;
   const mesh = entry.meshRef.current;
   const particles = entry.pool.particles;
-  const shelterDust = fieldDust.value > 0;
   let light = 0;
   if (entry.isDaytime && !useGraphicsStore.getState().graphics.perfDebug.disableLightingPolish) {
     const { gameDay, gameTime, weather } = useGameSimulationStore.getState();
@@ -268,18 +264,9 @@ function animateDustParticles(entry: DustParticlesEntry, ticks: number) {
     // brightness IS presence, so the old +0.004/+0.047/+0.22 colour nudge made
     // the shafts effectively invisible.
     const scaleMultiplier = 1 + lightIntensity * 2.5;
-    const clearance = shelterDust ? hallDistance(x, y, z) : 4;
-    const finalScale = s * 0.8 * scaleMultiplier * THREE.MathUtils.smoothstep(clearance, 0, 0.55);
+    const finalScale = s * 0.8 * scaleMultiplier;
 
     tempPosition.set(x, y, z);
-    // Divert the visible mote around static equipment without integrating
-    // extra state into its path. A held frame always has the same offset.
-    if (clearance > 0 && clearance < 0.8) {
-      const push = (0.8 - clearance) * 0.52;
-      tempPosition.x += push * (hallDistance(x + 0.2, y, z) - hallDistance(x - 0.2, y, z));
-      tempPosition.y += push * (hallDistance(x, y + 0.2, z) - hallDistance(x, y - 0.2, z));
-      tempPosition.z += push * (hallDistance(x, y, z + 0.2) - hallDistance(x, y, z - 0.2));
-    }
     tempScale.setScalar(finalScale);
     tempMatrix.compose(tempPosition, tempQuaternion, tempScale);
 
@@ -496,18 +483,6 @@ const createDustMoteMaterial = (): THREE.MeshBasicMaterial => {
     toneMapped: false,
   });
 
-  // B4: a mote a few steps from the eye was a hard white dot. ART B4: the first span goes.
-  const soft = artOn('B4');
-  const nearEye = soft ? '2.4, 8.0' : '0.6, 2.5';
-  // In a sunbeam a mote was drawn at twice white, so its soft edge burnt out to a hard disc.
-  // From about three pixels across it is held to a faint, round-shouldered glow.
-  const glow = soft
-    ? `float motePixels = 1.0 / max( fwidth( vMoteUv.x ), 1e-4 );
-        float moteLarge = smoothstep( 2.0, 7.0, motePixels );
-        moteFalloff = mix( moteFalloff, moteFalloff * moteFalloff, moteLarge );
-        diffuseColor.rgb = min( diffuseColor.rgb, vec3( mix( 2.5, 0.3, moteLarge ) ) );`
-    : '';
-
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -544,15 +519,13 @@ const createDustMoteMaterial = (): THREE.MeshBasicMaterial => {
         // removes the near-clip pop, but without a scene depth texture a mote
         // still terminates where it meets geometry. The radial falloff above is
         // what keeps that seam from reading as a hard edge.
-        moteFalloff *= smoothstep( ${nearEye}, vMoteViewZ );
-        ${glow}
+        moteFalloff *= smoothstep( 0.6, 2.5, vMoteViewZ );
         diffuseColor.a *= moteFalloff;
         #include <opaque_fragment>`
       );
   };
 
-  material.customProgramCacheKey = () =>
-    soft ? `${DUST_MOTE_CACHE_KEY}-soft` : DUST_MOTE_CACHE_KEY;
+  material.customProgramCacheKey = () => DUST_MOTE_CACHE_KEY;
   return material;
 };
 
@@ -878,9 +851,6 @@ interface MachineSteamProps {
   intensity?: number;
 }
 
-/** Flour in the air is pale and hardly there; it hung over the sifters as orange dots. */
-const FLOUR_DUST = floorOn(11);
-
 const MachineSteamParticle: React.FC<MachineSteamProps> = ({
   position,
   scale = 1,
@@ -894,8 +864,7 @@ const MachineSteamParticle: React.FC<MachineSteamProps> = ({
   const isTabVisible = useGameSimulationStore((state) => state.isTabVisible);
   const prefersReducedMotion = useReducedMotion();
   const isSteam = type === 'steam';
-  const flour = FLOUR_DUST && type === 'dust';
-  const count = isSteam ? STEAM_PUFF.count : flour ? 12 : type === 'dust' ? 30 : 20;
+  const count = isSteam ? STEAM_PUFF.count : type === 'dust' ? 30 : 20;
 
   const { positions, velocities, lifetimes } = useMemo(() => {
     const pos = new Float32Array(count * 3);
@@ -908,7 +877,7 @@ const MachineSteamParticle: React.FC<MachineSteamProps> = ({
       // Already that far along its path, so a held clock (the plant paused,
       // or an art capture) shows a formed plume rather than every puff
       // stacked at the vent mouth at its mature size.
-      const travelled = type === 'dust' && !FLOUR_DUST ? 0 : life[i] / (type === 'steam' ? 1.5 : 1);
+      const travelled = type === 'dust' ? 0 : life[i] / (type === 'steam' ? 1.5 : 1);
       for (let axis = 0; axis < 3; axis++) {
         pos[i * 3 + axis] = position[axis] + velocity[axis] * travelled;
         vel[i * 3 + axis] = velocity[axis];
@@ -918,11 +887,9 @@ const MachineSteamParticle: React.FC<MachineSteamProps> = ({
     return { positions: pos, velocities: vel, lifetimes: life };
   }, [count, type]);
 
-  // ART finFloor: '#d4a574' goes when finFloor is on for good
-  const color =
-    type === 'steam' ? '#e2e8f0' : flour ? '#efe9da' : type === 'dust' ? '#d4a574' : '#9ca3af';
-  const baseOpacity = isSteam ? STEAM_PUFF.opacity : flour ? 0.14 : 0.44;
-  const baseSize = isSteam ? STEAM_PUFF.size : flour ? 0.35 : 0.2;
+  const color = type === 'steam' ? '#e2e8f0' : type === 'dust' ? '#d4a574' : '#9ca3af';
+  const baseOpacity = isSteam ? STEAM_PUFF.opacity : 0.44;
+  const baseSize = isSteam ? STEAM_PUFF.size : 0.2;
 
   const material = useMemo(
     () =>
@@ -930,10 +897,10 @@ const MachineSteamParticle: React.FC<MachineSteamProps> = ({
         color,
         baseSize * intensity * scale,
         baseOpacity * intensity,
-        isSteam || flour ? getVapourSprite() : getParticleSprite(),
-        isSteam || flour ? STEAM_PUFF.maxPointPixels : VENT_MAX_POINT_PIXELS
+        isSteam ? getVapourSprite() : getParticleSprite(),
+        isSteam ? STEAM_PUFF.maxPointPixels : VENT_MAX_POINT_PIXELS
       ),
-    [color, baseSize, baseOpacity, flour, intensity, isSteam, scale]
+    [color, baseSize, baseOpacity, intensity, isSteam, scale]
   );
   useEffect(() => () => material.dispose(), [material]);
 

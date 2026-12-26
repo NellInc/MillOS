@@ -126,52 +126,6 @@ export function buildProgramme(
   ];
 }
 
-/** A larger order goes up in half tonnes, the step every amount above is written in. */
-export const PROGRAMME_STEP_KG = 500;
-
-/** One order grown: the weight it asks for once the larger programme is agreed. */
-export interface OrderGrowth {
-  orderId: string;
-  toKg: number;
-}
-
-/**
- * What an order of `kg` asks for in a programme `factor` times the size, to the
- * nearest half tonne and never less than it asked for.
- */
-export function largerOrderKg(kg: number, factor: number): number {
-  if (!Number.isFinite(kg) || kg <= 0) return 0;
-  if (!Number.isFinite(factor) || factor <= 1) return kg;
-  return Math.max(kg, Math.round((kg * factor) / PROGRAMME_STEP_KG) * PROGRAMME_STEP_KG);
-}
-
-/** What a truck at the dock holds, as far as an order's own start is read from it. */
-export interface DockLoad {
-  status: string;
-  loadedKg: number;
-  materialType: string | null;
-}
-
-/**
- * Whether nothing of an order has been started at the dock: it is open, no
- * kilogram of it has shipped, and no truck is loading its product (a truck
- * fills across every open order of its product, so any load of it may be this
- * order's). Only such an order may still change size.
- */
-export function orderUntouched(
-  order: Pick<CustomerOrder, 'status' | 'shippedKg' | 'manifestIds' | 'recipe'>,
-  load: DockLoad | null | undefined
-): boolean {
-  if (order.status === 'fulfilled' || order.status === 'cancelled') return false;
-  if (order.shippedKg > 0 || order.manifestIds.length > 0) return false;
-  const loading =
-    !!load &&
-    (load.status === 'loading' || load.status === 'ready' || load.status === 'held') &&
-    load.loadedKg > 1e-6 &&
-    load.materialType === order.recipe.finishedMaterial;
-  return !loading;
-}
-
 /**
  * The open rush order of the running programme, whether another open order is
  * for a different product (so putting that one first holds the rush back a

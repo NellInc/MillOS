@@ -288,7 +288,7 @@ describe('truck bay label gate', () => {
 
   it('paints the legend for the overview camera however it arrives', () => {
     const [x, y, z] = SITE_LAYOUT.cameras.overview.position;
-    expect(yardLabelDistance(x, y, z)).toBeCloseTo(94.5, 1);
+    expect(yardLabelDistance(x, y, z)).toBeCloseTo(107.1, 1);
     expect(yardLabelDistance(x, y, z)).toBeLessThan(YARD_LABEL_GATE.visible);
   });
 

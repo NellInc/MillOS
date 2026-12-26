@@ -6,8 +6,7 @@
  * Two routes, told apart by the incident's own `origin`:
  * - plant-raised (`origin: 'plant'`: a started recovery challenge, or a roller
  *   mill that failed after its service was answered "run on"): the answer is
- *   the response, and the incident resolves PLANT_INCIDENT_MINUTES later, or
- *   for a hot bearing with its mill's repair.
+ *   the response, and the incident resolves PLANT_INCIDENT_MINUTES later.
  * - Chronicle-raised (no origin; the Chronicle owns and restores it): the
  *   answer only chooses how it is mitigated. Acknowledging it and restoring
  *   it stay the Chronicle's, so nothing here ends it.
@@ -17,7 +16,7 @@
  * the energy its energy share draws at the site's rate for the incident's
  * minutes, and an answer's own booking (a relief lorry at the demurrage rate
  * for the delay it saves, a filter at its part price, recalled flour at the
- * waste rate and the grain in it). A delay that would make an order late is priced at that
+ * waste rate). A delay that would make an order late is priced at that
  * order's late rate. Throughput is shown nowhere: measured, a production
  * multiplier costs this plant no tonnes (the dock binds).
  *
@@ -45,7 +44,7 @@ export interface IncidentFacts {
   /** The incident's own effect (INCIDENT_DEFINITIONS). */
   qualityPenalty: number;
   energyMultiplier: number;
-  /** Game minutes the answer is priced over: PLANT_INCIDENT_MINUTES, or a hot bearing's repair. */
+  /** Game minutes the answer is priced over (PLANT_INCIDENT_MINUTES). */
   minutes: number;
   /** The line's stamp now, without this incident's quality penalty. */
   lineStamp: number;
@@ -156,7 +155,7 @@ export const incidentKind: ProposalKindDefinition<'incident'> = {
   raise(world: PlantWorld) {
     return (world.incidents ?? []).flatMap((entry) =>
       entry.phase === 'raised' && entry.facts
-        ? [{ subject: incidentSubject(entry.id), facts: entry.facts }]
+        ? [{ subject: `incident-${entry.id}`, facts: entry.facts }]
         : []
     );
   },
@@ -354,9 +353,6 @@ export const INCIDENT_DELEGATION_EVIDENCE: Record<
   severe_rain: { otherBetter: null, otherWorse: null },
   control_network_degraded: { otherBetter: null, otherWorse: null },
 };
-
-/** The card's subject for an incident: how the on-device operator finds the card about it. */
-export const incidentSubject = (incidentId: string): string => `incident-${incidentId}`;
 
 /** An incident kind's default delegation, from INCIDENT_DELEGATION_EVIDENCE. */
 export function incidentDefaultDelegation(kind: IncidentKind): 'ask' | 'decide' {

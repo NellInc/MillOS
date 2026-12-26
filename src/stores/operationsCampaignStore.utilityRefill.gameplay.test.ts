@@ -38,21 +38,6 @@ const fuel = () => store().utilityAssets.find((a) => a.id === 'utility-fuel-oil-
 describe('utility vessel deliveries', () => {
   beforeEach(() => store().resetCampaign());
 
-  // At the standard pace a tick is 15 plant seconds, and the level was rounded
-  // to a hundredth of a percent after each: no gauge ever moved.
-  it('lets every vessel fall by the same amount in short ticks as in one long one', () => {
-    const levels = () => store().utilityAssets.map((asset) => asset.levelPercent);
-    const full = levels();
-    store().tickCampaign(3600, context());
-    const inOne = levels();
-    store().resetCampaign();
-    for (let i = 0; i < 240; i++) store().tickCampaign(15, context());
-    levels().forEach((level, index) => {
-      expect(level).toBeLessThan(full[index]);
-      expect(level).toBeCloseTo(inOne[index], 6);
-    });
-  });
-
   it('tops a vessel back up after it falls to its reorder level', () => {
     useOperationsCampaignStore.setState({
       utilityAssets: store().utilityAssets.map((asset) =>

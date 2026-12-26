@@ -71,27 +71,4 @@ describe('focus after the overlay releases the forklift stop', () => {
     fireEvent.click(release);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Safety' }));
   });
-
-  // In a small window a card waits, hidden, while a stop's words need its room.
-  // jsdom sees no style sheet, so a disabled button is the one that cannot take
-  // focus back.
-  it('goes to the Safety dock button when what had focus cannot take it', () => {
-    render(
-      <>
-        <button type="button">On a card</button>
-        <button type="button" data-dock-mode="safety">
-          Safety
-        </button>
-        <EmergencyOverlay />
-      </>
-    );
-    const card = screen.getByRole('button', { name: 'On a card' }) as HTMLButtonElement;
-    card.focus();
-    act(() => useSafetyStore.setState({ forkliftEmergencyStop: true }));
-    const release = screen.getByRole('button', { name: 'Release forklift stop' });
-    release.focus();
-    card.disabled = true;
-    fireEvent.click(release);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Safety' }));
-  });
 });

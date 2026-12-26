@@ -169,7 +169,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
       <div className="grid grid-cols-2 gap-2">
         <div className={`rounded-xl p-2.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-well'}`}>
           <div
-            className={`text-[0.6875rem] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('lastHour')}
           </div>
@@ -178,15 +178,13 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
           >
             {formatFixed(lastHourIncidents.length, 0)}
           </div>
-          <div
-            className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
-          >
+          <div className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
             {t('incidents', { n: lastHourIncidents.length })}
           </div>
         </div>
         <div className={`rounded-xl p-2.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-well'}`}>
           <div
-            className={`text-[0.6875rem] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('thisSession')}
           </div>
@@ -195,9 +193,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
           >
             {formatFixed(sessionIncidents, 0)}
           </div>
-          <div
-            className={`text-[0.6875rem] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
-          >
+          <div className={`text-[11px] ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}>
             {t('incidents', { n: sessionIncidents })}
           </div>
         </div>
@@ -210,7 +206,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
           className={`rounded-xl p-2.5 space-y-1.5 ${theme === 'light' ? 'bg-slate-100' : 'millos-card'}`}
         >
           <div
-            className={`text-[0.6875rem] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+            className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
           >
             {t('incidentMix')}
           </div>
@@ -243,7 +239,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               />
             )}
           </div>
-          <div className="grid grid-cols-2 gap-1 text-[0.6875rem] tabular-nums">
+          <div className="grid grid-cols-2 gap-1 text-[10px] tabular-nums">
             <span className={theme === 'light' ? 'text-red-700' : 'text-red-300'}>
               {t('typeEmergency', { count: formatFixed(mixCounts.emergency, 0) })}
             </span>
@@ -265,12 +261,12 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
         <div className="flex items-center justify-between">
           <div>
             <div
-              className={`text-[0.6875rem] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+              className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
             >
               {t('heatMap')}
             </div>
             <p
-              className={`text-[0.6875rem] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+              className={`text-[11px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
             >
               {t('hotspotsRecorded', {
                 count: formatFixed(incidentHeatMap.length, 0),
@@ -284,7 +280,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               onClick={() => setShowIncidentHeatMap(!showIncidentHeatMap)}
               aria-pressed={showIncidentHeatMap}
               aria-label={t('showHeatMap')}
-              className={`min-h-11 py-1 px-3 rounded text-[0.6875rem] font-medium transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 py-1 px-3 rounded text-[10px] font-medium transition-all motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 showIncidentHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'
@@ -298,7 +294,7 @@ const SafetyAnalyticsBody: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) =
               type="button"
               onClick={handleClearHeatMap}
               aria-label={confirmClearHeatMap ? t('confirmClearLabel') : t('clearLabel')}
-              className={`min-h-11 py-1 px-2 rounded text-[0.6875rem] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+              className={`min-h-11 py-1 px-2 rounded text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                 confirmClearHeatMap
                   ? 'bg-red-700 text-white hover:bg-red-600'
                   : theme === 'light'

@@ -44,7 +44,7 @@ describe('a deferred AI card across a reload', () => {
 
   it('lapses when its returned note said, not three plant hours after the reload', () => {
     release = initializeAIEngine();
-    const filed = generateContextAwareDecision('maintenance');
+    const filed = generateContextAwareDecision();
     useProductionStore.getState().recordDecisionResponse(filed!.id, 'deferred');
     loop();
     setClock(0, 11.05);

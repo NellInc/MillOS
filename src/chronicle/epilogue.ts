@@ -1,5 +1,6 @@
-import { epilogueKey, epilogueLine, type EpilogueKey } from './epilogue.messages';
-import { createTranslator, formatFixed, getLocale, type Locale } from '../i18n';
+import { copy } from './epilogue.messages';
+import { formatFixed, getLocale } from '../i18n';
+import { localizedMillCharacter } from './record';
 /**
  * The epilogue (docs/CHRONICLE.md, system 24), after Awakening's closing
  * slides, which are chosen from the decisions made ("Alec ... conscripted"
@@ -11,7 +12,6 @@ import { createTranslator, formatFixed, getLocale, type Locale } from '../i18n';
  */
 import { CERTIFIER_NAME, standingOf } from './certifier';
 import { briefLabel, getBriefs } from './governance';
-import { eraById, getEras, getImprovements, improvementById } from './plans';
 import {
   conditionMet,
   ENGINE_MARKS,
@@ -19,20 +19,7 @@ import {
   millCharacter,
   type RecordContext,
 } from './record';
-import { recordMessages } from './record.messages';
-import { TOP_ERA_ORDER } from './scoring';
-import { getTrials, MEDAL_POINTS, trialById } from './trials';
-import type {
-  BriefId,
-  Charter,
-  ChronicleCondition,
-  EraId,
-  ImprovementId,
-  Leaning,
-  Medal,
-  TrialId,
-  TrialProgress,
-} from './types';
+import type { BriefId, ChronicleCondition } from './types';
 
 export interface EpilogueSlide {
   when: ChronicleCondition;
@@ -169,7 +156,7 @@ export const EPILOGUE_SECTIONS: readonly EpilogueSection[] = [
     slides: [
       {
         when: { marks: { all: ['reserve-opened'] } },
-        text: 'The valley remembered the year of the rebate as the year the mill paid back.',
+        text: 'The valley remembered the rebate as the year the mill paid back.',
       },
       {
         when: { marks: { all: ['meeting-heard'] } },
@@ -337,7 +324,7 @@ export const GOVERNANCE_EPILOGUE_SECTIONS: readonly EpilogueSection[] = [
       },
       {
         when: { marks: { all: ['reserve-drawn', 'reserve-kept'] } },
-        text: 'The co-op reserve carried the mill through a shortfall, and there was still money in it when the chronicle closed.',
+        text: 'The co-op reserve carried the mill through a shortfall and was built back up before the chronicle closed.',
       },
       {
         when: { marks: { all: ['reserve-drawn'] } },
@@ -373,269 +360,117 @@ export const SEASON_EPILOGUE_SECTIONS: readonly EpilogueSection[] = [
   },
 ];
 
-/** What a line of the epilogue names, as ids and figures, so it reads in either language later. */
-export interface EpilogueFacts {
-  character?: Leaning | 'steady';
-  standing?: number;
-  suspended?: boolean;
-  partner?: number;
-  total?: number;
-  brief?: BriefId;
-  era?: EraId;
-  trial?: TrialId;
-  medal?: Medal;
-  plan?: ImprovementId;
-}
-
-/** One line of an epilogue as chosen: its section, its line's key and the facts in it. */
-export interface EpilogueSlideRef {
-  id: string;
-  text: EpilogueKey;
-  facts?: EpilogueFacts;
-}
-
-/** The slice of Chronicle state the epilogue reads. ChronicleState satisfies it. */
-export type EpilogueContext = RecordContext & {
-  governance?: { brief: BriefId };
-  era?: EraId;
-  trials?: readonly TrialProgress[];
-  charter?: Pick<Charter, 'length'> | null;
-};
-
-export interface OutcomeSlide {
-  text: string;
-  /** The facts the slide names, or null when it does not apply. */
-  facts: (context: EpilogueContext) => EpilogueFacts | null;
-}
-
-/** The best medal won; of equals, the later trial, which is the harder one. */
-function bestTrial(trials: readonly TrialProgress[]): { trial: TrialId; medal: Medal } | null {
-  let best: { trial: TrialId; medal: Medal } | null = null;
-  for (const { id, phase, medal } of trials) {
-    if (phase !== 'passed' || !medal) continue;
-    if (!best || MEDAL_POINTS[medal] >= MEDAL_POINTS[best.medal]) best = { trial: id, medal };
-  }
-  return best;
-}
-
-/**
- * What the mill became, won and built (CS3), told before what it decided. These
- * read outcomes rather than marks, and name them; `epilogueOutcomes.test.ts`
- * plays seeded chronicles to prove every slide is reached.
- */
-export const OUTCOME_EPILOGUE_SECTIONS: ReadonlyArray<{
-  id: string;
-  title: string;
-  slides: readonly OutcomeSlide[];
-}> = [
-  {
-    id: 'era',
-    title: 'How far the mill grew',
-    slides: [
-      {
-        text: 'The mill grew as far as its charter allowed and closed it as a {era}. Stewards from other mills came to see how it was run.',
-        facts: ({ era, charter }) =>
-          era && eraById(era).order >= TOP_ERA_ORDER[charter?.length === 'short' ? 'short' : 'full']
-            ? { era }
-            : null,
-      },
-      {
-        text: 'The mill signed as a village mill and closed its charter as a {era}. The plans it never drew up stayed in the drawer.',
-        facts: ({ era }) => (era && eraById(era).order > 0 ? { era } : null),
-      },
-      {
-        text: 'The mill was a village mill when it signed and a village mill when the charter closed. The valley always knew where to find it.',
-        facts: ({ era }) => (era ? {} : null),
-      },
-    ],
-  },
-  {
-    id: 'trials',
-    title: 'The trials',
-    slides: [
-      {
-        text: '{trial} was the trial people still brought up years later. The mill took {medal}.',
-        facts: ({ trials }) => bestTrial(trials ?? []),
-      },
-      {
-        // A charter without trials has none to tell of.
-        text: 'The mill faced the valley’s trials and took no medal. The flour went out all the same.',
-        facts: ({ trials }) => (trials?.length ? {} : null),
-      },
-    ],
-  },
-  {
-    id: 'works',
-    title: 'The works',
-    slides: [
-      {
-        text: 'What the mill built stayed in use long after the charter closed. The last works finished: {plan}.',
-        facts: ({ improvements }) => {
-          let last: { plan: ImprovementId; shift: number } | null = null;
-          for (const { id, phase, completesShift } of improvements) {
-            if (phase !== 'installed') continue;
-            const shift = completesShift ?? 0;
-            if (!last || shift >= last.shift) last = { plan: id, shift };
-          }
-          return last && { plan: last.plan };
-        },
-      },
-      {
-        text: 'Nothing was built under this charter. The next steward took over the plant as the mill had signed for it.',
-        facts: () => ({}),
-      },
-    ],
-  },
-];
-
-const CHARACTER_LINE =
-  'The valley came to call the mill {character}. {certifier} rated the mill {standing} of 9{suffix}.';
-const PARTNER_LINES = {
-  one: 'The AI partner made the one decision in the record.',
-  all: 'The AI partner made every one of the {total} decisions in the record.',
-  some: 'The AI partner made {partner} of the {total} decisions in the record.',
-} as const;
-
-const SECTION_TITLES: ReadonlyMap<string, string> = new Map([
-  ['character', 'The mill'],
-  ['partner', 'The AI partner'],
-  ...[
-    ...OUTCOME_EPILOGUE_SECTIONS,
-    ...EPILOGUE_SECTIONS,
-    ...GOVERNANCE_EPILOGUE_SECTIONS,
-    ...SEASON_EPILOGUE_SECTIONS,
-  ].map((section): [string, string] => [section.id, section.title]),
-]);
-
-/**
- * The epilogue for this record, as chosen: the mill's character first, then who
- * made the decisions if the AI partner made any, then what the mill became, won
- * and built, then one slide per section of the record.
- */
-export function epilogueSlides(context: EpilogueContext): EpilogueSlideRef[] {
-  const slides: EpilogueSlideRef[] = [];
-  const add = (id: string, line: string, facts?: EpilogueFacts) => {
-    const text = epilogueKey(line);
-    if (text) slides.push({ id, text, ...(facts && Object.keys(facts).length ? { facts } : {}) });
-  };
-  add('character', CHARACTER_LINE, {
-    character: millCharacter(context).leaning,
-    standing: standingOf(context.certifier),
-    ...(context.certifier.suspended ? { suspended: true } : {}),
-  });
-  const decisions = Object.values(context.marks).filter(
-    (mark) => !ENGINE_MARKS.includes(mark.id) && !isFiledOutcome(mark)
-  );
-  const total = decisions.length;
-  const partner = decisions.filter((mark) => mark.actor === 'ai-partner').length;
-  const brief = context.governance?.brief;
-  if (partner > 0)
-    add('partner', PARTNER_LINES[partner < total ? 'some' : total === 1 ? 'one' : 'all'], {
-      partner,
-      total,
-      ...(brief && brief !== 'conventional' ? { brief } : {}),
-    });
-  for (const section of OUTCOME_EPILOGUE_SECTIONS) {
-    for (const slide of section.slides) {
-      const facts = slide.facts(context);
-      if (!facts) continue;
-      add(section.id, slide.text, facts);
-      break;
-    }
-  }
-  for (const section of [
-    ...EPILOGUE_SECTIONS,
-    ...GOVERNANCE_EPILOGUE_SECTIONS,
-    ...SEASON_EPILOGUE_SECTIONS,
-  ]) {
-    const slide = section.slides.find((candidate) => conditionMet(context, candidate.when));
-    if (slide) add(section.id, slide.text);
-  }
-  return slides;
-}
-
 export interface EpilogueEntry {
   id: string;
   title: string;
   text: string;
 }
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-
 /**
- * A chosen line in words, from the live record or a kept one. `locale` is
- * English (the canonical text) or the language shown now.
+ * The epilogue for this record: the mill's character first, then who made the
+ * decisions if the AI partner made any, then one slide per section.
  */
-export function readEpilogueSlide(
-  { id, text, facts = {} }: EpilogueSlideRef,
-  locale: Locale = getLocale()
-): EpilogueEntry {
-  const english = locale === 'en';
-  const { character, standing, partner, total, brief, era, trial, medal, plan } = facts;
-  const params: Record<string, string> = {
-    certifier: CERTIFIER_NAME,
-    suffix: facts.suspended ? say(', under suspension', locale) : '',
-  };
-  if (character)
-    params.character = createTranslator(recordMessages, locale)(`character_${character}`);
-  if (standing !== undefined) params.standing = formatFixed(standing, 0, locale);
-  if (partner !== undefined) params.partner = formatFixed(partner, 0, locale);
-  if (total !== undefined) params.total = formatFixed(total, 0, locale);
-  if (era) {
-    const canonical = eraById(era).label;
-    params.era = lowerFirst(
-      english ? canonical : (getEras().find((entry) => entry.id === era)?.label ?? canonical)
-    );
+export function epilogue(
+  context: RecordContext & { governance?: { brief: BriefId } }
+): EpilogueEntry[] {
+  const character = millCharacter(context);
+  const standing = standingOf(context.certifier);
+  const entries: EpilogueEntry[] = [
+    {
+      id: 'character',
+      title: 'The mill',
+      text: `The valley came to call it ${character.title}. ${CERTIFIER_NAME} rated the mill ${standing} of 9${context.certifier.suspended ? ', under suspension' : ''}.`,
+    },
+  ];
+  const decisions = Object.values(context.marks).filter(
+    (mark) => !ENGINE_MARKS.includes(mark.id) && !isFiledOutcome(mark)
+  );
+  const partner = decisions.filter((mark) => mark.actor === 'ai-partner').length;
+  const brief = context.governance?.brief;
+  const briefText =
+    brief && brief !== 'conventional'
+      ? ` It worked to the ${briefLabel(brief).toLowerCase()} brief.`
+      : '';
+  if (partner > 0)
+    entries.push({
+      id: 'partner',
+      title: 'The AI partner',
+      text:
+        (partner === decisions.length
+          ? decisions.length === 1
+            ? 'The AI partner made the one decision in the record.'
+            : `The AI partner made every one of the ${decisions.length} decisions in the record.`
+          : `The AI partner made ${partner} of the ${decisions.length} decisions in the record.`) +
+        briefText,
+    });
+  for (const section of [
+    ...EPILOGUE_SECTIONS,
+    ...GOVERNANCE_EPILOGUE_SECTIONS,
+    ...SEASON_EPILOGUE_SECTIONS,
+  ]) {
+    const slide = section.slides.find((candidate) => conditionMet(context, candidate.when));
+    if (slide) entries.push({ id: section.id, title: section.title, text: slide.text });
   }
-  if (trial) {
-    const canonical = trialById(trial).title;
-    params.trial = english
-      ? canonical
-      : (getTrials().find((entry) => entry.id === trial)?.title ?? canonical);
-  }
-  if (medal) params.medal = say(medal, locale);
-  if (plan) {
-    const canonical = improvementById(plan)?.label ?? plan;
-    params.plan = lowerFirst(
-      english
-        ? canonical
-        : (getImprovements().find((entry) => entry.id === plan)?.label ?? canonical)
-    );
-  }
-  const title = SECTION_TITLES.get(id) ?? '';
-  return {
-    id,
-    title: say(title, locale),
-    text:
-      epilogueLine(text, locale, params) +
-      (brief
-        ? say(' It worked to the {brief} brief.', locale, {
-            // English reads the label mid-sentence in lower case; pt-BR names it as written.
-            brief: english
-              ? briefLabel(brief).toLowerCase()
-              : (getBriefs().find((entry) => entry.id === brief)?.label ?? brief),
-          })
-        : ''),
-  };
-}
-
-/** Whether a saved section id is one this build can title. */
-export function isEpilogueSection(id: unknown): id is string {
-  return typeof id === 'string' && SECTION_TITLES.has(id);
-}
-
-/** Authored text in a language; a proper name (the certifier) has no key and stays as written. */
-function say(line: string, locale: Locale, params?: Record<string, string>): string {
-  const key = epilogueKey(line);
-  return key ? epilogueLine(key, locale, params) : line;
-}
-
-/** The epilogue in canonical English. */
-export function epilogue(context: EpilogueContext): EpilogueEntry[] {
-  return epilogueSlides(context).map((slide) => readEpilogueSlide(slide, 'en'));
+  return entries;
 }
 
 /** `epilogue()` in the current language; in English the two are identical. */
-export function localizedEpilogue(context: EpilogueContext): EpilogueEntry[] {
-  return epilogueSlides(context).map((slide) => readEpilogueSlide(slide));
+export function localizedEpilogue(
+  context: RecordContext & { governance?: { brief: BriefId } }
+): EpilogueEntry[] {
+  const character = localizedMillCharacter(context);
+  const standing = standingOf(context.certifier);
+  const entries: EpilogueEntry[] = [
+    {
+      id: 'character',
+      title: copy('The mill'),
+      text: copy(
+        'The valley came to call it {character}. {certifier} rated the mill {standing} of 9{suffix}.',
+        {
+          character: character.title,
+          certifier: CERTIFIER_NAME,
+          standing: formatFixed(standing),
+          suffix: context.certifier.suspended ? copy(', under suspension') : '',
+        }
+      ),
+    },
+  ];
+  const decisions = Object.values(context.marks).filter(
+    (mark) => !ENGINE_MARKS.includes(mark.id) && !isFiledOutcome(mark)
+  );
+  const partner = decisions.filter((mark) => mark.actor === 'ai-partner').length;
+  const brief = context.governance?.brief;
+  const briefName = brief ? (getBriefs().find((entry) => entry.id === brief)?.label ?? brief) : '';
+  const briefText =
+    brief && brief !== 'conventional'
+      ? copy(' It worked to the {brief} brief.', {
+          // English reads the label mid-sentence in lower case; pt-BR names it as written.
+          brief: getLocale() === 'en' ? briefName.toLowerCase() : briefName,
+        })
+      : '';
+  if (partner > 0)
+    entries.push({
+      id: 'partner',
+      title: copy('The AI partner'),
+      text:
+        (partner === decisions.length
+          ? decisions.length === 1
+            ? copy('The AI partner made the one decision in the record.')
+            : copy('The AI partner made every one of the {total} decisions in the record.', {
+                total: formatFixed(decisions.length),
+              })
+          : copy('The AI partner made {partner} of the {total} decisions in the record.', {
+              partner: formatFixed(partner),
+              total: formatFixed(decisions.length),
+            })) + briefText,
+    });
+  for (const section of [
+    ...EPILOGUE_SECTIONS,
+    ...GOVERNANCE_EPILOGUE_SECTIONS,
+    ...SEASON_EPILOGUE_SECTIONS,
+  ]) {
+    const slide = section.slides.find((candidate) => conditionMet(context, candidate.when));
+    if (slide) entries.push({ id: section.id, title: copy(section.title), text: copy(slide.text) });
+  }
+  return entries;
 }

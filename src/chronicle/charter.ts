@@ -12,7 +12,6 @@ import type {
   CustomerTemper,
   Fortune,
   GrainSupply,
-  MillTemper,
   PlantCondition,
 } from './types';
 
@@ -134,36 +133,12 @@ export const MODE_OPTIONS: readonly CharterOption<ChronicleMode>[] = [
 
 /** D3 (item 4.2): the same chronicle in 63 or 27 shifts; neither changes the score. */
 export const LENGTH_OPTIONS: readonly CharterOption<ChronicleLength>[] = [
-  {
-    id: 'full',
-    label: 'Full chronicle',
-    tier: 'historical',
-    effect: '63 shifts, long enough to reach the last era',
-    score: 0,
-  },
+  { id: 'full', label: 'Full chronicle', tier: 'historical', effect: '63 shifts', score: 0 },
   {
     id: 'short',
     label: 'Short chronicle',
     tier: 'beginner',
     effect: '27 shifts, the same trials and years closer together',
-    score: 0,
-  },
-];
-
-/** GW1: whether the partner always knows the plant (simulation/unsettled.ts); neither changes the score. */
-export const MILL_OPTIONS: readonly CharterOption<MillTemper>[] = [
-  {
-    id: 'settled',
-    label: 'Settled mill',
-    tier: 'beginner',
-    effect: 'trucks keep their bookings; a worn unit fails at its limit',
-    score: 0,
-  },
-  {
-    id: 'unsettled',
-    label: 'Unsettled mill',
-    tier: 'hard',
-    effect: 'the road runs quick or slow; a worn unit can fail before its limit',
     score: 0,
   },
 ];
@@ -175,11 +150,7 @@ export const CHARTER_COLUMNS = [
   { key: 'fortune', label: 'Fortune', options: FORTUNE_OPTIONS },
   { key: 'mode', label: 'Chronicle', options: MODE_OPTIONS },
   { key: 'length', label: 'Length', options: LENGTH_OPTIONS },
-  { key: 'mill', label: 'Mill', options: MILL_OPTIONS },
 ] as const;
-
-/** Columns a charter stores only off these answers, so older saves and links read as they did. */
-export const UNSTORED_CHOICES = { length: 'full', mill: 'settled' } as const;
 
 export const DEFAULT_CHARTER: Omit<Charter, 'seed'> = {
   grain: 'cooperative',

@@ -11,20 +11,22 @@ import {
 import { selectSafetyHoldActive, useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { lineMotionRate } from '../../simulation/lineFlow';
-import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useSafetyStore } from '../../stores/safetyStore';
 import { useEventAnnouncementScheduler } from './shared';
 import { useMobileDetection } from '../../hooks/useMobileDetection';
-import { useClockRowEdge } from '../mobile/useClockRowEdge';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useAudioMuted } from '../../hooks/useAudioState';
 import { audioManager } from '../../utils/audioManager';
 import { logger } from '../../utils/logger';
 import { formatFixed, useLocale, useT } from '../../i18n';
-import { paDeliverySpeed, releasePAVoice, speakPAVoice, stopPAVoice } from '../../audio/paVoice';
+import {
+  paDeliverySpeed,
+  preparePAVoice,
+  releasePAVoice,
+  speakPAVoice,
+  stopPAVoice,
+} from '../../audio/paVoice';
 import { paVoiceFor } from '../../audio/paVoiceCatalog';
-import { hallHumLevel } from '../../audio/hallHum';
-import { usePAVoiceLoading } from './usePAVoiceLoading';
 import { isBenchmarkRuntime } from '../../runtime/runtimeMode';
 import { keyedText } from '../../i18n/alertCopy';
 import { paAnnouncementSystemMessages } from './PAAnnouncementSystem.messages';
@@ -45,56 +47,24 @@ export const CAPTION_MS_PER_CHARACTER = 80;
 export const captionShowMs = (text: string): number =>
   Math.max(FALLBACK_TIMEOUT_MS, text.length * CAPTION_MS_PER_CHARACTER);
 
-// Audio starts on the first unmuted gesture (App.tsx); the voice loads once it
-// is likely to be heard (usePAVoiceLoading.ts).
+// Audio starts on the first unmuted gesture (App.tsx); the voice loads after it.
 // Optional calls: test doubles of the audio manager carry only what they need.
 const subscribeAudio = (listener: () => void) =>
   audioManager.subscribe?.(listener) ?? (() => undefined);
 const readAudioReady = () => audioManager.initialized === true;
 const readAudioNotReady = () => false;
-// Master at 0 is silence too: nothing spoken could be heard.
-const readMasterUp = () => audioManager.volume !== 0;
 
-// A phone or a small window shows its line whole and still, beside or under the
-// clock and the bell. Both figures are held by uprightLayout.test.ts.
-/** Longer than this, the line is set a size smaller. */
-export const PHONE_LONG_LINE = 72;
-/** The least room before the clock, in rem, that holds the longest line in three rows. */
-export const PA_BESIDE_CLOCK_REM = 14;
-
-/**
- * Where that line stands beside the clock or over an open sheet; null where too
- * little room is left before the clock, and it is a row of the column instead.
+/*
+ * The phone ticker scrolls a caption once from the right edge until it has
+ * left on the left, at a steady reading speed, and keeps it up that long.
+ * Sizes are for text-xs (about 6.5 px a character) in a landscape phone's
+ * ticker (about 520 px of track).
  */
-function smallLinePlace(
-  sheetOpen: boolean,
-  clockRowEdge: number | null
-): React.CSSProperties | null {
-  const top = 'max(4px, env(safe-area-inset-top))';
-  // In calc(), since jsdom drops a bare env() and keeps the old value.
-  const left = 'calc(env(safe-area-inset-left))';
-  const right = 'calc(env(safe-area-inset-right))';
-  if (sheetOpen) {
-    // A sheet takes the clock and the bell away. In a low window it comes up to
-    // the top edge, and the line stands in its title row, between the title and
-    // the close button.
-    return window.innerHeight < 520
-      ? {
-          top: `calc(${top} + 1.6rem)`,
-          left: 'calc(50% - 1rem)',
-          right: 'calc(env(safe-area-inset-right) + 5rem)',
-        }
-      : { top, left, right };
-  }
-  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  if (clockRowEdge !== null && clockRowEdge < PA_BESIDE_CLOCK_REM * rem) return null;
-  // Half the row's 121 px short of the middle until the clock is measured.
-  return {
-    top,
-    left,
-    right: clockRowEdge === null ? 'calc(50% + 4rem)' : `calc(100% - ${clockRowEdge}px)`,
-  };
-}
+const TICKER_PX_PER_SECOND = 80;
+const TICKER_CHAR_PX = 6.5;
+const TICKER_TRACK_PX = 520;
+export const tickerSeconds = (text: string): number =>
+  Math.max(8, (text.length * TICKER_CHAR_PX + TICKER_TRACK_PX) / TICKER_PX_PER_SECOND);
 
 /**
  * Rendered inside a caption card. The card leaves with its Dismiss button,
@@ -158,27 +128,6 @@ export function selectAnnouncementForDisplay(
   })[0];
 }
 
-// HudResult's column starts 3.5rem down, 6.75rem under a stop's banner; in a
-// window under 80rem across, 8rem and 10.75rem. It holds a timed question (44px), a
-// result line (36px) or both, one under the other; the caption stands under them.
-// With neither, it stands under the music player, 7.625rem down and 20.75rem
-// from the left, where it is wide enough to reach over it.
-// The middle of each clamp is far under its first length or far over its last,
-// so it picks one of them. It counts in rem, as no media query can, so that
-// large interface text does what a smaller window does.
-const CAPTION_TOP = {
-  clear:
-    'top-16 [:where(html)_&]:top-[clamp(4rem,calc((37.25rem-50vw)*1000),8rem)] [[data-sidebar-visible=true]_&]:top-[clamp(4rem,calc((21.25rem+min(16rem,max(8rem,50vw-var(--millos-sidebar-width)-1rem))-50vw)*1000),8rem)] [body:has([data-hud-notes]_[data-kind])_&]:top-[clamp(6.25rem,calc((80rem-100vw)*1000),10.75rem)] [body:has([data-question-id])_&]:top-[clamp(7rem,calc((80rem-100vw)*1000),11.25rem)] [body:has([data-question-id]):has([data-hud-notes]_[data-kind])_&]:top-[clamp(9.5rem,calc((80rem-100vw)*1000),14rem)]',
-  // The stop's banner is under the music player too in a window under 80rem.
-  stop: 'top-28 [:where(html)_&]:top-[clamp(7rem,calc((80rem-100vw)*1000),10.75rem)] [body:has([data-hud-notes]_[data-kind])_&]:top-[clamp(9.5rem,calc((80rem-100vw)*1000),13.5rem)] [body:has([data-question-id])_&]:top-[clamp(10rem,calc((80rem-100vw)*1000),14rem)] [body:has([data-question-id]):has([data-hud-notes]_[data-kind])_&]:top-[clamp(12.75rem,calc((80rem-100vw)*1000),16.75rem)]',
-};
-
-// A Chronicle decision, or the Chronicle's ending, stands in the middle of the
-// window, up to 32rem wide and, when its text is long, as high up as the caption,
-// which lay over its title. The caption goes to its left, under the music player.
-const CAPTION_BESIDE_DECISION =
-  'lg:[body:has([data-chronicle-card])_&]:left-3! lg:[body:has([data-chronicle-card])_&]:top-32! lg:[body:has([data-chronicle-card])_&]:w-[max(16rem,calc(50vw-17.5rem))]! lg:[body:has([data-chronicle-card])_&]:translate-x-0!';
-
 /**
  * Mute silences sound only (D15)
  * ------------------------------
@@ -208,14 +157,12 @@ export const PAAnnouncementSystem: React.FC = () => {
   const setPAContext = useAnnouncementsStore((state) => state.setContext);
   const locale = useLocale();
   const audioReady = useSyncExternalStore(subscribeAudio, readAudioReady, readAudioNotReady);
-  const { isCompactLayout, isUpright } = useMobileDetection();
+  const { isCompactLayout } = useMobileDetection();
   const isMuted = useAudioMuted();
-  const masterUp = useSyncExternalStore(subscribeAudio, readMasterUp, readMasterUp);
   // Benchmarks and captures never start audio; the check keeps them off the GPU
   // too. Muted, no model is loaded (D15).
-  const soundOn =
-    audioReady && masterUp && !isMuted && !audioManager.muted && !isBenchmarkRuntime();
-  const voiceActive = voiceEnabled && soundOn;
+  const voiceActive =
+    voiceEnabled && audioReady && !isMuted && !audioManager.muted && !isBenchmarkRuntime();
   const prefersReducedMotion = useReducedMotion();
   const gameSafetyStateActive = useGameSimulationStore(
     (state) => state.emergencyActive || state.emergencyDrillMode || state.crisisState.active
@@ -230,20 +177,12 @@ export const PAAnnouncementSystem: React.FC = () => {
   const spokenIdRef = useRef<string | null>(null);
   const voiceHoldRef = useRef<{ id: string; until: number } | null>(null);
 
-  // Load the language's model when it is likely to be heard, ahead of the line
-  // that will need it: a warning precedes the breakdown. Free it when off.
-  const plantPaused = useGameSimulationStore((state) => state.gameSpeed === 0);
-  const tabVisible = useGameSimulationStore((state) => state.isTabVisible);
-  const machineWarned = useProductionStore((state) =>
-    (state.machines ?? []).some(({ status }) => status === 'warning' || status === 'critical')
-  );
-  usePAVoiceLoading({
-    audible: voiceActive,
-    playingWithSound: soundOn && !plantPaused && tabVisible,
-    machineWarned,
-    stopHeld: safetyOverlayActive,
-    locale,
-  });
+  // Load the language's model once audio is running, so the first line after
+  // the opening quiet is spoken; switch it with the language; free it when off.
+  useEffect(() => {
+    if (!voiceActive) return;
+    void preparePAVoice(locale);
+  }, [voiceActive, locale]);
   useEffect(() => {
     if (!voiceEnabled) releasePAVoice();
   }, [voiceEnabled]);
@@ -289,6 +228,7 @@ export const PAAnnouncementSystem: React.FC = () => {
 
   // A paused plant (P, the pace menu or any clock hold) is not cycling, so the
   // routine cycle bells and tones wait with it.
+  const plantPaused = useGameSimulationStore((state) => state.gameSpeed === 0);
   useEffect(() => {
     setPAContext({ plantPaused });
     return () => setPAContext({ plantPaused: false });
@@ -306,11 +246,6 @@ export const PAAnnouncementSystem: React.FC = () => {
     audioManager.setPlantMotion?.(lineMoving);
   }, [lineMoving]);
   useEffect(() => () => audioManager.setPlantMotion?.(true), []);
-  // A trial (SL8): a hall with machines standing hums lower (audio/hallHum.ts).
-  const hallHum = useProductionStore((state) => hallHumLevel(state.machines));
-  useEffect(() => {
-    audioManager.setHallHum?.(hallHum);
-  }, [hallHum]);
 
   // Event-triggered announcements only (D-054): machine faults and recoveries,
   // drills and stops, the day's target. Nothing is said on a timer.
@@ -326,7 +261,11 @@ export const PAAnnouncementSystem: React.FC = () => {
   const currentText = currentAnnouncement
     ? keyedText(currentAnnouncement.copy, currentAnnouncement.message)
     : '';
-  const showForMs = captionShowMs(currentText);
+  // How long the line stays up: on the scrolling phone ticker, its whole pass.
+  const scrolls = isCompactLayout && !prefersReducedMotion;
+  const showForMs = scrolls
+    ? Math.max(captionShowMs(currentText), tickerSeconds(currentText) * 1000 + 1000)
+    : captionShowMs(currentText);
   const showForMsRef = useRef(showForMs);
   showForMsRef.current = showForMs;
 
@@ -453,14 +392,6 @@ export const PAAnnouncementSystem: React.FC = () => {
     !!currentAnnouncement &&
     (currentAnnouncement.type === 'emergency' || currentAnnouncement.priority >= 4);
 
-  // On a landscape phone or in a small window the line shares the top row and
-  // ends before the clock and the bell; the sheet takes both away, and its
-  // closing brings them back.
-  const sheetOpen = useMobileControlStore((state) => state.mobilePanelVisible);
-  const clockRowEdge = useClockRowEdge(
-    isCompactLayout && !isUpright && !sheetOpen && currentAnnouncement !== null
-  );
-
   // Whether an announcement should currently be surfaced (visually + to SR).
   // Muted or not (D15): mute silences sound only.
   const isShowing = !!currentAnnouncement && !isStartupSuppressed;
@@ -494,26 +425,20 @@ export const PAAnnouncementSystem: React.FC = () => {
 
   // On compact screens the emergency overlay already owns the scarce visual
   // hierarchy with the alarm state and response instructions. Keep the live
-  // region and the PA voice active, but let the duplicate PA line yield rather
+  // region and the PA voice active, but let the duplicate PA ticker yield rather
   // than obscure either safety surface.
   if (isCompactLayout && safetyOverlayActive) return <>{liveRegion}</>;
 
-  // Compact: one line at the top, clear of the clock, the bell and the view
-  // buttons. In landscape and in a small window it ends where the clock begins
-  // (smallLinePlace). Upright, and where too little room is left before the
-  // clock, it is the last row of the column (order-last, so its coming and going
-  // moves nothing above it).
-  // Working if the bell opens under a line, at every size, and an open sheet can
-  // still be read and closed under one.
+  // Mobile: Show compact ticker
   if (isCompactLayout) {
-    const place = isUpright ? null : smallLinePlace(sheetOpen, clockRowEdge);
     return (
       <>
         {liveRegion}
         <div
-          data-pa-line=""
-          className={`pointer-events-auto z-[60] ${place ? 'fixed' : 'relative order-last w-full'}`}
-          style={place ?? undefined}
+          className="fixed top-0 left-0 right-0 z-[60] pointer-events-auto"
+          style={{
+            paddingTop: 'max(4px, env(safe-area-inset-top))',
+          }}
         >
           <AnimatePresence mode="wait">
             <motion.div
@@ -522,25 +447,50 @@ export const PAAnnouncementSystem: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
               transition={prefersReducedMotion ? { duration: 0 } : undefined}
-              className={`bg-slate-900/90 backdrop-blur-md rounded-lg border border-slate-700/50 ${place ? 'mx-2' : ''}`}
+              className="mx-2 bg-slate-900/90 backdrop-blur-md rounded-lg border border-slate-700/50 px-3 py-1.5 flex items-center gap-2"
+              onClick={() => dismissAnnouncement(currentAnnouncement.id)}
             >
               <CaptionFocusHandoff />
-              {/* The line is its own dismiss button, so all its width is words. */}
+              <RadioTower className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" aria-hidden="true" />
+              <div className="flex-1 min-w-0 overflow-hidden" aria-hidden="true">
+                {prefersReducedMotion ? (
+                  <p className="text-xs leading-snug text-slate-200 break-words line-clamp-2">
+                    {currentText}
+                  </p>
+                ) : (
+                  // As wide as its text plus a full track of lead-in (padding
+                  // in % is of the track), so one pass starts off the right
+                  // edge and ends with the last word gone off the left.
+                  <motion.p
+                    initial={{ x: '0%' }}
+                    animate={{ x: '-100%' }}
+                    transition={{
+                      duration: tickerSeconds(currentText),
+                      ease: 'linear',
+                      repeat: Infinity,
+                    }}
+                    className="w-max pl-[100%] text-xs text-slate-200 whitespace-nowrap"
+                  >
+                    {currentText}
+                  </motion.p>
+                )}
+              </div>
+              <span
+                className="text-[10px] text-slate-300 uppercase tracking-wider flex-shrink-0"
+                aria-hidden="true"
+              >
+                {t('tag')}
+              </span>
               <button
                 type="button"
-                onClick={() => dismissAnnouncement(currentAnnouncement.id)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  dismissAnnouncement(currentAnnouncement.id);
+                }}
                 aria-label={t('dismiss')}
-                className="flex min-h-11 w-full items-center gap-1 rounded-lg px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="flex-shrink-0 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               >
-                <span
-                  aria-hidden="true"
-                  className={`min-w-0 flex-1 break-words leading-snug text-slate-200 line-clamp-3 ${
-                    currentText.length > PHONE_LONG_LINE ? 'text-[0.6875rem]' : 'text-xs'
-                  }`}
-                >
-                  {currentText}
-                </span>
-                <X className="h-3 w-3 shrink-0 text-slate-300" aria-hidden="true" />
+                <X className="w-3 h-3 text-slate-300" aria-hidden="true" />
               </button>
             </motion.div>
           </AnimatePresence>
@@ -598,14 +548,13 @@ export const PAAnnouncementSystem: React.FC = () => {
     <>
       {liveRegion}
       {/* Working if the caption never covers the 48px status bar (top-16 clears
-          it), the stop's banner (top-16, about 38px tall; top-28 clears it),
-          the music player or the HUD's own column of a timed question and a
-          result line (CAPTION_TOP), or an open side panel: the width cap lives on the
-          centred container, so the card is truly centred, and while a side
-          panel is open it narrows by the panel width on both sides. */}
+          it), the stop's banner (top-16, about 38px tall; top-28 clears it) or
+          an open side panel: the width cap lives on the centred container, so
+          the card is truly centred, and while a side panel is open it narrows
+          by the panel width on both sides. */}
       <div
-        className={`fixed left-1/2 -translate-x-1/2 z-[60] pointer-events-auto w-[min(32rem,90vw)] [[data-sidebar-visible=true]_&]:w-[min(32rem,max(16rem,calc(100vw-2*var(--millos-sidebar-width)-2rem)))] ${CAPTION_BESIDE_DECISION} ${
-          safetyOverlayActive ? CAPTION_TOP.stop : CAPTION_TOP.clear
+        className={`fixed left-1/2 -translate-x-1/2 z-[60] pointer-events-auto w-[min(32rem,90vw)] [[data-sidebar-visible=true]_&]:w-[min(32rem,max(16rem,calc(100vw-2*var(--millos-sidebar-width)-2rem)))] ${
+          safetyOverlayActive ? 'top-28' : 'top-16'
         }`}
         data-safety-offset={safetyOverlayActive ? 'true' : 'false'}
       >
@@ -629,7 +578,7 @@ export const PAAnnouncementSystem: React.FC = () => {
               </p>
               <div className="flex items-center gap-2.5 opacity-80">
                 <div className="h-[1px] bg-current flex-1 opacity-70" />
-                <p className="text-[0.6875rem] uppercase tracking-[0.2em] font-semibold whitespace-nowrap">
+                <p className="text-[10px] uppercase tracking-[0.2em] font-semibold whitespace-nowrap">
                   {t('system')}
                   {queueCount > 0 ? t('queued', { count: formatFixed(queueCount, 0) }) : ''}
                 </p>

@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
-import { paintNotices } from './facilityNotices';
 import { createColorDataTexture, fbmNoise, getTexture, hash } from '../../utils/textureGenerator';
 
 /**
@@ -245,67 +243,6 @@ function oakVeneer(): Raster {
   return r;
 }
 
-/**
- * Oak veneer as it is cut: leaves of different widths, side by side. Most are
- * crown cut, so the year rings make tall arches, open in the middle of the leaf
- * and tight at its edges; one is quartered and runs straight, with the pale
- * rays across it. No two rings are the same width. It repeats without a seam
- * every 1.6 m, along the grain (v) as well as across it.
- */
-function oakVeneerCut(): Raster {
-  const S = 512; // 1.6 m, so a pixel is 3 mm and the closest rings are 5 of them
-  const r = new Raster(S, S);
-  const base = hex('#d2a878');
-  const dark = hex('#8d5f36');
-  // Noise that meets itself at the top and bottom of the tile.
-  const wrapped = (x: number, y: number, fx: number, fy: number, octaves: number) => {
-    const t = y / S;
-    const s = t * t * (3 - 2 * t);
-    return (
-      fbmNoise(x * fx, y * fy, octaves) * (1 - s) + fbmNoise(x * fx, (y - S) * fy, octaves) * s
-    );
-  };
-  // [left edge, right edge, heart, tone, phase, quartered]
-  const leaves = [
-    [0, 118, 0.42, 1, 0.3, false],
-    [118, 196, 0.5, 0.95, 2.1, true],
-    [196, 330, 0.61, 1.035, 4.0, false],
-    [330, 414, 0.3, 0.97, 5.2, false],
-    [414, 512, 0.55, 1.01, 1.4, false],
-  ] as const;
-  for (const [x0, x1, heart, tone, phase, quartered] of leaves)
-    for (let x = x0; x < x1; x++) {
-      const half = (x1 - x0) / 2;
-      const seed = phase * 37;
-      for (let y = 0; y < S; y++) {
-        const a = (y / S) * Math.PI * 2;
-        const wander = wrapped(x * 0.4 + seed, y, 0.05, 0.012, 2) - 0.5;
-        const dx = x - (x0 + (x1 - x0) * heart) - 9 * Math.sin(a + phase) - wander * 26;
-        const u = dx / half;
-        const rings = quartered
-          ? (x - x0 + wander * 20) / (8.5 + 3 * Math.sin((x - x0) * 0.11 + phase))
-          : 4.6 * u * u * (1 + 0.25 * wander) +
-            1.9 * Math.cos(a + phase * 1.7) +
-            0.6 * Math.cos(2 * a + phase) +
-            1.5 * wander;
-        const f = rings - Math.floor(rings);
-        // A ring darkens slowly to the year's end, then starts pale again.
-        const late = f * f * f * (1 - Math.max(0, (f - 0.86) / 0.14) ** 2);
-        const strength = 0.2 + 0.22 * hash(Math.floor(rings) * 3.7 + seed, 5.1);
-        const cloud = wrapped(x + seed, y, 0.022, 0.006, 2) - 0.5;
-        const pore = wrapped(x * 1.0 + seed, y, 0.34, 0.035, 2);
-        let c = mix(shade(base, tone * (1 + cloud * 0.16)), dark, late * strength);
-        if (pore > 0.63) c = mix(c, dark, Math.min(1, (pore - 0.63) * 5) * 0.2);
-        if (quartered) {
-          const ray = wrapped(x + seed, y * 1, 0.05, 0.16, 2);
-          if (ray > 0.62) c = shade(c, 1 + Math.min(1, (ray - 0.62) * 8) * 0.07);
-        }
-        r.blend(x, y, c);
-      }
-    }
-  return r;
-}
-
 /** 150 mm square porcelain floor tiles, a warm grey with pale grout. */
 function floorTile(): Raster {
   const S = 256; // 0.6 m: four tiles of 150 mm
@@ -434,26 +371,6 @@ function rug(): Raster {
   return r;
 }
 
-/** Woven upholstery cloth, all but white: the part's own colour is its dye (`endHall`). */
-function clothWeave(): Raster {
-  const S = 256; // 0.4 m, a basket weave of 8 mm
-  const cell = S / 50;
-  const r = new Raster(S, S);
-  // Some threads are thicker or paler than their neighbours, all the way along.
-  const slub = (n: number, k: number) => (hash(n * 1.7, k) - 0.5) * 0.06;
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
-      const [u, v] = [x / cell - i, y / cell - j];
-      const over = (i + j) % 2 === 0;
-      // The thread on top is round: light along its middle, dark where it goes under.
-      const round = Math.sin(Math.PI * (over ? u : v)) * Math.sin(Math.PI * (over ? v : u)) ** 0.4;
-      const tone = 0.91 + 0.07 * round + (over ? 0.012 : 0) + slub(over ? i : j, over ? 3.1 : 8.7);
-      r.blend(x, y, shade([255, 255, 255], Math.min(1, tone + hash(x, y) * 0.02)));
-    }
-  return r;
-}
-
 /** Cork-free plain cream paint with a faint roller stipple. */
 function paintStipple(): Raster {
   const S = 128; // 0.5 m
@@ -467,19 +384,13 @@ function paintStipple(): Raster {
 export const FACILITY_FINISHES = {
   blockwork: { key: 'facility-blockwork-v1', metres: 0.9, build: blockwork },
   oakBoards: { key: 'facility-oak-boards-v1', metres: 1.2, build: oakBoards },
-  // ART B19: the evenly striped veneer goes when B19 is on for good. The startup bake
-  // works in a page of its own and does not know the switch, so it makes the old one.
-  oakVeneer: artOn('B19')
-    ? { key: 'facility-oak-veneer-v2', metres: 1.6, build: oakVeneerCut }
-    : { key: 'facility-oak-veneer-v1', metres: 1.0, build: oakVeneer },
+  oakVeneer: { key: 'facility-oak-veneer-v1', metres: 1.0, build: oakVeneer },
   floorTile: { key: 'facility-floor-tile-v1', metres: 0.6, build: floorTile },
   safetyVinyl: { key: 'facility-safety-vinyl-v1', metres: 1.0, build: safetyVinyl },
   metroTile: { key: 'facility-metro-tile-v1', metres: 0.6, build: metroTile },
   carpet: { key: 'facility-carpet-tiles-v1', metres: 1.0, build: carpetTiles },
   ceilingGrid: { key: 'facility-ceiling-grid-v1', metres: 1.2, build: ceilingGrid },
   paint: { key: 'facility-paint-stipple-v1', metres: 0.5, build: paintStipple },
-  // Only built when `endHall` is on.
-  cloth: { key: 'facility-cloth-weave-v1', metres: 0.4, build: clothWeave },
 } as const satisfies Record<string, TiledFinish>;
 
 export type FacilityFinishName = keyof typeof FACILITY_FINISHES;
@@ -1113,15 +1024,11 @@ export function buildFacilityAtlas(): Raster {
     const [x, y, w, h] = ATLAS[name];
     ATLAS_PAINTERS[name](new Region(r, x, y, w, h));
   }
-  // ART finRooms: `noticeBoard`'s dashes go when finRooms is on for good.
-  if (artOn('finRooms')) paintNotices(r, ATLAS.noticeBoard);
   return r;
 }
 
 export const getFacilityAtlas = (): THREE.DataTexture =>
-  getTexture(artOn('finRooms') ? 'facility-print-atlas-v2' : 'facility-print-atlas-v1', () =>
-    toTexture(buildFacilityAtlas(), false)
-  );
+  getTexture('facility-print-atlas-v1', () => toTexture(buildFacilityAtlas(), false));
 
 /** Sepia palette, exported for the tests that check the prints read as prints. */
 export const FACILITY_SEPIA = { dark: SEPIA_DARK, mid: SEPIA_MID, light: SEPIA_LIGHT } as const;

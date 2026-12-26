@@ -21,7 +21,6 @@ interface DPadProps {
  * - Center button toggles between move and look modes (disabled in FPS mode)
  * - Outputs normalized direction vector to mobileControlStore
  * - Fades to lower opacity when idle for less visual clutter
- * - Sized in px: grown with the interface text, it left a sideways phone's screen
  */
 export const DPad: React.FC<DPadProps> = ({
   disabled = false,
@@ -211,7 +210,7 @@ export const DPad: React.FC<DPadProps> = ({
   // Button styling
   const buttonBaseClass = `
     absolute flex items-center justify-center
-    size-[44px] rounded-xl
+    w-11 h-11 rounded-xl
     transition-colors duration-100 motion-reduce:transition-none
     touch-none select-none
     backdrop-blur-sm
@@ -230,7 +229,7 @@ export const DPad: React.FC<DPadProps> = ({
 
   return (
     <div
-      className="relative size-[144px] pointer-events-auto transition-opacity duration-300 motion-reduce:transition-none"
+      className="relative w-36 h-36 pointer-events-auto transition-opacity duration-300 motion-reduce:transition-none"
       style={{
         // Safe area padding for notched devices
         marginBottom: 'max(16px, env(safe-area-inset-bottom))',
@@ -315,7 +314,7 @@ export const DPad: React.FC<DPadProps> = ({
         type="button"
         className={`
           absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2
-          size-[48px] rounded-full
+          w-12 h-12 rounded-full
           flex items-center justify-center
           transition-all duration-200 motion-reduce:transition-none
           touch-none select-none

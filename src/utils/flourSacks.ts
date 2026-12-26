@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getFlourSackMaps, getFlourSackPrint } from '../textures/grain';
-import { FLOUR_SACK_HEIGHT, PALLET_SACK_LAYOUT } from '../constants/palletLoad';
 import { POLYGON_OFFSET } from '../constants/renderLayers';
 import { applyWorldSurface } from './worldSurface';
 
-export { FLOUR_SACK_HEIGHT, PALLET_SACK_LAYOUT };
-
+export const FLOUR_SACK_HEIGHT = 0.3;
 export const FLOUR_INK_STANDOFF = 0.001;
 
 /**
@@ -166,6 +164,28 @@ export const FLOUR_STRIPE_MATERIAL = new THREE.MeshStandardMaterial({
 // Small pallet labels reach the third mip even in a close vehicle view.
 // A 0.5 cutoff erased all but five texels there; retain the thin printed strokes.
 export const PALLET_PRINT_ALPHA_TEST = 0.08;
+
+/**
+ * One stable stack shared by the forklift detail tiers. The load stays within
+ * the original 0.9 x 0.8 m pallet footprint; its bottom remains on the same
+ * carrier datum. Working if six layers sit on the deck without intersecting,
+ * and the existing mast transform moves timber, cloth and ink together.
+ */
+export const PALLET_SACK_LAYOUT = Array.from({ length: 6 }, (_, layer) => {
+  const crossBond = layer % 2 === 1;
+  // Cross-bonded courses bridge the seam below. Millimetre-scale offsets keep
+  // soft shoulders from reading as identical columns without leaning the load.
+  const settle = [0, 0.004, -0.003, 0.002, -0.004, 0][layer];
+  return [-1, 1].map((side) => ({
+    position: [
+      crossBond ? settle : side * 0.225,
+      0.15 + layer * 0.18,
+      crossBond ? side * 0.2 : settle,
+    ] as const,
+    scale: [crossBond ? 0.64 : 0.74, 0.18 / FLOUR_SACK_HEIGHT, crossBond ? 0.97 : 0.87] as const,
+    rotationY: crossBond ? Math.PI / 2 : 0,
+  }));
+}).flat();
 
 /**
  * One sawn timber: a flat-sided prism of the given cross-section, laid along

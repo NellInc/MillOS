@@ -391,7 +391,7 @@ export const LayoutPlanner: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     const simulation = useGameSimulationStore.getState();
     simulation.releaseClock('layout');
     if (useGameSimulationStore.getState().gameSpeed === 0)
-      simulation.choosePace(STANDARD_GAME_SPEED);
+      simulation.setGameSpeed(STANDARD_GAME_SPEED);
     onClose();
   };
   const install = (undo: boolean) => {

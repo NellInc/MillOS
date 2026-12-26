@@ -10,7 +10,7 @@ const catalog = defineMessages({
     m5: 'Grain moisture meters',
     m6: 'Spare-parts store',
     m7: 'Yard drainage works',
-    m8: 'Members’ library',
+    m8: 'Members library',
     m9: 'Grain dryer',
     m10: 'Vibration monitoring',
     m11: 'Aspiration upgrade',

@@ -6,63 +6,38 @@ import {
   MEADOW_ROW_SOLIDS,
   MEADOW_SEAT,
 } from '../../constants/meadowWay';
-import { artOn } from '../../runtime/artSwitches';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { COMMUNITY_BICYCLE_GEOMETRY as bike, BICYCLE_WHEELS } from './commuterBicycle';
-import { BRICK_LIFT, chance } from '../village/square/houseMesh';
-import { fruit, ripened } from '../village/square/fruitCrate';
-import { MEADOW_BLINDS, meadowBackTaken, meadowRowBacks, paintBackWindows } from './meadowRowBacks';
-import { meadowRoofTiles } from './meadowRoofTiles';
 import { waysideFlowers } from './waysideFlowers';
-import { openDoorway } from '../village/doors/doorCuts';
-import { BAKERY_OPENING, windowMiddle } from '../../constants/meadowBakery';
-import { shopCase, stallWindow } from './shopFronts';
-import { paintShopWall, WALL, WALL_PIXELS } from './shopWalls';
 
 const { back, front: x, bay, start } = MEADOW_ROW;
-/** The bakery is a room you can see into (F7), and each shop has a window of its own (F10). */
-const BAKERY_LINED = artOn('F7');
-const SHOPS_DRESSED = artOn('F10');
-const dressed = (i: number) => SHOPS_DRESSED || (BAKERY_LINED && i === 0);
-/**
- * Where a shop's hanging board is, from the middle of its bay, and how far it is lifted: on the
- * party wall over the cornice, clear of the painted names, which it used to hang before.
- */
-const BLADE = SHOPS_DRESSED ? { z: -2.9, up: 0.667 } : { z: -1.34, up: 0 };
 const cream = '#efe0bb',
   slate = '#364453',
   lead = '#273639',
   pane = '#364d54';
-// ART F2: the first of each pair of brick tints goes when F2 is on for good.
-const tint = (was: string, now: string) => (artOn('F2') ? now : was);
-const homeBrick = tint('#f7ccad', '#f6e6d8');
 const shops = [
-  ['THE DAILY LOAF', '#174b40', tint('#ffdfcb', '#fbeade'), 6.4],
-  ['RIVERSIDE CYCLES', '#683331', tint('#ac9d99', '#c0b5ad'), 8.85],
-  ['ORCHARD & VINE', '#314a62', tint('#e4cabc', '#efdfd2'), 6.9],
-  ['THE CHEESE ROOM', '#47634f', tint('#d6aaaa', '#dcc9bf'), 8.35],
+  ['THE DAILY LOAF', '#174b40', '#ffdfcb', 6.4],
+  ['RIVERSIDE CYCLES', '#683331', '#ac9d99', 8.85],
+  ['ORCHARD & VINE', '#314a62', '#e4cabc', 6.9],
+  ['THE CHEESE ROOM', '#47634f', '#d6aaaa', 8.35],
 ] as const;
 
 // Projecting stone jambs frame two tones of glass, sky over shadow.
 function sash(b: PlotGeometry, face: number, y: number, z: number, side: number) {
   const X = face + 0.048 * side;
-  if (artOn('finShops')) skyInPanes(b, X + 0.03 * side, y, z, side);
-  else {
-    // ART finShops: goes when finShops is on for good (one flat blue for every window).
-    // The two panes are captive between the jambs, so need no back or returns.
-    b.add(
-      new THREE.PlaneGeometry(1.12, 1.62)
-        .rotateY((side * Math.PI) / 2)
-        .translate(X + 0.024 * side, y, z),
-      pane
-    );
-    b.add(
-      new THREE.PlaneGeometry(1.02, 0.59)
-        .rotateY((side * Math.PI) / 2)
-        .translate(X + 0.038 * side, y + 0.46, z),
-      '#819498'
-    );
-  }
+  // The two panes are captive between the jambs, so need no back or returns.
+  b.add(
+    new THREE.PlaneGeometry(1.12, 1.62)
+      .rotateY((side * Math.PI) / 2)
+      .translate(X + 0.024 * side, y, z),
+    pane
+  );
+  b.add(
+    new THREE.PlaneGeometry(1.02, 0.59)
+      .rotateY((side * Math.PI) / 2)
+      .translate(X + 0.038 * side, y + 0.46, z),
+    '#819498'
+  );
   // Cloth just inside the meeting rails. Throw the gathered hems to
   // alternating sides; the head and sill are still the foremost surfaces.
   if (y > 3 && side > 0) {
@@ -89,35 +64,6 @@ function sash(b: PlotGeometry, face: number, y: number, z: number, side: number)
   b.box([0.038, 1.6, 0.04], [X + 0.053 * side, y, z], cream);
 }
 
-/**
- * Old glass: four panes to a window, each a degree or so out of true, so each has its own
- * piece of the sky, light towards the top and the dark of the room below (finShops).
- */
-function skyInPanes(b: PlotGeometry, X: number, y: number, z: number, side: number) {
-  const deep = new THREE.Color('#2b3d45'),
-    sky = new THREE.Color('#a4b7bd'),
-    c = new THREE.Color();
-  const seed = z * 3.1 + y * 7.7 + side;
-  for (let k = 0; k < 4; k++) {
-    const [across, up] = [k % 2, k >> 1];
-    const g = new THREE.PlaneGeometry(0.56, 0.81)
-      .rotateX(0.04 * (chance(k, seed) - 0.5))
-      .rotateY(0.05 * (chance(k, seed + 1) - 0.5) + (side * Math.PI) / 2)
-      .translate(X, y + (up ? 0.405 : -0.405), z + (across ? 0.28 : -0.28));
-    b.add(g, pane);
-    const { position: p, color } = b.parts[b.parts.length - 1].attributes;
-    // The upper sash looks up at the sky, the lower one across at the lane.
-    const bright = (up ? 0.3 : 0.02) + 0.3 * chance(0, seed + 4) + 0.42 * chance(k, seed + 2);
-    const slant = 0.35 * (chance(k, seed + 3) - 0.5);
-    for (let i = 0; i < p.count; i++) {
-      const top = (p.getY(i) - y) / 0.81 + 0.5 - (up ? 0.5 : 0);
-      const t = bright * (0.45 + 0.9 * top) + slant * Math.sign(p.getZ(i) - z) * 0.4;
-      c.copy(deep).lerp(sky, Math.max(0, Math.min(1, t)));
-      color.setXYZ(i, c.r, c.g, c.b);
-    }
-  }
-}
-
 function stock(b: PlotGeometry, i: number, z: number) {
   const { minZ, maxZ, maxX } = MEADOW_ROW_SOLIDS[i + 1];
   const middle = (minZ + maxZ) / 2;
@@ -126,13 +72,6 @@ function stock(b: PlotGeometry, i: number, z: number) {
   b.box([0.75, 0.08, 3.86], [x + 0.38, 0.53, middle], cream);
   for (let k = 0; k < 3; k++)
     b.box([0.03, 0.34, 1.1], [maxX - 0.015, 0.25, middle + (k - 1) * 1.24], lead);
-  if (dressed(i)) {
-    // What stands behind the bars is in `MeadowWindows`, drawn only from near.
-    if (i === 2) stallWindow(b, i, paint);
-    else shopCase(b, i, paint);
-    return;
-  }
-  // ART F10: the rest of this goes when F7 and F10 are on for good.
   if (i === 1) {
     // A roadster on the repair stand behind the stallboard.
     const frame = bike.frame.clone();
@@ -153,18 +92,7 @@ function stock(b: PlotGeometry, i: number, z: number) {
         b.round([X, 0.814, v], [0.275, 0.122, 0.127], k % 2 ? '#bf7135' : '#e6a257');
         for (const offset of [-0.102, 0, 0.102])
           b.box([0.025, 0.013, 0.094], [X + offset, offset ? 0.903 : 0.916, v], '#f3cd87', 0.38);
-      } else if (i === 2 && artOn('finShops')) {
-        const k0 = k * 12 + n;
-        b.add(
-          fruit('apple', 0.094, 6, true)
-            .rotateX(0.5 * (chance(k0, 41) - 0.4))
-            .rotateZ(0.7 * (chance(k0, 42) - 0.5))
-            .rotateY(chance(k0, 43) * 6)
-            .translate(X + 0.03 * (chance(k0, 44) - 0.5), 0.775 + 0.05 * chance(k0, 45), v),
-          ripened(['#b23a34', '#dca03a', '#93ad49', '#7d3a58'][k], k0)
-        );
       } else if (i === 2) {
-        // ART finShops: goes when finShops is on for good (four-sided pyramids).
         b.add(
           new THREE.OctahedronGeometry(0.091).translate(X, 0.796, v),
           ['#ae3933', '#d59b34', '#91ab47', '#843443'][k]
@@ -180,11 +108,7 @@ function stock(b: PlotGeometry, i: number, z: number) {
     }
   }
   // The mullions divide the taller lights above the open display.
-  // With finShops they come down to the sill in the shop's own paint; in cream they stopped
-  // in the air over the goods. ART finShops: the else goes when finShops is on for good.
-  for (const d of [-0.48, 0.81, 2.1])
-    if (artOn('finShops')) b.box([0.05, 2.08, 0.05], [x + 0.087, 1.61, z + d], paint);
-    else b.box([0.064, 1.35, 0.055], [x + 0.087, 1.97, z + d], cream);
+  for (const d of [-0.48, 0.81, 2.1]) b.box([0.064, 1.35, 0.055], [x + 0.087, 1.97, z + d], cream);
 }
 
 function home(b: PlotGeometry, wall: PlotGeometry) {
@@ -192,7 +116,7 @@ function home(b: PlotGeometry, wall: PlotGeometry) {
     centre = (x + back) / 2;
   const blue = '#164451',
     brass = '#e7b66c';
-  wall.box([x - back, 5.9, 4], [centre, 2.95, z], homeBrick);
+  wall.box([x - back, 5.9, 4], [centre, 2.95, z], '#f7ccad');
   const bell = new THREE.Shape();
   bell.moveTo(-2, 0);
   bell.lineTo(-2, 0.29);
@@ -207,18 +131,16 @@ function home(b: PlotGeometry, wall: PlotGeometry) {
       new THREE.ExtrudeGeometry(bell, { depth: 0.21, bevelEnabled: false, curveSegments: 9 })
         .rotateY(Math.PI / 2)
         .translate(face - 0.105, 5.9, z),
-      homeBrick
+      '#f7ccad'
     );
     b.box([0.33, 0.12, 1.67], [face, 7.77, z], cream);
     b.box([0.26, 0.15, 4], [face, 5.91, z], cream);
-    // ART F2: goes when F2 is on for good; `meadowRoofTiles` below lays both slopes.
-    if (!artOn('F2'))
-      b.add(
-        new THREE.BoxGeometry(x - back, 0.105, 2.55)
-          .rotateX(s * 0.664)
-          .translate(centre, 6.66, z + s),
-        slate
-      );
+    b.add(
+      new THREE.BoxGeometry(x - back, 0.105, 2.55)
+        .rotateX(s * 0.664)
+        .translate(centre, 6.66, z + s),
+      slate
+    );
     b.add(
       new THREE.CylinderGeometry(0.412, 0.412, 0.205, 16)
         .rotateZ(Math.PI / 2)
@@ -232,10 +154,8 @@ function home(b: PlotGeometry, wall: PlotGeometry) {
       blue
     );
     for (const d of [-1, 1]) sash(b, face, 4.32, z + d, s);
-    if (!(artOn('F2') && meadowBackTaken(z + s))) sash(b, back, 1.68, z + s, -1);
+    sash(b, back, 1.68, z + s, -1);
   }
-  if (artOn('F2'))
-    b.parts.push(meadowRoofTiles({ z, eave: 5.94, rise: 1.54, half: 2, kind: 'slate', seed: 90 }));
   const from = b.parts.length;
   for (const y of [1.65, 4.33]) for (const d of [-2.1, 0, 2.1]) sash(b, 0, y, d, 1);
   for (const g of b.parts.slice(from)) g.rotateY(Math.PI / 2).translate(centre, 0, z - 2);
@@ -272,19 +192,8 @@ function bakery(b: PlotGeometry, wall: PlotGeometry, brick: string, paint: strin
   wall.box([x - back, eave - 2.7, bay], [centre, (eave + 2.7) / 2, z], brick);
   wall.box([x - back, 2.7, left - start], [centre, 1.35, (left + start) / 2], brick);
   wall.box([0.2, 2.7, bay], [back + 0.1, 1.35, z], brick);
-  // The front with its window in it (F7). ART F7: the else goes when F7 is on for good.
-  const { from, to, sill, head } = BAKERY_OPENING;
-  for (const [z0, z1, y0, y1] of BAKERY_LINED
-    ? [
-        [right, from, 0, 2.7],
-        [to, end, 0, 2.7],
-        [from, to, 0, sill - 0.01],
-        [from, to, head, 2.7],
-      ]
-    : [[right, end, 0, 2.7]]) {
-    wall.box([0.2, y1 - y0, z1 - z0], [x - 0.1, (y0 + y1) / 2, (z0 + z1) / 2], brick);
-    b.box([0.069, y1 - y0, z1 - z0], [x + 0.034, (y0 + y1) / 2, (z0 + z1) / 2], paint);
-  }
+  wall.box([0.2, 2.7, end - right], [x - 0.1, 1.35, (right + end) / 2], brick);
+  b.box([0.069, 2.7, end - right], [x + 0.034, 1.35, (right + end) / 2], paint);
   b.box([0.069, 2.7, 0.28], [x + 0.034, 1.35, start + 0.22], paint);
   b.box([0.069, 0.32, right - left], [x + 0.034, 2.54, (right + left) / 2], paint);
   // The counter, pendants and rear shelving share the light-mapped
@@ -315,26 +224,13 @@ export function meadowRow(b: PlotGeometry) {
     }
     const rise = 2.12;
     const pitch = Math.atan2(rise, bay / 2);
-    if (artOn('F2'))
-      b.parts.push(
-        meadowRoofTiles({
-          z,
-          eave: eave + 0.03,
-          rise,
-          half: bay / 2,
-          kind: i % 2 ? 'slate' : 'pantile',
-          seed: 70 + 4 * i,
-        })
-      );
     for (const s of [-1, 1]) {
-      // ART F2: goes when F2 is on for good, with `pitch`.
-      if (!artOn('F2'))
-        b.add(
-          new THREE.BoxGeometry(x - back, 0.119, Math.hypot(rise, bay / 2))
-            .rotateX(s * pitch)
-            .translate(centre, eave + rise / 2, z + (s * bay) / 4),
-          i % 2 ? slate : '#8e4939'
-        );
+      b.add(
+        new THREE.BoxGeometry(x - back, 0.119, Math.hypot(rise, bay / 2))
+          .rotateX(s * pitch)
+          .translate(centre, eave + rise / 2, z + (s * bay) / 4),
+        i % 2 ? slate : '#8e4939'
+      );
       const face = s === 1 ? x : back;
       // Broad shoulder steps on the baker and fruiterer, narrow raised
       // necks and lifting beams on the two taller former warehouses.
@@ -353,9 +249,7 @@ export function meadowRow(b: PlotGeometry) {
         for (const d of [-1.82, 0, 1.82]) sash(b, face, y, z + d, s);
       sash(b, face + s * 0.155, eave + 1, z, s);
       b.box([0.255, 0.15, bay], [face, eave - 0.055, z], cream);
-      if (s < 0)
-        for (const d of [-1.82, 0, 1.82])
-          if (!(artOn('F2') && meadowBackTaken(z + d))) sash(b, face, 1.76, z + d, s);
+      if (s < 0) for (const d of [-1.82, 0, 1.82]) sash(b, face, 1.76, z + d, s);
     }
     if (i % 2) {
       b.box([1.46, 0.144, 0.164], [x + 0.45, eave + 2.36, z], lead);
@@ -375,7 +269,7 @@ export function meadowRow(b: PlotGeometry) {
         '#a35435'
       );
     if (i !== 0) b.box([0.073, 3.04, 5.85], [x + 0.033, 1.52, z], paint);
-    if (!(BAKERY_LINED && i === 0)) b.box([0.041, 2.11, 3.79], [x + 0.081, 1.594, z + 0.79], lead);
+    b.box([0.041, 2.11, 3.79], [x + 0.081, 1.594, z + 0.79], lead);
     for (const dz of [-2.78, -1.26, 2.81]) {
       b.box([0.158, 3.18, 0.174], [x + 0.079, 1.59, z + dz], paint);
       b.box([0.16, 0.268, 0.27], [x + 0.08, 0.134, z + dz], lead);
@@ -397,20 +291,14 @@ export function meadowRow(b: PlotGeometry) {
       b.box([0.044, 0.174, 0.5], [x + 1.46, 2.389, Z], colour);
     }
     stock(b, i, z);
-    // Clear of a window that stands out: between two shops, and higher.
-    // Far enough along that the corner of the window does not cut it in half for whoever comes up.
-    const pot = z + (dressed(i) ? (SHOPS_DRESSED && i < 3 ? 3.27 : 3) : 2.38);
-    const lift = dressed(i) ? 0.35 : 0;
-    const X = x + (SHOPS_DRESSED ? 0.47 : 0.433);
-    b.add(
-      new THREE.CylinderGeometry(0.223, 0.121, 0.166, 9).translate(X, 1.873 + lift, pot),
-      '#975435'
-    );
+    const pot = z + 2.38;
+    const X = x + 0.433;
+    b.add(new THREE.CylinderGeometry(0.223, 0.121, 0.166, 9).translate(X, 1.873, pot), '#975435');
     for (const s of [-1, 1]) {
-      b.beam([X, 1.95 + lift, pot + s * 0.2], [X, 2.8, pot], 0.015, lead);
+      b.beam([X, 1.95, pot + s * 0.2], [X, 2.8, pot], 0.015, lead);
       blooms.plant(
         X,
-        1.951 + lift,
+        1.951,
         pot + s * 0.084,
         1.13,
         i * 2 + s,
@@ -418,55 +306,20 @@ export function meadowRow(b: PlotGeometry) {
       );
     }
     // Enamel blades address the pedestrian head-on, above the canvas.
-    const [bz, up] = [z + BLADE.z, BLADE.up];
-    b.box([2.13, 0.054, 0.054], [x + 1.065, 3.373 + up, bz], lead);
-    b.beam([x + 0.18 * +!up, 2.97 + up, bz], [x + 0.95, 3.37 + up, bz], 0.045, lead);
-    b.box([1.328, 0.496, 0.069], [x + 1.417, 3.113 + up, bz], cream);
+    b.box([2.13, 0.054, 0.054], [x + 1.065, 3.373, z - 1.34], lead);
+    b.beam([x + 0.18, 2.97, z - 1.34], [x + 0.95, 3.37, z - 1.34], 0.045, lead);
+    b.box([1.328, 0.496, 0.069], [x + 1.417, 3.113, z - 1.34], cream);
   }
-  blooms.finish(b, 'meadow');
-  if (artOn('F2')) {
-    for (const { attributes } of wall.parts)
-      for (let i = 0; i < attributes.color.count; i++)
-        attributes.color.setXYZ(
-          i,
-          attributes.color.getX(i) * BRICK_LIFT[0],
-          attributes.color.getY(i) * BRICK_LIFT[1],
-          attributes.color.getZ(i) * BRICK_LIFT[2]
-        );
-    meadowRowBacks(b, wall);
-  }
-  // C15: the fruiterer's painted-on door comes out; a real one hangs there.
-  b.parts = b.parts.map((part) => openDoorway('meadow-row', part));
-  const course = artOn('F2') ? 1.2 : 1.92; // ART F2: 1.92 goes when F2 is on for good
+  blooms.finish(b);
   const g = wall.finish({ keepIndices: true });
   const { position: p, normal: n, uv } = g.attributes;
   for (let i = 0; i < p.count; i++)
     uv.setXY(
       i,
       (Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i)) / 1.92,
-      (Math.abs(n.getY(i)) > 0.5 ? p.getZ(i) : p.getY(i)) / course
+      (Math.abs(n.getY(i)) > 0.5 ? p.getZ(i) : p.getY(i)) / 1.92
     );
-  return openDoorway('meadow-passage', openDoorway('meadow-row', g));
-}
-
-/** The painted walls, which have lamps on them by day too, so `MeadowWindows` draws them. */
-export const SHOP_WALLS: THREE.BufferGeometry[] = [];
-/** The far side of one shop, painted where four walls of boxes were, two abreast (F10). */
-function shopWall(c: CanvasRenderingContext2D, i: number) {
-  const { width, height } = WALL_PIXELS;
-  const [left, top] = [(i % 2) * width, 660 + (i >> 1) * height];
-  c.putImageData(new ImageData(paintShopWall(i), width, height), left, top);
-  const g = new THREE.PlaneGeometry(WALL.wide, WALL.high)
-    .rotateY(Math.PI / 2)
-    .translate(x + 0.106, WALL.foot + WALL.high / 2, windowMiddle(i));
-  const uv = g.attributes.uv;
-  for (let j = 0; j < uv.count; j++)
-    uv.setXY(
-      j,
-      (left + 1 + uv.getX(j) * (width - 2)) / c.canvas.width,
-      1 - (top + 1 + (1 - uv.getY(j)) * (height - 2)) / c.canvas.height
-    );
-  SHOP_WALLS.push(g);
+  return g;
 }
 
 export function rowFascias(b: PlotGeometry, c: CanvasRenderingContext2D) {
@@ -509,17 +362,12 @@ export function rowFascias(b: PlotGeometry, c: CanvasRenderingContext2D) {
         1.27,
         0.411,
         x + 1.417,
-        3.113 + BLADE.up,
-        z + BLADE.z + s * 0.039,
+        3.113,
+        z - 1.34 + s * 0.039,
         s > 0 ? 0 : Math.PI,
         blade + 4,
         112
       );
-    if (dressed(i)) {
-      if (!(BAKERY_LINED && i === 0)) shopWall(c, i);
-      continue;
-    }
-    // ART F10: the rest of this turn goes when F10 is on for good.
     // Backlit shelves behind the real counter. Each pendant pools light
     // across one bay; the mullions and the goods stay in front of it.
     const top = 660 + i * 200;
@@ -568,28 +416,4 @@ export function rowFascias(b: PlotGeometry, c: CanvasRenderingContext2D) {
   c.font = 'bold 74px Georgia, serif';
   c.fillText('42', 512, 1994);
   panel(1.26, 0.238, x + 0.136, 2.503, MEADOW_HOME_START[1], Math.PI / 2, 1944, 100);
-  if (artOn('F2')) {
-    // The plate of No. 42 has room at its ends for the curtains and blinds at the back.
-    const across = (from: number, to: number) => {
-      const uv = b.parts[b.parts.length - 1].attributes.uv;
-      for (let j = 0; j < uv.count; j++) uv.setX(j, from + (to - from) * uv.getX(j));
-    };
-    across(0.2, 0.8);
-    paintBackWindows(c, 1940);
-    MEADOW_BLINDS.forEach(([y, z], i) => {
-      const half = i % 2; // a blind half down, or curtains to the sill
-      panel(
-        1.02,
-        half ? 0.86 : 1.5,
-        back - 0.089,
-        y + (half ? 0.34 : 0.02),
-        z,
-        -Math.PI / 2,
-        1944,
-        100
-      );
-      const at = [0, 0.8, 0.1, 0.9][i % 4];
-      across(at + 0.004, at + 0.096);
-    });
-  }
 }

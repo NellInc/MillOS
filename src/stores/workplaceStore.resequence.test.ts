@@ -83,7 +83,7 @@ describe('5.4: resequencing moves the rush', () => {
     agreeResequence();
     // Its choice says what it does, before the vote.
     const said = planPlantEffect(workplace()).join(' ');
-    expect(said).toMatch(/^.*Serves .+ first; the rush goes one truck later\. In hand: .+min/);
+    expect(said).toMatch(/^.*Serves .+ first; the rush waits a truck\. In hand: .+min/);
     must(store().activate(workplace().revision));
     expect(useOperationsCampaignStore.getState().activeOrderId).toBe(STANDARD);
     expect(nextTruckServes()).toBe(STANDARD);
@@ -110,7 +110,7 @@ describe('5.4: resequencing moves the rush', () => {
     if (!workplace().members[0].understood) must(store().understand('packing'));
     if (workplace().members[0].ballot !== true) must(store().vote('packing', true));
     store().simulateResponses({});
-    expect(planPlantEffect(workplace()).join(' ')).toMatch(/the rush goes one truck later/);
+    expect(planPlantEffect(workplace()).join(' ')).toMatch(/the rush waits a truck/);
     must(store().activate(workplace().revision));
     expect(useOperationsCampaignStore.getState().activeOrderId).toBe(STANDARD);
     expect(nextTruckServes()).toBe(STANDARD);

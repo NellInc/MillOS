@@ -24,10 +24,6 @@ import {
 } from '../props/wornPaint';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET, RENDER_ORDER } from '../../constants/renderLayers';
-import { artOn } from '../../runtime/artSwitches';
-import { keepInsideTheEdge } from '../../shaders/insideTheEdge';
-import { yardStock } from './yardStock';
-import { shippingLaneDistance } from './yardGroundLayout';
 import { ParkedTrailers, type ParkedTrailerPlacement } from './OptimizedTruckBay';
 import {
   APRON_CAR_BAYS,
@@ -55,9 +51,6 @@ import {
   YARD_TRENCH_DRAIN_WIDTH,
   type DockDressingItem,
 } from './dockYardDressingLayout';
-import { WEST_TRACKS } from '../../constants/westYardLayout';
-import { builderSkip } from './builderSkip';
-import { mastFeet } from './mastFeet';
 
 // Finishes by matter (2026-12-11): matt painted concrete for kerb and slab,
 // gloss enamel on the steel bollards, black moulded caps, collars and base
@@ -288,11 +281,6 @@ function yardFlatGeometry(withBayLines: boolean): THREE.BufferGeometry {
     );
   }
   const W = YARD_TRENCH_DRAIN_WIDTH;
-  // ART endGround: the galvanised tones go when endGround is on for good. Old iron: bright
-  // bars over a black slot were a row of dashes from the main view.
-  const [frame, slot, bar] = artOn('endGround')
-    ? ['#575a59', '#303333', '#5c5f5d']
-    : ['#7b8082', '#2a2d2f', '#8a8f90'];
   for (const { from, to } of YARD_TRENCH_DRAINS) {
     const dx = to[0] - from[0];
     const dz = to[1] - from[1];
@@ -303,12 +291,12 @@ function yardFlatGeometry(withBayLines: boolean): THREE.BufferGeometry {
     // Galvanised grate: grey frame, bars 0.045 m wide every 0.1 m, so the
     // dark slot shows only between them. With thin dark bars over a black
     // slot the run read from `overview` as a black cable (round 3, c6-noon).
-    quad(cx, cz, length, W, yaw, frame);
-    quad(cx, cz, length - 0.06, W - 0.09, yaw, slot);
+    quad(cx, cz, length, W, yaw, '#7b8082');
+    quad(cx, cz, length - 0.06, W - 0.09, yaw, '#2a2d2f');
     const bars = Math.floor(length / 0.1);
     for (let i = 1; i < bars; i++) {
       const t = i / bars - 0.5;
-      quad(cx + dx * t, cz + dz * t, 0.045, W - 0.09, yaw, bar);
+      quad(cx + dx * t, cz + dz * t, 0.045, W - 0.09, yaw, '#8a8f90');
     }
   }
   const G = YARD_GULLY_SIZE;
@@ -399,16 +387,7 @@ export const APRON_PAINT_GEOMETRY = (() => {
   const tyre = '#1b1a18';
   // West apron trailer bays: the bay lines and back bar, worn.
   const B = WEST_APRON_BAYS;
-  // A line ends where its concrete does: the westmost ran out over the yard tractor's tarmac.
-  const lineEnd = (x: number) => {
-    if (!artOn('endYard')) return B.z1; // ART endYard: goes when endYard is on for good.
-    let z: number = B.z1;
-    while (z > B.z0 + 1 && shippingLaneDistance(x, z) < 0.3) z -= 0.1;
-    return z;
-  };
-  B.xs.forEach((x, i) =>
-    ribbon(parts, run([x, B.z0], [x, lineEnd(x)]), 0.15, white, worn(0.9, 11 + i))
-  );
+  B.xs.forEach((x, i) => ribbon(parts, run([x, B.z0], [x, B.z1]), 0.15, white, worn(0.9, 11 + i)));
   ribbon(
     parts,
     run([B.xs[0] + 0.075, B.z0], [B.xs[B.xs.length - 1] - 0.075, B.z0]),
@@ -481,32 +460,6 @@ export const APRON_PAINT_GEOMETRY = (() => {
     if (z1 - z0 > 0.2)
       ribbon(parts, run([k + z0, z0], [k + z1, z1]), 0.1, yellow, worn(0.8, 61 + k));
   }
-  // The forklift's ways round the west yard's boxes. ART endYard: the test goes when it is on.
-  if (artOn('endYard')) {
-    WEST_TRACKS.forEach(([a, pull, b], i) => {
-      const way = curve(a, pull, b);
-      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-      const long = Math.hypot(dx, dz);
-      for (const side of [-0.52, 0.52])
-        ribbon(
-          parts,
-          way.map(([x, z]): XZ => [x - (dz / long) * side, z + (dx / long) * side]),
-          0.24,
-          tyre,
-          (t, k) =>
-            0.24 *
-            Math.sin(Math.PI * Math.min(1, t * 1.6 + 0.12)) *
-            (0.7 + 0.3 * wearHash(i, k, side))
-        );
-    });
-    for (const [x, z, r] of [
-      [-58.1, 48.3, 0.6],
-      [-52.7, 44.6, 0.45],
-      [-58.3, 24.1, 0.7],
-      [-55.9, 6.6, 0.5],
-    ])
-      stain(parts, x, z, r, 0.26);
-  }
   return mergePlain(parts, 'apron-worn-paint');
 })();
 const APRON_PAINT_MATERIAL = new THREE.MeshStandardMaterial({
@@ -521,9 +474,6 @@ const APRON_PAINT_MATERIAL = new THREE.MeshStandardMaterial({
   polygonOffsetFactor: POLYGON_OFFSET.exteriorOverlay.factor,
   polygonOffsetUnits: POLYGON_OFFSET.exteriorOverlay.units,
 });
-
-// endGround: a painted line a long way off is a line, not black and white dots.
-if (artOn('endGround')) keepInsideTheEdge(APRON_PAINT_MATERIAL);
 
 /** Wheel stops and landing-leg plates: worn, and none over 0.1 m tall. */
 const APRON_SOLID_GEOMETRY = (() => {
@@ -567,7 +517,7 @@ const APRON_SOLID_GEOMETRY = (() => {
 function yardFurnitureGeometry(worn: boolean): THREE.BufferGeometry {
   const { length, width } = WEST_APRON_SKIP;
   const h = 1.35;
-  let parts: THREE.BufferGeometry[] = [];
+  const parts: THREE.BufferGeometry[] = [];
   // A four-sided frustum: a cylinder of four sides turned 45 degrees,
   // stretched to the skip's proportions. Unshared, so its faces shade flat.
   const tub = new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 0.78, 1, 4, 3, true)
@@ -622,11 +572,6 @@ function yardFurnitureGeometry(worn: boolean): THREE.BufferGeometry {
         )
       );
   }
-  // ART endYard: all of the box above goes when endYard is on for good (`builderSkip.ts`).
-  if (artOn('endYard')) {
-    parts.forEach((g) => g.dispose());
-    parts = builderSkip(length, width);
-  }
   const { x, z, rotation } = WEST_APRON_SKIP;
   for (const g of parts) g.rotateY(rotation).translate(x, EXTERIOR_LAYERS.ground, z);
   // On the reader island, between its bollards, what such an island carries:
@@ -654,7 +599,6 @@ function yardFurnitureGeometry(worn: boolean): THREE.BufferGeometry {
       ),
       tint(new THREE.BoxGeometry(0.4, 0.05, 0.66).translate(cx, top + 1.225, 101.0), '#2f4533')
     );
-  if (artOn('endYard')) parts.push(...mastFeet(tint));
   return mergePlain(parts, worn ? 'yard-steel-furniture-worn' : 'yard-steel-furniture');
 }
 
@@ -822,32 +766,11 @@ const SKIP_MATERIAL = applyWorldSurface(
 const WEST_PALLET_COUNT = WEST_APRON_PALLET_STACKS.reduce((n, s) => n + s.count, 0);
 const PALLET_SCALE = 1.4;
 
-/** ART finYard: no flour waits in the open. */
-const YARD_STOCK = artOn('finYard')
-  ? yardStock([
-      ...DOCK_ISLAND_ITEMS.map((item) => ({ item, y: DOCK_PALLET_ISLAND.slabTop })),
-      ...DOCK_APRON_ITEMS.map((item) => ({ item, y: EXTERIOR_LAYERS.ground })),
-    ])
-  : null;
-
-/** Which flour each waiting load is, by item id; strong white unless it says. */
-const YARD_LOAD_FLOUR: Readonly<Record<string, 'community' | 'cornmeal'>> = {
-  'load-waiting-b': 'community',
-  'lane-load-b': 'cornmeal',
-};
-
 const DressingItem: React.FC<{ item: DockDressingItem; y: number }> = ({ item, y }) => {
   const position: [number, number, number] = [item.at[0], y, item.at[1]];
   switch (item.kind) {
     case 'load':
-      // ART finYard: goes when finYard is on for good (`yardStock.ts` stands in its place).
-      return artOn('finYard') ? null : (
-        <FlourLoad
-          position={position}
-          rotation={item.rotation}
-          product={YARD_LOAD_FLOUR[item.id]}
-        />
-      );
+      return <FlourLoad position={position} rotation={item.rotation} />;
     case 'palletStack':
       return (
         <EmptyPalletStack
@@ -991,16 +914,6 @@ export const DockYardDressing: React.FC = () => {
       {DOCK_APRON_ITEMS.map((item) => (
         <DressingItem key={item.id} item={item} y={EXTERIOR_LAYERS.ground} />
       ))}
-      {YARD_STOCK && (
-        <mesh
-          name="yard-stock"
-          geometry={YARD_STOCK}
-          material={SKIP_MATERIAL}
-          castShadow
-          receiveShadow
-          dispose={null}
-        />
-      )}
       {/* Kept out of `authored-truck-yard`'s static batch: a batched copy is
           made once at load, so the terms below (frmYardDressing, frmPropWear's
           geometry swap, frmApronWork) would stop reaching what is drawn. */}

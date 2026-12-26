@@ -20,8 +20,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { getStartupSnapshot } from '../../utils/startupReadiness';
 import { useGraphicsStore } from '../../stores/graphicsStore';
@@ -39,29 +37,15 @@ import {
   shdContactParams,
   shdContactTexture,
 } from '../../shaders/contactOcclusion';
-import { HALL_AFTER_DARK } from '../../shaders/hallAfterDark';
-import { SUN_REACH_ON } from '../../shaders/sunReach';
-import { SunReach } from './sunReachBake';
 
 // Module scope, before any world material compiles (MillScene is lazy).
 installContactOcclusion();
 // Registered here so the term exists before the first bake asks for it.
 visualTerm('shdContact');
 // The share of the occlusion on direct light: a uniform every lit material shares.
-let directShare = CONTACT_DIRECT;
-const DIRECT_TERM = visualTerm('shdContactDirect');
 onVisualTerm('shdContactDirect', (value) => {
-  shdContactParams.x = directShare * Math.max(0, value);
+  shdContactParams.x = CONTACT_DIRECT * Math.max(0, value);
 });
-/**
- * endNight: after dark the direct light is lamps overhead, a whole ceiling of them in the hall, and
- * they cast no shadows: what covers the floor hides them as it hides the sky, so the map takes most
- * of their light too. By day the sun is the direct light and has its own shadows.
- */
-const CONTACT_DIRECT_AFTER_DARK = 0.92;
-const NIGHT_SHADE = artOn('endNight');
-/** E13: on Low nothing else shades the ground from the sun, so there the map does most of it. */
-const CONTACT_DIRECT_ON_LOW = 0.85;
 // The analytic ring at the silos' feet, which the survey cannot see.
 onVisualTerm('shdSiloFoot', (value) => {
   shdContactParams.y = Math.max(0, value);
@@ -79,7 +63,7 @@ const MOVER_NAME =
   /worker|personnel|forklift|(shipping|receiving)-truck|truck-(full|compact)-detail|truck-wash|railway-train|village-bus|handcart|bicycle|bird|clock-hand|pedestrian/i;
 const BAKE_DELAY_FRAMES = 10;
 const RECHECK_FRAMES = 60;
-/** A guard, not a schedule: rebakes follow loads that change the world. The year's do not count. */
+/** A guard, not a schedule: rebakes follow loads that change the world. */
 const MAX_BAKES = 16;
 
 /**
@@ -195,12 +179,11 @@ interface BakeKit {
   cullCamera: THREE.OrthographicCamera;
 }
 
-/** `withSun`: two more channels, for the sun's shade on Low (`sunReachBake.ts`). */
-function createKit(withSun: boolean): BakeKit {
+function createKit(): BakeKit {
   const res = CONTACT_BAKE.resolution;
   const final = new THREE.WebGLRenderTarget(res, res, {
     type: THREE.HalfFloatType,
-    format: withSun ? THREE.RGBAFormat : THREE.RGFormat,
+    format: THREE.RGFormat,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     depthBuffer: false,
@@ -318,8 +301,7 @@ const _clearColour = new THREE.Color();
 export function bakeContactOcclusion(
   gl: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  kit: BakeKit,
-  sun?: SunReach | null
+  kit: BakeKit
 ): number {
   const top = transientTarget(true);
   const a = transientTarget(false);
@@ -421,7 +403,6 @@ export function bakeContactOcclusion(
     blur.shdFinal.value = 1;
     gl.setRenderTarget(kit.final);
     gl.render(kit.quadScene, kit.quadCamera);
-    sun?.survey(gl, scene, top.texture, c.texture, b.texture, hidden);
   } finally {
     for (const object of hidden) object.visible = true;
     for (const pin of lods) {
@@ -456,22 +437,9 @@ export function bakeContactOcclusion(
 export function useContactOcclusionBake(): void {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
-  // E13: on Low too. Low's ground is lit and already reads the map, which was
-  // left empty there, so nothing met the ground: Low has no shadows either.
-  // It costs the one bake and its 16 MB, and nothing per frame.
-  // ART E13: `contactOnLow` goes when E13 is on for good, and with it the test for Low.
-  const contactOnLow = useArtSwitch('E13');
-  const lowTier = useGraphicsStore((state) => state.graphics.quality) === 'low';
-  const enabled = !lowTier || contactOnLow;
-  useEffect(() => {
-    directShare = lowTier && contactOnLow ? CONTACT_DIRECT_ON_LOW : CONTACT_DIRECT;
-    shdContactParams.x = directShare * Math.max(0, visualTerm('shdContactDirect').value);
-  }, [lowTier, contactOnLow]);
+  // Low draws unlit materials, which have no receiver: no bake there.
+  const enabled = useGraphicsStore((state) => state.graphics.quality) !== 'low';
   const kitRef = useRef<BakeKit | null>(null);
-  /** ART B13: Low's sun shade, which the other tiers draw as shadows. */
-  const sunOnLow = SUN_REACH_ON && lowTier;
-  const sunRef = useRef<SunReach | null>(null);
-  const sunOnLowRef = useRef(sunOnLow);
   const bakeRef = useRef<() => void>(() => undefined);
   const enabledRef = useRef(enabled);
   useEffect(() => {
@@ -506,11 +474,10 @@ export function useContactOcclusionBake(): void {
       const startup = getStartupSnapshot();
       state.revision = startup.revision;
       state.meshes = countBakedMeshes(scene);
-      if (sunOnLowRef.current) sunRef.current ??= new SunReach();
       state.bakes += 1;
       // One-off work, not per frame: the kit is built on the first bake only.
-      kitRef.current ??= createKit(sunOnLowRef.current);
-      bakeContactOcclusion(gl, scene, kitRef.current, sunRef.current);
+      kitRef.current ??= createKit();
+      bakeContactOcclusion(gl, scene, kitRef.current);
       state.baked = true;
       apply();
     };
@@ -527,32 +494,13 @@ export function useContactOcclusionBake(): void {
       shdContactTexture.sourceTexture = null;
       if (kitRef.current) disposeKit(kitRef.current);
       kitRef.current = null;
-      sunRef.current?.dispose();
-      sunRef.current = null;
       state.baked = false;
     };
   }, [gl, scene]);
 
-  // Onto Low or off it, the map changes its format: the next frame bakes a new one.
-  useEffect(() => {
-    if (!SUN_REACH_ON) return;
-    sunOnLowRef.current = sunOnLow;
-    return () => {
-      const state = stateRef.current;
-      shdContactTexture.sourceTexture = null;
-      if (kitRef.current) disposeKit(kitRef.current);
-      kitRef.current = null;
-      sunRef.current?.dispose();
-      sunRef.current = null;
-      state.baked = false;
-      state.bakes = 0;
-    };
-  }, [sunOnLow]);
-
   useFrame(() => {
     const state = stateRef.current;
-    if (!enabled || !state.on || !state.supported) return;
-    if (!state.baked && state.bakes >= MAX_BAKES) return;
+    if (!enabled || !state.on || !state.supported || state.bakes >= MAX_BAKES) return;
     if (!worldLoaded()) return;
     const startup = getStartupSnapshot();
     const revision = startup.revision;
@@ -565,23 +513,11 @@ export function useContactOcclusionBake(): void {
       state.sinceCheck += 1;
       if (state.sinceCheck < RECHECK_FRAMES) return;
       state.sinceCheck = 0;
+      if (revision === state.revision) return;
       if (startup.pendingAssets > 0 || startup.pendingTasks > 0) return;
-      // The leaves come and go every year of the game, so theirs is not one of the sixteen.
-      if (sunRef.current?.crownsChanged()) state.bakes -= 1;
-      else {
-        if (state.bakes >= MAX_BAKES || revision === state.revision) return;
-        state.revision = revision;
-        if (countBakedMeshes(scene) === state.meshes) return;
-      }
+      state.revision = revision;
+      if (countBakedMeshes(scene) === state.meshes) return;
     }
     bakeRef.current();
-  });
-  useFrame(() => {
-    if (NIGHT_SHADE)
-      shdContactParams.x =
-        THREE.MathUtils.lerp(directShare, CONTACT_DIRECT_AFTER_DARK, HALL_AFTER_DARK.value) *
-        Math.max(0, DIRECT_TERM.value);
-    const kit = kitRef.current;
-    if (kit && stateRef.current.baked) sunRef.current?.follow(gl, scene, kit.final);
   });
 }

@@ -75,9 +75,7 @@ function topology(mesh: THREE.SkinnedMesh, head: THREE.Object3D) {
 export function createWorkerHeadClosure(
   skin: THREE.SkinnedMesh,
   donor: THREE.SkinnedMesh,
-  head: THREE.Object3D,
-  /** Nothing will sit over this scalp, so it keeps its height (workerBaldCrown.ts). */
-  bare = false
+  head: THREE.Object3D
 ): THREE.BufferGeometry | null {
   const original = skin.geometry,
     hair = donor.geometry;
@@ -191,9 +189,8 @@ export function createWorkerHeadClosure(
   const { triangles, seam } = matches[0];
   const vertices = [...new Set(triangles.flat())];
   const crown = Math.max(...vertices.map((i) => capGraph.points[capGraph.ids[i]].y));
-  const covered = (CROWN_TOP - CROWN_PIVOT) / (crown - CROWN_PIVOT);
-  if (!(covered > 0.3 && covered < 1)) return null;
-  const ratio = bare ? 1 : covered;
+  const ratio = (CROWN_TOP - CROWN_PIVOT) / (crown - CROWN_PIVOT);
+  if (!(ratio > 0.3 && ratio < 1)) return null;
   const intoHead = head.matrixWorld
     .clone()
     .invert()

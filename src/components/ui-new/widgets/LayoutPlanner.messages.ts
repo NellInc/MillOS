@@ -134,7 +134,7 @@ export const layoutPlannerMessages = defineMessages({
     applyFailed: 'Não foi possível aplicar o layout.',
     comparing: 'Comparando alternativas limitadas de rota e de área de preparação…',
     alternativesChecked: (p: AlternativesParams) =>
-      `${p.count} alternativas verificadas. ${p.improved ? 'Uma proposta de menor custo está pronta para comparação.' : 'Nenhuma alternativa de menor custo e sem conflitos de folga foi encontrada.'}`,
+      `${p.count} alternativas verificadas. ${p.improved ? 'Uma proposta de menor custo está pronta para comparação.' : 'Nenhuma alternativa de menor custo e com folga viável foi encontrada.'}`,
     searchFailed:
       'A busca não pôde ser concluída. Verifique as coordenadas da proposta e tente novamente.',
     downloadStarted: 'Download em {format} iniciado.',
@@ -164,7 +164,7 @@ export const layoutPlannerMessages = defineMessages({
     resetProposal: 'Reiniciar proposta',
     captureAgain: 'Capturar estado atual de novo',
     planHeading: (p: PlanParams) => `Layout ${ptPlan(p.plan)}`,
-    zoomPlan: (p: ZoomParams) => `${p.zoomed ? 'Reduzir' : 'Ampliar'} desenho ${ptPlan(p.plan)}`,
+    zoomPlan: (p: ZoomParams) => `${p.zoomed ? 'Ajustar' : 'Ampliar'} desenho ${ptPlan(p.plan)}`,
     drawingRegion: (p: PlanParams) =>
       `Desenho do layout ${ptPlan(p.plan)}; role para inspecionar os detalhes ampliados`,
     estimatedComparison: 'Comparação estimada',
@@ -188,9 +188,9 @@ export const layoutPlannerMessages = defineMessages({
     waypointX: (p: IndexParams) => `Ponto de passagem ${p.index} X (m)`,
     waypointZ: (p: IndexParams) => `Ponto de passagem ${p.index} Z (m)`,
     waypointLocked: (p: LockedWaypointParams) =>
-      `Ponto de passagem ${p.index}: ${ptNumber(p.x)}; ${ptNumber(p.z)} m (fixo)`,
+      `Ponto de passagem ${p.index}: ${ptNumber(p.x)}; ${ptNumber(p.z)} m (bloqueado)`,
     feasible:
-      'A proposta respeita as áreas ocupadas modeladas e os acessos protegidos para pedestres.',
+      'A proposta respeita as áreas ocupadas modeladas e os acessos protegidos de pedestres.',
     resolveConflicts: 'Resolva estes conflitos de folga antes de aplicar ou exportar:',
     planningAssumptions: 'Premissas das estimativas',
     tripsPerHour: (p: DockParams) => `${ptDock(p.dock)}: viagens/h`,

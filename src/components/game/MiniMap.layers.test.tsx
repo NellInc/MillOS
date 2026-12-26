@@ -6,10 +6,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MINI_MAP, MiniMap } from './MiniMap';
-import { SITE_LAYOUT } from '../../constants/siteLayout';
-import { useProductionStore } from '../../stores/productionStore';
 import { useUIStore } from '../../stores/uiStore';
-import type { MachineData } from '../../types';
 import { positionRegistry } from '../../utils/positionRegistry';
 import { SERVICE_EGRESS_POINTS } from '../../stores/gameSimulationStore';
 import { clearFirstPersonPose, writeFirstPersonPose } from '../../utils/firstPersonPose';
@@ -22,7 +19,6 @@ afterEach(() => {
   positionRegistry.unregister('forklift-test');
   clearFirstPersonPose();
   useUIStore.getState().setShowMiniMap(false);
-  useProductionStore.setState({ machines: [] });
   setLocale('en');
 });
 
@@ -57,35 +53,6 @@ describe('the mini-map', () => {
     // West of centre and south of it: x -20 is left, z +10 is down.
     expect(parseFloat(player.style.left)).toBeLessThan(MINI_MAP.width / 2);
     expect(parseFloat(player.style.top)).toBeGreaterThan(MINI_MAP.height / 2);
-  });
-
-  it('ends each zone name short of the dots of its row', () => {
-    const { packers, sifters, rollerMills } = SITE_LAYOUT.machines;
-    const machines = [...packers, ...sifters, ...rollerMills].map(
-      ({ id, position }) =>
-        ({ id, name: id, position, status: 'running' }) as unknown as MachineData
-    );
-    act(() => {
-      useProductionStore.setState({ machines });
-      useUIStore.getState().setShowMiniMap(true);
-    });
-    render(<MiniMap />);
-    const dots = screen.getAllByTestId('mini-map-machine');
-    expect(dots).toHaveLength(machines.length);
-    for (const [name, row] of [
-      ['Packing', packers],
-      ['Sifters', sifters],
-      ['Mills', rollerMills],
-    ] as const) {
-      const label = screen.getByText(name);
-      const end = MINI_MAP.width - parseFloat(label.style.right);
-      const ids: readonly string[] = row.map(({ id }) => id);
-      for (const dot of dots.filter(({ dataset }) => ids.includes(dataset.machineId ?? ''))) {
-        expect(dot.style.top, name).toBe(label.style.top);
-        // A dot is 8 px across.
-        expect(end, name).toBeLessThan(parseFloat(dot.style.left) - 4);
-      }
-    }
   });
 
   it('shows no player outside first person, and labels the legend in both languages', () => {

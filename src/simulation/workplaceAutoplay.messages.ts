@@ -24,9 +24,8 @@ export const workplaceAutoplayMessages = defineMessages({
   },
   'pt-BR': {
     soloOnly:
-      'As decisões automáticas de função só estão disponíveis no modo Jogo, em Encenação individual, fora da reprodução.',
-    safetyBoundary:
-      'O limite de segurança ou de modo de controle suspende a demonstração automática.',
+      'As decisões automáticas de função só estão disponíveis no modo Jogo com participação solo sintética, fora da reprodução.',
+    safetyBoundary: 'O limite de segurança ou de modo de controle retém a demonstração automática.',
     needsCampaign:
       'A demonstração automática da temporada precisa de uma campanha cooperativa própria. As decisões de passagem de turno já existentes continuam manuais.',
     openObjection:
@@ -34,13 +33,13 @@ export const workplaceAutoplayMessages = defineMessages({
     missionEvidence:
       'O compromisso com o cliente desta temporada não tem mais evidência de expedição atual e aprovada na qualidade, então nenhum outro turno pode ser aprovado. Para começar outra temporada, abra Autonomia e escolha Sair desta temporada.',
     seasonComplete: 'Temporada automática concluída: revise-a e arquive-a em Autonomia.',
-    separateTurnsManual: 'No modo “cada um na sua vez”, as decisões continuam manuais.',
+    separateTurnsManual: 'Nas vezes separadas de cada participante, as decisões continuam manuais.',
     firstDeliveryFirst: 'A temporada cooperativa começa depois da primeira entrega.',
     running:
       'As decisões fictícias das funções no modo solo estão em andamento. Pause quando quiser.',
     paused: 'Decisões automáticas pausadas. Suas escolhas têm prioridade.',
     stoppedTitle: 'Temporada cooperativa automática interrompida',
-    heldTitle: 'Temporada cooperativa automática suspensa',
+    heldTitle: 'Temporada cooperativa automática retida',
     readinessRefusedWayOut:
       'Mude o acordo em Autonomia, ou escolha Sair desta temporada em Ferramentas do facilitador.',
   },

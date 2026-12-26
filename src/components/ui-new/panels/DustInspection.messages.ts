@@ -26,11 +26,11 @@ export const dustInspectionMessages = defineMessages({
   },
   'pt-BR': {
     title: 'Exercício de inspeção de poeira',
-    plan: 'Planta do moinho: {area} em destaque',
+    plan: 'Planta da fábrica: {area} em destaque',
     silos: 'Silos',
     rollerMills: 'Moinhos de rolos',
     sifters: 'Peneiras',
-    packers: 'Ensaque',
+    packers: 'Ensacamento',
     siloCase: 'Após a entrega de grãos, surgiu uma faixa de poeira no piso sob o tubo de entrada.',
     millCase: 'Uma linha clara reapareceu na junta da carcaça desde a última limpeza.',
     sifterCase:
@@ -44,7 +44,7 @@ export const dustInspectionMessages = defineMessages({
     sifterReport:
       'Farinha na viga sob a plataforma das peneiras. Avise a equipe de limpeza sobre o acúmulo em altura. Ao ser movimentada, a poeira pode voltar ao ar.',
     packerReport:
-      'Escapa farinha a cada retirada de saco do bocal de enchimento. Solicite uma verificação da captação de poeira no ponto de ensaque.',
+      'Escapa farinha a cada retirada de saco do bocal de enchimento. Solicite uma verificação da captação de poeira no ponto de ensacamento.',
     source: 'HSE: prevenção de poeira na indústria alimentícia',
   },
 });

@@ -150,16 +150,6 @@ export const MARKS: Record<MarkId, MarkDefinition> = {
     prepares: [{ front: 'intake', weight: 1 }],
   },
 
-  // Standing by the growers in the ordinary run of the year (CS4)
-  'hill-farms-first': {
-    label: 'Put the hill farms first at the weighbridge',
-    leaning: 'growers',
-  },
-  'lot-rapid-tested': {
-    label: 'Paid for a grower’s lot to be tested',
-    leaning: 'growers',
-  },
-
   // The valley meeting (The Peasant Revolution)
   'meeting-heard': { label: 'Answered the valley meeting from the record', leaning: 'valley' },
   'reserve-opened': { label: 'Paid the valley a rebate', leaning: 'valley' },
@@ -191,7 +181,7 @@ export const MARKS: Record<MarkId, MarkDefinition> = {
   'growers-broke-off': { label: 'The growers’ cooperative acted on its warning' },
   'village-broke-off': { label: 'The village committee acted on its warning' },
   'federation-broke-off': { label: 'The regional federation acted on its warning' },
-  'quota-raised': { label: 'Beat the federation’s quota, so it was raised' },
+  'quota-raised': { label: 'Beat the federation’s quota, which was raised' },
   'quota-missed': { label: 'Missed the federation’s quota' },
   administered: { label: 'Ran for a time under the federation’s administrator' },
   'administration-refused': { label: 'Refused the federation’s administrator' },
@@ -311,7 +301,7 @@ export function conditionText(condition: ChronicleCondition): string {
   if (condition.marks?.any)
     parts.push(condition.marks.any.map((id) => lowerFirst(markLabel(id))).join(' or '));
   if (condition.marks?.none)
-    parts.push(...condition.marks.none.map((id) => `not: ${lowerFirst(markLabel(id))}`));
+    parts.push(...condition.marks.none.map((id) => `not: ${markLabel(id).toLowerCase()}`));
   if (condition.plan) parts.push(`${improvementById(condition.plan)?.label ?? condition.plan}`);
   if (condition.note)
     parts.push(
@@ -357,12 +347,8 @@ export const CHARACTERS: Record<Leaning | 'steady', string> = {
   steady: 'the Steady Mill',
 };
 
-/**
- * How far the leading leaning must lead the next for it to name the mill. At 2
- * no set of answers could earn the Growers' Mill and four in five read as
- * Steady; at 1 the Steady Mill is a tie (steward.test.ts counts every path).
- */
-export const CHARACTER_LEAD = 1;
+/** How far the leading leaning must lead the next for it to name the mill. */
+export const CHARACTER_LEAD = 2;
 
 export function leaningCounts(context: Pick<RecordContext, 'marks'>): Record<Leaning, number> {
   const counts: Record<Leaning, number> = {
@@ -442,7 +428,7 @@ export function localizedConditionText(condition: ChronicleCondition): string {
   if (condition.marks?.none)
     parts.push(
       ...condition.marks.none.map((id) =>
-        t('condition1', { mark: lowerFirst(localizedMarkLabel(id)) })
+        t('condition1', { mark: localizedMarkLabel(id).toLowerCase() })
       )
     );
   if (condition.plan)

@@ -15,7 +15,7 @@ export const showers = visualTerm('journeyShowers');
 export function rainKit(id: string) {
   if (!Object.hasOwn(accents, id)) return null;
   return {
-    colour: accents[id as keyof typeof accents] as readonly [string, string, string],
+    colour: accents[id as keyof typeof accents],
     fromBus: id.startsWith('mill-east'),
     mounted: id === 'mill-east-relief',
     // On the canal the outer hand carries, the inside hand can still talk.
@@ -23,16 +23,12 @@ export function rainKit(id: string) {
     open: 0,
   };
 }
-export type RainKit = NonNullable<ReturnType<typeof rainKit>> & {
-  /** C11: lent for the day, and opened by `wetDay/RainWear.tsx`. */
-  lent?: boolean;
-};
+export type RainKit = NonNullable<ReturnType<typeof rainKit>>;
 
 // These are the open stretches of the actual home routes. Fold before
 // either portal, either passenger ramp, or the narrow cottage lane. A seek
 // in a saved walk gives precisely the same spread as walking up to the mark.
 export function exposeKit(kit: RainKit, wet: boolean, pose: CommunityPose) {
-  if (kit.lent) return;
   const show =
     wet &&
     pose.visible &&

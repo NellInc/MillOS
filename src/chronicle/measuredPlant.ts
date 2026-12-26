@@ -28,13 +28,6 @@ export const MEASURED_PLANT = {
   shiftEnergyCost: 176,
   /** Revenue a shift, mean (the loyalty premium is a share of it): 18,038 (was 15,000). */
   shiftRevenue: 18_000,
-  /**
-   * Net lost a shift to one point of grade penalty, mean. Ten shifts of a wet
-   * year (5 points) netted 15,822 never dried against 41,105 always dried
-   * (docs/CHRONICLE.md, "Tempering"). A step averaged: a point costs nothing
-   * until the flour falls under an order's minimum, then costs the order.
-   */
-  gradePointNet: 506,
 } as const;
 
 /**
@@ -51,7 +44,7 @@ export const MEASURED_PLANT = {
  * every buyer under it until the plant's temper card was fixed (judged silo by
  * silo), which raised wet-year revenue: one attentive run with the cards left
  * to their windows then ended at 1,450. 30 of 4,259 (0.70%) is the final tune.
- * Loyal customers add up to 22 more a shift (customers.ts).
+ * A loyal customer adds about 27 more a shift (customers.ts).
  */
 export const REINVESTED_PER_MEASURED_SHIFT = 30;
 

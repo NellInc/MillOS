@@ -1,19 +1,5 @@
 import * as THREE from 'three';
 import { installEmitterField } from './emitterField';
-import { bindHallReturn } from './hallReturn';
-import { HALL_ALARM, HALL_ALARM_END, HALL_ALARM_PARS } from './hallAlarmLight';
-import { pavingBounceText } from './pavingBounce';
-import { visualTerm } from '../runtime/visualTerms';
-import { artOn } from '../runtime/artSwitches';
-import { SUN_ROOF_TERM } from './sunReach';
-import {
-  HALL_GLASS,
-  HALL_PLAN_BANK,
-  HALL_PLAN_BEGIN,
-  HALL_PLAN_END,
-  HALL_PLAN_PARS,
-  HALL_PLAN_SUN,
-} from './hallLightPlan';
 import orbitCache from './hallOrbit.b64?raw';
 import hallCache from './hallLight.b64?raw';
 import { CONTROL_ROOM, GALLERY_DECK_TOP } from '../constants/galleryLayout';
@@ -346,7 +332,6 @@ export const UPLIGHT_OFF_DEFINE = 'MILLOS_UPLIGHT_OFF';
 export const HALL_FILL_UNDO = {
   sky: { x: 0, y: 0, z: 0 },
   ground: { x: 0, y: 0, z: 0 },
-  /** `y`: how far the evening's lamps are on, for the hall's light plan (`hallLightPlan.ts`). */
   key: { x: 0, y: 0 },
 };
 
@@ -607,16 +592,10 @@ const f = (value: number) => value.toFixed(4);
 
 const PARS_MARKER = 'millosBankIncident';
 
-// The glass starts on the brick walls (B15): 4.36 m up at the back and west, 1.18 m elsewhere.
-const GLASS_FOOT = artOn('B15')
-  ? `((side ? hit.x : hit.z) < 0. ? ${f(HALL_GLASS.foot.solid)} : ${f(HALL_GLASS.foot.front)})`
-  : '.85';
-
 const PARS_GLSL = /* glsl */ `
 #if defined( MILLOS_HALL_CACHE ) && !defined( PHYSICAL ) && !defined( MILLOS_NO_HALL_CACHE )
 #ifdef MILLOS_ORBIT
 varying vec2 vHallLight;
-uniform vec2 millHallGain;
 #else
 uniform highp sampler3D hallRadiance;
 #endif
@@ -628,8 +607,8 @@ uniform highp sampler3D hallRadiance;
 float millosGlassGrid(vec3 hit, bool side, float blur) {
   float along = side ? hit.z : hit.x+10.;
   float bay = abs(fract(along*.05+.5)-.5)*20.;
-  float sill = !side && abs(hit.x)<15. ? 14.25 : ${GLASS_FOOT};
-  vec2 span = vec2(9.4/3.,sill>14.?2.975:3.87);
+  float sill = !side && abs(hit.x)<15. ? 14.25 : .85;
+  vec2 span = vec2(9.4/3.,sill>1.?2.975:3.87);
   vec2 edge = abs(fract((vec2(bay,hit.y)-vec2(.15,sill))/span+.5)-.5)*span;
   float frame = min(min(bay-.15,9.55-bay),min(hit.y-sill,20.2-hit.y));
   float bars = 1.-smoothstep(0.,.055+blur,min(edge.x,edge.y));
@@ -680,7 +659,6 @@ float litHallInside( const in vec3 viewPosition, const in vec3 viewNormal ) {
   inZ *= mix( 1.0, clamp( 0.5 - 2.0 * sign( world.z ) * normal.z, 0.0, 1.0 ), wallZ );
   return inX * inZ * millosBankDeckPass( viewPosition );
 }
-${HALL_ALARM_PARS}${HALL_PLAN_PARS}
 #if NUM_POINT_LIGHTS > 0
 // The slab's irradiance from one row at a floor point, given light - point.
 float millosBankSlab( const in PointLight light, const in vec3 wf, const in vec3 d, const in vec3 up, const in float height, const in float lambda ) {
@@ -815,7 +793,7 @@ void millosBankIncident( const in PointLight light, const in vec3 x, const in ve
     - up * ( bounce / max( facingDown, 0.05 ) );
   float radiance = length( arriving );
   incident.direction = radiance > 1e-8 ? arriving / radiance : up;
-  incident.color = light.color * radiance * millosBankDeckPass( x );${HALL_PLAN_BANK}
+  incident.color = light.color * radiance * millosBankDeckPass( x );
   incident.visible = radiance > 0.0;
 }
 #endif
@@ -838,11 +816,8 @@ const UPLIGHT_CALL = ' litUplightOptic( pointLight, geometryPosition, directLigh
 const DIRECTIONAL_INCIDENT = 'getDirectionalLightInfo( directionalLight, directLight );';
 const ROOF_TERM = `
 		#ifndef USE_SHADOWMAP
-		${SUN_ROOF_TERM}
+		directLight.color *= millosRoofOcclusion( geometryPosition );
 		#endif
-#if defined(MILLOS_HALL_DISTANCE) && UNROLLED_LOOP_INDEX == 0
-    directLight.color *= 1. - .48 * fieldShade;
-#endif
 #if defined(MILLOS_ORBIT) && defined(USE_SHADOWMAP) && !defined(PHYSICAL) && !defined(MILLOS_NO_HALL_CACHE)
     {
       vec3 hp = (geometryPosition-viewMatrix[3].xyz)*mat3(viewMatrix);
@@ -855,7 +830,7 @@ const ROOF_TERM = `
         if(glassHit.y<20.2) {
           float clear = millosGlassGrid(glassHit,travel.x<travel.y,.04+.0046*path);
           float zone = smoothstep(14.,18.,hp.z)*smoothstep(0.,1.,min(extent.x,extent.y));
-          directLight.color *= mix(vec3(1.),vec3(1.,.96,.88)*(.23+.77*clear),zone*millHallGain.x);
+          directLight.color *= mix(vec3(1.),vec3(1.,.96,.88)*(.23+.77*clear),zone);
         }
       }
     }
@@ -954,7 +929,7 @@ const GLAZING_GATE = `
 		directLight.color *= mix( 1.0, mix( ${f(GLAZING.low)}, 1.0, smoothstep( ${f(GLAZING.lowAt)}, ${f(GLAZING.fullAt)}, dot( directLight.direction, viewMatrix[ 1 ].xyz ) ) ), litHallInside( geometryPosition, geometryNormal ) );
 		#endif
 		// litHallLowSun: the low sun's key gain is for the ground outdoors (HALL_FILL_UNDO.key).
-		if ( litHallKey.x != 0.0 ) directLight.color *= 1.0 + litHallKey.x * litHallInside( geometryPosition, geometryNormal );${HALL_PLAN_SUN}`;
+		if ( litHallKey.x != 0.0 ) directLight.color *= 1.0 + litHallKey.x * litHallInside( geometryPosition, geometryNormal );`;
 
 /** JS mirror of the gate: 0 at -0.03, 0.5 at 0, 1 at 0.03. */
 export function sunFacingGate(nDotL: number): number {
@@ -980,7 +955,7 @@ export function patchInteriorLightingBegin(source: string): string {
     throw new Error(
       'Three light assembly changed; review interior line lights and roof occlusion.'
     );
-  return (MAPPED_NORMAL_GUARD + HALL_PLAN_BEGIN + source)
+  return (MAPPED_NORMAL_GUARD + source)
     .replace(POINT_INCIDENT, `${POINT_INCIDENT}${BANK_CALL}${UPLIGHT_CALL}`)
     .replace(
       DIRECTIONAL_INCIDENT,
@@ -991,9 +966,6 @@ export function patchInteriorLightingBegin(source: string): string {
 const INDOOR_SKY_MARKER = 'millosIndoorSkyVisibility( geometryPosition )';
 const INDIRECT_DIFFUSE_CALL = 'RE_IndirectDiffuse( irradiance,';
 const INDOOR_SKY_TERM = /* glsl */ `
-#if defined( MILLOS_HALL_PROBE ) && defined( RE_IndirectSpecular ) && defined( USE_ENVMAP )
-    vec3 localHallRadiance = radiance;
-#endif
 vec3 litHallReflect = vec3( 0.0 );
 #if !defined( ${INDOOR_SKY_OFF_DEFINE} ) && defined( RE_IndirectDiffuse )
 	{
@@ -1139,13 +1111,13 @@ vec3 litHallReflect = vec3( 0.0 );
 #ifdef MILLOS_ORBIT
             // Preserve the key spectrum, including lunar blue. Occlusion only
             // intercepts sky fill, never direct lamps or the bounced key itself.
-            float shield = room * vHallLight.y * millHallGain.x;
+            float shield = room * vHallLight.y;
             fill *= mix(vec3(1.),vec3(.31,.43,.61),shield);
             vec3 sourceLight = directionalLights[0].color;
             float moon = smoothstep(.0,.20,sourceLight.b-sourceLight.r);
-            vec3 tint = mix(vec3(1.,.90,.76),vec3(.57,.79,1.),moon);
+            vec3 tint = mix(vec3(1.,.72,.40),vec3(.57,.79,1.),moon);
             float facing = clamp(.67 - .49*n.y + .28*dot(n,directionalLights[0].direction*mat3(viewMatrix)),.12,1.);
-            vec3 orbitBounce = millHallGain.x * room * vHallLight.x * sourceLight * tint * facing;
+            vec3 orbitBounce = room * vHallLight.x * sourceLight * tint * facing * (4.6 + moon * 2.8);
 #else
             // The bake is tied to the western glazing at 17:00. Fade into
             // the analytic sky outside that solar arc, even if time jumps.
@@ -1183,10 +1155,6 @@ vec3 litHallReflect = vec3( 0.0 );
                     (1.-smoothstep(.43,.69,abs(booth.z-3.045)));
                 float shield = 1.-desk*(1.-smoothstep(.72,.855,booth.y));
                 float coverGain = mix(.24,.62,shield);
-#ifdef MILLOS_PORTRAIT
-                // ART A3: this shade is not taken from the neck and hands, so not from the face.
-                coverGain = mix(coverGain,1.,uArtA3);
-#endif
                 irradiance *= coverGain;
                 iblIrradiance *= coverGain;
                 // The side panes see the hall roof lanterns above the sill.
@@ -1264,8 +1232,7 @@ vec3 litHallReflect = vec3( 0.0 );
                 #ifdef MILLOS_PORTRAIT
                 // Portrait diffusion and the world skin wrap both scatter
                 // this irradiance again. Keep the local return single-pass.
-                // ART A3: its strength without its green, which the hands do not have.
-                irradiance += mix(field,vec3(dot(field,vec3(.2126,.7152,.0722))),uArtA3)*(.32*shield);
+                irradiance += field*(.32*shield);
                 #else
                 irradiance += field*shield;
                 #endif
@@ -1295,7 +1262,7 @@ vec3 litHallReflect = vec3( 0.0 );
 #if defined(MILLOS_ORBIT) && !defined(MILLOS_NO_HALL_CACHE)
                     // Glazing in the reflected view, including the warm/cool
                     // split between key-facing windows and the opposite wall.
-                    float hall = millHallGain.x * room * gloss * smoothstep(14.,20.,p.z);
+                    float hall = room * gloss * smoothstep(14.,20.,p.z);
                     float crossbar = millosGlassGrid(hit,t.x<t.y,.09+spread*2.4);
                     float alignment = max(dot(ray,directionalLights[0].direction*mat3(viewMatrix)),0.);
                     float streak = alignment*alignment;
@@ -1310,12 +1277,7 @@ vec3 litHallReflect = vec3( 0.0 );
 		}
 	}
 #endif
-#if defined( MILLOS_HALL_PROBE ) && defined( RE_IndirectSpecular ) && defined( USE_ENVMAP )
-    // The local PMREM already contains the roof, glazing and lit deck.
-    // Keep the hall's diffuse lighting and skip the synthetic sky correction.
-    radiance = localHallRadiance;
-#endif
-${HALL_PLAN_END}${HALL_ALARM_END}`;
+`;
 
 /**
  * Prepended to `lights_fragment_end`, before anything reads the indirect
@@ -1326,7 +1288,7 @@ export function patchIndoorSkyEnd(source: string): string {
   if (source.includes(INDOOR_SKY_MARKER)) return source;
   if (source.split(INDIRECT_DIFFUSE_CALL).length !== 2)
     throw new Error('Three light assembly changed; review the indoor sky visibility term.');
-  return `${pavingBounceText()}${INDOOR_SKY_TERM}${source}`;
+  return `${INDOOR_SKY_TERM}${source}`;
 }
 
 const IBL_DIFFUSE_LINE = 'iblIrradiance += getIBLIrradiance( geometryNormal );';
@@ -1371,7 +1333,6 @@ const ORBIT_PARS = /* glsl */ `
 struct DirectionalLight { vec3 direction; vec3 color; };
 uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
 uniform highp sampler3D hallOrbit;
-uniform vec2 millHallGain;
 varying vec2 vHallLight;
 #endif
 `;
@@ -1382,7 +1343,7 @@ const ORBIT_GATHER = /* glsl */ `
   vec3 p = (mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix);
   p.z -= ${f(SITE_LAYOUT.factory.zones.milling)};
   vec3 edge = vec3(40.,12.,16.) - abs(p);
-  if(millHallGain.x>0. && min(min(edge.x,edge.y),edge.z)>0. && p.y>-.1){
+  if(min(min(edge.x,edge.y),edge.z)>0. && p.y>-.1){
     vec3 n = normalize(transformedNormal)*mat3(viewMatrix);
     vec3 uv = clamp(p + .72*n + vec3(40.,0.,16.),vec3(.5),vec3(79.5,11.5,31.5)) / vec3(80.,12.,64.);
     vec4 a = textureLod(hallOrbit,uv,0.);
@@ -1391,11 +1352,8 @@ const ORBIT_GATHER = /* glsl */ `
     float u = clamp(3. - dot(key.xz,vec2(.93969262,-.34202014))*3.10582854,0.,6.);
     vec4 w = max(1.-abs(vec4(0.,1.,2.,3.)-u),0.);
     vec3 v = max(1.-abs(vec3(4.,5.,6.)-u),0.);
-    float fade = smoothstep(0.,3.,min(edge.x,min(edge.y,edge.z)));
-    // bake-hall-light.mjs packs return flux at 4x for UNORM8. Decode it
-    // before lighting. The eighth channel is independent sky occlusion.
-    float flux = .25 * (dot(w,a) + dot(v,b.xyz));
-    vHallLight = fade*vec2(flux*smoothstep(.02,.14,key.y),smoothstep(.12,.72,b.w));
+    float fade = smoothstep(0.,3.,min(edge.y,edge.z));
+    vHallLight = fade*vec2((dot(w,a)+dot(v,b.xyz))*smoothstep(.02,.14,key.y),smoothstep(.12,.72,b.w));
   }
 }
 #endif
@@ -1415,15 +1373,6 @@ function installHallVolume(mode: string): void {
   if (standard.uniforms.hallRadiance || standard.uniforms.hallOrbit) return;
   const reference = mode === 'vertex' ? null : hallTexture(hallCache, 32);
   const orbit = mode === '1' ? null : hallTexture(orbitCache, 64);
-  if (orbit) bindHallReturn(orbit);
-  // Plain vectors keep their identity across ShaderLib's per-material clones.
-  const strength = visualTerm('hallBounce');
-  const gain = {
-    get x() {
-      return strength.value;
-    },
-    y: 0,
-  };
   const define = orbit ? '#ifndef MILLOS_REFERENCE_HALL\n#define MILLOS_ORBIT\n#endif\n' : '';
   // WebGLPrograms maps both material classes to physical in r186. Only
   // MeshPhysicalMaterial defines PHYSICAL, so it compiles the gather out.
@@ -1431,7 +1380,6 @@ function installHallVolume(mode: string): void {
     if (reference) lib.uniforms.hallRadiance = { value: reference };
     if (orbit) {
       lib.uniforms.hallOrbit = { value: orbit };
-      lib.uniforms.millHallGain = { value: gain };
       const anchor = '#include <project_vertex>';
       lib.vertexShader =
         define + ORBIT_PARS + lib.vertexShader.replace(anchor, anchor + ORBIT_GATHER);
@@ -1441,16 +1389,14 @@ function installHallVolume(mode: string): void {
 }
 
 /** Install after `installPunctualLightCulling`, before any program compiles. */
-export function installInteriorLighting(hybrid = false): void {
+export function installInteriorLighting(): void {
   THREE.ShaderChunk.lights_fragment_maps = patchDiffuseEnvironment(
     THREE.ShaderChunk.lights_fragment_maps
   );
-  // Choose the shader layout before the first compilation. Keep the single-hour
-  // reference and independent emitter-only diagnostics available.
-  const params = new URLSearchParams(globalThis.location?.search);
-  const mode = params.get('hallGI') ?? (hybrid ? 'vertex' : null);
+  // Keep the golden-hour trial opt-in until paired frame timings are stable.
+  const mode = new URLSearchParams(globalThis.location?.search).get('hallGI');
   if (mode === '1' || mode === 'vertex' || mode === 'compare') installHallVolume(mode);
-  if ((params.get('spill') ?? (hybrid ? '1' : '0')) === '1') installEmitterField();
+  if (new URLSearchParams(globalThis.location?.search).get('spill') === '1') installEmitterField();
   const begin = patchInteriorLightingBegin(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.lights_pars_begin = patchInteriorLightingPars(
     THREE.ShaderChunk.lights_pars_begin
@@ -1470,7 +1416,6 @@ export function installHallFillUniforms(): void {
     uniforms.litHallFillSky = { value: HALL_FILL_UNDO.sky };
     uniforms.litHallFillGround = { value: HALL_FILL_UNDO.ground };
     uniforms.litHallKey = { value: HALL_FILL_UNDO.key };
-    if (artOn('B6lights')) uniforms.litAlarm = { value: HALL_ALARM };
   };
   for (const name of HALL_FILL_SHADERS) add(THREE.ShaderLib[name]?.uniforms);
   add(THREE.UniformsLib.lights as unknown as Record<string, THREE.IUniform>);

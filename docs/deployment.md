@@ -428,20 +428,6 @@ build. Redeploying an older build as it stands costs every returning player thei
 in that build. The older build stops writing once it refuses, so the record survives unless
 the player resets, and a later build that reads version 2 restores it.
 
-Since the 2026-12 release a build that refuses a saved shift also offers to set it aside: the
-whole game it belongs to is copied under `millos-physical-session-set-aside` (numbered from the
-second on), the mill saves again without touching the Chronicle, the orders or the money, and
-Settings offers the old game back once a build can read it. The same release wrote new optional
-fields into version 2. A 2026-11 build reads such a save and writes it out again without them, so
-rolling back to one loses the partner's memory of past decisions. The finished Chronicles are
-safe: they have a record of their own (`millos-kept-chronicles`), which that build does not touch.
-
-The offline copies changed their names in the same release. The service worker's caches now start
-`mill-<scope>-`, because the workers of the archived releases clear every cache that starts
-`millos-`. A build from before the change neither reads nor frees the newer caches, so after a
-rollback to one a returning player's device holds both, until a later release with the new names
-opens there.
-
 ---
 
 ## Troubleshooting

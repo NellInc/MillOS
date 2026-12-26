@@ -25,19 +25,11 @@ import {
 } from './communityLife';
 import type { ForkliftCrewSite } from '../constants/forkliftCrewLayout';
 import {
-  FORKLIFT_CAB_FEET,
-  FORKLIFT_CAB_SCALE,
-  FORKLIFT_CAB_SEAT,
-  FORKLIFT_CAB_WHEEL,
-} from '../constants/forkliftCab';
-import { artOn, artTerm } from '../runtime/artSwitches';
-import {
   distanceAheadOnClosedPath,
   forkliftRouteHeading,
   type ForkliftRoutePlan,
 } from './vehicles/forkliftController';
 import { sampleArcLengthPath, shortestVehicleAngle } from './vehicles/vehicleKinematics';
-import { boardingWalkHours } from './operatorWalking';
 
 /**
  * off       on foot, following the routine (walking to or from the bench, or on it)
@@ -75,13 +67,7 @@ export interface ForkliftCrewState {
    * Boarding after a handover: the forklift came back and stopped a little way
    * along from where the operator waited, so they walk to its side first.
    */
-  readonly walk?: {
-    readonly fromX: number;
-    readonly fromZ: number;
-    readonly hours: number;
-    /** C2: which way they stood, to turn from in steps (`operatorWalking.ts`). */
-    readonly fromRotation?: number;
-  };
+  readonly walk?: { readonly fromX: number; readonly fromZ: number; readonly hours: number };
 }
 
 /** Where the forklift is parked for its operator, if it is. */
@@ -255,18 +241,7 @@ export function advanceForkliftCrew(
           timer: 0,
           handover: side,
           ...(from && metres > 0.05
-            ? {
-                walk:
-                  side && artTerm('C2').value > 0
-                    ? {
-                        fromX: from.x,
-                        fromZ: from.z,
-                        hours: boardingWalkHours(person.id, from, side),
-                        fromRotation: from.rotation,
-                      }
-                    : // ART C2: goes when C2 is on for good.
-                      { fromX: from.x, fromZ: from.z, hours: metres * WALK_HOURS_PER_METRE },
-              }
+            ? { walk: { fromX: from.x, fromZ: from.z, hours: metres * WALK_HOURS_PER_METRE } }
             : {}),
         },
         hour,
@@ -342,20 +317,12 @@ export function operatorStandPose(
  * 2026-10-31). So in that cab the operator sits at 0.88 scale, root 0.55 m: hips
  * on the cushion at about 0.96 m, head under the guard at about 1.75 m.
  */
-export const FORKLIFT_OPERATOR_SEAT = {
+const FORKLIFT_OPERATOR_SEAT = {
   // 6 cm into the 0.1 m cushion: at 0.69 the hard hat met the guard (2.03 m).
   compact: [0, 0.63, -0.4],
   authored: [0, 0.55, -0.4],
 } as const satisfies Record<'compact' | 'authored', readonly [number, number, number]>;
 export const FORKLIFT_OPERATOR_SCALE = { compact: 1, authored: 0.88 } as const;
-/** The seat and size a driver really has: the roomier cab's while D1 is on. */
-// ART D1: the old two go when D1 is on for good
-export const forkliftOperatorSeat = (
-  tier: 'compact' | 'authored'
-): readonly [number, number, number] =>
-  (artOn('D1') ? FORKLIFT_CAB_SEAT : FORKLIFT_OPERATOR_SEAT)[tier];
-export const forkliftOperatorScale = (tier: 'compact' | 'authored'): number =>
-  (artOn('D1') ? FORKLIFT_CAB_SCALE : FORKLIFT_OPERATOR_SCALE)[tier];
 
 /** The operator's world root for a forklift at (x, y, z) facing `heading`. */
 export function operatorSeatPosition(
@@ -363,7 +330,7 @@ export function operatorSeatPosition(
   tier: 'compact' | 'authored',
   out: [number, number, number]
 ): [number, number, number] {
-  const [sx, sy, sz] = forkliftOperatorSeat(tier);
+  const [sx, sy, sz] = FORKLIFT_OPERATOR_SEAT[tier];
   const sin = Math.sin(vehicle.heading);
   const cos = Math.cos(vehicle.heading);
   out[0] = vehicle.x + cos * sx + sin * sz;
@@ -564,8 +531,6 @@ export interface ForkliftControls {
   steer: number;
   /** Backing out of a pick or a drop. */
   reversing: boolean;
-  /** Standing still for somebody on foot (art entry C3). */
-  giving?: boolean;
 }
 
 /** The seated operator's grip and gaze, in the shape WorkerModel reads (WorkerDriveCue). */
@@ -579,34 +544,7 @@ export interface ForkliftDriveCue {
   rimTurn: number;
   /** Head yaw, radians: into the turn, or back over the right shoulder when reversing. */
   lookYaw: number;
-  /** The rim's tube, when both hands close round it (art D1). */
-  tube?: number;
-  /** How far ahead of the resting place the feet reach for the pedals, metres. */
-  feetAhead?: number;
 }
-
-/** How far round the rim is for a road-wheel lock: the wheel and the hands share it. */
-export const forkliftRimTurn = (steer: number): number =>
-  Math.max(-RIM_TURN_LIMIT, Math.min(RIM_TURN_LIMIT, steer * RIM_TURN_PER_STEER));
-
-const cabWheelCue = (tier: 'compact' | 'authored'): ForkliftWheelCue & { tube: number } => {
-  const wheel = FORKLIFT_CAB_WHEEL[tier];
-  const seat = FORKLIFT_CAB_SEAT[tier];
-  const scale = FORKLIFT_CAB_SCALE[tier];
-  return {
-    x: 0,
-    y: (wheel.y - seat[1]) / scale,
-    z: (wheel.z - seat[2]) / scale,
-    radius: wheel.radius / scale,
-    tilt: wheel.tilt,
-    tube: wheel.tube / scale,
-  };
-};
-/** The roomier cab's wheel in the driver's own frame (art D1). */
-export const FORKLIFT_CAB_WHEEL_CUE = {
-  authored: cabWheelCue('authored'),
-  compact: cabWheelCue('compact'),
-} as const;
 
 /** The steering wheel turns about four times the road wheels, within a hand-over-hand reach. */
 const RIM_TURN_PER_STEER = 2.2;
@@ -630,19 +568,14 @@ export function forkliftDriveCue(
   controls: ForkliftControls | null,
   out: ForkliftDriveCue
 ): ForkliftDriveCue {
-  const roomy = artOn('D1');
-  const wheel = roomy ? FORKLIFT_CAB_WHEEL_CUE[tier] : FORKLIFT_OPERATOR_WHEEL[tier];
-  if (roomy) {
-    out.tube = FORKLIFT_CAB_WHEEL_CUE[tier].tube;
-    out.feetAhead = FORKLIFT_CAB_FEET[tier].ahead;
-  } else if (out.tube !== undefined) out.tube = out.feetAhead = undefined;
+  const wheel = FORKLIFT_OPERATOR_WHEEL[tier];
   const steer = controls && Number.isFinite(controls.steer) ? controls.steer : 0;
   out.wheelX = wheel.x;
   out.wheelY = wheel.y;
   out.wheelZ = wheel.z;
   out.radius = wheel.radius;
   out.tilt = wheel.tilt;
-  out.rimTurn = forkliftRimTurn(steer);
+  out.rimTurn = Math.max(-RIM_TURN_LIMIT, Math.min(RIM_TURN_LIMIT, steer * RIM_TURN_PER_STEER));
   out.lookYaw = controls?.reversing ? REVERSING_LOOK_YAW : Math.max(-0.5, Math.min(0.5, steer));
   return out;
 }

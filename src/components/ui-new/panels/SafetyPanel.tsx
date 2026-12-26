@@ -20,13 +20,6 @@ import {
 import { formatPlantStamp } from '../../../utils/timeFormatting';
 import { showEgressRoutes } from '../../../systems/egressPreview';
 import {
-  ALL_ROUTES_CLEAR,
-  describeDrill,
-  drillPrediction,
-  pastDrills,
-  predictDrillRoute,
-} from '../../../systems/drillHistory';
-import {
   recordOperatorAction,
   useOperationsCampaignStore,
 } from '../../../stores/operationsCampaignStore';
@@ -150,7 +143,6 @@ export const SafetyPanel: React.FC = () => {
   // shows on a phone. Working if each held button names its reason.
   const drillHeldId = useId();
   const stopHeldId = useId();
-  const drillsId = useId();
   const wasDrillRef = useRef(emergencyDrillMode);
   useEffect(() => {
     const wasDrill = wasDrillRef.current;
@@ -165,18 +157,6 @@ export const SafetyPanel: React.FC = () => {
     .reverse()
     .find((event) => event.stage === 'cleared');
 
-  const [routeGuess, setRouteGuess] = useState('');
-  const drill = activeSafetyEvent ?? latestClearedSafetyEvent;
-  const predicted = drillPrediction(drill);
-  const drills = pastDrills(safetyEvents);
-  const reports = drill?.drillZones ?? [];
-  const predictedZone = reports.find((zone) => zone.zoneId === predicted);
-  const obstruction = reports.find(
-    (zone) => zone.result === 'alternative' || zone.result === 'blocked'
-  );
-  const allClear =
-    reports.length === SERVICE_EGRESS_POINTS.length &&
-    reports.every((zone) => zone.result === 'clear');
   const zoneLabel = (zoneId: string | undefined) =>
     SERVICE_EGRESS_POINTS.find((point) => point.id === zoneId)?.label ?? zoneId ?? '';
   const drillRecordLine = (zone: DrillZoneRecord) => {
@@ -222,7 +202,7 @@ export const SafetyPanel: React.FC = () => {
     <div className="p-4 space-y-6 h-full overflow-y-auto overscroll-contain custom-scrollbar">
       {/* Tab strip */}
       <div
-        className="millos-well flex flex-wrap gap-1 rounded-xl p-1"
+        className="millos-well flex gap-1 rounded-xl p-1"
         role="tablist"
         aria-label={t('tabListLabel')}
         onKeyDown={(event) => handleRovingKeyDown(event, 'tab')}
@@ -237,7 +217,7 @@ export const SafetyPanel: React.FC = () => {
             aria-controls={`safety-tabpanel-${tabItem.id}`}
             tabIndex={tab === tabItem.id ? 0 : -1}
             onClick={() => setTab(tabItem.id)}
-            className={`flex-1 min-h-11 px-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            className={`flex-1 min-h-11 py-1.5 rounded-lg text-xs font-bold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               tab === tabItem.id
                 ? 'border border-cyan-300/30 bg-cyan-400/18 text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
                 : 'border border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white'
@@ -322,7 +302,7 @@ export const SafetyPanel: React.FC = () => {
                           ? t('simulatedSafetyEvent')
                           : t('safetyInterlock')}
                       </span>
-                      <span className="rounded border border-white/20 px-2 py-0.5 text-[0.6875rem] uppercase text-slate-200">
+                      <span className="rounded border border-white/20 px-2 py-0.5 text-[10px] uppercase text-slate-200">
                         {t('stage', { value: activeSafetyEvent.stage })}
                       </span>
                     </div>
@@ -359,14 +339,14 @@ export const SafetyPanel: React.FC = () => {
                         <CheckCircle2 size={14} aria-hidden="true" />
                         {t('safetyStateRecovered')}
                       </span>
-                      <span className="rounded border border-emerald-300/30 px-2 py-0.5 text-[0.6875rem] uppercase text-emerald-100">
+                      <span className="rounded border border-emerald-300/30 px-2 py-0.5 text-[10px] uppercase text-emerald-100">
                         {t('cleared')}
                       </span>
                     </div>
                     <p className="mt-2 text-xs text-slate-200">
                       {safetyEventCopy(latestClearedSafetyEvent, 'cause')}
                     </p>
-                    <p className="mt-1 text-[0.6875rem] text-emerald-100/80">
+                    <p className="mt-1 text-[11px] text-emerald-100/80">
                       {safetyEventCopy(latestClearedSafetyEvent, 'recovery')}
                     </p>
                     {latestClearedSafetyEvent.kind === 'fire_drill' &&
@@ -376,7 +356,7 @@ export const SafetyPanel: React.FC = () => {
                           {latestClearedSafetyEvent.drillZones.map((zone) => (
                             <li
                               key={zone.zoneId}
-                              className={`text-[0.6875rem] ${
+                              className={`text-[11px] ${
                                 zone.result === 'clear'
                                   ? 'text-slate-200'
                                   : zone.result === 'alternative'
@@ -406,7 +386,7 @@ export const SafetyPanel: React.FC = () => {
                     </span>
                     {emergencyDrillMode && (
                       <span
-                        className="rounded border border-amber-300/40 px-2 py-0.5 text-[0.6875rem] uppercase text-amber-100"
+                        className="rounded border border-amber-300/40 px-2 py-0.5 text-[10px] uppercase text-amber-100"
                         role="status"
                         aria-live="polite"
                       >
@@ -419,23 +399,6 @@ export const SafetyPanel: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  {predicted && (
-                    <p aria-live="polite" className="mt-2 text-xs text-cyan-100">
-                      {t('routePrediction', {
-                        route:
-                          predicted === ALL_ROUTES_CLEAR ? t('routesClear') : zoneLabel(predicted),
-                      })}{' '}
-                      {predicted === ALL_ROUTES_CLEAR
-                        ? obstruction
-                          ? drillRecordLine(obstruction)
-                          : allClear
-                            ? t('routesClear')
-                            : t('routesPending')
-                        : predictedZone
-                          ? drillRecordLine(predictedZone)
-                          : t('routesPending')}
-                    </p>
-                  )}
                   {emergencyDrillMode ? (
                     <button
                       type="button"
@@ -454,34 +417,14 @@ export const SafetyPanel: React.FC = () => {
                     </button>
                   ) : (
                     <>
-                      <label className="mt-3 block text-xs text-slate-200">
-                        {t('routeQuestion')}
-                        <select
-                          className="mt-1 min-h-11 w-full min-w-0 rounded-md border border-slate-600 bg-slate-950 px-2 text-white focus-visible:outline-cyan-300"
-                          value={routeGuess}
-                          onChange={(event) => setRouteGuess(event.target.value)}
-                        >
-                          <option value="">{t('skipPrediction')}</option>
-                          <option value={ALL_ROUTES_CLEAR}>{t('routesClear')}</option>
-                          {SERVICE_EGRESS_POINTS.map((point) => (
-                            <option key={point.id} value={point.id}>
-                              {point.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
                       <button
                         type="button"
                         disabled={emergencyActive || crisisActive || drillJustEnded}
                         aria-describedby={drillHeldReason ? drillHeldId : undefined}
                         onClick={() => {
-                          if (useGameSimulationStore.getState().emergencyDrillMode) return;
                           startEmergencyDrill();
-                          if (useGameSimulationStore.getState().emergencyDrillMode) {
-                            if (routeGuess) predictDrillRoute(routeGuess);
-                            setRouteGuess('');
+                          if (useGameSimulationStore.getState().emergencyDrillMode)
                             recordOperatorAction({ kind: 'drillStarted' });
-                          }
                         }}
                         className="mt-3 min-h-11 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.09] px-3.5 text-xs font-semibold text-cyan-100 transition-colors motion-reduce:transition-none hover:border-cyan-300/40 hover:bg-cyan-400/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -492,20 +435,6 @@ export const SafetyPanel: React.FC = () => {
                           {drillHeldReason}
                         </p>
                       )}
-                    </>
-                  )}
-                  {drills.length > 0 && (
-                    <>
-                      <h4 id={drillsId} className="mt-4 text-xs font-bold text-slate-200">
-                        {t('drillsHeading')}
-                      </h4>
-                      <ul aria-labelledby={drillsId} className="mt-1 space-y-1">
-                        {drills.map((past) => (
-                          <li key={past.id} className="text-xs tabular-nums text-slate-300">
-                            {describeDrill(past)}
-                          </li>
-                        ))}
-                      </ul>
                     </>
                   )}
                 </div>
@@ -521,9 +450,9 @@ export const SafetyPanel: React.FC = () => {
                       releaseForkliftStop();
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-2 border border-amber-500/50 bg-amber-900/30 text-sm font-bold text-amber-100 transition-colors motion-reduce:transition-none hover:bg-amber-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-amber-900/30 text-sm font-bold text-amber-100 transition-colors motion-reduce:transition-none hover:bg-amber-900/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
-                    <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+                    <AlertTriangle size={16} aria-hidden="true" />
                     {t('releaseForkliftStop')}
                   </button>
                 )}
@@ -534,9 +463,9 @@ export const SafetyPanel: React.FC = () => {
                       engageForkliftStop('panel');
                       responseHeadingRef.current?.focus();
                     }}
-                    className="millos-card flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-2 border-amber-400/45 text-sm font-bold text-amber-200 transition-colors motion-reduce:transition-none hover:border-amber-300/65 hover:bg-amber-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="millos-card flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-amber-400/45 text-sm font-bold text-amber-200 transition-colors motion-reduce:transition-none hover:border-amber-300/65 hover:bg-amber-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
-                    <Forklift size={16} className="shrink-0" aria-hidden="true" />
+                    <Forklift size={16} aria-hidden="true" />
                     {t('stopForklifts')}
                   </button>
                 )}
@@ -551,9 +480,9 @@ export const SafetyPanel: React.FC = () => {
                       useGameSimulationStore.getState().restartLine();
                       responseHeadingRef.current?.focus();
                     }}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-2 bg-green-700 text-sm font-bold text-white transition-colors motion-reduce:transition-none hover:bg-green-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-700 text-sm font-bold text-white transition-colors motion-reduce:transition-none hover:bg-green-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
-                    <Play size={16} className="shrink-0" aria-hidden="true" />
+                    <Play size={16} aria-hidden="true" />
                     {t('restartLine')}
                   </button>
                 )}
@@ -578,7 +507,7 @@ export const SafetyPanel: React.FC = () => {
                       setConfirmEmergencyStop(true);
                     }
                   }}
-                  className={`w-full min-h-11 px-2 py-3 rounded-xl font-bold text-sm transition-all motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`w-full min-h-11 py-3 rounded-xl font-bold text-sm transition-all motion-reduce:transition-none flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     crisisActive || emergencyDrillMode
                       ? 'cursor-not-allowed border border-amber-500/50 bg-amber-900/30 text-amber-200'
                       : emergencyActive && !emergencyDrillMode
@@ -586,7 +515,7 @@ export const SafetyPanel: React.FC = () => {
                         : 'bg-red-900/30 border border-red-500/50 hover:bg-red-900/50 text-red-200'
                   }`}
                 >
-                  <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+                  <AlertTriangle size={16} aria-hidden="true" />
                   {crisisActive
                     ? t('crisisInterlockActive')
                     : emergencyDrillMode

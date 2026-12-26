@@ -39,12 +39,9 @@ import {
   GAS_STATION_SITE,
   landmarkLocalToWorld,
   SITE_LAYOUT,
-  STATION_MASCOT,
   VILLAGE_HOME_PLOTS,
 } from '../../constants/siteLayout';
-import { FIELD_GATE } from '../../constants/branLayout';
 import { CANAL_FOOTBRIDGE_ACCESS } from '../../constants/publicRealmLayout';
-import { TRUCK_WASH, TRUCK_WASH_SOLIDS } from '../../constants/truckWashLayout';
 import {
   TOWN_HALL_HEDGE_GEOMETRY,
   TOWN_HALL_PRIVET_RUNS,
@@ -53,8 +50,6 @@ import {
 } from '../../components/scenery/VillageGardens';
 import { LANDSCAPE_HEDGES } from '../../components/exterior/LandscapeDressing';
 import { hedgeCrownTransforms } from '../../components/exterior/HedgeFoliage';
-import { SQUARE_HOUSES, SQUARE_NEW_SOLIDS } from '../../components/village/square/squarePlan';
-import { roundTheLobby } from '../../simulation/doorways';
 import { RIVERBANK_HEDGE_TRANSLATION_XZ } from '../../components/exterior/riverbankHedgeGrounding';
 import { instanceScale, instanceYaw } from '../../components/models/GeneratedModel';
 import { PATH_HEDGES } from '../../components/FactoryExterior';
@@ -166,7 +161,9 @@ describe('walking obstacles: the village geometry agrees', () => {
     const source = readFileSync('src/components/scenery/VillageGardens.tsx', 'utf8');
     expect(source).toContain('const x = side * d.width * 0.29,');
     expect(source).toContain('const bay = index === 4 && side === 1 ? 0.33 : 0;');
-    expect(source).toContain('b.box([1.48, 1.66, 0.43], [x, y - 0.095, front + 0.2], d.wall);');
+    expect(source).toContain(
+      'if (bay) b.box([1.48, 1.66, 0.43], [x, y - 0.095, front + 0.2], d.wall);'
+    );
   });
 
   it('the allotment fence, its gates and the shed are the declared boxes', () => {
@@ -179,9 +176,10 @@ describe('walking obstacles: the village geometry agrees', () => {
     near(firstHit(mesh, [-7, 0.27, 0], 'x', 1), -a.sideX - a.sideHalfThickness);
     near(firstHit(mesh, [a.sideX, 0.27, 8], 'z', -1), a.sideMaxZ);
     near(firstHit(mesh, [a.sideX, 0.27, -8], 'z', 1), a.sideMinZ);
-    // The back: its outer face, and both edges of the gate. The front is the garden wall's (finStreets).
+    // Both ends: outer faces, and both edges of each gate.
+    near(firstHit(mesh, [3.2, 0.32, 8], 'z', -1), a.endZ[1] + a.endHalfThickness);
     near(firstHit(mesh, [3.2, 0.32, -8], 'z', 1), a.endZ[0] - a.endHalfThickness);
-    for (const z of [a.endZ[0]]) {
+    for (const z of a.endZ) {
       near(firstHit(mesh, [0, 0.32, z], 'x', 1), a.gateHalfWidth);
       near(firstHit(mesh, [0, 0.32, z], 'x', -1), -a.gateHalfWidth);
     }
@@ -190,7 +188,7 @@ describe('walking obstacles: the village geometry agrees', () => {
     near(firstHit(mesh, [-3.3, 1, -5.5], 'z', 1), a.shed.minZ);
     near(firstHit(mesh, [-5, 1, -4.2], 'x', 1), a.shed.minX);
     near(firstHit(mesh, [-1.9, 1, -3.6], 'x', -1), a.shed.maxX);
-    expect(villageAllotmentLocalSolids()).toHaveLength(5);
+    expect(villageAllotmentLocalSolids()).toHaveLength(7);
   });
 });
 
@@ -202,14 +200,6 @@ describe('walking obstacles: the perimeter fence agrees with FactoryExterior', (
         /<FenceSection start=\{\[(-?[\d.]+), 0, (-?[\d.]+)\]\} end=\{\[(-?[\d.]+), 0, (-?[\d.]+)\]\}/g
       ),
     ].map((m) => m.slice(1, 5).map(Number));
-    // The front run east of the yard gate stands in two, either side of the farm's field
-    // gate (B24): FactoryExterior draws both from one list, and here the second comes last.
-    expect(source).toContain('([32, FIELD_GATE.to] as const).map((from) => (');
-    expect(source).toContain('end={[from === 32 ? FIELD_GATE.from : 95, 0, 85]}');
-    const front = runs.findIndex(([x0, z0, x1]) => x0 === 32 && z0 === 85 && x1 === 95);
-    expect(front).toBe(1);
-    runs[front] = [32, 85, FIELD_GATE.from, 85];
-    runs.push([FIELD_GATE.to, 85, 95, 85]);
     expect(runs).toHaveLength(PERIMETER_FENCE_RUNS.length);
     expect(PERIMETER_FENCE_RUNS.map(([[x0, z0], [x1, z1]]) => [x0, z0, x1, z1])).toEqual(runs);
   });
@@ -230,23 +220,12 @@ describe('walking obstacles: the perimeter fence agrees with FactoryExterior', (
   it('leaves the vehicle gates and the canal pedestrian gate open, and closes the rest', () => {
     const { minX, maxX, minZ, maxZ } = SITE_LAYOUT.perimeter;
     const gate = PERIMETER_FENCE.pedestrianGate;
-    // The truck wash stands in the 64 m wide front opening (art entry D8). Only its two
-    // rows of columns stop a walker there; its lane and the rest of the opening are free.
-    const washed = (x: number, z: number) =>
-      TRUCK_WASH_SOLIDS.some(
-        (s) => x > s.minX - R && x < s.maxX + R && z > s.minZ - R && z < s.maxZ + R
-      );
-    let shut = 0;
     for (const z of [minZ, maxZ]) {
-      for (let x = -31.8 + R; x <= 31.8 - R; x += 0.5) {
-        expect(walkingObstacleBlocks(x, z), `x ${x}, z ${z}`).toBe(washed(x, z));
-        shut += Number(washed(x, z));
-      }
+      for (let x = -31.8 + R; x <= 31.8 - R; x += 0.5)
+        expect(walkingObstacleBlocks(x, z)).toBe(false);
       for (const x of [minX, -60, -32, 32, 60, maxX])
         expect(walkingObstacleBlocks(x, z)).toBe(true);
     }
-    expect(shut).toBeLessThan(8);
-    expect(walkingObstacleBlocks(TRUCK_WASH.x, maxZ)).toBe(false);
     expect(walkingObstacleBlocks(minX, gate.z)).toBe(false);
     for (const z of [minZ, -60, gate.z - gate.halfWidth, gate.z + gate.halfWidth, 0, maxZ])
       expect(walkingObstacleBlocks(minX, z), `west fence at z ${z}`).toBe(true);
@@ -374,13 +353,6 @@ describe('walking obstacles: the station shop agrees with GasStationInstanced', 
     expect(walkingObstacleAt(sx - 8, sz + 2)?.id).toBe('station-shop-frontage');
     expect(walkingObstacleAt(sx - 14, sz + 4.9)?.id).toBe('station-shop-north-wall-west');
     expect(walkingObstacleAt(sx - 9, sz - 1)?.id).toBe('station-shop-counter');
-    // So do the canopy's posts, which the cars at the pumps drive round.
-    for (const x of [-6, 6])
-      for (const z of [-4, 4])
-        expect(walkingObstacleAt(sx + x, sz + z, 0.05)?.id).toMatch(/^station-canopy-post-/);
-    // And the stone dinosaur on the verge at the way in (D11).
-    const { x, z } = STATION_MASCOT;
-    expect(walkingObstacleAt(sx + x, sz + z, 0.05)?.id).toBe('station-mascot');
   });
 });
 
@@ -604,27 +576,15 @@ describe('walking obstacles: civic walls agree with the delivered GLBs', () => {
     }
   });
 
-  it('turns the shops by their instance yaw, and only them, the new fronts and slanted hedges', () => {
+  it('turns the shops by their instance yaw, and only the shops and slanted hedges', () => {
     const turned = WALKING_OBSTACLES.filter((o) => o.frame).map((o) => o.id);
-    expect(turned.filter((id) => !id.startsWith('hedge-'))).toEqual([
-      // The petrol station's stone dinosaur (art entry D11).
-      'station-mascot',
-      // A house stands in three pieces round the floor behind its open door (art entry C15).
-      ...VILLAGE_SHOP_PLACEMENTS.flatMap(({ name }) =>
-        ['-left', '-right', ''].map((side) => `village-${name}-walls${side}`)
-      ),
-      // The houses between and beside the shops, and what the shops put out (art entry F2).
-      ...SQUARE_NEW_SOLIDS.filter(({ house }) => !quarterTurn(SQUARE_HOUSES[house].yaw))
-        .flatMap((solid) => roundTheLobby(solid.house, solid))
-        .map(({ id }) => `village-square-${id}`),
-      // The half of the corn's south gate that stands open (art entry finFields).
-      'farm-field-gate-1',
-    ]);
+    expect(turned.filter((id) => !id.startsWith('hedge-'))).toEqual(
+      VILLAGE_SHOP_PLACEMENTS.map(({ name }) => `village-${name}-walls`)
+    );
     // A turned shop: its walls' corners are inside it; a body's width beyond is not.
     for (const placement of VILLAGE_SHOP_PLACEMENTS) {
       const { yaw, scale } = villageShopPose(placement);
-      const own = new RegExp(`^village-${placement.name}-walls(-left|-right)?$`);
-      const [mx, , mz] = landmarkLocalToWorld(SITE_LAYOUT.landmarks.village, placement.position);
+      const solid = WALKING_OBSTACLES.find((o) => o.id === `village-${placement.name}-walls`)!;
       const walls = VILLAGE_CIVIC_WALLS.shop[0];
       const c = Math.cos(yaw),
         s = Math.sin(yaw);
@@ -640,10 +600,10 @@ describe('walking obstacles: civic walls agree with the delivered GLBs', () => {
           0,
           placement.position[2] + scale * inset * (-x * s + z * c),
         ]);
-        expect(walkingObstacleAt(wx, wz, 0.001)?.id).toMatch(own);
-        const out = Math.hypot(wx - mx, wz - mz);
-        const [ux, uz] = [(wx - mx) / out, (wz - mz) / out];
-        expect(walkingObstacleAt(wx + ux * 0.1, wz + uz * 0.1, 0.001)?.id ?? '').not.toMatch(own);
+        expect(walkingObstacleAt(wx, wz, 0.001)?.id).toBe(solid.id);
+        const out = Math.hypot(wx - solid.frame!.x, wz - solid.frame!.z);
+        const [ux, uz] = [(wx - solid.frame!.x) / out, (wz - solid.frame!.z) / out];
+        expect(walkingObstacleAt(wx + ux * 0.1, wz + uz * 0.1, 0.001)?.id).not.toBe(solid.id);
       }
     }
   });

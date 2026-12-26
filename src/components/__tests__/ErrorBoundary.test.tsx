@@ -54,26 +54,6 @@ describe('ErrorBoundary', () => {
     expect(screen.queryByText('Child component')).not.toBeInTheDocument();
   });
 
-  it('shows the way back it was given on both cards, and none by itself', () => {
-    const wayBack = <button type="button">Go back</button>;
-    const { unmount } = render(
-      <ErrorBoundary wayBack={wayBack}>
-        <ThrowError shouldThrow />
-      </ErrorBoundary>
-    );
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Reload', 'Go back']);
-    unmount();
-    render(
-      <RecoverableFeatureBoundary featureName="Controls" wayBack={wayBack}>
-        <ThrowError shouldThrow />
-      </RecoverableFeatureBoundary>
-    );
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Retry feature',
-      'Go back',
-    ]);
-  });
-
   it('uses a supplied fallback instead of the default fallback', () => {
     render(
       <ErrorBoundary fallback={<div>Custom error UI</div>}>

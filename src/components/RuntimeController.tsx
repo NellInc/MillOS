@@ -10,7 +10,6 @@ import {
   type GraphicsSettings,
   type PerfDebugSettings,
 } from '../stores/graphicsStore';
-import { cueMillShot } from './millTourPath';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { RENDERER_TONE_MAPPING } from '../constants/colorGrade';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
@@ -22,7 +21,6 @@ import { useAnnouncementsStore } from '../stores/announcementsStore';
 import { getRuntimeMode, type BenchmarkScene, type RuntimeMode } from '../runtime/runtimeMode';
 import { setVisualTerm, visualTermSnapshot } from '../runtime/visualTerms';
 import { SITE_LAYOUT, landmarkLocalToWorld, type Vec3Tuple } from '../constants/siteLayout';
-import { artOn } from '../runtime/artSwitches';
 import { RAILWAY_STATION } from '../constants/railwayLayout';
 import { inspectWorldIntegrity, type WorldIntegrityReport } from '../constants/worldContract';
 import { inspectCommunityPresence } from '../simulation/communityLife';
@@ -267,8 +265,6 @@ export interface MillOSRuntimeTelemetry {
   firstFrameAt: number | null;
   reset: () => void;
   snapshot: () => RuntimeTelemetrySnapshot;
-  /** Read movement without snapshot's full scene traversal on every frame. */
-  cameraPosition: () => [number, number, number];
   framePacingSnapshot: () => RuntimeFramePacingSnapshot;
   /** Opt-in sampled GPU elapsed timing; never persisted or used to alter quality. */
   setGpuTiming: (enabled: boolean) => void;
@@ -282,8 +278,6 @@ export interface MillOSRuntimeTelemetry {
    * from one page; false for a name that is not a benchmark scene.
    */
   showBenchmarkScene: (scene: string) => boolean;
-  setBenchmarkHour: (hour: number) => void;
-  setBenchmarkShot: (shot: number, seconds: number, lens: boolean, playing?: boolean) => void;
   setPerfDebug: (patch: Partial<PerfDebugSettings>) => void;
   /**
    * Diagnostic: set a named visual term's strength (0 off, 1 as authored), by
@@ -309,20 +303,7 @@ export interface MillOSRuntimeTelemetry {
    */
   setDisplayDiagnostics: (
     patch: Partial<
-      Pick<
-        GraphicsSettings,
-        | 'toneMappingMode'
-        | 'enableColorGrade'
-        | 'enableVignette'
-        | 'enableDistanceFields'
-        | 'enableFilmicGrade'
-        | 'enableHallReflections'
-        | 'enableTemporalAA'
-        | 'enableTemporalUpscale'
-        | 'enableMotionBlur'
-        | 'enableLampGlow'
-        | 'enableContactDetail'
-      >
+      Pick<GraphicsSettings, 'toneMappingMode' | 'enableColorGrade' | 'enableVignette'>
     >
   ) => void;
   /**
@@ -733,16 +714,9 @@ const BENCHMARK_CAMERAS: Record<BenchmarkScene, BenchmarkCameraPose> = {
   // The farm windmill at farm-local (15, 0, -15), scale 1.5. The farm turns a
   // half turn, so its sails face world -X and the `farm` camera sees the back
   // of the cap; this one stands on the sail side, a quarter off the shaft.
-  // Since F1 it is on the farm's lawn, with every sail and the wheat in view.
   windmill: {
-    position: landmarkLocalToWorld(
-      SITE_LAYOUT.landmarks.farm,
-      artOn('F1') ? [26, 2.3, 1] : [29, 3.5, -23] // ART F1: goes, in a tree
-    ),
-    target: landmarkLocalToWorld(
-      SITE_LAYOUT.landmarks.farm,
-      artOn('F1') ? [15.5, 5.7, -14] : [17.5, 5.2, -15]
-    ),
+    position: landmarkLocalToWorld(SITE_LAYOUT.landmarks.farm, [29, 3.5, -23]),
+    target: landmarkLocalToWorld(SITE_LAYOUT.landmarks.farm, [17.5, 5.2, -15]),
     fov: 45,
   },
   // The gas station shop counter (station at (-85, 0, 140), interior group at
@@ -2213,7 +2187,6 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
       firstFrameAt: firstFrameAtRef.current,
       reset,
       snapshot,
-      cameraPosition: () => [camera.position.x, camera.position.y, camera.position.z],
       framePacingSnapshot,
       setGpuTiming: (enabled) => gpuTiming.setEnabled(enabled),
       motionSnapshot,
@@ -2230,14 +2203,6 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
         orbitControls?.target?.set(...target);
         orbitControls?.update?.();
       },
-      setBenchmarkHour: (hour) => {
-        if (mode.benchmark && Number.isFinite(hour) && hour >= 0 && hour < 24) {
-          useGameSimulationStore.getState().setGameTime(hour);
-        }
-      },
-      setBenchmarkShot: (shot, seconds, lens, playing = false) => {
-        if (mode.benchmark) cueMillShot(shot, playing, seconds, lens);
-      },
       showBenchmarkScene: (sceneName) => {
         if (!Object.hasOwn(BENCHMARK_CAMERAS, sceneName)) return false;
         const pose = resolveBenchmarkCamera(
@@ -2248,8 +2213,8 @@ export const RuntimeController: React.FC<RuntimeControllerProps> = ({
         camera.position.set(...pose.position);
         camera.lookAt(...pose.target);
         if (camera instanceof THREE.PerspectiveCamera) {
-          // A pose with no field of view of its own is framed at 45 degrees.
-          camera.fov = pose.fov ?? 45;
+          // A pose with no field of view of its own is framed at the canvas default.
+          camera.fov = pose.fov ?? SITE_LAYOUT.cameras.overview.fov;
           camera.updateProjectionMatrix();
         }
         const orbitControls = orbitControlsRef?.current ?? (controls as OrbitLikeControls | null);

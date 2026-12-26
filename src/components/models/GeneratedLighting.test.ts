@@ -176,7 +176,7 @@ it('generated lanterns use the existing live dusk/weather driver without rebuild
     expect(shader.fragmentShader).toContain('step(lampLensHeights.x, vLampRestHeight)');
     expect(shader.fragmentShader).toContain('1.0 - step(lampLensHeights.y, vLampRestHeight)');
     expect(shader.uniforms.lampLensHeights.value.toArray()).toEqual([3.935, 4.245]);
-    expect(material.customProgramCacheKey()).toBe('millos-generated-lamp-lens-v3');
+    expect(material.customProgramCacheKey()).toBe('millos-generated-lamp-lens-v2');
   } finally {
     EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity = original;
     material.dispose();

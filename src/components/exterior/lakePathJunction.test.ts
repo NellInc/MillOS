@@ -12,7 +12,6 @@ type Node = ReactElement<{
   width?: number;
   length?: number;
   polygonOffsetFactor?: number;
-  next?: { width: number; originX: number; originZ: number; yaw: number };
 }>;
 
 interface Quad {
@@ -32,27 +31,21 @@ const kids = (node: Node) => Children.toArray(node.props.children).filter(isVali
 function quads(props: CurvedProps): Quad[] {
   const root = CurvedPath(props) as Node;
   const [ox, , oz] = root.props.position!;
-  return kids(root).flatMap((segment) => {
+  return kids(root).map((segment) => {
     const [mx, , mz] = segment.props.position!;
     const yaw = segment.props.rotation![1];
     const mesh = kids(segment)[0];
     const [geometry, material] = kids(mesh);
-    const strip = (cx: number, cz: number, turn: number, width: number): Quad => ({
-      cx,
-      cz,
+    return {
+      cx: ox + mx,
+      cz: oz + mz,
       // three's Ry(yaw) carries local +X to (cos yaw, -sin yaw) in X/Z.
-      ux: Math.cos(turn),
-      uz: -Math.sin(turn),
-      halfAlong: width / 2,
+      ux: Math.cos(yaw),
+      uz: -Math.sin(yaw),
+      halfAlong: geometry.props.width! / 2,
       halfAcross: geometry.props.length! / 2,
       bias: material.props.polygonOffsetFactor!,
-    });
-    // One mesh holds two pieces of the curve (art entry E4), so that it bends finer.
-    const { next } = geometry.props;
-    return [
-      strip(ox + mx, oz + mz, yaw, geometry.props.width!),
-      ...(next ? [strip(next.originX, next.originZ, next.yaw, next.width)] : []),
-    ];
+    };
   });
 }
 

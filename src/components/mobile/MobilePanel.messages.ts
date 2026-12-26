@@ -119,7 +119,7 @@ export const mobilePanelMessages = defineMessages({
     paused: 'PAUSADO',
     throughput: 'Vazão',
     efficiency: 'Eficiência',
-    uptime: 'Tempo ativo',
+    uptime: 'Disponib.',
     quality: 'Qualidade',
     machines: 'Máquinas',
     statusRun: 'Ativas',
@@ -140,7 +140,7 @@ export const mobilePanelMessages = defineMessages({
     outbound: 'Expedição',
     totalBags: 'Total de sacos',
 
-    aiViews: 'Abas do parceiro de IA',
+    aiViews: 'Visões do parceiro de IA',
     tabDecisions: 'Decisões',
     tabAdvisory: 'Recomendações',
     recentDecisions: 'Decisões recentes da IA',

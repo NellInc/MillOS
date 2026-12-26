@@ -1,5 +1,3 @@
-import { FLOUR_LAB_ON, STAFF_TEA_TABLE } from '../../constants/flourLab';
-import { TEA_BREAK_ON, TEA_CHAIRS } from '../../constants/teaBreak';
 import type { Vec3Tuple } from '../../constants/siteLayout';
 
 /**
@@ -497,8 +495,7 @@ export const STAFF_ROOM = {
   fridge: { minX: -12.85, maxX: -12.2, minZ: staff.minZ, maxZ: staff.minZ + 0.65 },
   tables: [
     { id: 'staff-table-south', x: -14.6, z: -33.7 },
-    // ART B18: a round table stands here instead (STAFF_TEA_TABLE) when B18 is on.
-    ...(FLOUR_LAB_ON ? [] : [{ id: 'staff-table-north', x: -14.6, z: -31.0 }]),
+    { id: 'staff-table-north', x: -14.6, z: -31.0 },
   ],
   /** Tables are 1.2 m along x by 0.8 m. */
   tableHalf: [0.6, 0.4] as const,
@@ -608,20 +605,6 @@ export const FACILITY_SEATS: readonly FacilitySeat[] = [
       },
     ])
   ),
-  ...(FLOUR_LAB_ON
-    ? // ART C4: STAFF_TEA_TABLE.chairs, close in to the table, go when C4 is on for good.
-      (TEA_BREAK_ON ? TEA_CHAIRS : STAFF_TEA_TABLE.chairs).map((c) => ({
-        id: `staff-tea-table-${c.id}`,
-        room: 'staff-room' as const,
-        position: [
-          STAFF_TEA_TABLE.centre[0] + c.dx,
-          0,
-          STAFF_TEA_TABLE.centre[2] + c.dz,
-        ] as Vec3Tuple,
-        rotation: c.rotation,
-        kind: 'chair' as const,
-      }))
-    : []),
   {
     id: 'staff-sofa-south',
     room: 'staff-room',
@@ -713,19 +696,6 @@ export const FACILITY_FITTINGS: readonly FacilitySolid[] = [
   ...STAFF_ROOM.tables.map((t) =>
     centred(t.id, 'staff-room', t.x, t.z, STAFF_ROOM.tableHalf[0], STAFF_ROOM.tableHalf[1], 0.74)
   ),
-  ...(FLOUR_LAB_ON
-    ? [
-        centred(
-          'staff-tea-table',
-          'staff-room',
-          STAFF_TEA_TABLE.centre[0],
-          STAFF_TEA_TABLE.centre[2],
-          STAFF_TEA_TABLE.radius,
-          STAFF_TEA_TABLE.radius,
-          STAFF_TEA_TABLE.height
-        ),
-      ]
-    : []),
   rect('staff-sofa', 'staff-room', STAFF_ROOM.sofa, 0.85),
   centred(
     'staff-coffee-table',

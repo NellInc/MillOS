@@ -23,11 +23,6 @@ import {
   CIVIC_POST_POSITIONS,
   CIVIC_POST_HEIGHT_SCALES,
 } from '../../constants/civicSquareLighting';
-import { artOn } from '../../runtime/artSwitches';
-import { streetLampPaint, streetLampPostGeometry } from './streetLampPost';
-import { STREET_POST_REACH, STREET_POSTS, STREETS_LAMPS } from '../../constants/villageStreets';
-import { VILLAGE_LAMP_GLASS } from '../exterior/ValleyLamps';
-import { FORECOURT_FINISH } from '../exterior/forecourtFinish';
 
 // ============================================================
 // SHARED GEOMETRIES - Created once at module level
@@ -208,10 +203,7 @@ function createLampGlazingGeometry(): THREE.LatheGeometry {
   return new THREE.LatheGeometry(profile, 8);
 }
 
-// ART endStreet: the turned post (createLampPostGeometry) goes when endStreet is on for good
-const lampPostGeometry: THREE.BufferGeometry = artOn('endStreet')
-  ? streetLampPostGeometry()
-  : createLampPostGeometry();
+const lampPostGeometry = createLampPostGeometry();
 const lampHousingGeometry = createLampFrameGeometry();
 const lampGlassGeometry = createLampGlazingGeometry();
 
@@ -234,9 +226,6 @@ const blackMetalMaterial = new THREE.MeshStandardMaterial({
   roughness: 0.56,
   metalness: 0.08,
 });
-
-// ART endStreet: the lamps wear blackMetalMaterial until endStreet is on for good
-const lampPaint = artOn('endStreet') ? streetLampPaint() : blackMetalMaterial;
 
 const timberMaterial = applyWorldSurface(
   new THREE.MeshStandardMaterial({
@@ -282,24 +271,10 @@ const lampGlassMaterial = new THREE.MeshStandardMaterial({
   emissiveIntensity: 0,
   roughness: 0.6,
 });
-if (FORECOURT_FINISH.lanterns) lampGlassMaterial.transparent = true;
-// Its glass shows the burner of its own lamp, and has a halo, as the other lamps' does.
-if (artOn('E11')) {
-  lampGlassMaterial.name = VILLAGE_LAMP_GLASS;
-  lampGlassMaterial.userData.lampGlass = true;
-}
 
 // ============================================================
 // LAMP INSTANCE DATA
 // ============================================================
-
-const [KETTLE_POST, SHOPS_POST] = STREETS_LAMPS
-  ? [STREET_POSTS.copperKettle, STREET_POSTS.postOffice]
-  : ([
-      // ART finStreets: these two places go when it is on for good.
-      [-15, 0],
-      [13.6, 0],
-    ] as const);
 
 /** Village-local (x, z, height scale). The x 15 lamp at z 0 stood on the
  * centreline of the east passage (village walk x 14-16); the x -15 lamp at
@@ -314,20 +289,19 @@ export const LAMP_POSITIONS: [number, number, number?][] = [
   [15, -45],
   [-15, 45],
   [15, 50],
-  [...KETTLE_POST],
-  [...SHOPS_POST],
+  [-15, 0],
+  [13.6, 0],
   [-14, 35],
   [15, 35],
   [-15, -60],
   [15, 65],
-  ...(STREETS_LAMPS ? [[...STREET_POSTS.square] as [number, number]] : []),
   ...CIVIC_POST_POSITIONS.map(
     ([x, , z], i) => [x, z, CIVIC_POST_HEIGHT_SCALES[i]] as [number, number, number]
   ),
 ];
 
 /** Lamp head height is 4.3 m; the pool reaches roughly the next building line. */
-const LAMP_POOL_RADIUS = STREET_POST_REACH;
+const LAMP_POOL_RADIUS = 5.5;
 
 /**
  * Instanced village lamps: 18 fixtures in 3 draw calls, plus one ground light
@@ -382,17 +356,20 @@ export const InstancedLamps: React.FC = React.memo(() => {
     lampGlassMaterial.color.copy(EXTERIOR_LAMP_LENS_MATERIAL.color);
     lampGlassMaterial.emissive.copy(EXTERIOR_LAMP_LENS_MATERIAL.emissive);
     lampGlassMaterial.emissiveIntensity = EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity;
-    if (FORECOURT_FINISH.lanterns) {
-      lampGlassMaterial.opacity = EXTERIOR_LAMP_LENS_MATERIAL.opacity;
-      lampGlassMaterial.roughness = EXTERIOR_LAMP_LENS_MATERIAL.roughness;
-      lampGlassMaterial.envMapIntensity = EXTERIOR_LAMP_LENS_MATERIAL.envMapIntensity;
-    }
   });
 
   return (
     <group>
-      <instancedMesh ref={postsRef} args={[lampPostGeometry, lampPaint, count]} castShadow />
-      <instancedMesh ref={housingsRef} args={[lampHousingGeometry, lampPaint, count]} castShadow />
+      <instancedMesh
+        ref={postsRef}
+        args={[lampPostGeometry, blackMetalMaterial, count]}
+        castShadow
+      />
+      <instancedMesh
+        ref={housingsRef}
+        args={[lampHousingGeometry, blackMetalMaterial, count]}
+        castShadow
+      />
       {/* Material attached as a child primitive, NOT via args: a state-varying
           material in `args` changes the args array identity on every isNight
           flip, making R3F tear down and rebuild the InstancedMesh. The stable

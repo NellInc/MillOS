@@ -16,8 +16,6 @@ import {
   createMachineObstacles,
   DOCK_PLATFORM_OBSTACLES,
 } from '../../constants/factoryObstacles';
-import { hallVehicleSolids } from '../../constants/hallWalkingSolids';
-import { artOn } from '../../runtime/artSwitches';
 import { getServiceAssetBounds, SITE_LAYOUT, WORLD_RADIUS } from '../../constants/siteLayout';
 import { hallDressingSolids } from '../../components/infrastructure/hallDressingLayout';
 import {
@@ -33,16 +31,9 @@ import {
   truckStoppingDistance,
   type TruckControllerState,
 } from '../../components/truckbay/truckController';
-import { DOCK_NOW } from '../../components/truckbay/dockServiceMotion';
 import type { ForkliftRoutePlan } from './forkliftController';
-import { aimAcrossFrontYard, aimPastBranHopper } from './frontYardWay';
-import { sackArmDetour } from './sackArmDetour';
 import { sampleArcLengthPath } from './vehicleKinematics';
-import {
-  forkliftFootprintBlocked,
-  type LaneDetour,
-  type ManualFootprintBlocked,
-} from './forkliftManualDrive';
+import type { LaneDetour, ManualFootprintBlocked } from './forkliftManualDrive';
 
 const BOXES = [
   ...createMachineObstacles(0),
@@ -52,8 +43,6 @@ const BOXES = [
   // carts, reels): solid to a forklift, as the layout planner treats them.
   ...Object.values(SITE_LAYOUT.serviceYard).map((asset) => getServiceAssetBounds(asset)),
   ...hallDressingSolids().filter((solid) => solid.onFloor),
-  // The barriers between people and vehicles, and what is as solid as they are.
-  ...(artOn('A24') ? hallVehicleSolids() : []),
 ];
 
 /** Largest ground rise or fall between the vehicle origin and a footprint circle. */
@@ -135,35 +124,6 @@ export function manualStaticBlocked(
 export interface ManualWorldFrame {
   originGround: number;
   segments: number;
-  /** The dock door that is in its driver's way now (`shutDockDoor`). */
-  door?: ManualFootprintBlocked | null;
-}
-
-/**
- * The dock doorways, out to the bay's own block. They begin 14 cm in front of the shut
- * leaf (47.93): Low quality's fork tips stand that far past the footprint's circles.
- */
-const DOCK_DOORS = ([1, -1] as const).map((end): ManualFootprintBlocked => {
-  const box = { minX: -2, maxX: 2, minZ: 47.79, maxZ: 49.2 };
-  return (x, z, radius) => circleMeetsBox(x, z * end, radius, box);
-});
-/** Open this far, the leaf is clear of a forklift. */
-const DOOR_CLEAR = 0.98;
-
-/**
- * The rolling door (B14) a driven forklift must stop at, or null while it is up.
- * A door that came down on a forklift lets it out: it counts again once the
- * forklift is clear of the doorway. The way back to the lane does not ask.
- */
-export function shutDockDoor(
-  at: { readonly x: number; readonly z: number; readonly heading: number },
-  loaded: boolean
-): ManualFootprintBlocked | null {
-  if (!artOn('B14')) return null;
-  const shipping = at.z > 0;
-  if ((shipping ? DOCK_NOW.shipping : DOCK_NOW.receiving).shutter > DOOR_CLEAR) return null;
-  const door = DOCK_DOORS[shipping ? 0 : 1];
-  return forkliftFootprintBlocked(at.x, at.z, at.heading, loaded, door) ? null : door;
 }
 
 /**
@@ -176,7 +136,6 @@ export function createManualWorldBlocked(
 ): ManualFootprintBlocked {
   return (x, z, radius) => {
     if (manualStaticBlocked(x, z, radius, frame.originGround, frame.segments)) return true;
-    if (frame.door?.(x, z, radius)) return true;
     for (const other of positionRegistry.getAllEntities()) {
       if (other.id === selfId) continue;
       if (other.kind === 'truck') {
@@ -341,7 +300,6 @@ const DOOR_HALF_WIDTH = SITE_LAYOUT.portals.eastService.halfWidth;
 const DOOR_INSIDE_X = HALL.maxX - 3.5;
 /** Within this of the door's outside aim, or in the doorway, it turns in. */
 const DOOR_TURN_IN_METRES = 1.5;
-const _aim = { x: 0, z: 0 };
 
 /**
  * The way back into the hall from outside it, for lane return (plan 6.6). The
@@ -373,27 +331,23 @@ function outsideHallDetour(
     }
     out.x = side * RING_X;
     out.z = DOOR_Z;
-    return aimPastBranHopper(x, z, out) + doorLeg + inRest(side);
+    return doorLeg + inRest(side);
   }
-  // Beyond a gable: to the ring's corner on the shorter side, then down the
-  // side. The front yard has things standing in the way (`frontYardWay.ts`).
+  // Beyond a gable: to the ring's corner on the shorter side, then down the side.
   const end = Math.sign(z);
   let best = Infinity;
   let bestRest = 0;
   for (const side of SIDES) {
+    const cx = side * RING_X;
     const cz = end * RING_Z;
-    let onward = 0;
-    _aim.x = side * RING_X;
-    _aim.z = cz;
-    if (end > 0) onward = aimAcrossFrontYard(x, z, _aim.x, cz, _aim);
-    if (legMeetsTruck(x, z, _aim.x, _aim.z)) continue;
-    const rest = onward + Math.abs(cz - DOOR_Z) + doorLeg + inRest(side);
-    const total = Math.hypot(_aim.x - x, _aim.z - z) + rest;
+    if (legMeetsTruck(x, z, cx, cz)) continue;
+    const rest = Math.abs(cz - DOOR_Z) + doorLeg + inRest(side);
+    const total = Math.hypot(cx - x, cz - z) + rest;
     if (total < best) {
       best = total;
       bestRest = rest;
-      out.x = _aim.x;
-      out.z = _aim.z;
+      out.x = cx;
+      out.z = cz;
     }
   }
   return best === Infinity ? null : bestRest;
@@ -436,10 +390,7 @@ function sideAisleDetour(
  * from there to the lane, or null when nothing is in the way.
  */
 export const dockPlatformDetour: LaneDetour = (x, z, heading, plan, laneAim, out) => {
-  const outside =
-    outsideHallDetour(x, z, laneAim, out) ??
-    sideAisleDetour(x, z, laneAim, out) ??
-    sackArmDetour(x, z, laneAim, out);
+  const outside = outsideHallDetour(x, z, laneAim, out) ?? sideAisleDetour(x, z, laneAim, out);
   if (outside !== null) return outside;
   const lanes = cornerLane(plan);
   for (let index = 0; index < DOCK_BLOCKS.length; index += 1) {

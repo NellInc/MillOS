@@ -138,17 +138,6 @@ export const SHARED_WORKER_MATERIALS = {
   handleRed: new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.42 }),
 };
 
-/** Clear polycarbonate (A3): next to no light of its own, so the lens shows the face
- * behind it and a faint sky. A pale `color` lit it like a sheet of paper in the hall. */
-export const CLEAR_LENS = new THREE.MeshPhysicalMaterial({
-  color: '#26323a',
-  roughness: 0.09,
-  metalness: 0,
-  transparent: true,
-  opacity: 0.16,
-  depthWrite: false,
-});
-
 // Fixed fittings have application lifetime, like the existing tool materials.
 // Colour variants and rigs remain private to each person. Working if removing
 // one worker leaves the other workers' glasses, badges and banding intact.

@@ -89,8 +89,7 @@ describe('authored lake fish', () => {
       writeLakeFishPose(i, 100 + 1 / 60, b);
       expect(a.position.distanceTo(b.position)).toBeGreaterThan(0.001);
       expect(a.position.distanceTo(b.position)).toBeLessThan(0.01);
-      // A fish of the school is nine tenths as long (G6), so a little under half the volume.
-      expect(a.matrix.determinant()).toBeGreaterThan(0.45);
+      expect(a.matrix.determinant()).toBeGreaterThan(0.5);
     }
   });
 });

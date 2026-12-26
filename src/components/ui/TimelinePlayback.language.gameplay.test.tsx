@@ -67,7 +67,7 @@ describe('History replay decision list after a language switch', () => {
 
     act(() => setLocale('pt-BR'));
     expect(
-      screen.getByText('Passar R.M. 101 para alerta se estiver em estado crítico')
+      screen.getByText('Voltar R.M. 101 para alerta se estiver em estado crítico')
     ).toBeInTheDocument();
   });
 });

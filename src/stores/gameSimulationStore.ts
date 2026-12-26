@@ -3,18 +3,13 @@ import { PERSONNEL_DOORS } from '../constants/accessibilityLayout';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { safeJSONStorage } from './storage';
-import { usePlayRhythmStore } from './playRhythmStore';
 import { audioManager } from '../utils/audioManager';
 import { useProductionStore } from './productionStore';
 import { useSafetyStore } from './safetyStore';
 import { sanitizeGameSimulationState, sanitizeGameSpeed } from './persistenceMigrations';
 import { migrateLegacyGameSpeed, STANDARD_GAME_SPEED } from '../simulation/pace';
 import { translate } from '../i18n';
-import { registerAlertCatalog, sanitizeKeyedLine, type KeyedLine } from '../i18n/alertCopy';
-import {
-  isOperationsWorkspaceTarget,
-  type OperationsWorkspaceTarget,
-} from '../utils/millosNavigation';
+import { registerAlertCatalog } from '../i18n/alertCopy';
 import { gameSimulationStoreMessages } from './gameSimulationStore.messages';
 // Both are read only inside actions and the deferred weather lock, never at
 // module evaluation, so the import cycles through them stay inert.
@@ -38,9 +33,7 @@ export type CelebrationType =
   | 'zero_incident'
   | 'target_met'
   | 'shift_complete'
-  | 'order_fulfilled'
-  /** A result with keyed words of its own (stores/resultNotice.ts announceResult). */
-  | 'result';
+  | 'order_fulfilled';
 export type CrisisType = 'fire' | 'power_outage' | 'supply_emergency' | 'inspection' | 'weather';
 export type CrisisSeverity = 'low' | 'medium' | 'high' | 'critical';
 export type SafetyEventKind = 'facility_stop' | 'fire_drill' | 'crisis';
@@ -63,14 +56,6 @@ export interface CelebrationEvent {
   grade?: string;
   /** shift_complete: the window key ('day-0-morning'), named at read time. */
   shiftKey?: string;
-  /** result: its line, keyed so it reads in the language active when shown. */
-  line?: KeyedLine;
-  /** result: a win, which rings the cycle bell. */
-  win?: boolean;
-  /** result: the workspace a press on it opens. */
-  open?: OperationsWorkspaceTarget;
-  /** result: the finished work a press on it goes to, by plan id (chronicle/workSites.ts). */
-  work?: string;
 }
 
 export interface CrisisState {
@@ -109,8 +94,6 @@ export interface SafetyEventRecord {
    * after the drill ends. Absent on stops and on drills saved before it.
    */
   drillZones?: DrillZoneRecord[];
-  /** The route the player named at START (systems/drillHistory.ts). Absent when they named none. */
-  predictedRoute?: string;
 }
 
 /** The plant clock: game day and fractional hour, as the logs stamp it. */
@@ -231,15 +214,7 @@ export type ClockHolder =
   | 'layout'
   | 'scada'
   /** The phone is upright and the rotate-device overlay blocks play. */
-  | 'orientation'
-  /** 'Stop after this shift': the shift closed and its report is up. */
-  | 'shiftEnd'
-  /** 'Pause for questions': the partner is waiting for an answer. */
-  | 'question'
-  /** The browser dropped the 3D view, so nothing the clock did would be seen. */
-  | 'viewLost'
-  /** The plant's update failed again and again (plantFaultWatch). */
-  | 'gameError';
+  | 'orientation';
 
 /**
  * Holds derived from game state rather than from a control: the state that
@@ -250,15 +225,8 @@ export type ClockHolder =
  */
 const DERIVED_HOLDERS: readonly ClockHolder[] = ['handoff'];
 
-/**
- * The player's own pauses: P ('shortcut'), a chosen Paused ('player'), and the
- * two they asked for ahead of time (stop after this shift, pause for questions).
- * P or any running pace ends all of them; every other hold is a feature's.
- * Working if neither asked-for hold can ever leave the clock with no way out.
- */
-const PLAYER_HOLDERS: readonly ClockHolder[] = ['player', 'shortcut', 'shiftEnd', 'question'];
-export const isPlayerHold = (holder: ClockHolder | null): boolean =>
-  holder !== null && PLAYER_HOLDERS.includes(holder);
+/** The player's own pauses: P ('shortcut') and a chosen Paused ('player'). */
+const PLAYER_HOLDERS: readonly ClockHolder[] = ['player', 'shortcut'];
 
 /**
  * Holds the pace hold note carries an exit for (D21), as a pace choice no
@@ -316,8 +284,7 @@ export interface GameSimulationStore {
   releaseClock: (holder: ClockHolder, acquisition?: ClockHold) => boolean;
   /**
    * An explicit "run" from a holder's own control: release its hold and, if the
-   * clock is still stopped underneath, start it at standard pace. Another
-   * feature's hold, such as a refused save's, stays (choosePace).
+   * clock is still stopped underneath, start it at standard pace.
    */
   resumeClockFrom: (holder: Exclude<ClockHolder, 'player'>) => void;
   /**
@@ -460,7 +427,6 @@ const CELEBRATION_TYPES = new Set<CelebrationType>([
   'target_met',
   'shift_complete',
   'order_fulfilled',
-  'result',
 ]);
 
 /**
@@ -486,11 +452,6 @@ export const sanitizeCelebrationEvent = (value: unknown): CelebrationEvent | nul
     event.offSpecKg = Math.max(0, Math.round(source.offSpecKg));
   if (typeof source.grade === 'string' && /^[A-F]$/.test(source.grade)) event.grade = source.grade;
   if (typeof source.shiftKey === 'string') event.shiftKey = source.shiftKey.slice(0, 40);
-  const line = sanitizeKeyedLine(source.line);
-  if (line) event.line = line;
-  if (source.win === true) event.win = true;
-  if (isOperationsWorkspaceTarget(source.open)) event.open = source.open;
-  if (typeof source.work === 'string') event.work = source.work.slice(0, 40);
   if (
     Array.isArray(source.position) &&
     source.position.length === 3 &&
@@ -686,34 +647,7 @@ const eventId = (kind: SafetyEventKind): string =>
  * at the pace that was running before it.
  */
 export function persistedGameSpeed(state: Pick<GameSimulationStore, 'gameSpeed' | 'clockHolds'>) {
-  return selectPaceUnderPause(clockToSave(state)) || STANDARD_GAME_SPEED;
-}
-
-/**
- * The clock as a save keeps it. Run on lasts for its page, so while it plays a
- * save keeps the pace before it, never the fastest one it is playing at.
- * Working if a reload during Run on comes back at the earlier pace.
- */
-export function clockToSave({
-  gameSpeed,
-  clockHolds,
-}: Pick<GameSimulationStore, 'gameSpeed' | 'clockHolds'>) {
-  const { runOnFrom } = usePlayRhythmStore.getState();
-  return { gameSpeed: gameSpeed > 0 && runOnFrom !== null ? runOnFrom : gameSpeed, clockHolds };
-}
-
-/** Switch Run on off and hand back the pace it was to return to; null if it was off. */
-const takeRunOn = (): number | null => {
-  const { runOnFrom } = usePlayRhythmStore.getState();
-  if (runOnFrom !== null) usePlayRhythmStore.setState({ runOnFrom: null });
-  return runOnFrom;
-};
-
-/** End Run on (systems/playRhythm.ts): the clock goes back to the pace before it. */
-export function endRunOn(): void {
-  const pace = takeRunOn();
-  if (pace !== null && useGameSimulationStore.getState().gameSpeed > 0)
-    useGameSimulationStore.setState({ gameSpeed: pace });
+  return selectPaceUnderPause(state) || STANDARD_GAME_SPEED;
 }
 
 /** Who holds the clock at 0, or null while it runs. Unrecorded holds read as the player's. */
@@ -750,28 +684,6 @@ export function selectPaceUnderPause(
   return 0;
 }
 
-/**
- * P's rule, for every control that resumes play: end the player's own holds,
- * newest first, and start the clock at the pace before them (standard pace for
- * a pause with none recorded). A feature's hold underneath stays and is
- * returned for the control to name; null means the clock runs.
- */
-export function releasePlayerHolds(): ClockHolder | null {
-  for (;;) {
-    const sim = useGameSimulationStore.getState();
-    const holder = selectClockHolder(sim);
-    if (!isPlayerHold(holder)) break;
-    if (!sim.releaseClock(holder as ClockHolder)) {
-      if (sim.clockHolds.length === 0) sim.setGameSpeed(STANDARD_GAME_SPEED);
-      break;
-    }
-    const after = useGameSimulationStore.getState();
-    if (after.gameSpeed === 0 && after.clockHolds.length === 0)
-      after.setGameSpeed(STANDARD_GAME_SPEED);
-  }
-  return selectClockHolder(useGameSimulationStore.getState());
-}
-
 export const selectSafetyHoldActive = (
   state: Pick<GameSimulationStore, 'emergencyActive' | 'emergencyDrillMode'>
 ): boolean => state.emergencyActive || state.emergencyDrillMode;
@@ -797,10 +709,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
       },
       setGameSpeed: (speed) => {
         const gameSpeed = sanitizeGameSpeed(speed);
-        const { gameSpeed: live, clockHolds } = get();
-        // Any chosen pace ends Run on; a pause then resumes at the pace before it.
-        const beforeRunOn = takeRunOn();
-        const current = live > 0 ? (beforeRunOn ?? live) : live;
+        const { gameSpeed: current, clockHolds } = get();
         if (gameSpeed > 0) {
           const derived =
             current === 0 ? clockHolds.filter((hold) => DERIVED_HOLDERS.includes(hold.holder)) : [];
@@ -860,10 +769,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
       timeOfDayHeld: false,
       setTimeOfDayHeld: (held) => set({ timeOfDayHeld: held }),
       holdClock: (holder) => {
-        const { gameSpeed: live, clockHolds } = get();
-        // Run on never outlives a hold: play resumes at the pace before it.
-        const beforeRunOn = takeRunOn();
-        const current = live > 0 ? (beforeRunOn ?? live) : live;
+        const { gameSpeed: current, clockHolds } = get();
         if (current === 0 && clockHolds.at(-1)?.holder === holder) return;
         // A positive pace means any recorded hold is stale (a direct setState).
         const holds = current > 0 ? [] : clockHolds;
@@ -899,7 +805,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
       },
       resumeClockFrom: (holder) => {
         get().releaseClock(holder);
-        if (get().gameSpeed === 0) get().choosePace(STANDARD_GAME_SPEED);
+        if (get().gameSpeed === 0) get().setGameSpeed(STANDARD_GAME_SPEED);
       },
       tickGameTime: (deltaSeconds) =>
         set((state) => {
@@ -937,7 +843,6 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
         // A reset is the operator's own restart: the line the stop idled
         // comes back, as it did before releases stopped restarting it (D13).
         get().restartLine();
-        usePlayRhythmStore.setState({ runOnFrom: null, stopAfterShift: false });
         set({
           gameTime: 10,
           gameDay: 0,
@@ -963,7 +868,7 @@ export const useGameSimulationStore = create<GameSimulationStore>()(
       // confirm copy says. Working if the clock returns to 10:00 at the pace the
       // operator chose: a paused (or save-halted) shift stays paused.
       clearPersistedState: () => {
-        const { gameSpeed, clockHolds } = clockToSave(get());
+        const { gameSpeed, clockHolds } = get();
         // Through the guarded storage: a blocked localStorage throws on access.
         safeJSONStorage.removeItem('millos-autonomous-simulation');
         get().resetGameState();

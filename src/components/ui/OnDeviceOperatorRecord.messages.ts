@@ -21,11 +21,11 @@ export const onDeviceOperatorRecordMessages = defineMessages({
   },
   'pt-BR': {
     heading: 'Registro da IA no dispositivo',
-    summary: 'Tratadas: {handled} · Deixadas para você: {left}',
+    summary: '{handled} tratadas · {left} deixadas para você',
     minute: 'min {minute}',
     noRoute: 'Sem encaminhamento',
     handled: 'Reconhecida e mitigada',
-    misrouted: 'Reconhecida; fila certa: {expected}',
+    misrouted: 'Reconhecida; pertence a {expected}',
     heldBack: 'Mantida em aberto',
     unrouted: 'Mantida em aberto',
     refused: 'Mantida em aberto',

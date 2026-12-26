@@ -1,20 +1,6 @@
 import { defineMessages } from '../../i18n';
 export const messages = defineMessages({
   en: {
-    qcPass: 'Your requested QC test passed this shift.',
-    qcNeed: 'You still need a QC pass this shift. Automatic and agent tests do not count.',
-    qcWait: 'Check back when the bench releases a batch that meets the order minimum.',
-    qcGo: 'Overview · Test batch {batch}',
-    qualityOk: 'No quality failure this shift.',
-    qualityBad: 'A quality failure will break the streak even with a QC pass.',
-    highOpen: 'Resolve all high and critical incidents before the close.',
-    highClear: 'No high or critical incidents open.',
-    wetGoal:
-      'Optional: fill a Riverside order on time without a quality failure. Have dry-first grain at the rolls or moisture meters installed at that close.',
-    wetDry:
-      'Riverside received {kg} kg on time without a quality failure. Dry-first grain was at the rolls at the shift {shift} close.',
-    wetMeters:
-      'Riverside received {kg} kg on time without a quality failure. Moisture meters were in service at the shift {shift} close.',
     m0: 'Chronicle status',
     m1: 'Era',
     m2: 'Crop year',
@@ -24,19 +10,6 @@ export const messages = defineMessages({
     m7: 'Shift',
     m8: 'of',
     m9: 'Upkeep',
-    shiftCloses: (p: {
-      time: string;
-      hours: number;
-      hoursText: string;
-      minutes: number;
-      minutesText: string;
-    }) =>
-      `Shift closes at ${p.time}, in ${[
-        p.hours > 0 && `${p.hoursText}h`,
-        p.minutes > 0 && `${p.minutesText}m`,
-      ]
-        .filter(Boolean)
-        .join(' ')}`,
     m10: 'Chronicle progress',
     m11: 'Duct fire',
     m12: 'Duct being cleaned',
@@ -44,7 +17,7 @@ export const messages = defineMessages({
     m14: 'Suppress and clean',
     m15: 'Clean by hand,',
     m16: 'min',
-    m17: 'The fund is short',
+    m17: 'Lack of material',
     m18: 'Upkeep due',
     m19: 'Conserve resources',
     m20: 'Forced maintenance',
@@ -105,7 +78,7 @@ export const messages = defineMessages({
     p75: '{name} approval suspended',
     m76: 'no further relief',
     m77: 'After the recovery challenge',
-    nightStake: 'if this front falls: {incident}, production x{value}',
+    nightStake: 'if it falls: {incident}, production x{value}',
     needsYou: 'Needs you',
     needsWarnings: 'Warnings',
     needsCountdown: '{party}: {shifts} unless {ladder} moves off {rung}',
@@ -123,28 +96,13 @@ export const messages = defineMessages({
     restoreIncident: 'recover the open incident',
     restoreService: 'service the line',
     restoreSilos: 'mill the grain in the silos',
-    shortNow: '{recipes} below minimum on the grain milled now. To restore: {ways}.',
+    shortNow: '{recipes} under its minimum on the grain milled now. To restore: {ways}.',
     restoreDry: 'dry the grain',
     restoreBlend: 'blend with sound grain',
     cropScienceWet: 'Read grain moisture & tempering guide',
     cropScienceSprouted: 'Read falling number & sprout guide',
   },
   'pt-BR': {
-    qcPass: 'O teste de CQ que você solicitou passou neste turno.',
-    qcNeed:
-      'Ainda falta uma aprovação no CQ neste turno. Testes automáticos ou de agentes não contam.',
-    qcWait: 'Volte quando a bancada liberar um lote que atenda ao mínimo do pedido.',
-    qcGo: 'Visão geral · Testar lote {batch}',
-    qualityOk: 'Nenhuma falha de qualidade neste turno.',
-    qualityBad: 'A falha de qualidade vai interromper a sequência mesmo com aprovação no CQ.',
-    highOpen: 'Resolva as ocorrências graves e críticas antes do fechamento.',
-    highClear: 'Nenhuma ocorrência grave ou crítica em aberto.',
-    wetGoal:
-      'Opcional: entregue um pedido da Riverside no prazo, sem falha de qualidade. Nesse fechamento, tenha nos rolos grãos secos antes da moagem, ou medidores de umidade instalados.',
-    wetDry:
-      'A Riverside recebeu {kg} kg no prazo, sem falha de qualidade. No fechamento do turno {shift}, os rolos processavam grãos secos previamente.',
-    wetMeters:
-      'A Riverside recebeu {kg} kg no prazo, sem falha de qualidade. Os medidores de umidade estavam em uso no fechamento do turno {shift}.',
     m0: 'Estado da crônica',
     m1: 'Era',
     m2: 'Ano agrícola',
@@ -154,19 +112,6 @@ export const messages = defineMessages({
     m7: 'Turno',
     m8: 'de',
     m9: 'Manutenção',
-    shiftCloses: (p: {
-      time: string;
-      hours: number;
-      hoursText: string;
-      minutes: number;
-      minutesText: string;
-    }) =>
-      `O turno fecha às ${p.time}, daqui a ${[
-        p.hours > 0 && `${p.hoursText}h`,
-        p.minutes > 0 && `${p.minutesText}min`,
-      ]
-        .filter(Boolean)
-        .join(' ')}`,
     m10: 'Progresso da crônica',
     m11: 'Incêndio no duto',
     m12: 'Duto em limpeza',
@@ -174,7 +119,7 @@ export const messages = defineMessages({
     m14: 'Combater e limpar',
     m15: 'Limpar à mão,',
     m16: 'min',
-    m17: 'O fundo não cobre a manutenção',
+    m17: 'Falta de material',
     m18: 'Manutenção devida',
     m19: 'Conservar recursos',
     m20: 'Manutenção forçada',
@@ -195,12 +140,12 @@ export const messages = defineMessages({
     m35: 'pontos',
     m36: 'Efeitos ativos',
     m37: 'Planos instalados',
-    m38: 'ao todo /',
-    m39: '· reputação',
-    m40: 'Provas superadas',
+    m38: 'obtido /',
+    m39: 'reputação',
+    m40: 'Provas concluídas',
     m41: 'Política de manutenção',
     m42: 'Começa em',
-    m43: 'até o fim',
+    m43: 'restantes',
     m44: 'Ouro em até',
     m45: 'Prata em até',
     m46: 'A longa noite',
@@ -213,7 +158,7 @@ export const messages = defineMessages({
     p53: '{standing} de 9',
     p54: 'expira em {shifts}',
     p55: 'Próxima era: {era}',
-    p56: '{title}: progresso',
+    p56: 'Progresso de {title}',
     p57: '{done} de {total} fechamentos sem falhas',
     p58: '{done} de {total} kg',
     p59: 'Em {shifts}',
@@ -235,14 +180,14 @@ export const messages = defineMessages({
     p75: 'Aprovação de {name} suspensa',
     m76: 'sem alívio adicional',
     m77: 'Depois do desafio de recuperação',
-    nightStake: 'se a frente ceder: {incident}, produção x{value}',
+    nightStake: 'se ceder: {incident}, produção x{value}',
     needsYou: 'Precisa de você',
-    needsWarnings: 'Avisos',
-    needsCountdown: '{party}: {shifts} para a política de {ladder} sair de “{rung}”',
+    needsWarnings: 'Alertas',
+    needsCountdown: '{party}: {shifts}, a menos que {ladder} saia de {rung}',
     needsAssembly: 'Em votação na assembleia',
     needsProposal: '{ladder}: de {from} para {to}',
     needsOrganisations: 'Organizações',
-    needsCooling: '{party}: relação quase fria',
+    needsCooling: '{party}: quase fria',
     marginsLabel: 'Melhor qualidade diante do mínimo de cada receita',
     margin: '{recipe} {best} / {minimum}',
     recipe_strong_white: 'Farinha forte',
@@ -250,13 +195,13 @@ export const messages = defineMessages({
     recipe_fine_semolina: 'Fubá',
     outOfReach: '{recipes} fora de alcance neste ano. Para restaurar: {ways}.',
     outOfReachYear: '{recipes} fora de alcance até a virada do ano agrícola.',
-    restoreIncident: 'resolver a ocorrência aberta',
+    restoreIncident: 'recuperar a ocorrência aberta',
     restoreService: 'fazer manutenção na linha',
     restoreSilos: 'moer os grãos dos silos',
     shortNow: '{recipes} abaixo do mínimo com os grãos moídos agora. Para restaurar: {ways}.',
     restoreDry: 'secar os grãos',
     restoreBlend: 'misturar com grãos sadios',
     cropScienceWet: 'Ler guia de umidade e condicionamento',
-    cropScienceSprouted: 'Ler guia de número de queda e germinação',
+    cropScienceSprouted: 'Ler guia de número de queda e brotamento',
   },
 });

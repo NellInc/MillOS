@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { shadowNearDepth, shadowNearShare, shadowNearShareText } from './shadowEdge';
 
 /**
  * The sun's shadow lookup: two cascades in one map, and a smooth filter.
@@ -123,9 +122,9 @@ const VERTEX_CASCADE = /* glsl */ `#pragma unroll_loop_end
 
 		{
 			mat4 shdMatrix = directionalShadowMatrix[ 0 ];
-			vec4 shdStash = vec4( shdMatrix[ 0 ][ 3 ], shdMatrix[ 1 ][ 3 ], shdMatrix[ 2 ][ 3 ], shdMatrix[ 3 ][ 3 ] );${shadowNearShareText()}
-			vec4 shdInner = shdStripStash( shdMatrix ) * ( worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ 0 ].shadowNormalBias${shadowNearShare()}, 0.0 ) );
-			shdInnerCoord = vec3( shdInner.xy * shdStash.x + shdStash.yz, shdInner.z${shadowNearDepth('vertex', f(INNER_DEPTH_BIAS_SCALE))} );
+			vec4 shdStash = vec4( shdMatrix[ 0 ][ 3 ], shdMatrix[ 1 ][ 3 ], shdMatrix[ 2 ][ 3 ], shdMatrix[ 3 ][ 3 ] );
+			vec4 shdInner = shdStripStash( shdMatrix ) * ( worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ 0 ].shadowNormalBias, 0.0 ) );
+			shdInnerCoord = vec3( shdInner.xy * shdStash.x + shdStash.yz, shdInner.z );
 			shdShadowMode = step( 0.5, shdStash.x ) + ( shdStash.w > 2.0 ? 2.0 : 0.0 );
 			shdShadowEdge = fract( shdStash.w ) * 2.0;
 		}
@@ -207,7 +206,7 @@ const FRAGMENT_PCF = /* glsl */ `#if NUM_DIR_LIGHT_SHADOWS > 0
 				float innerWeight = smoothstep( ${f(CASCADE_EDGE.edge)}, ${f(CASCADE_EDGE.edge + CASCADE_EDGE.blend)}, min( innerEdge.x, innerEdge.y ) ) * step( shdInner.z, 1.0 );
 				float innerShadow = 1.0;
 				if ( innerWeight > 0.0 ) {
-					innerShadow = shdPCF( shadowMap, shdInner.xy, shdInner.z${shadowNearDepth('fragment', f(INNER_DEPTH_BIAS_SCALE))}, shdMapSize, shadowRadius, stock );
+					innerShadow = shdPCF( shadowMap, shdInner.xy, shdInner.z + shadowBias * ${f(INNER_DEPTH_BIAS_SCALE)}, shdMapSize, shadowRadius, stock );
 				}
 				float outerShadow = 1.0;
 				if ( innerWeight < 1.0 ) {

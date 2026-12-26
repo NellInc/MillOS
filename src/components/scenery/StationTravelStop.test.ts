@@ -65,10 +65,9 @@ describe('Dead Dino destination travel stop', () => {
   });
   it('places the bench and mascot on grounded supports and the welcome print outside the actual wall', () => {
     expect(TRAVEL_STOP_GEOMETRY.statue.boundingBox!.min.y).toBeCloseTo(0.28, 6);
-    expect(ray([12, 0.281, 8.8], [0, -1, 0], 0.1).intersectObject(opaque)[0].point.y).toBeCloseTo(
-      0.28,
-      5
-    );
+    expect(
+      ray([-9.65, 0.281, 7.65], [0, -1, 0], 0.1).intersectObject(opaque)[0].point.y
+    ).toBeCloseTo(0.28, 5);
     const welcome = ray([-10.79, 1.56, 6], [0, 0, -1], 1.1).intersectObject(prints)[0];
     expect(welcome.point.z).toBeGreaterThan(5);
     expect(tileOf(welcome.uv!)).toBe(15);
@@ -82,12 +81,11 @@ describe('Dead Dino destination travel stop', () => {
         expect(Array.from(a.array).every(Number.isFinite)).toBe(true);
       const b = g.boundingBox!;
       expect(b.min.x).toBeGreaterThan(-15.4);
-      // The dinosaur lies on the verge at the way in (D11), east of the canopy.
-      expect(b.max.x).toBeLessThan(13.1);
+      expect(b.max.x).toBeLessThan(4.49);
       expect(b.min.y).toBeGreaterThan(-0.021);
       expect(b.max.y).toBeLessThan(4.23);
       expect(b.min.z).toBeGreaterThan(-5.5);
-      expect(b.max.z).toBeLessThan(10.2);
+      expect(b.max.z).toBeLessThan(8.24);
       triangles += g.getAttribute('position').count / 3;
     }
     expect(triangles).toBeLessThan(30000);

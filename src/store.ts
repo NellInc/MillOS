@@ -11,7 +11,6 @@
  */
 
 import { logger } from './utils/logger';
-import { deferPlantPublication } from './systems/plantStep';
 import { scadaToStoreMetrics } from './scada/SCADABridge';
 import {
   getTagById,
@@ -453,7 +452,7 @@ export function buildOperationalTelemetry(
   utilityAssets.forEach((asset) => {
     const tagIds = UTILITY_ASSET_TAG_IDS[asset.id];
     if (!tagIds) return;
-    values[tagIds.level] = Math.round(asset.levelPercent * 100) / 100;
+    values[tagIds.level] = asset.levelPercent;
     values[tagIds.temperature] = asset.temperatureC;
     values[tagIds.pressure] = asset.pressureBar;
   });
@@ -616,28 +615,25 @@ export function initializeSCADASync(): () => void {
       // A change inside the debounce window schedules one trailing push, so
       // the last status change of a burst still reaches SCADA.
       let trailingMachineSync: ReturnType<typeof setTimeout> | null = null;
-      const syncMachinesAfterStep = () => {
-        if (deferPlantPublication(syncMachinesAfterStep)) return;
-        const machines = useProductionStore.getState().machines;
-        const elapsed = Date.now() - lastMachineSyncTime;
-        if (elapsed < MACHINE_SYNC_DEBOUNCE_MS) {
-          if (trailingMachineSync === null) {
-            trailingMachineSync = setTimeout(() => {
-              trailingMachineSync = null;
-              pushMachineStates(useProductionStore.getState().machines);
-            }, MACHINE_SYNC_DEBOUNCE_MS - elapsed);
-          }
-          return;
-        }
-        if (trailingMachineSync !== null) {
-          clearTimeout(trailingMachineSync);
-          trailingMachineSync = null;
-        }
-        pushMachineStates(machines);
-      };
       const unsubMachines = useProductionStore.subscribe(
         (state) => state.machines,
-        syncMachinesAfterStep,
+        (machines) => {
+          const elapsed = Date.now() - lastMachineSyncTime;
+          if (elapsed < MACHINE_SYNC_DEBOUNCE_MS) {
+            if (trailingMachineSync === null) {
+              trailingMachineSync = setTimeout(() => {
+                trailingMachineSync = null;
+                pushMachineStates(useProductionStore.getState().machines);
+              }, MACHINE_SYNC_DEBOUNCE_MS - elapsed);
+            }
+            return;
+          }
+          if (trailingMachineSync !== null) {
+            clearTimeout(trailingMachineSync);
+            trailingMachineSync = null;
+          }
+          pushMachineStates(machines);
+        },
         { fireImmediately: true, equalityFn: shallow }
       );
       cleanupFunctions.push(unsubMachines, () => {
@@ -652,7 +648,6 @@ export function initializeSCADASync(): () => void {
       // history, so overview cards, trends and alarms share one source.
       let operationalSignature = '';
       const syncOperationalTelemetry = (): void => {
-        if (deferPlantPublication(syncOperationalTelemetry)) return;
         const values = currentOperationalTelemetry();
         const nextSignature = Object.values(values)
           .map((value) => value.toFixed(3))
@@ -692,7 +687,6 @@ export function initializeSCADASync(): () => void {
       // Benchmarks are not play and never degrade.
       let networkKey: string | null = null;
       const syncNetworkDegradation = (): void => {
-        if (deferPlantPublication(syncNetworkDegradation)) return;
         const key = isBenchmarkRuntime()
           ? null
           : (useOperationsCampaignStore

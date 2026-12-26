@@ -21,8 +21,8 @@ describe('The charter offers a short chronicle', () => {
 
   it('states 27 shifts, their hours and the first trial on the short clock', () => {
     render(<CharterScreen />);
-    // Offered short until a chronicle has been finished (CS8).
-    expect(screen.getByRole('radio', { name: /Short chronicle/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Full chronicle/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: /Short chronicle/ }));
     // 27 shifts of 8 game hours at 30 game seconds a real second.
     expect(sign()).toHaveTextContent('27 shifts, about 7.2 hours at 1x; first trial at shift 4');
   });

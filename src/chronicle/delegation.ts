@@ -25,7 +25,7 @@ export const DELEGATION_LEVELS: ReadonlyArray<{
     level: 2,
     label: 'Forecasts',
     grants:
-      'also mitigates forecasts within 15% of the fund a shift, restores controls after mitigated incidents, and pays to suppress a duct fire',
+      'also mitigates forecasts within 15% of the fund a shift, restores mitigated incidents, and pays to suppress a duct fire',
   },
   { level: 3, label: 'Plans', grants: 'also starts planned installs, keeping 3 shifts of upkeep' },
 ];

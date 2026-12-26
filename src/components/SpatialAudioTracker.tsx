@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { WalkSoundstage } from '../audio/walkSoundstage';
 import { firstPersonPose } from '../utils/firstPersonPose';
-import { LIGHTNING, lightningAt } from './environment/weather/lightning';
 import { useFrame, useThree } from '@react-three/fiber';
 import { audioManager } from '../utils/audioManager';
-import { shownWeather } from '../simulation/liveSky';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import { shouldRunThisFrame } from '../utils/frameThrottle';
 import { useGraphicsStore } from '../stores/graphicsStore';
@@ -26,8 +24,7 @@ export const SpatialAudioTracker: React.FC = () => {
   const lastGameTimeRef = useRef<number | null>(null);
   const lastWeatherRef = useRef<string | null>(null);
 
-  const flash = useRef({ light: 0, bearing: 0, height: 0 });
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     // Same-page reference for the experiment, never a quality override.
     // Silent/uninitialised audio keeps the old cheap cadence; there are no
     // moving voices whose listener position needs the faster latch yet.
@@ -49,6 +46,14 @@ export const SpatialAudioTracker: React.FC = () => {
       Math.max(Math.abs(x - previous[0]), Math.abs(y - previous[1]), Math.abs(z - previous[2])) > 2;
     const first = !Number.isFinite(lastX);
     const refresh = due || jump || first;
+    if (refresh) {
+      walk.update(
+        firstPersonPose.active ? audioManager.walkOutput : null,
+        camera.position,
+        elapsedRef.current
+      );
+    }
+
     if (moved) {
       // Vehicle sources read the current listener every frame. Only background
       // gain recalculation waits for 100 ms; jumps and acoustic-region changes
@@ -60,32 +65,6 @@ export const SpatialAudioTracker: React.FC = () => {
         lastCameraPosRef.current[2] = z;
       }
     }
-    if (refresh) {
-      const basis = camera.matrixWorld?.elements;
-      const walking = firstPersonPose.active;
-      const rightX = walking ? Math.cos(firstPersonPose.yaw) : (basis?.[0] ?? 1);
-      const rightZ = walking ? -Math.sin(firstPersonPose.yaw) : (basis?.[2] ?? 0);
-      walk.update(
-        walking || basis ? audioManager.walkOutput : null,
-        camera.position,
-        elapsedRef.current,
-        rightX,
-        rightZ,
-        basis
-      );
-      // Sample the same flash 2.4 seconds later. Its several swells make one roll.
-      const seconds = (state?.clock?.elapsedTime ?? 0) - 2.4;
-      const bolt = flash.current;
-      if (seconds > 0 && lastWeatherRef.current === 'storm') lightningAt(seconds, bolt);
-      else bolt.light = 0;
-      audioManager.updateListener?.(
-        rightX,
-        rightZ,
-        bolt.light > 0.05 ? Math.floor(seconds / LIGHTNING.spell) : -1,
-        0.67 * (Math.sin(bolt.bearing) * rightX + Math.cos(bolt.bearing) * rightZ)
-      );
-    }
-
     previous[0] = x;
     previous[1] = y;
     previous[2] = z;
@@ -100,8 +79,7 @@ export const SpatialAudioTracker: React.FC = () => {
 
     // Update time-of-day audio only when the store value changes
     // PERF FIX: Read from getState() instead of subscription to avoid re-renders on gameTime change
-    const { gameTime, weather: named } = useGameSimulationStore.getState();
-    const weather = shownWeather(named);
+    const { gameTime, weather } = useGameSimulationStore.getState();
     if (lastGameTimeRef.current !== gameTime) {
       audioManager.updateTimeOfDay(gameTime);
       lastGameTimeRef.current = gameTime;

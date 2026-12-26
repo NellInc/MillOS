@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TagDefinition, TagValue } from '../scada/types';
 import { setLocale } from '../i18n';
-import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { SCADAPanel } from './SCADAPanel';
 import { OPERATION_TAG_IDS } from '../scada/tagDatabase';
@@ -174,24 +173,6 @@ describe('SCADA workspace copy and readout quality', () => {
     expect(within(dialog).getByText('1 tag')).toBeInTheDocument();
     fireEvent.click(within(dialog).getAllByRole('button', { name: /rm-101/ })[0]);
     expect(within(dialog).getAllByText('RM101.TT001.PV').length).toBeGreaterThan(0);
-  });
-
-  // The bell signs an acknowledgement and the panel a note in the language of
-  // the moment; a name the player typed is theirs.
-  it('names the mill’s own signatures in the language on screen, and leaves a typed name', async () => {
-    const campaign = useOperationsCampaignStore.getState();
-    try {
-      for (const source of ['Autonomous control layer', 'Operator (alert bell)', 'Ada'])
-        campaign.addLogEntry(source, 'operation', `Note by ${source}`, null, 'operator');
-      setLocale('pt-BR');
-      const dialog = await openWorkspace(/Abrir/);
-      fireEvent.click(within(dialog).getByRole('tab', { name: 'Eventos' }));
-      expect(within(dialog).getByText('Camada de controle autônomo:')).toBeInTheDocument();
-      expect(within(dialog).getByText('Operador (sino de alertas):')).toBeInTheDocument();
-      expect(within(dialog).getByText('Ada:')).toBeInTheDocument();
-    } finally {
-      useOperationsCampaignStore.setState(campaign, true);
-    }
   });
 
   it('marks an UNCERTAIN reading on the readout itself', async () => {

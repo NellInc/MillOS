@@ -128,7 +128,7 @@ describe('instanced station finish', () => {
     // 170 plus 20 south-wall parts (notice board 8, ice chest 5, vending
     // machine 7): the shop's z -5 face, which a player at the caravan door
     // faces, was a blank 8 m wall.
-    expect(STATION_DETAIL_LAYOUT.opaque).toHaveLength(189);
+    expect(STATION_DETAIL_LAYOUT.opaque).toHaveLength(190);
     expect(STATION_DETAIL_LAYOUT.emitters).toHaveLength(159);
     for (const layout of [STATION_DETAIL_LAYOUT.opaque, STATION_DETAIL_LAYOUT.emitters]) {
       const mesh = instances(layout);
@@ -620,15 +620,15 @@ describe('station retail contents and sightlines', () => {
     dispose(group);
   });
 
-  it('draws the slush machine at the reduced height its turning tanks stand on (F13)', async () => {
+  it('reproduces buried slush hoppers and seats their bases above the reduced pedestal', async () => {
     const group = await deliveredBody('station-slushie-machine');
     expect(new THREE.Box3().setFromObject(group).max.y).toBeGreaterThan(1.6);
     group.scale.fromArray(STATION_RETAIL.slushBaseScale);
     group.updateMatrixWorld(true);
     expect(new THREE.Box3().setFromObject(group).max.y).toBeCloseTo(0.9, 5);
-    expect(STATION_DETAIL_LAYOUT.opaque.some((part) => part.part === 'retail-slush-ledge')).toBe(
-      false
-    );
+    const ledge = STATION_DETAIL_LAYOUT.opaque.find((part) => part.part === 'retail-slush-ledge')!;
+    expect(ledge.position[1] - ledge.size[1] / 2).toBeCloseTo(0.9, 6);
+    expect(ledge.position[1] + ledge.size[1] / 2).toBeCloseTo(1.3 - 0.6 / 2, 6);
     dispose(group);
   });
 

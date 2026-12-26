@@ -1,18 +1,15 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   createAlignmentSample,
   createRailwayTrainPose,
-  GOODS_WAGON,
-  placeGoodsWagon,
   placeRailwayConsist,
   RAILWAY,
   RAILWAY_CONSIST,
   RAILWAY_LEVELS,
-  RAILWAY_TIMETABLE,
   RAILWAY_TRACK_X,
-  railwayTrainLength,
+  RAILWAY_TRAIN_LENGTH,
   straightS,
   sampleOffset,
   sampleRailwayTrain,
@@ -21,7 +18,6 @@ import {
   type RailwayVehiclePose,
 } from '../../constants/railwayLayout';
 import { advanceCommunityPresentationClock } from '../../simulation/communityLife';
-import { stoppedInTick } from '../../simulation/presentedClock';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { EXTERIOR_LAMP_LENS_MATERIAL, EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { RAILWAY_GLASS_MATERIAL } from './RailwayStation';
@@ -30,22 +26,6 @@ import { getRailwaySteamPuffMap } from '../../textures/railwayStationTiles';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { RENDER_ORDER } from '../../constants/renderLayers';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { boardCarriage, useBoarded } from './riverside/boarding';
-import { offerCoachBoarding, placeCoachDoors } from './coachBoarding';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { Plumes } from '../trouble/Plumes';
-import { WASHED_PAINT } from './coach/coachLight';
-import { createPlacedCoaches, PanelledCoaches } from './coach/PanelledCoaches';
-import { ENGINE } from './engine/engineLayout';
-import { GoodsWagon } from './goods/GoodsWagon';
-import { buildCarryingWheelset } from './engine/engineShapes';
-import { createEngineCue, RailwayEngine } from './engine/RailwayEngine';
-import {
-  createEngineSteam,
-  ENGINE_STEAM_PUFFS,
-  SECONDS_PER_HOUR,
-  stepEngineSteam,
-} from './engine/steam';
 
 /**
  * The train that calls at Riverside: a green tank engine and three maroon and
@@ -97,13 +77,6 @@ const AXLES: Record<RailwayVehicleKind, readonly { z: number; r: number }[]> = {
   ],
 };
 const WHEELSET_COUNT = RAILWAY_CONSIST.reduce((sum, v) => sum + AXLES[v.kind].length, 0);
-/** With D10 the engine turns her own coupled wheels, in step with her rods. */
-const CARRYING_AXLES: typeof AXLES = { ...AXLES, engine: [ENGINE.trailing] };
-/** The goods wagon's two, ahead and behind its middle (E8). */
-const GOODS_AXLES = [1, -1].map((e) => ({
-  z: e * GOODS_WAGON.pivot,
-  r: GOODS_WAGON.wheel,
-}));
 const COACH_COUNT = RAILWAY_CONSIST.filter((v) => v.kind === 'coach').length;
 
 function buffers(batch: RailwayGeometry, z: number, sign: 1 | -1) {
@@ -437,7 +410,6 @@ const ENGINE_LAMPS = new THREE.BoxGeometry(0.2, 0.26, 0.06);
 
 const _pose = createRailwayTrainPose();
 const _vehicles: RailwayVehiclePose[] = RAILWAY_CONSIST.map(() => ({ s: 0, x: 0, z: 0, yaw: 0 }));
-const _goods: RailwayVehiclePose = { s: 0, x: 0, z: 0, yaw: 0 };
 const _axle = createAlignmentSample();
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
@@ -512,78 +484,16 @@ function emitPuff(steam: SteamState, chimney: THREE.Vector3, age: number, cap: n
   puff.z = chimney.z + Math.cos(slot * 2.3) * 0.14 * age;
 }
 
-/** Leaves in `_matrix` where one axle of a vehicle at `s` stands and how far it has turned. */
-function placeAxle(s: number, axle: { readonly z: number; readonly r: number }) {
-  sampleOffset(s + _pose.direction * axle.z, trackOffset(_pose.track), _axle);
-  _position.set(_axle.x, RAILWAY_LEVELS.railTop + axle.r, _axle.z);
-  // Face the vehicle's own forward, which is the direction of travel.
-  _yaw.setFromAxisAngle(
-    _up,
-    Math.atan2(_axle.dirX * _pose.direction, _axle.dirZ * _pose.direction)
-  );
-  _spin.setFromAxisAngle(_across, (_pose.headS * _pose.direction) / axle.r);
-  _scale.set(1, axle.r, axle.r);
-  _matrix.compose(_position, _yaw.multiply(_spin), _scale);
-}
-
-/** A click on a coach steps aboard, if nothing between is hidden. */
-function boardFrom(event: ThreeEvent<MouseEvent>) {
-  if (document.pointerLockElement || event.delta > 3 || event.button !== 0) return;
-  for (let node: THREE.Object3D | null = event.object; node; node = node.parent) {
-    if (!node.visible) return;
-  }
-  event.stopPropagation();
-  boardCarriage();
-}
-
 export const RailwayTrain: React.FC = React.memo(() => {
-  const boarded = useBoarded();
-  const getRoot = useThree((state) => state.get);
-  useLayoutEffect(() => {
-    if (!boarded) return;
-    // Leave one active renderer. Preserve elapsed time across the hold so
-    // steam, shadows and platform clocks don't jump on stepping back out.
-    const { clock, frameloop, set, invalidate } = getRoot();
-    if (frameloop === 'never') return;
-    clock.stop();
-    set({ frameloop: 'never' });
-    return () => {
-      const elapsed = clock.elapsedTime;
-      clock.start();
-      clock.elapsedTime = elapsed;
-      set({ frameloop });
-      invalidate();
-    };
-  }, [boarded, getRoot]);
-  useLayoutEffect(offerCoachBoarding, []);
-  const art = useArtSwitch('D10');
-  // ART D10: `engine`, `buildWheelset` and the steam puffs below go when D10 is on for good.
-  const engine = useMemo(() => (art ? null : buildRailwayEngineGeometry()), [art]);
-  const windows = useArtSwitch('D15');
-  // ART D15: `coach` and its two meshes below go when D15 is on for good.
-  const coach = useMemo(() => (windows ? null : buildRailwayCoachGeometry()), [windows]);
-  const coaches = useMemo(createPlacedCoaches, []);
-  const pace = useRef(0);
-  const goods = useArtSwitch('E8wagon');
-  const goodsRef = useRef<THREE.Group>(null);
-  const wheelset = useMemo(() => (art ? buildCarryingWheelset() : buildWheelset()), [art]);
+  const engine = useMemo(buildRailwayEngineGeometry, []);
+  const coach = useMemo(buildRailwayCoachGeometry, []);
+  const wheelset = useMemo(buildWheelset, []);
   useLayoutEffect(
     () => () => {
-      engine?.body.dispose();
-      engine?.glass.dispose();
-      wheelset.dispose();
+      [engine.body, engine.glass, coach.body, coach.glass, wheelset].forEach((g) => g.dispose());
     },
-    [engine, wheelset]
+    [engine, coach, wheelset]
   );
-  useLayoutEffect(
-    () => () => {
-      coach?.body.dispose();
-      coach?.glass.dispose();
-    },
-    [coach]
-  );
-  const engineCue = useMemo(createEngineCue, []);
-  const engineSteam = useMemo(createEngineSteam, []);
   const groupRef = useRef<THREE.Group>(null);
   const engineRef = useRef<THREE.Group>(null);
   const coachRef = useRef<THREE.InstancedMesh>(null);
@@ -607,9 +517,7 @@ export const RailwayTrain: React.FC = React.memo(() => {
   const armsRef = useRef<THREE.InstancedMesh>(null);
   const armAngles = useRef<number[] | null>(null);
   const lastConsistHourRef = useRef(Number.NaN);
-  // A set of wheels or coaches just mounted has yet to be placed.
-  useLayoutEffect(() => void (lastConsistHourRef.current = Number.NaN), [art, windows, goods]);
-  const clock = useRef<{ hour: number; world: number; moving: boolean } | null>(null);
+  const clock = useRef<{ hour: number; world: number } | null>(null);
   const steam = useRef<SteamState>({
     puffs: Array.from(
       { length: STEAM_PUFFS },
@@ -626,14 +534,13 @@ export const RailwayTrain: React.FC = React.memo(() => {
     if (!group) return;
     const game = useGameSimulationStore.getState();
     const worldHour = game.gameDay * 24 + game.gameTime;
-    if (!clock.current) clock.current = { hour: worldHour, world: worldHour, moving: false };
+    if (!clock.current) clock.current = { hour: worldHour, world: worldHour };
     const state = clock.current;
     // A safety stop or a hidden tab holds the train where it is, as it holds
     // the village bus; otherwise it follows the world on the shared clock.
     const held = game.emergencyActive || game.emergencyDrillMode || !game.isTabVisible;
     const previousHour = state.hour;
-    // Nor does it hop when the game stops itself in the tick that moved the hour.
-    if (!held && !stoppedInTick(state.moving, game.gameSpeed, worldHour - state.world))
+    if (!held)
       state.hour = advanceCommunityPresentationClock(
         state.hour,
         worldHour,
@@ -644,32 +551,16 @@ export const RailwayTrain: React.FC = React.memo(() => {
         false
       );
     state.world = worldHour;
-    state.moving = !held && game.gameSpeed > 0;
 
-    const before = _pose.headS;
     sampleRailwayTrain(state.hour, _pose);
     group.visible = _pose.visible;
-    if (windows && delta > 0) {
-      const speed = Math.abs(_pose.headS - before) / delta;
-      pace.current = THREE.MathUtils.damp(pace.current, Math.min(1, speed / 9), 3, delta);
-    }
-    if (art || goods) {
-      const { periodHours, standHours } = RAILWAY_TIMETABLE;
-      const since = state.hour - Math.round(state.hour / periodHours) * periodHours;
-      engineCue.at = since * SECONDS_PER_HOUR;
-      engineCue.starts = (standHours / 2) * SECONDS_PER_HOUR;
-      engineCue.visible = _pose.visible;
-      engineCue.headS = _pose.headS;
-      engineCue.direction = _pose.direction;
-      if (art) stepEngineSteam(engineSteam, state.hour);
-    }
 
     // Starter signals: clear for a train standing or leaving in their
     // direction until its last coach is past. They move only when the
     // train's clock does, so a paused or benchmark frame holds them.
     const arms = armsRef.current;
     if (arms) {
-      const tail = _pose.headS - _pose.direction * railwayTrainLength(_pose);
+      const tail = _pose.headS - _pose.direction * RAILWAY_TRAIN_LENGTH;
       const first = !armAngles.current;
       if (!armAngles.current) armAngles.current = RAILWAY_SIGNALS.map(() => 0);
       const step = state.hour !== previousHour ? Math.min(Math.max(delta, 0), 0.1) : 0;
@@ -700,16 +591,15 @@ export const RailwayTrain: React.FC = React.memo(() => {
       puffs.seeded = false;
       puffs.lastHead = Number.NaN;
       lastConsistHourRef.current = Number.NaN;
-      placeCoachDoors(_pose, _vehicles);
       return;
     }
     if (state.hour !== lastConsistHourRef.current) {
       lastConsistHourRef.current = state.hour;
       placeRailwayConsist(_pose, _vehicles);
-      placeCoachDoors(_pose, _vehicles);
 
       let coachIndex = 0;
       let wheelIndex = 0;
+      const offset = trackOffset(_pose.track);
       for (let i = 0; i < RAILWAY_CONSIST.length; i++) {
         const vehicle = _vehicles[i];
         const kind = RAILWAY_CONSIST[i].kind;
@@ -722,50 +612,31 @@ export const RailwayTrain: React.FC = React.memo(() => {
           _matrix.compose(_position, _yaw, _unit);
           coachRef.current?.setMatrixAt(coachIndex, _matrix);
           coachGlassRef.current?.setMatrixAt(coachIndex, _matrix);
-          for (const mesh of coaches.meshes) mesh?.setMatrixAt(coachIndex, _matrix);
-          coaches.groups[coachIndex]?.position.copy(_position);
-          coaches.groups[coachIndex]?.quaternion.copy(_yaw);
           coachIndex++;
         }
         if (kind === 'engine') _chimney.copy(CHIMNEY_TOP).applyQuaternion(_yaw).add(_position);
-        const axles = (art ? CARRYING_AXLES : AXLES)[kind];
+        const axles = AXLES[kind];
         for (let a = 0; a < axles.length; a++) {
-          placeAxle(vehicle.s, axles[a]);
+          const axle = axles[a];
+          sampleOffset(vehicle.s + _pose.direction * axle.z, offset, _axle);
+          _position.set(_axle.x, RAILWAY_LEVELS.railTop + axle.r, _axle.z);
+          // Face the vehicle's own forward, which is the direction of travel.
+          _yaw.setFromAxisAngle(
+            _up,
+            Math.atan2(_axle.dirX * _pose.direction, _axle.dirZ * _pose.direction)
+          );
+          _spin.setFromAxisAngle(_across, (_pose.headS * _pose.direction) / axle.r);
+          _scale.set(1, axle.r, axle.r);
+          _matrix.compose(_position, _yaw.multiply(_spin), _scale);
           wheelRef.current?.setMatrixAt(wheelIndex++, _matrix);
         }
       }
-      if (goodsRef.current) {
-        goodsRef.current.visible = _pose.goods === true;
-        if (_pose.goods) {
-          placeGoodsWagon(_pose, _goods);
-          goodsRef.current.position.set(_goods.x, RAILWAY_LEVELS.railTop, _goods.z);
-          goodsRef.current.quaternion.setFromAxisAngle(_up, _goods.yaw);
-          for (const axle of GOODS_AXLES) {
-            placeAxle(_goods.s, axle);
-            wheelRef.current?.setMatrixAt(wheelIndex++, _matrix);
-          }
-        }
-        if (wheelRef.current) wheelRef.current.count = wheelIndex;
-      }
-      for (const mesh of coaches.meshes) {
-        if (!mesh) continue;
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.boundingSphere = null;
-      }
-      if (coachRef.current) {
-        coachRef.current.instanceMatrix.needsUpdate = true;
-        // Raycasts otherwise keep testing the position of the first click,
-        // even though rendering bypasses the frustum check for this train.
-        coachRef.current.boundingSphere = null;
-      }
+      if (coachRef.current) coachRef.current.instanceMatrix.needsUpdate = true;
       if (coachGlassRef.current) coachGlassRef.current.instanceMatrix.needsUpdate = true;
       if (wheelRef.current) wheelRef.current.instanceMatrix.needsUpdate = true;
-      // With D10 they are left out when nobody is looking, by where they now are.
-      if (coachGlassRef.current) coachGlassRef.current.boundingSphere = null;
-      if (wheelRef.current) wheelRef.current.boundingSphere = null;
     }
 
-    // ---- Steam (ART D10: from here to the end goes when D10 is on for good) ----
+    // ---- Steam ---------------------------------------------------------------
     const steamMesh = steamRef.current;
     if (!steamMesh) return;
     // The scattering lift is daylight; at night it would make the plume glow.
@@ -838,82 +709,47 @@ export const RailwayTrain: React.FC = React.memo(() => {
         frustumCulled={false}
       />
       <group name="railway-train" ref={groupRef} visible={false}>
-        {engine ? (
-          // ART D10: goes when D10 is on for good.
-          <group name="railway-engine" ref={engineRef}>
-            <mesh geometry={engine.body} material={BODY_MATERIAL} castShadow receiveShadow />
-            <mesh geometry={engine.glass} material={RAILWAY_GLASS_MATERIAL} />
-            {/* Head lamps, lit with every other exterior lens. */}
-            {[3.25, 1.65].map((y) => (
-              <mesh
-                key={y}
-                geometry={ENGINE_LAMPS}
-                material={EXTERIOR_LAMP_LENS_MATERIAL}
-                position={[0, y, y > 2 ? 4.84 : 5.02]}
-              />
-            ))}
-          </group>
-        ) : (
-          <RailwayEngine cue={engineCue} groupRef={engineRef} paint={BODY_MATERIAL} />
-        )}
-        {coach ? (
-          // ART D15: goes when D15 is on for good.
-          <>
-            <instancedMesh
-              name="railway-coaches"
-              ref={coachRef}
-              args={[coach.body, BODY_MATERIAL, COACH_COUNT]}
-              onClick={boardFrom}
-              frustumCulled={art}
-              castShadow
-              receiveShadow
+        <group name="railway-engine" ref={engineRef}>
+          <mesh geometry={engine.body} material={BODY_MATERIAL} castShadow receiveShadow />
+          <mesh geometry={engine.glass} material={RAILWAY_GLASS_MATERIAL} />
+          {/* Head lamps, lit with every other exterior lens. */}
+          {[3.25, 1.65].map((y) => (
+            <mesh
+              key={y}
+              geometry={ENGINE_LAMPS}
+              material={EXTERIOR_LAMP_LENS_MATERIAL}
+              position={[0, y, y > 2 ? 4.84 : 5.02]}
             />
-            <instancedMesh
-              name="railway-coach-glass"
-              ref={coachGlassRef}
-              args={[coach.glass, RAILWAY_GLASS_MATERIAL, COACH_COUNT]}
-              frustumCulled={art}
-            />
-          </>
-        ) : (
-          <PanelledCoaches
-            placed={coaches}
-            paint={WASHED_PAINT}
-            onClick={boardFrom}
-            rocking={() => pace.current}
-          />
-        )}
+          ))}
+        </group>
+        <instancedMesh
+          name="railway-coaches"
+          ref={coachRef}
+          args={[coach.body, BODY_MATERIAL, COACH_COUNT]}
+          frustumCulled={false}
+          castShadow
+          receiveShadow
+        />
+        <instancedMesh
+          name="railway-coach-glass"
+          ref={coachGlassRef}
+          args={[coach.glass, RAILWAY_GLASS_MATERIAL, COACH_COUNT]}
+          frustumCulled={false}
+        />
         <instancedMesh
           name="railway-wheelsets"
           ref={wheelRef}
-          args={[
-            wheelset,
-            art ? BODY_MATERIAL : WHEEL_MATERIAL,
-            (art ? WHEELSET_COUNT - AXLES.engine.length + 1 : WHEELSET_COUNT) +
-              (goods ? GOODS_AXLES.length : 0),
-          ]}
-          frustumCulled={art}
+          args={[wheelset, WHEEL_MATERIAL, WHEELSET_COUNT]}
+          frustumCulled={false}
         />
-        {goods && <GoodsWagon cue={engineCue} groupRef={goodsRef} paint={WASHED_PAINT} />}
-        {!art && (
-          <instancedMesh
-            name="railway-steam"
-            ref={steamRef}
-            args={[STEAM_GEOMETRY, STEAM_MATERIAL, STEAM_PUFFS]}
-            frustumCulled={false}
-            renderOrder={RENDER_ORDER.steamPlume}
-          />
-        )}
-      </group>
-      {/* Outside the train's group: her steam hangs on after she has gone. */}
-      {art && (
-        <Plumes
+        <instancedMesh
           name="railway-steam"
-          sources={engineSteam}
-          capacity={ENGINE_STEAM_PUFFS}
-          sparse={steamCap < STEAM_PUFFS}
+          ref={steamRef}
+          args={[STEAM_GEOMETRY, STEAM_MATERIAL, STEAM_PUFFS]}
+          frustumCulled={false}
+          renderOrder={RENDER_ORDER.steamPlume}
         />
-      )}
+      </group>
     </>
   );
 });

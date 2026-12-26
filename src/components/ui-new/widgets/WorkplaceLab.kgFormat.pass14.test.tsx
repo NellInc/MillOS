@@ -73,7 +73,7 @@ afterEach(() => {
 describe('kilogram figures in the Lab, fourteenth pass', () => {
   it('groups the follow-on credit and the shift history', () => {
     render(<WorkplaceLab />);
-    expect(screen.getByText(/This season now serves Mill shop/)).toHaveTextContent(
+    expect(screen.getByText(/This season now works Mill shop/)).toHaveTextContent(
       '1,250.0 kg of its dispatch'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Review' }));

@@ -295,11 +295,7 @@ describe('hall dressing: a working flour-mill floor', () => {
           const x = a[0] + ((b[0] - a[0]) * s) / steps;
           const z = a[2] + ((b[2] - a[2]) * s) / steps;
           for (const item of footprints)
-            // Flour on the floor is nothing to walk into: whoever works at a mill or a packer stands in it.
-            if (
-              !/^dust-(rm|packer)-/.test(item.id) &&
-              meetsXZ(item, { minX: x, maxX: x, minZ: z, maxZ: z }, 0.6)
-            )
+            if (meetsXZ(item, { minX: x, maxX: x, minZ: z, maxZ: z }, 0.6))
               hits.push(`${person.id} at (${x.toFixed(1)}, ${z.toFixed(1)}) / ${item.id}`);
         }
       }
@@ -426,14 +422,14 @@ describe('column risers', () => {
    * final5 med-12 rubric (item 10): no trunking visible from interior, milling
    * or packing. The interior camera sees the near front-gable riser almost
    * edge-on, so what it shows is the trunking's SIDE: 0.1 m deep, a 13 px
-   * sliver (final5 med-1830, x 2290-2380) that read as a light leak. It was bright
-   * then: in the column's own paint (A15) it can be the size trunking is. Couplers
-   * every 3 m or less break the run into the sections a real trunking is sold in.
+   * sliver (final5 med-1830, x 2290-2380) that read as a light leak. Both
+   * faces are now at least 0.15 m, and couplers every 3 m or less break the
+   * run into the sections a real trunking is sold in.
    */
-  it('makes every riser the size trunking is, in coupled sections', () => {
+  it('gives every riser at least 0.15 m on each face, in coupled sections', () => {
     for (const r of HALL_COLUMN_RISERS) {
       expect(r.width, r.id).toBeGreaterThanOrEqual(0.15);
-      expect(r.depth, r.id).toBeGreaterThanOrEqual(0.075);
+      expect(r.depth, r.id).toBeGreaterThanOrEqual(0.15);
       expect(r.box.depth, r.id).toBeGreaterThan(r.depth);
       const stops = [r.bottomY, ...r.couplers, r.topY];
       expect(r.couplers.length, r.id).toBeGreaterThanOrEqual(4);

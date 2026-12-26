@@ -15,8 +15,6 @@ import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { sampleSceneryGroundHeight } from '../environment/foothillGround';
 import { CASTLE_COURT_HEIGHT, CASTLE_STAIR_X } from '../../constants/castleAccess';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
-import { gardenOf } from '../garden/gardenPlot';
-import { MARK_STRIDE } from '../garden/plantMarks';
 import { NodeIO } from '@gltf-transform/core';
 
 vi.mock('../models/GeneratedModel', () => ({ GeneratedBody: () => null }));
@@ -144,27 +142,6 @@ for (const segments of [64, 128]) {
     }
   });
 }
-
-it('keeps the hedges of the court planters and the approach beds in the one merged setting', () => {
-  const { position, rotation, scale } = SITE_LAYOUT.landmarks.castle;
-  const geometry = createCastleSetting([...position], [...rotation], scale, 64);
-  const marks = gardenOf(geometry)!;
-  geometry.dispose();
-  const plants = Array.from({ length: marks.length / MARK_STRIDE }, (_, i) =>
-    marks.slice(i * MARK_STRIDE + 2, i * MARK_STRIDE + 5)
-  );
-  for (const z of [-6.5, 6.5])
-    expect(
-      plants.filter(
-        (at) =>
-          Math.abs(at[0] - 3.15) < 0.7 &&
-          Math.abs(at[2] - z) < 0.9 &&
-          at[1] > CASTLE_COURT_HEIGHT + 0.6
-      ).length,
-      `planter at ${z}`
-    ).toBeGreaterThanOrEqual(6);
-  expect(plants.filter((at) => at[2] > 19).length).toBeGreaterThan(100);
-});
 
 it('builds a closed stemmed bloom inside the existing bed and triangle budget', () => {
   const build = () => {

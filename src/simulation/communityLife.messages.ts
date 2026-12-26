@@ -34,11 +34,11 @@ export const communityAgreementMessages = defineMessages({
   'pt-BR': {
     role: (p: { value: string }) => pick(PT_ROLE, p.value),
     task: (p: { value: string }) => pick(PT_TASK, p.value),
-    awaitingAssignment: 'Aguardando tarefa conforme a habilitação',
+    awaitingAssignment: 'Aguardando uma atribuição qualificada',
     protectedRecovery: 'Recuperação protegida',
     protectedRest: 'Descanso protegido',
     voluntaryCover: 'Cobertura voluntária',
     paidBriefing: 'Briefing remunerado de passagem de turno',
-    agreed: 'Combinado: {task}',
+    agreed: 'Acordado: {task}',
   },
 });

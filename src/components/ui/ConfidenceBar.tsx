@@ -52,12 +52,10 @@ export const ConfidenceBar: React.FC<ConfidenceBarProps> = ({
       {(label || showPercentage) && (
         <div className="flex items-center justify-between mb-1">
           {label && (
-            <span className="text-[0.6875rem] text-slate-300 uppercase tracking-wider">
-              {label}
-            </span>
+            <span className="text-[10px] text-slate-300 uppercase tracking-wider">{label}</span>
           )}
           {showPercentage && (
-            <span className={`text-[0.6875rem] font-mono tabular-nums ${colors.text}`}>
+            <span className={`text-[10px] font-mono tabular-nums ${colors.text}`}>
               {formatFixed(clampedConfidence, 0)}%
             </span>
           )}

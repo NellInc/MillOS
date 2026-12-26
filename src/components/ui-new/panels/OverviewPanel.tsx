@@ -52,7 +52,7 @@ import {
 } from '../../../stores/operationsCampaignStore';
 import { openProgramme } from '../../../stores/programmeCommitment';
 import { computeSafetyScore, useSafetyStore } from '../../../stores/safetyStore';
-import { takePicture } from '../../../utils/takePicture';
+import { saveScenePng } from '../../../utils/sceneCapture';
 import { useUIStore } from '../../../stores/uiStore';
 import { useHistoricalPlaybackStore } from '../../../stores/historicalPlaybackStore';
 import {
@@ -66,10 +66,9 @@ import { materialFlowStoreMessages } from '../../../stores/materialFlowStore.mes
 import {
   BENCH_TEST_MINUTES,
   OPERATOR_CONTROL_SOURCE,
-  operatorBenchTests,
   prioritiseBenchTest,
   readAgainstOrder,
-  requestBenchTest,
+  batchReadings,
   useQCLabStore,
   type QCTestType,
   type QualityTestResult,
@@ -88,9 +87,7 @@ import {
   useLocale,
   useT,
 } from '../../../i18n';
-import { visibleLabBatches } from '../../chronicle/inspectionBatches';
 import { overviewPanelMessages } from './OverviewPanel.messages';
-import { OverviewColumn } from './OverviewJumpRow';
 import { useCrewAway } from '../widgets/useCrewAway';
 import { dispatchOpenDatalinks, dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 import { screenshotButtonMessages } from '../../game/ScreenshotButton.messages';
@@ -100,7 +97,6 @@ const SCREENSHOT_ALERT_CATALOG = 'overviewPanel.screenshot';
 registerAlertCatalog(SCREENSHOT_ALERT_CATALOG, screenshotButtonMessages);
 
 import { OperationsPlayCard, PaceHoldNote, ShiftDebrief } from '../onboarding/PlayableShift';
-import { PlayRhythmChoices } from '../hud/PlayRhythmChoices';
 import { PartnerProposalCards } from '../../PartnerProposalCards';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
 import { flourCustomers, flourBriefs, type FlourCustomer } from '../../../simulation/flourProfile';
@@ -141,7 +137,7 @@ const GameClock: React.FC = React.memo(() => {
         {formatClockMinute(clockMinute)}
       </div>
       <div
-        className={`text-[0.6875rem] font-bold tabular-nums ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
+        className={`text-[10px] font-bold tabular-nums ${gameSpeed === 0 ? 'text-red-400' : 'text-green-400'}`}
       >
         {speedLabel}
       </div>
@@ -199,7 +195,6 @@ export const GameSpeedControls: React.FC = React.memo(() => {
           </button>
         ))}
       </div>
-      <PlayRhythmChoices onRefused={() => setRefusal((count) => count + 1)} />
       <PaceHoldNote refusal={refusal} />
     </>
   );
@@ -213,9 +208,7 @@ const ShiftDisplay: React.FC = React.memo(() => {
 
   return (
     <div>
-      <div className="text-[0.6875rem] text-slate-300 uppercase tracking-wider">
-        {t('runWindow')}
-      </div>
+      <div className="text-[10px] text-slate-300 uppercase tracking-wider">{t('runWindow')}</div>
       <div className={`text-sm font-bold text-white ${capitalizeIn(locale)}`}>
         {t('runWindowValue', { value: currentShift })}
       </div>
@@ -250,11 +243,7 @@ export const EnergyTariffSection: React.FC = React.memo(() => {
       className="millos-card rounded-xl p-3 space-y-2.5"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3
-          data-overview-section="energy"
-          tabIndex={-1}
-          className="scroll-mt-8 rounded flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-        >
+        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
           <Zap
             size={14}
             className={isPeak ? 'text-amber-400' : 'text-emerald-400'}
@@ -263,7 +252,7 @@ export const EnergyTariffSection: React.FC = React.memo(() => {
           {t('energyHeading')}
         </h3>
         <span
-          className={`rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold font-mono tabular-nums ${
+          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold font-mono tabular-nums ${
             isPeak
               ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
               : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
@@ -282,17 +271,17 @@ export const EnergyTariffSection: React.FC = React.memo(() => {
           </span>
           <span
             data-testid="energy-carbon-rate"
-            className="font-mono text-[0.6875rem] tabular-nums text-slate-300"
+            className="font-mono text-[11px] tabular-nums text-slate-300"
           >
             {t('carbonRate', { kg: formatFixed(carbonKgPerHour, 1) })}
           </span>
         </div>
-        <span className="text-[0.6875rem] tabular-nums text-slate-300">
+        <span className="text-[10px] tabular-nums text-slate-300">
           {t(isPeak ? 'nextOffPeak' : 'nextPeak')}
         </span>
       </div>
       {overdrivePct > 0 && (
-        <p className="text-[0.6875rem] font-mono tabular-nums text-amber-200">
+        <p className="text-[11px] font-mono tabular-nums text-amber-200">
           {t('overdriveSurcharge', { pct: formatFixed(overdrivePct, 0) })}
         </p>
       )}
@@ -352,7 +341,7 @@ export const ShiftOeeSection: React.FC = React.memo(() => {
       <div className="space-y-1.5">
         {rows.map((row) => (
           <div key={row.key} className="space-y-0.5">
-            <div className="flex items-center justify-between text-[0.6875rem]">
+            <div className="flex items-center justify-between text-[10px]">
               <span className="text-slate-300">{row.label}</span>
               <span className="font-mono tabular-nums text-slate-200">
                 {formatFixed(row.pct, 0)}%
@@ -416,17 +405,13 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
       </h3>
       <dl className="grid grid-cols-2 gap-2 mb-3">
         <div className="rounded-lg bg-slate-900/45 p-2">
-          <dt className="text-[0.6875rem] uppercase tracking-wider text-slate-300">
-            {t('received')}
-          </dt>
+          <dt className="text-[10px] uppercase tracking-wider text-slate-300">{t('received')}</dt>
           <dd className="text-sm font-mono tabular-nums font-bold text-cyan-300">
             {formatKg(receivedKg)} kg
           </dd>
         </div>
         <div className="rounded-lg bg-slate-900/45 p-2">
-          <dt className="text-[0.6875rem] uppercase tracking-wider text-slate-300">
-            {t('shipped')}
-          </dt>
+          <dt className="text-[10px] uppercase tracking-wider text-slate-300">{t('shipped')}</dt>
           <dd className="text-sm font-mono tabular-nums font-bold text-emerald-300">
             {formatKg(shippedKg)} kg
           </dd>
@@ -438,11 +423,11 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
           className="mb-3 rounded-lg border border-slate-700/60 bg-slate-900/45 p-2.5 space-y-1.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-300">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
               {t('millingYield')}
             </span>
             {extractionPct !== null && (
-              <span className="font-mono text-[0.6875rem] font-bold tabular-nums text-emerald-300">
+              <span className="font-mono text-[11px] font-bold tabular-nums text-emerald-300">
                 {t('extractionRate', { pct: formatFixed(extractionPct, 1) })}
               </span>
             )}
@@ -459,7 +444,7 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
               />
             </div>
           )}
-          <dl className="grid grid-cols-2 gap-2 text-[0.6875rem]">
+          <dl className="grid grid-cols-2 gap-2 text-[10px]">
             <div>
               <dt className="text-slate-300">{t('packedOutput')}</dt>
               <dd className="font-mono tabular-nums font-semibold text-emerald-200">
@@ -476,7 +461,7 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
           <button
             type="button"
             onClick={() => dispatchOpenDatalinks('milling-extraction-ash')}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded px-1.5 text-[0.6875rem] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded px-1.5 text-[11px] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <BookOpen size={12} aria-hidden="true" />
             {t('extractionGuide')}
@@ -493,11 +478,11 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
               className="rounded-lg border border-slate-700/60 bg-slate-900/35 p-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono tabular-nums text-[0.6875rem] font-semibold text-slate-200">
+                <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-200">
                   {manifest.id.toUpperCase()}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider ${
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                     manifest.kind === 'receiving'
                       ? 'bg-cyan-500/15 text-cyan-300'
                       : 'bg-emerald-500/15 text-emerald-300'
@@ -506,7 +491,7 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
                   {t('manifestKind', { value: manifest.kind })}
                 </span>
               </div>
-              <div className="mt-1 flex items-end justify-between gap-2 text-[0.6875rem] text-slate-300">
+              <div className="mt-1 flex items-end justify-between gap-2 text-[10px] text-slate-300">
                 <span className="min-w-0 truncate">
                   {manifest.materials
                     .map((material) => t('material', { value: material.type }))
@@ -516,7 +501,7 @@ const MaterialTraceabilitySection: React.FC = React.memo(() => {
                   {formatKg(manifest.actualKg)} / {formatKg(manifest.requestedKg)} kg
                 </span>
               </div>
-              <time className="mt-1 block text-[0.6875rem] font-mono tabular-nums text-slate-300">
+              <time className="mt-1 block text-[10px] font-mono tabular-nums text-slate-300">
                 {manifestStamp(manifest)}
               </time>
             </li>
@@ -847,7 +832,7 @@ const OrderFit: React.FC<{ order: CustomerOrder; offeredTo: CustomerOrder | null
 }) => {
   const t = useT(overviewPanelMessages);
   return (
-    <div className="flex flex-wrap gap-x-3 font-mono text-[0.6875rem] text-amber-300">
+    <div className="flex flex-wrap gap-x-3 font-mono text-[10px] text-amber-300">
       <span>{t('labNotLoadedFor', { recipe: recipeLabel(order) })}</span>
       {offeredTo && <span>{t('labOfferedTo', { recipe: recipeLabel(offeredTo) })}</span>}
     </div>
@@ -873,7 +858,7 @@ const LabResult: React.FC<{
     <div
       role="group"
       aria-label={t('labResult', { id: test.id })}
-      className="mt-1 space-y-0.5 font-mono text-[0.6875rem] text-slate-300"
+      className="mt-1 space-y-0.5 font-mono text-[10px] text-slate-300"
     >
       <div className="flex flex-wrap gap-x-3">
         <span>{t('labGrade', { grade: test.grade })}</span>
@@ -951,7 +936,7 @@ const HarvestStrip = React.memo(function HarvestStrip() {
     if (source) for (const lot of lots.values()) if (lot.supplier === source) return lot;
   }, [source, lots]);
   return (
-    <div className="mb-3 space-y-1 text-[0.6875rem] tabular-nums text-amber-100">
+    <div className="mb-3 space-y-1 text-[11px] tabular-nums text-amber-100">
       <div className="flex flex-wrap justify-between gap-x-2">
         <span>Millbrook Farm</span>
         <span>
@@ -998,6 +983,8 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
     return () => window.clearInterval(timer);
   }, []);
   const qcLab = useQCLabStore((state) => state.qcLab);
+  const startQCTest = useQCLabStore((state) => state.startQCTest);
+  const completeQCTest = useQCLabStore((state) => state.completeQCTest);
   const triggerContaminationAlert = useQCLabStore((state) => state.triggerContaminationAlert);
   const resolveContaminationAlert = useQCLabStore((state) => state.resolveContaminationAlert);
   // The campaign rewrites `orders` every tick; only the serving order ids re-render.
@@ -1037,10 +1024,25 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
     for (const test of qcLab.testHistory) if (test.batchId) latest.set(test.batchId, test);
     return latest;
   }, [qcLab.testHistory]);
-  const displayedBatches = useMemo(
-    () => visibleLabBatches(productionBatches, qcLab.contaminationAlerts),
-    [productionBatches, qcLab.contaminationAlerts]
-  );
+  const displayedBatches = useMemo(() => {
+    const investigationBatchIds = new Set(
+      qcLab.contaminationAlerts
+        .filter((alert) => !alert.resolved)
+        .flatMap((alert) => alert.batchIds)
+    );
+    const newestFirst = [...productionBatches].reverse();
+    // A recalled batch stays listed: it is the record of what was scrapped.
+    const needsAttention = (batch: (typeof productionBatches)[number]) =>
+      batch.disposition === 'hold' ||
+      batch.disposition === 'recalled' ||
+      investigationBatchIds.has(batch.id);
+    // Quality recovery stays reachable as newer production arrives. Final
+    // dispositions keep their existing trace-only controls even during an alert.
+    return [
+      ...newestFirst.filter(needsAttention),
+      ...newestFirst.filter((batch) => !needsAttention(batch)).slice(0, 4),
+    ];
+  }, [productionBatches, qcLab.contaminationAlerts]);
   // A trace whose batch has left the list has no Hide trace button; close it.
   const selectedListed =
     selectedBatchId !== null && displayedBatches.some((batch) => batch.id === selectedBatchId);
@@ -1089,20 +1091,67 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
     (find(focusRequest.control) ?? find('trace') ?? section).focus();
   }, [focusRequest]);
 
-  // The bench does the test and settles its result (stepLabBench): a retest
-  // releases or keeps the hold when its minutes have run, never at the press.
-  const askBench = (batchId: string, testType: QCTestType) => {
-    if (requestBenchTest(batchId, testType))
-      recordOperatorAction({
-        kind: testType === 'retest' ? 'batchRetest' : 'batchTest',
-        batch: batchId,
-      });
-    setFocusRequest({ batchId, control: 'trace' });
+  const runConformingTest = (batchId: string, testType: QCTestType) => {
+    const batch = useMaterialFlowStore
+      .getState()
+      .productionBatches.find((candidate) => candidate.id === batchId);
+    if (!batch) return;
+    const sourceLotIds = [...new Set(batch.sourceContributions.map((source) => source.lotId))];
+    // The lab reports the quality the batch was made at, read against the
+    // minimum of the order it would serve (plan item 3.2); a batch saved
+    // before stamps were recorded reads as conforming, as every test did.
+    const order = orderServedBy(batch);
+    const { grade, passed } = readAgainstOrder(
+      batch.qualityScore,
+      order?.recipe.minimumQuality ?? null
+    );
+    startQCTest(batch.packerId, {
+      batchId,
+      sourceLotIds,
+      testType,
+      controlSource: OPERATOR_CONTROL_SOURCE,
+    });
+    completeQCTest({
+      machineId: batch.packerId,
+      batchId,
+      sourceLotIds,
+      testType,
+      controlSource: OPERATOR_CONTROL_SOURCE,
+      // A failed retest takes the lab's own held note rather than "conforming".
+      controlNote:
+        testType !== 'retest'
+          ? translate(overviewPanelMessages, 'noteRoutineTest')
+          : grade === 'FAIL'
+            ? undefined
+            : translate(overviewPanelMessages, 'noteRetest'),
+      grade,
+      ...batchReadings(batch),
+      ...(order ? { orderId: order.id, minimumQuality: order.recipe.minimumQuality } : {}),
+      ...(typeof batch.qualityScore === 'number' && Number.isFinite(batch.qualityScore)
+        ? { qualityScore: batch.qualityScore }
+        : {}),
+      passed,
+    });
+    // A failed retest leaves the batch on hold and its investigation open, so
+    // the player can recall it; only a conforming retest releases the scope.
+    if (testType === 'retest' && grade !== 'FAIL') {
+      useQCLabStore
+        .getState()
+        .qcLab.contaminationAlerts.filter(
+          (alert) => !alert.resolved && alert.batchIds.includes(batchId)
+        )
+        .forEach((alert) =>
+          resolveContaminationAlert(
+            alert.id,
+            'released',
+            OPERATOR_CONTROL_SOURCE,
+            translate(overviewPanelMessages, 'noteRetestReleased'),
+            undefined,
+            overviewNoteKey('noteRetestReleased')
+          )
+        );
+    }
   };
-  const benchMinutes = formatFixed(BENCH_TEST_MINUTES, 0);
-  const askedTests = new Set(
-    operatorBenchTests(qcLab, productionBatches).map((test) => test.batchId)
-  );
 
   // The confirmation writes off "this batch": a recall pressed on one batch of
   // a multi-batch investigation scraps that batch alone, and settles every open
@@ -1149,7 +1198,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
             <Link2 size={14} className="text-cyan-400" aria-hidden="true" />
             {t('batchGenealogy')}
           </h3>
-          <p className="mt-1 text-[0.6875rem] tabular-nums text-slate-300">
+          <p className="mt-1 text-[10px] tabular-nums text-slate-300">
             {t('lotSummary', {
               lots: formatFixed(sourceLotCount, 0),
               lotCount: sourceLotCount,
@@ -1160,7 +1209,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
         </div>
         <div
           role="status"
-          className={`rounded border px-2 py-1 font-mono tabular-nums text-[0.6875rem] ${
+          className={`rounded border px-2 py-1 font-mono tabular-nums text-[10px] ${
             Math.abs(genealogyErrorKg) <= 0.01
               ? 'border-emerald-500/40 text-emerald-300'
               : 'border-amber-500/50 text-amber-300'
@@ -1191,10 +1240,10 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-mono text-[0.6875rem] font-semibold text-slate-200">
+                      <div className="font-mono text-[11px] font-semibold text-slate-200">
                         {batch.id.toUpperCase()}
                       </div>
-                      <div className="mt-0.5 text-[0.6875rem] tabular-nums text-slate-300">
+                      <div className="mt-0.5 text-[10px] tabular-nums text-slate-300">
                         {t('batchAvailable', {
                           material: t('material', { value: batch.materialType }),
                           kg: formatKgTenths(batch.availableKg),
@@ -1202,7 +1251,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                       </div>
                     </div>
                     <span
-                      className={`rounded px-2 py-1 text-[0.6875rem] font-bold uppercase tracking-wider ${
+                      className={`rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${
                         batch.disposition === 'released'
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : batch.disposition === 'hold'
@@ -1214,15 +1263,14 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                     </span>
                   </div>
                   {batch.dispositionReason && (
-                    <p className="mt-1 text-[0.6875rem] text-slate-300">
+                    <p className="mt-1 text-[10px] text-slate-300">
                       {dispositionReasonText(batch.dispositionReason, batch.dispositionReasonKey)}
                     </p>
                   )}
-                  {((batch.awaitingTest && batch.disposition === 'released') ||
-                    askedTests.has(batch.id)) && (
+                  {batch.awaitingTest && batch.disposition === 'released' && (
                     <p
                       role="status"
-                      className="mt-1 font-mono tabular-nums text-[0.6875rem] text-cyan-200"
+                      className="mt-1 font-mono tabular-nums text-[10px] text-cyan-200"
                     >
                       {bench?.batchId === batch.id
                         ? t('benchRunning', {
@@ -1263,7 +1311,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                       ) : null;
                     })()}
                   {batch.disposition === 'recalled' && (batch.writtenOffKg ?? 0) > 0 && (
-                    <p className="mt-1 text-[0.6875rem] text-red-300">
+                    <p className="mt-1 text-[10px] text-red-300">
                       {t('writtenOff', { kg: formatKgTenths(batch.writtenOffKg ?? 0) })}
                     </p>
                   )}
@@ -1336,22 +1384,18 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                       )}
                     {batch.disposition === 'released' && (
                       <>
-                        {!batch.awaitingTest && !askedTests.has(batch.id) && (
+                        {!batch.awaitingTest && (
                           <button
                             type="button"
-                            data-inspection-test={
-                              readAgainstOrder(
-                                batch.qualityScore,
-                                orderServedBy(batch)?.recipe.minimumQuality ?? null
-                              ).passed
-                                ? batch.id
-                                : undefined
-                            }
-                            onClick={() => askBench(batch.id, 'initial')}
+                            onClick={() => {
+                              runConformingTest(batch.id, 'initial');
+                              recordOperatorAction({ kind: 'batchTest', batch: batch.id });
+                              setFocusRequest({ batchId: batch.id, control: 'trace' });
+                            }}
                             className="inline-flex min-h-11 items-center gap-1.5 rounded bg-cyan-700 px-3 text-xs font-semibold text-white hover:bg-cyan-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
                           >
                             <FlaskConical size={14} aria-hidden="true" />
-                            {t('testBatch', { minutes: benchMinutes })}
+                            {t('testBatch')}
                           </button>
                         )}
                         <button
@@ -1375,16 +1419,18 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
                     )}
                     {batch.disposition === 'hold' && (
                       <>
-                        {!askedTests.has(batch.id) && (
-                          <button
-                            type="button"
-                            onClick={() => askBench(batch.id, 'retest')}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
-                          >
-                            <ShieldCheck size={14} aria-hidden="true" />
-                            {t('retestAndRelease', { minutes: benchMinutes })}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            runConformingTest(batch.id, 'retest');
+                            recordOperatorAction({ kind: 'batchRetest', batch: batch.id });
+                            setFocusRequest({ batchId: batch.id, control: 'trace' });
+                          }}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+                        >
+                          <ShieldCheck size={14} aria-hidden="true" />
+                          {t('retestAndRelease')}
+                        </button>
                         <button
                           type="button"
                           data-batch-focus={`recall:${batch.id}`}
@@ -1417,7 +1463,7 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
               type="button"
               data-testid="batch-qc-guide"
               onClick={() => dispatchOpenDatalinks('milling-baker-needs')}
-              className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[0.6875rem] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-[11px] font-medium text-cyan-300 transition-colors motion-reduce:transition-none hover:bg-cyan-500/15 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <BookOpen size={12} aria-hidden="true" />
               {t('flourSpecGuide')}
@@ -1431,12 +1477,12 @@ export const BatchGenealogySection: React.FC = React.memo(() => {
           role="region"
           aria-label={t('traceFor', { id: selectedTrace.batch.id })}
         >
-          <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-cyan-300">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
             {t('upstreamProvenance')}
           </div>
           <ul className="mt-2 space-y-2">
             {selectedTrace.sourceLots.map(({ lot, amount, paths }) => (
-              <li key={lot.id} className="text-[0.6875rem] text-slate-300">
+              <li key={lot.id} className="text-[10px] text-slate-300">
                 <div className="flex justify-between gap-2">
                   <span className="font-mono text-cyan-200">{lot.id}</span>
                   <span>{formatKgTenths(amount)} kg</span>
@@ -1487,7 +1533,6 @@ export const MaintenanceSection: React.FC<{
     <section
       ref={sectionRef}
       id="overview-maintenance"
-      data-overview-section="maintenance"
       tabIndex={-1}
       aria-label={t('maintenanceSection')}
       className="scroll-mt-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
@@ -1562,7 +1607,7 @@ export const OverviewPanel: React.FC<{
   );
 
   return (
-    <OverviewColumn>
+    <div className="p-4 space-y-4 h-full overflow-y-auto overscroll-contain custom-scrollbar">
       {hasOpenProposals && <PartnerProposalCards show="cards" />}
       <OperationsPlayCard />
       <OrderTrail />
@@ -1629,7 +1674,7 @@ export const OverviewPanel: React.FC<{
               }}
             />
           </div>
-          <div className="text-right text-[0.6875rem] tabular-nums text-slate-300 mt-1">
+          <div className="text-right text-[10px] tabular-nums text-slate-300 mt-1">
             {t('percentComplete', { value: formatFixed(programme.percent, 1) })}
           </div>
         </section>
@@ -1640,11 +1685,7 @@ export const OverviewPanel: React.FC<{
 
       {/* Machine Status */}
       <section>
-        <h3
-          data-overview-section="machines"
-          tabIndex={-1}
-          className="scroll-mt-4 rounded text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-        >
+        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
           <Activity size={14} className="text-orange-400" aria-hidden="true" />
           {t('machineStatus')}
         </h3>
@@ -1710,7 +1751,7 @@ export const OverviewPanel: React.FC<{
       {/* Weather & Site Mode */}
       <section className="grid grid-cols-2 gap-2">
         <div className="millos-card rounded-xl p-3">
-          <div className="text-[0.6875rem] text-slate-300 uppercase tracking-wider mb-1">
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             {t('weather')}
           </div>
           <div className={`text-sm font-bold text-white ${capitalizeIn(locale)}`}>
@@ -1718,7 +1759,7 @@ export const OverviewPanel: React.FC<{
           </div>
         </div>
         <div className="millos-card rounded-xl p-3">
-          <div className="text-[0.6875rem] text-slate-300 uppercase tracking-wider mb-1">
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider mb-1">
             {t('siteMode')}
           </div>
           <div className="text-sm font-bold text-white">{t('siteModeValue')}</div>
@@ -1769,13 +1810,13 @@ export const OverviewPanel: React.FC<{
             <div className="text-lg font-bold font-mono tabular-nums text-slate-100">
               {safetyMetrics?.safetyStops ?? 0}
             </div>
-            <div className="text-[0.6875rem] text-slate-300">{t('safetyStops')}</div>
+            <div className="text-[10px] text-slate-300">{t('safetyStops')}</div>
           </div>
           <div className="millos-well rounded-lg py-1.5 px-2">
             <div className="text-lg font-bold font-mono tabular-nums text-slate-100">
               {safetyMetrics?.daysSinceIncident ?? 0}
             </div>
-            <div className="text-[0.6875rem] text-slate-300">{t('daysSafe')}</div>
+            <div className="text-[10px] text-slate-300">{t('daysSafe')}</div>
           </div>
         </div>
         <button
@@ -1790,11 +1831,7 @@ export const OverviewPanel: React.FC<{
 
       {/* Dock Status */}
       <section>
-        <h3
-          data-overview-section="docks"
-          tabIndex={-1}
-          className="scroll-mt-4 rounded text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-        >
+        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
           <Truck size={14} className="text-amber-400" aria-hidden="true" />
           {t('dockStatus')}
         </h3>
@@ -1839,7 +1876,7 @@ export const OverviewPanel: React.FC<{
 
       {/* Total Production */}
       <div className="millos-well text-center py-3.5 px-3 rounded-xl border-cyan-400/20">
-        <div className="text-[0.6875rem] text-slate-300 uppercase tracking-wider">
+        <div className="text-[10px] text-slate-300 uppercase tracking-wider">
           {t('totalBagsProduced')}
         </div>
         <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-cyan-300">
@@ -1849,7 +1886,7 @@ export const OverviewPanel: React.FC<{
 
       {/* Quick Actions */}
       <QuickActionsSection />
-    </OverviewColumn>
+    </div>
   );
 });
 
@@ -1876,7 +1913,7 @@ const StatCard: React.FC<{
 
   return (
     <div className={`millos-well border ${colorClass} rounded-xl p-3`}>
-      <div className="flex items-center gap-1.5 text-[0.6875rem] text-slate-300 uppercase tracking-wider mb-1">
+      <div className="flex items-center gap-1.5 text-[10px] text-slate-300 uppercase tracking-wider mb-1">
         <span className={textColor} aria-hidden="true">
           {icon}
         </span>
@@ -1888,7 +1925,7 @@ const StatCard: React.FC<{
         >
           {value}
         </span>
-        <span className="text-[0.6875rem] text-slate-300">{unit}</span>
+        <span className="text-[10px] text-slate-300">{unit}</span>
       </div>
     </div>
   );
@@ -1921,7 +1958,7 @@ const MiniStat: React.FC<{
       >
         <div className="text-lg font-bold tabular-nums">{value}</div>
         {/* Full strength: at opacity-70 the critical and idle labels fell to 3.5-3.8:1. */}
-        <div className="text-[0.6875rem] uppercase tracking-wider">{label}</div>
+        <div className="text-[10px] uppercase tracking-wider">{label}</div>
       </button>
     );
   }
@@ -1930,7 +1967,7 @@ const MiniStat: React.FC<{
     <div className={`${colorClass} rounded-lg p-2 text-center`}>
       <div className="text-lg font-bold tabular-nums">{value}</div>
       {/* Full strength: at opacity-70 the critical and idle labels fell to 3.5-3.8:1. */}
-      <div className="text-[0.6875rem] uppercase tracking-wider">{label}</div>
+      <div className="text-[10px] uppercase tracking-wider">{label}</div>
     </div>
   );
 };
@@ -1959,19 +1996,19 @@ const DockCard: React.FC<{
   const inner = (
     <>
       <div className="flex items-center justify-between gap-1.5 mb-1">
-        <span className="text-[0.6875rem] text-slate-300 uppercase tracking-wider">{label}</span>
+        <span className="text-[10px] text-slate-300 uppercase tracking-wider">{label}</span>
         <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} aria-hidden="true" />
       </div>
       <div className={`text-sm font-bold ${capitalizeIn(locale)} ${colors.text}`}>
         {receiving && status === 'loading' ? t('unloading') : t('dockState', { value: status })}
       </div>
       {status === 'clear' && Number.isFinite(eta) && eta > 0 && (
-        <div className="text-[0.6875rem] tabular-nums text-slate-300">
+        <div className="text-[10px] tabular-nums text-slate-300">
           {t('nextTruck', { minutes: formatFixed(eta, 0) })}
         </div>
       )}
       {status !== 'clear' && Number.isFinite(eta) && eta > 0 && (
-        <div className="text-[0.6875rem] tabular-nums text-slate-300">
+        <div className="text-[10px] tabular-nums text-slate-300">
           {t('eta', { minutes: formatFixed(eta, 0) })}
         </div>
       )}
@@ -2017,9 +2054,14 @@ export const QuickActionsSection: React.FC = () => {
   const handleScreenshot = useCallback(async () => {
     // Through the renderer: a direct canvas.toDataURL() reads a cleared buffer.
     // No frame (hidden tab, lost context) is said, as the HUD button says it.
-    const outcome = await takePicture(true);
-    const message = outcome === 'noFrame' ? 'surfaceUnavailable' : 'captureFailed';
-    if (outcome !== 'saved')
+    let message: 'surfaceUnavailable' | 'captureFailed' | null = null;
+    try {
+      if (!(await saveScenePng(`millos-${new Date().toISOString().split('T')[0]}.png`)))
+        message = 'surfaceUnavailable';
+    } catch {
+      message = 'captureFailed';
+    }
+    if (message)
       useUIStore.getState().addAlert({
         id: `screenshot-fail-${Date.now()}`,
         type: 'warning',
@@ -2099,7 +2141,7 @@ export const QuickActionsSection: React.FC = () => {
             />
             <span className="text-xs font-medium">{t('achievements')}</span>
             {unlockedCount > 0 && (
-              <span className="ml-auto w-5 h-5 bg-yellow-500 text-black text-[0.6875rem] font-bold rounded-full flex items-center justify-center tabular-nums">
+              <span className="ml-auto w-5 h-5 bg-yellow-500 text-black text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
                 {unlockedCount}
               </span>
             )}

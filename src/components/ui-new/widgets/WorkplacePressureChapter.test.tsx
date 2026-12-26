@@ -222,7 +222,7 @@ describe('Authored pressure chapter', () => {
     expect(useWorkplaceStore.getState().resolveObjection(id, 'packing').changed).toBe(true);
     show();
     expect(
-      screen.getByText('The objection is resolved; resume this shift in Review.')
+      screen.getByText('Its objection is resolved; resume this shift in Review.')
     ).toBeInTheDocument();
   });
 

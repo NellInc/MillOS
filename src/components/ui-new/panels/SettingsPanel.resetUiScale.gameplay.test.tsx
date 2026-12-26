@@ -5,7 +5,6 @@ vi.mock('./BuildCacheDiagnostics', () => ({ BuildCacheDiagnostics: () => null })
 
 import { SettingsPanel } from './SettingsPanel';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
-import { undoUnfinishedLoad } from '../../../stores/storage';
 import { UI_STORAGE_KEY } from '../../../stores/uiStore';
 
 const originalLocation = window.location;
@@ -42,38 +41,6 @@ describe('Reset Simulation with the interface scale carried across', () => {
     expect(localStorage.getItem('millos-physical-session')).toBeNull();
     expect(localStorage.getItem('millos-autonomous-operations')).toBeNull();
     expect(localStorage.getItem(UI_STORAGE_KEY)).toBeNull();
-  });
-
-  it('leaves no half of a game behind when the page dies in the sweep', async () => {
-    const game = ['millos-physical-session', 'millos-autonomous-operations', 'millos-chronicle'];
-    for (let removals = 0; ; removals++) {
-      for (const key of [...game, 'millos-previous-save']) localStorage.setItem(key, '{"x":1}');
-      let left = removals;
-      const remove = localStorage.removeItem.bind(localStorage);
-      const dying = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((key) => {
-        if (left-- <= 0) throw new Error('The page is gone');
-        remove(key);
-      });
-      await resetEverything();
-      dying.mockRestore();
-      cleanup();
-      // The next page to open mends what it finds, before a store reads a record.
-      undoUnfinishedLoad(localStorage);
-      const kept = game.filter((key) => localStorage.getItem(key) !== null);
-      expect([0, game.length], `after ${removals} removals`).toContain(kept.length);
-      if (left > 0) break;
-    }
-  });
-
-  it('still clears the saved game in a browser that takes no write at all', async () => {
-    const game = ['millos-physical-session', 'millos-autonomous-operations', 'millos-chronicle'];
-    for (const key of game) localStorage.setItem(key, '{"x":1}');
-    const refusing = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('Full', 'QuotaExceededError');
-    });
-    await resetEverything();
-    refusing.mockRestore();
-    expect(game.filter((key) => localStorage.getItem(key) !== null)).toEqual([]);
   });
 
   it('keeps a readable interface scale and nothing else from millos-ui', async () => {

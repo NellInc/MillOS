@@ -99,29 +99,14 @@ const RUNS: Array<[string, () => PlayResult]> = [
  * sources set back to 6ca7086d and everything else as now, all six runs give
  * the earlier digests. Before: 2f5dgbr66xh, 1o0e3ld51qr, 3zo1su1ir0,
  * s3th12olqe, 1km4oq0fqeg, fykjz693yr.
- *
- * Re-pinned 2026-12-24 for CS4, CS5 and CS6: nine answers cost fund or know-how
- * instead of a slower line, the four protective works cost no upkeep, two
- * answers leave a growers' mark, and a title needs a lead of one. The same day's
- * notice wording ("The fund is short", was "Lack of material") moves them too;
- * the two were not taken apart. Before: 16w0z0xy80p, 10514ie65om, epfedyv53j,
- * 136pf6cxvok, pdcm891d18, 20snm47vk8h.
- *
- * Re-pinned 2026-12-26 for wording only: notice, event and epilogue text from the
- * second reading of 25 December ("Members’ library", "the haulage discount is
- * honoured", a motion "postponed" and not "tabled", "The valley came to call the
- * mill …"). Checked: all six runs were played with the code of 25 December 06:57
- * and with today's, and every value compared after every close; only text differs.
- * Before: 4rtxvuirr8, 1ygjl87sdsk, 23h9lz18sa1, 1bernulboqv, g728kw6i0,
- * 1ehnies2y1f.
  */
 const PINNED: Record<string, string> = {
-  'seed 3, answering': '1tyv98iiakh',
-  'seed 11, lapsing': 'cfw5nw852x',
-  'seed 29, delegated': '23bzraymg9i',
-  'seed 7, hard charter, answering': 'vb38y0h97n',
-  'seed 5, no dispatch': '1taq6zn0zm9',
-  'seed 13, no trials': '1dibcx4o1kw',
+  'seed 3, answering': '16w0z0xy80p',
+  'seed 11, lapsing': '10514ie65om',
+  'seed 29, delegated': 'epfedyv53j',
+  'seed 7, hard charter, answering': '136pf6cxvok',
+  'seed 5, no dispatch': 'pdcm891d18',
+  'seed 13, no trials': '20snm47vk8h',
 };
 
 describe('the 63-shift chronicle is unchanged to the last value', () => {

@@ -11,7 +11,7 @@ export const operationsPlayMessages = defineMessages({
   en: {
     blockActiveChallenge: 'Finish or abandon the active challenge first.',
     blockNoCommitment: 'Accept a delivery programme with an open commitment first.',
-    blockOpenIncidents: 'Resolve existing incidents before adding another challenge.',
+    blockOpenIncidents: 'Recover existing incidents before adding another challenge.',
     blockPlanning: 'Wait for the selected route to refresh its inventory and quality readings.',
     blockNoFeedstock: 'Receive the active recipe feedstock before starting.',
     blockPackedAwaitingTruck:
@@ -85,7 +85,7 @@ export const operationsPlayMessages = defineMessages({
   'pt-BR': {
     blockActiveChallenge: 'Primeiro conclua ou abandone o desafio ativo.',
     blockNoCommitment: 'Primeiro aceite um programa de entregas com um compromisso em aberto.',
-    blockOpenIncidents: 'Resolva as ocorrências existentes antes de adicionar outro desafio.',
+    blockOpenIncidents: 'Recupere as ocorrências existentes antes de adicionar outro desafio.',
     blockPlanning: 'Aguarde a rota selecionada atualizar as leituras de estoque e de qualidade.',
     blockNoFeedstock: 'Receba a matéria-prima da receita ativa antes de começar.',
     blockPackedAwaitingTruck:
@@ -93,7 +93,7 @@ export const operationsPlayMessages = defineMessages({
     blockQualityHold: 'Resolva a retenção de qualidade existente antes de começar.',
 
     challengePowerRecovery: 'Recuperar-se de uma queda de tensão',
-    challengePackagingRecovery: 'Restabelecer a vazão do ensaque',
+    challengePackagingRecovery: 'Restabelecer a vazão de embalagem',
     challengeNetworkRecovery: 'Recuperar a disponibilidade do controle',
     challengeFallback: 'Desafio de recuperação',
 
@@ -116,7 +116,7 @@ export const operationsPlayMessages = defineMessages({
     layerSeasonLabel: 'Temporada cooperativa',
     layerCharterLabel: 'Estatuto da Crônica',
     programmeConsequence:
-      'Cria três compromissos com clientes, {dayKg} kg no total ({nightKg} kg no turno da noite): um pedido urgente de um caminhão, que paga {premium}% a mais, mas vence em {window} e custa o dobro da multa usual por atraso, um pedido de {standardKg} kg e um pedido grande, de dois caminhões. O cliente do pedido urgente muda a cada programa. O estoque existente continua disponível; nenhum produto ou faturamento é criado.',
+      'Cria três compromissos com clientes, {dayKg} kg no total ({nightKg} kg no turno da noite): um pedido urgente de um caminhão, que paga {premium}% a mais, mas vence em {window} e custa o dobro da multa usual por atraso, um pedido de {standardKg} kg e um pedido a granel de dois caminhões. O cliente urgente muda a cada programa. O estoque existente continua disponível; nenhum produto ou faturamento é criado.',
     qualityLabel: 'Revisar a retenção de qualidade na Visão geral',
     qualityConsequence:
       'Inspecione a rastreabilidade da origem e os testes no laboratório de CQ. Lotes retidos não podem atender a um compromisso com o cliente.',

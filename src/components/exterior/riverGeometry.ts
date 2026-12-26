@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { artOn } from '../../runtime/artSwitches';
 import {
   getRiverCenterZ,
   sampleTerrainGroundHeight,
@@ -98,9 +97,7 @@ export function createRiverShoreGeometry(
           tint.r * shade,
           tint.g * shade,
           tint.b * shade,
-          // endWater: feathered under the water too, where it ended on the ground's own triangles.
-          THREE.MathUtils.smoothstep(v[3], 0, 0.34) *
-            (artOn('endWater') ? THREE.MathUtils.smoothstep(v[2] - lower, 0, 0.2) : 1)
+          THREE.MathUtils.smoothstep(v[3], 0, 0.34)
         );
         uvs.push(v[0] / 2, -v[1] / 2);
       }

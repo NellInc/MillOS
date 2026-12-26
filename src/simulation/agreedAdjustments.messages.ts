@@ -21,7 +21,7 @@ export const agreedAdjustmentsMessages = defineMessages({
   },
   'pt-BR': {
     'step-free-route': 'Rota sem degraus',
-    'visual-alerts': 'Alarmes por luz e vibração',
+    'visual-alerts': 'Alarmes como luz e vibração',
     'quiet-room': 'Sala silenciosa',
     'adjustable-bench': 'Bancada na altura de trabalho sentado',
     'tactile-wayfinding': 'Piso tátil e rota desobstruída',

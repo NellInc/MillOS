@@ -106,7 +106,7 @@ function shippingCheckpoint(): Box[] {
   expect(m, 'shipping checkpoint placement').not.toBeNull();
   const [x, , z] = numbers(m![1]);
   const yaw = angle(m![2]);
-  const road = /roadWidth = (\d+),\s*checkpointType/.exec(EXTERIOR);
+  const road = /roadWidth = (\d+), checkpointType/.exec(EXTERIOR);
   expect(road, 'checkpoint road width default').not.toBeNull();
   const half = Number(road![1]) / 2;
   const arm = half + 1;

@@ -10,9 +10,9 @@ import { PROGRAMME_BULK, PROGRAMME_RUSH, PROGRAMME_STANDARD } from './programmes
 import { incidentTitle } from '../stores/incidentText';
 import { dispatchBlockText } from '../stores/dispatchBlockText';
 import { operationsPlayMessages } from './operationsPlay.messages';
-import { CAMPAIGN_MASS_EPSILON_KG } from './orderExpiry';
 
-export { CAMPAIGN_MASS_EPSILON_KG };
+/** Shared fulfilment tolerance; cosmetic consequences must agree with credit. */
+export const CAMPAIGN_MASS_EPSILON_KG = 1e-6;
 
 // At standard pace (30) this gives twelve real minutes for cold-start production,
 // controller recovery and a real truck load. Customer deadlines stay separate.
@@ -175,18 +175,6 @@ const NEXT_LAYERS: readonly NextLayer[] = ['season', 'chronicle'];
 const NO_LAYERS: readonly NextLayer[] = [];
 export const nextLayerWorkspace = (layer: NextLayer) =>
   layer === 'season' ? ('autonomy' as const) : ('chronicle' as const);
-/** The layers a card offers now: a season being played has nothing to start. */
-export const offeredLayers = (layers: readonly NextLayer[], seasonRunning: boolean) =>
-  seasonRunning ? layers.filter((layer) => layer !== 'season') : layers;
-/**
- * The layers a shift debrief offers: the Chronicle, from the first closed shift
- * until a charter is signed. The programme's own offer (`nextLayers`) lasts only
- * while no programme runs, which is no time at all once the partner takes the
- * next one as the last closes.
- */
-const DEBRIEF_LAYERS: readonly NextLayer[] = ['chronicle'];
-export const debriefLayers = (closedShifts: number, unsigned: boolean) =>
-  closedShifts > 0 && unsigned ? DEBRIEF_LAYERS : NO_LAYERS;
 
 export function challengeBlockReason(state: OperationsPlaySnapshot): string | null {
   const order = state.orders.find((candidate) => candidate.id === state.activeOrderId);

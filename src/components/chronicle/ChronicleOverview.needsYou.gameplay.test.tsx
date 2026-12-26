@@ -76,19 +76,13 @@ describe('Needs you, at the top of the overview', () => {
     const fold = ['Needs you', 'Chronicle status']
       .map((name) => screen.getByRole('region', { name }).textContent ?? '')
       .join(' ');
-    for (const kind of ['Duct fire', 'The fund is short', 'Incidents raised by the chronicle'])
+    for (const kind of ['Duct fire', 'Lack of material', 'Incidents raised by the chronicle'])
       expect(
         within(screen.getByRole('region', { name: 'Needs you' })).getByRole('region', {
           name: kind,
         })
       ).toBeInTheDocument();
-    // The next shift's close (CS7, 23 December) was added to the status on
-    // purpose. Its clock and time left are counted apart, so the limit on
-    // everything else is the one it always was.
-    const close = screen.getByTestId('shift-close').textContent!;
-    expect(fold).toContain(close);
-    expect(numbers(close).length).toBeLessThanOrEqual(4);
-    expect(numbers(fold.replace(close, '')).length).toBeLessThan(15);
+    expect(numbers(fold).length).toBeLessThan(15);
   });
 
   it('shows nothing to do when nothing needs the player', () => {
@@ -103,7 +97,7 @@ describe('Needs you, at the top of the overview', () => {
     setLocale('pt-BR');
     render(<ChronicleOverview state={midGame()} />);
     const needs = screen.getByRole('region', { name: 'Precisa de você' });
-    expect(needs).toHaveTextContent('2 turnos para a política de estoque sair de “enxuto”');
+    expect(needs).toHaveTextContent('2 turnos, a menos que estoque saia de enxuto');
     expect(needs).toHaveTextContent('quase fria');
   });
 });

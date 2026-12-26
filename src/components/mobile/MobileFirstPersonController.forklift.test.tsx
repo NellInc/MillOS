@@ -33,7 +33,7 @@ vi.mock('@react-three/fiber', () => ({
 vi.mock('./MobilePanel', () => ({ MobilePanel: () => null }));
 
 // The open patch of hall floor the desktop forklift test uses.
-const FORKLIFT = { x: -33, z: 6 };
+const FORKLIFT = { x: -30, z: 10 };
 const UP = new THREE.Vector3(0, 1, 0);
 const yaw = () => new THREE.Euler().setFromQuaternion(harness.camera.quaternion, 'YXZ').y;
 
@@ -133,12 +133,10 @@ it('steps down on the driver’s side at standing height', () => {
   // Back on foot the D-pad walks again, at the walking pace where they stand
   // (utils/walkingPace.ts, D16): 0.1 m a frame was the old 12 m/s.
   useMobileControlStore.getState().setDpadDirection({ x: 0, y: -1 });
-  // Half a second to get going (H2), then a step at that pace.
-  for (let i = 0; i < 15; i++) act(() => harness.frame({}, 1 / 30));
-  const going = harness.camera.position.clone();
   act(() => harness.frame({}, 1 / 30));
-  const step = harness.camera.position.clone().sub(going);
-  expect(Math.hypot(step.x, step.z)).toBeGreaterThan((0.5 * walkingPace(x, z, false)) / 30);
+  expect(Math.hypot(harness.camera.position.x - x, harness.camera.position.z - z)).toBeGreaterThan(
+    (0.5 * walkingPace(x, z, false)) / 30
+  );
 });
 
 it('steps down onto free ground where they are if the forklift is gone', () => {

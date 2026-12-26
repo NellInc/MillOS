@@ -26,39 +26,6 @@ import { SceneText } from '../shared/SceneText';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { HeritagePoster } from './HeritageSignage';
 import { metreTiled, RailwayGeometry, type V3 } from './railwayGeometry';
-import { artOn } from '../../runtime/artSwitches';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { HALL_RUNS } from '../../constants/stationHallLayout';
-import { StationHall } from './StationHall';
-import { buildStationShell } from './stationHallShell';
-import { keepSteady } from './steadyRail';
-import { StationClocks } from './StationClocks';
-import { drawDialMarks, stationDials } from './stationClockCase';
-import {
-  boardedEaves,
-  brickWalls,
-  canopyBeamStart,
-  castSpandrel,
-  finishedCanopy,
-  finishedEdge,
-  finishedGable,
-  finishedRuns,
-  finishedShelterEnds,
-  finishedWingSashes,
-  gableStuds,
-  plasterWalls,
-  printFrame,
-  weathered,
-} from './stationFinish';
-import { stationFinishMaterials } from './stationFinishMaterials';
-import { buildStationEnds } from './stationEnds';
-import { StationLawnMesh } from './StationLawnMesh';
-import { frameJoints, oddBricks, wornBrick, wornFrame } from './stationWear';
-import { FORECOURT_FINISH } from '../exterior/forecourtFinish';
-import { mergeQuads, sheetQuad, stationSheetMaterial } from '../exterior/stationSheet';
-import { PotPlants } from '../garden/potPlants';
-import { hangingBasket, plantedBarrel, platformGarden, windowTrough } from './stationPlanting';
-import { addLuggage, type AddPart } from './stationLuggage';
 
 /**
  * Riverside station, after Berkeley Deane Wise's 1895 station at
@@ -85,11 +52,6 @@ import { addLuggage, type AddPart } from './stationLuggage';
  * TrueType outlines, as `SceneText` requires.
  */
 export const RAILWAY_LETTERING_FONT = `${import.meta.env.BASE_URL}fonts/RiversideRosario-Regular.ttf`;
-
-/** ART finStation: the finished station. Old versions beside it go when it is on for good. */
-const FIN = artOn('finStation');
-const ENDS = artOn('endStation');
-const FINISH = FIN ? stationFinishMaterials() : null;
 
 const G = RAILWAY_LEVELS.ground;
 const P = RAILWAY_LEVELS.platformTop;
@@ -175,93 +137,76 @@ const C = {
 
 // The brick recipe is 16 x 32 bricks per tile, so a 3.6 x 2.4 m tile gives a
 // 225 x 75 mm brick-and-joint module.
-const BRICK_MATERIAL =
-  FINISH?.brick ??
-  // ART finStation: goes when finStation is on for good
-  applyWorldSurface(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: metreTiled(PROCEDURAL_TEXTURES.brickColor, 3.6, 2.4),
-      normalMap: metreTiled(PROCEDURAL_TEXTURES.brickNormal, 3.6, 2.4),
-      normalScale: new THREE.Vector2(0.76, 0.76),
-      roughness: 0.72,
-      metalness: 0,
-    }),
-    'masonry',
-    { lichen: 0.1, weatherWet: true }
-  );
-const RENDER_MATERIAL =
-  FINISH?.render ??
-  // ART finStation: goes when finStation is on for good
-  applyWorldSurface(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: metreTiled(PROCEDURAL_TEXTURES.stuccoColor, 3),
-      normalMap: metreTiled(PROCEDURAL_TEXTURES.stuccoNormal, 3),
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      roughness: 0.76,
-      metalness: 0,
-    }),
-    'masonry',
-    { lichen: 0.04, grime: 0.22, grimeHeight: 0.65 }
-  );
+const BRICK_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: metreTiled(PROCEDURAL_TEXTURES.brickColor, 3.6, 2.4),
+    normalMap: metreTiled(PROCEDURAL_TEXTURES.brickNormal, 3.6, 2.4),
+    normalScale: new THREE.Vector2(0.76, 0.76),
+    roughness: 0.72,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0.1, weatherWet: true }
+);
+const RENDER_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: metreTiled(PROCEDURAL_TEXTURES.stuccoColor, 3),
+    normalMap: metreTiled(PROCEDURAL_TEXTURES.stuccoNormal, 3),
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.76,
+    metalness: 0,
+  }),
+  'masonry',
+  { lichen: 0.04, grime: 0.22, grimeHeight: 0.65 }
+);
 // Plain clay tiles about 0.23 m across a course. The shared clay map is a
 // bright terracotta with no blue in it, so no tint can brown it; Carrickfergus
 // wears a deeper brown-red, baked off-thread at startup at 256 px (a quarter
 // of the shared map's cost) with the same 13 x 10 tile grid, so the shared normal map still
 // lines up course for course. Double-sided so the underside of an eave never
 // opens a hole in the roof.
-// ART finStation: goes when finStation is on for good
-const STATION_TILE_MAP = FINISH ? null : getRailwayStationTileMap();
-const ROOF_MATERIAL =
-  FINISH?.roof ??
-  // ART finStation: goes when finStation is on for good
-  applyWorldSurface(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: metreTiled(STATION_TILE_MAP!, 3, 2.6),
-      normalMap: metreTiled(PROCEDURAL_TEXTURES.clayTilesNormal, 3, 2.6),
-      normalScale: new THREE.Vector2(0.84, 0.84),
-      roughness: 0.56,
-      metalness: 0,
-      envMapIntensity: 1.32,
-      side: THREE.DoubleSide,
-    }),
-    'masonry',
-    { lichen: 0.12, weatherWet: true }
-  );
-const PAVING_MATERIAL =
-  FINISH?.paving ??
-  // ART finStation: goes when finStation is on for good
-  applyWorldSurface(
-    new THREE.MeshStandardMaterial({
-      color: '#fff4e4',
-      vertexColors: true,
-      // Dressed Yorkstone running-bond platform flagstones (2 m tile) with bevelled normal & dielectric roughness.
-      map: metreTiled(generatePavedPathColor(512), 2.0),
-      normalMap: metreTiled(generatePavedPathNormal(512), 2.0),
-      normalScale: new THREE.Vector2(0.64, 0.64),
-      roughnessMap: metreTiled(generatePavedPathRoughness(512), 2.0),
-      roughness: 0.72,
-      metalness: 0,
-    }),
-    'paving',
-    { lichen: 0, weatherWet: true, wetPools: 0.8 }
-  );
-const PAINT_MATERIAL =
-  FINISH?.paint ??
-  // ART finStation: goes when finStation is on for good
-  applyWorldSurface(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.36,
-      metalness: 0,
-      envMapIntensity: 1.28,
-    }),
-    'painted',
-    { weatherWet: true }
-  );
-if (artOn('A22')) keepSteady(PAINT_MATERIAL, 14);
+const STATION_TILE_MAP = getRailwayStationTileMap();
+const ROOF_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: metreTiled(STATION_TILE_MAP, 3, 2.6),
+    normalMap: metreTiled(PROCEDURAL_TEXTURES.clayTilesNormal, 3, 2.6),
+    normalScale: new THREE.Vector2(0.84, 0.84),
+    roughness: 0.56,
+    metalness: 0,
+    envMapIntensity: 1.32,
+    side: THREE.DoubleSide,
+  }),
+  'masonry',
+  { lichen: 0.12, weatherWet: true }
+);
+const PAVING_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#fff4e4',
+    vertexColors: true,
+    // Dressed Yorkstone running-bond platform flagstones (2 m tile) with bevelled normal & dielectric roughness.
+    map: metreTiled(generatePavedPathColor(512), 2.0),
+    normalMap: metreTiled(generatePavedPathNormal(512), 2.0),
+    normalScale: new THREE.Vector2(0.64, 0.64),
+    roughnessMap: metreTiled(generatePavedPathRoughness(512), 2.0),
+    roughness: 0.72,
+    metalness: 0,
+  }),
+  'paving',
+  { lichen: 0, weatherWet: true }
+);
+const PAINT_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.36,
+    metalness: 0,
+    envMapIntensity: 1.28,
+  }),
+  'painted',
+  { weatherWet: true }
+);
 // By day the glass is deep reflective architectural slate; at night it warms
 // cleanly via emissive so golden-hour sun never washes panes into opaque tan.
 const DAY_GLASS = new THREE.Color('#14242e');
@@ -289,14 +234,6 @@ interface StationBatches {
   glass: RailwayGeometry;
   /** Lamp glass, on the shared exterior lens material. */
   lens: RailwayGeometry;
-  /** Art F6: the panes with a room behind them. Absent, the building is solid. */
-  panes?: RailwayGeometry;
-  /** Art finForecourt: the station's plants, drawn as plants. Absent, they are balls. */
-  garden?: PotPlants;
-  /** ART finStation: joinery, castings, boards and stones as they are made. */
-  fin?: boolean;
-  /** ART endStation: flags as wide as a platform, grass and fences at both ends. */
-  ends?: boolean;
 }
 
 /** A box between two points, of square section `width`. */
@@ -532,12 +469,6 @@ function windowBox(
   seed: number,
   axis: 'x' | 'z' = 'x'
 ) {
-  // ART finForecourt: what follows goes when finForecourt is on for good.
-  if (b.garden) {
-    const rim = { paint: C.green, rim: C.greenLight };
-    windowTrough(b.paint, b.garden, { face, top: PLINTH_TOP + 0.1, t0, t1, seed, axis }, rim);
-    return;
-  }
   // (out from the wall, height, along the wall) to world.
   const at = (n: number, y: number, t: number): V3 =>
     axis === 'x' ? [face - n, y, t] : [t, y, face - n];
@@ -577,20 +508,6 @@ function windowBox(
 /** A coopered half-barrel tub or wicker hanging basket of layered bedding plants. */
 function planter(b: StationBatches, at: V3, radius: number, hanging: boolean, seed: number) {
   const [x, y, z] = at;
-  // ART finForecourt: what follows goes when finForecourt is on for good.
-  if (b.garden) {
-    if (hanging) hangingBasket(b.paint, b.garden, [CANOPY.columnX, 3.35, z], -0.42, seed);
-    else
-      plantedBarrel(
-        b.paint,
-        b.garden,
-        at,
-        radius,
-        (['bedding', 'ball', 'bedding', 'lavender'] as const)[seed % 4],
-        seed
-      );
-    return;
-  }
   if (hanging) {
     b.paint.sphere(radius, [x, y, z], C.wicker, [1, 0.62, 1], 1);
     b.paint.cylinder(radius * 1.02, radius * 1.02, 0.032, [x, y + radius * 0.22, z], C.iron, 12);
@@ -680,9 +597,7 @@ function planter(b: StationBatches, at: V3, radius: number, hanging: boolean, se
 }
 
 /** Cast-iron spandrel: a pierced quarter panel between a column and its beam. */
-function spandrelShape(span: number, rise: number, whole = false): THREE.Shape {
-  if (whole) return castSpandrel(span, rise);
-  // ART finStation: goes when finStation is on for good
+function spandrelShape(span: number, rise: number): THREE.Shape {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
   shape.lineTo(0, rise);
@@ -725,33 +640,6 @@ function shapeMatrix(along: 'x' | 'z', sign: 1 | -1, at: V3): THREE.Matrix4 {
   return new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis).setPosition(...at);
 }
 
-/** ART finStation: goes when it is on for good. The coping, the tactile strip and the line in one piece each. */
-function buildPlainEdge(
-  b: StationBatches,
-  platform: { readonly minZ: number; readonly maxZ: number },
-  copingOuter: number,
-  copingInner: number,
-  edgeSide: number
-) {
-  b.paint.span(
-    [Math.min(copingOuter, copingInner), DECK, platform.minZ],
-    [Math.max(copingOuter, copingInner), P + 0.02, platform.maxZ],
-    C.coping
-  );
-  const tactileInner = copingInner - edgeSide * 0.65;
-  b.paint.span(
-    [Math.min(copingInner, tactileInner), P, platform.minZ + 0.3],
-    [Math.max(copingInner, tactileInner), P + 0.008, platform.maxZ - 0.3],
-    C.tactile
-  );
-  const line = tactileInner - edgeSide * 0.1;
-  b.paint.span(
-    [Math.min(line, tactileInner), P, platform.minZ + 0.3],
-    [Math.max(line, tactileInner), P + 0.01, platform.maxZ - 0.3],
-    C.safetyLine
-  );
-}
-
 function buildPlatforms(b: StationBatches) {
   for (const [platform, edgeX, backX, edgeSide] of [
     [P1, P1.maxX, P1.minX, 1],
@@ -762,28 +650,26 @@ function buildPlatforms(b: StationBatches) {
     const copingInner = edgeX - edgeSide * 0.5;
     const slabMin = edgeSide > 0 ? platform.minX : copingInner;
     const slabMax = edgeSide > 0 ? copingInner : platform.maxX;
-    // ART endStation: these slabs go when endStation is on for good.
-    if (!b.ends)
-      b.paving.span([slabMin, DECK, platform.minZ], [slabMax, P, platform.maxZ], '#ffffff');
+    b.paving.span([slabMin, DECK, platform.minZ], [slabMax, P, platform.maxZ], '#ffffff');
     // The coping oversails the brick face by 3 cm, toward the track.
     const copingOuter = edgeX + edgeSide * 0.03;
-    if (b.fin)
-      finishedEdge(
-        b,
-        C,
-        {
-          minZ: platform.minZ,
-          maxZ: platform.maxZ,
-          outer: copingOuter,
-          inner: copingInner,
-          toTrack: edgeSide,
-          deck: DECK,
-          floor: P,
-        },
-        edgeSide + 2
-      );
-    // ART finStation: goes when finStation is on for good
-    else buildPlainEdge(b, platform, copingOuter, copingInner, edgeSide);
+    b.paint.span(
+      [Math.min(copingOuter, copingInner), DECK, platform.minZ],
+      [Math.max(copingOuter, copingInner), P + 0.02, platform.maxZ],
+      C.coping
+    );
+    const tactileInner = copingInner - edgeSide * 0.65;
+    b.paint.span(
+      [Math.min(copingInner, tactileInner), P, platform.minZ + 0.3],
+      [Math.max(copingInner, tactileInner), P + 0.008, platform.maxZ - 0.3],
+      C.tactile
+    );
+    const line = tactileInner - edgeSide * 0.1;
+    b.paint.span(
+      [Math.min(line, tactileInner), P, platform.minZ + 0.3],
+      [Math.max(line, tactileInner), P + 0.01, platform.maxZ - 0.3],
+      C.safetyLine
+    );
     // Ramps down to the ground at both ends: a brick body like the platform's,
     // so the sides read as wall from the forecourt, under a paved top.
     for (const [z0, top0, z1, top1] of STATION_GRADES) {
@@ -798,8 +684,6 @@ function buildPlatforms(b: StationBatches) {
         top1 - 0.01,
         C.brick
       );
-      // ART endStation: these too.
-      if (b.ends) continue;
       b.paving.polygon(
         [
           [platform.minX, top0, z0],
@@ -831,7 +715,6 @@ function buildPlatforms(b: StationBatches) {
         b.paint.span([fenceX - 0.03, y - 0.035, z0], [fenceX + 0.03, y + 0.035, z1], C.green);
     }
   }
-  if (b.ends) buildStationEnds(b, C);
   // Boarded barrow crossing at the foot of the north ramps, flush with the rail
   // heads and open at every flangeway. Solid to the ground, so the outer
   // boards never stand clear of the ballast shoulder.
@@ -857,120 +740,86 @@ function buildPlatforms(b: StationBatches) {
 }
 
 function buildBuilding(b: StationBatches) {
-  const { panes } = b;
   // ---- Massing ------------------------------------------------------------
-  if (panes) {
-    buildStationShell(b, C, {
-      ground: G,
-      plinthTop: PLINTH_TOP,
-      wingEaves: WING_EAVES,
-      wingMinZ: B.minZ,
-    });
-  } else {
-    // ART F6: goes when F6 is on for good
-    // Brick wing at the north end, the full height of its walls.
-    b.brick.span([B.minX - 0.1, G, B.minZ], [B.maxX + 0.1, WING_EAVES, WING_END], C.wingBrick);
-    // Stone band and a painted cornice board round the wing.
-    b.paint.span(
-      [B.minX - 0.16, PLINTH_TOP, B.minZ - 0.06],
-      [B.maxX + 0.16, PLINTH_TOP + 0.14, WING_END],
-      C.stone
-    );
-    // Hall: raised plinth, then rendered walls to the eaves.
-    b.brick.span([B.minX - 0.1, G, WING_END], [B.maxX + 0.1, PLINTH_TOP, B.maxZ + 0.1], C.brick);
-    b.paint.span(
-      [B.minX - 0.16, PLINTH_TOP, WING_END],
-      [B.maxX + 0.16, PLINTH_TOP + 0.12, B.maxZ + 0.16],
-      C.green
-    );
-    b.render.span([B.minX, PLINTH_TOP + 0.12, WING_END], [B.maxX, HALL_EAVES, B.maxZ], C.render);
-    // Cross gable projecting a metre toward the street.
-    b.brick.span([GABLE.front - 0.1, G, GABLE.minZ], [B.minX, PLINTH_TOP, GABLE.maxZ], C.brick);
-    b.paint.span(
-      [GABLE.front - 0.16, PLINTH_TOP, GABLE.minZ - 0.06],
-      [B.minX, PLINTH_TOP + 0.12, GABLE.maxZ + 0.06],
-      C.green
-    );
-    b.render.span(
-      [GABLE.front, PLINTH_TOP + 0.12, GABLE.minZ],
-      [B.minX, GABLE.eaves, GABLE.maxZ],
-      C.render
-    );
-  }
+  // Brick wing at the north end, the full height of its walls.
+  b.brick.span([B.minX - 0.1, G, B.minZ], [B.maxX + 0.1, WING_EAVES, WING_END], C.wingBrick);
+  // Stone band and a painted cornice board round the wing.
+  b.paint.span(
+    [B.minX - 0.16, PLINTH_TOP, B.minZ - 0.06],
+    [B.maxX + 0.16, PLINTH_TOP + 0.14, WING_END],
+    C.stone
+  );
+  // Hall: raised plinth, then rendered walls to the eaves.
+  b.brick.span([B.minX - 0.1, G, WING_END], [B.maxX + 0.1, PLINTH_TOP, B.maxZ + 0.1], C.brick);
+  b.paint.span(
+    [B.minX - 0.16, PLINTH_TOP, WING_END],
+    [B.maxX + 0.16, PLINTH_TOP + 0.12, B.maxZ + 0.16],
+    C.green
+  );
+  b.render.span([B.minX, PLINTH_TOP + 0.12, WING_END], [B.maxX, HALL_EAVES, B.maxZ], C.render);
+  // Cross gable projecting a metre toward the street.
+  b.brick.span([GABLE.front - 0.1, G, GABLE.minZ], [B.minX, PLINTH_TOP, GABLE.maxZ], C.brick);
+  b.paint.span(
+    [GABLE.front - 0.16, PLINTH_TOP, GABLE.minZ - 0.06],
+    [B.minX, PLINTH_TOP + 0.12, GABLE.maxZ + 0.06],
+    C.green
+  );
+  b.render.span(
+    [GABLE.front, PLINTH_TOP + 0.12, GABLE.minZ],
+    [B.minX, GABLE.eaves, GABLE.maxZ],
+    C.render
+  );
 
   // ---- Timber framing and glazing ------------------------------------------
   const frameBottom = PLINTH_TOP + 0.12;
-  // Art F6: the same frames, their panes clear, in runs that leave the doors free.
-  const clear = panes && { ...b, glass: panes };
-  const openRun = (side: (typeof HALL_RUNS)[number]['side']): [number, number][] => {
-    if (b.fin) return finishedRuns(b, side, C);
-    // ART finStation: goes when finStation is on for good
-    return HALL_RUNS.filter((run) => clear && run.side === side).flatMap((run) =>
-      framedWall(
-        clear!,
-        side === 'south' ? 'z' : 'x',
-        { street: B.minX, bay: GABLE.front, platform: B.maxX, south: B.maxZ }[side],
-        side === 'street' || side === 'bay' ? -1 : 1,
-        run.from,
-        run.to,
-        frameBottom,
-        run.top,
-        (i) => !run.blind.includes(i)
-      )
-    );
-  };
   // Street front either side of the gable, then the gable's own front. Each
   // run of adjacent glazed lights gets one window box under it.
-  const streetLights = panes
-    ? openRun('street')
-    : [
-        ...framedWall(
-          b,
-          'x',
-          B.minX,
-          -1,
-          WING_END + 0.2,
-          GABLE.minZ - 0.1,
-          frameBottom,
-          HALL_EAVES,
-          (i) => i % 3 !== 0
-        ),
-        ...framedWall(
-          b,
-          'x',
-          B.minX,
-          -1,
-          GABLE.maxZ + 0.1,
-          RAILWAY_STATION.entranceZ - 0.85,
-          frameBottom,
-          HALL_EAVES,
-          (i) => i % 2 === 0
-        ),
-        ...framedWall(
-          b,
-          'x',
-          B.minX,
-          -1,
-          RAILWAY_STATION.entranceZ + 0.85,
-          B.maxZ - 0.2,
-          frameBottom,
-          HALL_EAVES,
-          () => true
-        ),
-      ];
-  const gableLights = panes
-    ? openRun('bay')
-    : framedWall(
-        b,
-        'x',
-        GABLE.front,
-        -1,
-        GABLE.minZ + 0.15,
-        GABLE.maxZ - 0.15,
-        frameBottom,
-        GABLE.eaves - 0.75,
-        (i, n) => i > 0 && i < n - 1
-      );
+  const streetLights = [
+    ...framedWall(
+      b,
+      'x',
+      B.minX,
+      -1,
+      WING_END + 0.2,
+      GABLE.minZ - 0.1,
+      frameBottom,
+      HALL_EAVES,
+      (i) => i % 3 !== 0
+    ),
+    ...framedWall(
+      b,
+      'x',
+      B.minX,
+      -1,
+      GABLE.maxZ + 0.1,
+      RAILWAY_STATION.entranceZ - 0.85,
+      frameBottom,
+      HALL_EAVES,
+      (i) => i % 2 === 0
+    ),
+    ...framedWall(
+      b,
+      'x',
+      B.minX,
+      -1,
+      RAILWAY_STATION.entranceZ + 0.85,
+      B.maxZ - 0.2,
+      frameBottom,
+      HALL_EAVES,
+      () => true
+    ),
+  ];
+  const gableLights = framedWall(
+    b,
+    'x',
+    GABLE.front,
+    -1,
+    GABLE.minZ + 0.15,
+    GABLE.maxZ - 0.15,
+    frameBottom,
+    GABLE.eaves - 0.75,
+    (i, n) => i > 0 && i < n - 1
+  );
   for (const [face, lights] of [
     [B.minX - 0.16, streetLights],
     [GABLE.front - 0.16, gableLights],
@@ -984,34 +833,28 @@ function buildBuilding(b: StationBatches) {
     runs.forEach(([z0, z1], i) => windowBox(b, face, z0 + 0.05, z1 - 0.05, i));
   }
   // Platform face, under the canopy, and the south end wall.
-  if (panes) {
-    openRun('platform');
-    openRun('south');
-  } else {
-    // ART F6: goes when F6 is on for good
-    framedWall(
-      b,
-      'x',
-      B.maxX,
-      1,
-      WING_END + 0.2,
-      B.maxZ - 0.2,
-      frameBottom,
-      HALL_EAVES,
-      (i) => i % 4 !== 1
-    );
-    framedWall(
-      b,
-      'z',
-      B.maxZ,
-      1,
-      B.minX + 0.2,
-      B.maxX - 0.2,
-      frameBottom,
-      HALL_EAVES,
-      (i, n) => i > 1 && i < n - 2
-    );
-  }
+  framedWall(
+    b,
+    'x',
+    B.maxX,
+    1,
+    WING_END + 0.2,
+    B.maxZ - 0.2,
+    frameBottom,
+    HALL_EAVES,
+    (i) => i % 4 !== 1
+  );
+  framedWall(
+    b,
+    'z',
+    B.maxZ,
+    1,
+    B.minX + 0.2,
+    B.maxX - 0.2,
+    frameBottom,
+    HALL_EAVES,
+    (i, n) => i > 1 && i < n - 2
+  );
 
   // ---- Wing openings: sash windows in stone surrounds, and a door ----------
   for (const [x, out, z] of [
@@ -1020,13 +863,11 @@ function buildBuilding(b: StationBatches) {
     [B.maxX + 0.1, 1, 34.5],
   ] as const) {
     const front = x + out * 0.02;
-    // ART finStation: goes when finStation is on for good
-    if (!b.fin)
-      (panes ?? b.glass).span(
-        [Math.min(x, front), 2.7, z - 0.55],
-        [Math.max(x, front), 3.9, z + 0.55],
-        '#ffffff'
-      );
+    b.glass.span(
+      [Math.min(x, front), 2.7, z - 0.55],
+      [Math.max(x, front), 3.9, z + 0.55],
+      '#ffffff'
+    );
     b.paint.span(
       [Math.min(x, x + out * 0.08), 2.57, z - 0.7],
       [Math.max(x, x + out * 0.08), 2.7, z + 0.7],
@@ -1037,36 +878,27 @@ function buildBuilding(b: StationBatches) {
       [Math.max(x, x + out * 0.06), 4.08, z + 0.68],
       C.stone
     );
-    // ART finStation: goes when finStation is on for good
-    if (!b.fin) {
-      b.paint.span(
-        [Math.min(front, front + out * 0.03), 3.28, z - 0.55],
-        [Math.max(front, front + out * 0.03), 3.33, z + 0.55],
-        C.greenLight
-      );
-      b.paint.span(
-        [Math.min(front, front + out * 0.03), 2.7, z - 0.025],
-        [Math.max(front, front + out * 0.03), 3.9, z + 0.025],
-        C.greenLight
-      );
-    }
+    b.paint.span(
+      [Math.min(front, front + out * 0.03), 3.28, z - 0.55],
+      [Math.max(front, front + out * 0.03), 3.33, z + 0.55],
+      C.greenLight
+    );
+    b.paint.span(
+      [Math.min(front, front + out * 0.03), 2.7, z - 0.025],
+      [Math.max(front, front + out * 0.03), 3.9, z + 0.025],
+      C.greenLight
+    );
     if (out < 0) windowBox(b, B.minX - 0.16, z - 0.6, z + 0.6, Math.round(z));
   }
-  if (b.fin) finishedWingSashes(b, C);
   // Two more sashes on the wing's north end, which faces anyone walking up
   // platform 1 from the north and was blank brick.
   for (const [i, x] of [143.4, 146.6].entries()) {
     const wall = B.minZ;
-    // ART finStation: goes when finStation is on for good
-    if (!b.fin)
-      (panes ?? b.glass).span([x - 0.55, 2.7, wall - 0.02], [x + 0.55, 3.9, wall], '#ffffff');
+    b.glass.span([x - 0.55, 2.7, wall - 0.02], [x + 0.55, 3.9, wall], '#ffffff');
     b.paint.span([x - 0.7, 2.57, wall - 0.08], [x + 0.7, 2.7, wall], C.stone);
     b.paint.span([x - 0.68, 3.9, wall - 0.06], [x + 0.68, 4.08, wall], C.stone);
-    // ART finStation: goes when finStation is on for good
-    if (!b.fin) {
-      b.paint.span([x - 0.025, 2.7, wall - 0.05], [x + 0.025, 3.9, wall - 0.02], C.greenLight);
-      b.paint.span([x - 0.55, 3.28, wall - 0.05], [x + 0.55, 3.33, wall - 0.02], C.greenLight);
-    }
+    b.paint.span([x - 0.025, 2.7, wall - 0.05], [x + 0.025, 3.9, wall - 0.02], C.greenLight);
+    b.paint.span([x - 0.55, 3.28, wall - 0.05], [x + 0.55, 3.33, wall - 0.02], C.greenLight);
     windowBox(b, wall - 0.06, x - 0.6, x + 0.6, i + 5, 'z');
   }
   // Wing platform door.
@@ -1074,8 +906,7 @@ function buildBuilding(b: StationBatches) {
   b.paint.span([B.maxX + 0.1, 3.7, 39.1], [B.maxX + 0.18, 3.9, 40.7], C.stone);
 
   // ---- Doors on the platform face -------------------------------------------
-  // Art F6 opens a way through instead (`stationHallFittings.ts` hangs the doors).
-  for (const z of panes ? [] : [47.5, 58.5]) {
+  for (const z of [47.5, 58.5]) {
     b.paint.span([B.maxX + 0.1, P, z - 0.9], [B.maxX + 0.16, 3.7, z + 0.9], C.door);
     b.paint.span([B.maxX + 0.16, P + 0.4, z - 0.03], [B.maxX + 0.18, 3.6, z + 0.03], C.greenLight);
     b.glass.span([B.maxX + 0.16, 2.6, z - 0.75], [B.maxX + 0.175, 3.5, z - 0.1], '#ffffff');
@@ -1132,28 +963,21 @@ function buildBuilding(b: StationBatches) {
     );
   }
   // Door, fanlight and a painted hood.
-  if (!panes) {
-    // ART F6: goes when F6 is on for good
-    b.paint.span([face - 0.04, P, ez - 0.7], [face, 3.75, ez + 0.7], C.door);
-    // A pair of leaves: a meeting stile, a raised bottom panel and a glazed
-    // upper light on each, and brass knobs at the meeting stile.
-    b.paint.span([face - 0.06, P, ez - 0.035], [face - 0.04, 3.75, ez + 0.035], C.greenLight);
-    for (const side of [-1, 1]) {
-      const inner = ez + side * 0.12;
-      const outer = ez + side * 0.58;
-      const z0 = Math.min(inner, outer);
-      const z1 = Math.max(inner, outer);
-      b.paint.span([face - 0.055, P + 0.18, z0], [face - 0.04, P + 1.05, z1], C.greenLight);
-      b.glass.span([face - 0.05, P + 1.3, z0], [face - 0.04, 3.55, z1], '#ffffff');
-      b.paint.span([face - 0.06, P + 1.22, z0 - 0.02], [face - 0.04, P + 1.3, z1 + 0.02], C.door);
-      b.paint.sphere(0.035, [face - 0.08, P + 1.0, ez + side * 0.09], C.brass, [1, 1, 1], 1);
-    }
+  b.paint.span([face - 0.04, P, ez - 0.7], [face, 3.75, ez + 0.7], C.door);
+  // A pair of leaves: a meeting stile, a raised bottom panel and a glazed
+  // upper light on each, and brass knobs at the meeting stile.
+  b.paint.span([face - 0.06, P, ez - 0.035], [face - 0.04, 3.75, ez + 0.035], C.greenLight);
+  for (const side of [-1, 1]) {
+    const inner = ez + side * 0.12;
+    const outer = ez + side * 0.58;
+    const z0 = Math.min(inner, outer);
+    const z1 = Math.max(inner, outer);
+    b.paint.span([face - 0.055, P + 0.18, z0], [face - 0.04, P + 1.05, z1], C.greenLight);
+    b.glass.span([face - 0.05, P + 1.3, z0], [face - 0.04, 3.55, z1], '#ffffff');
+    b.paint.span([face - 0.06, P + 1.22, z0 - 0.02], [face - 0.04, P + 1.3, z1 + 0.02], C.door);
+    b.paint.sphere(0.035, [face - 0.08, P + 1.0, ez + side * 0.09], C.brass, [1, 1, 1], 1);
   }
-  (panes ?? b.glass).span(
-    [face - 0.05, 3.85, ez - 0.65],
-    [face - 0.03, 4.35, ez + 0.65],
-    '#ffffff'
-  );
+  b.glass.span([face - 0.05, 3.85, ez - 0.65], [face - 0.03, 4.35, ez + 0.65], '#ffffff');
   b.paint.span([face - 0.08, 3.75, ez - 0.8], [face, 3.85, ez + 0.8], C.green);
   b.paint.span([face - 0.08, 4.35, ez - 0.8], [face, 4.45, ez + 0.8], C.green);
   b.paint.span([face - 0.75, 4.55, ez - 1.0], [face, 4.65, ez + 1.0], C.green);
@@ -1230,78 +1054,15 @@ function buildBuilding(b: StationBatches) {
   );
   // Gable end: render triangle, half-timbering, bargeboards and a finial.
   const apex = GABLE.eaves + ((GABLE.maxZ - GABLE.minZ) / 2) * Math.tan(gablePitch);
-  if (b.fin) {
-    finishedGable(b, C, {
-      ...GABLE,
-      half: gableHalf,
-      pitch: gablePitch,
-      roofFront: front,
-      crest: 0.78,
-      rail: GABLE.eaves + 1.55,
-      back: B.minX - OVERHANG,
-    });
-    const [west, east] = [B.minX - OVERHANG, B.maxX + OVERHANG];
-    boardedEaves(b, C, [
-      {
-        axis: 'x',
-        wall: B.minX - 0.1,
-        edge: west,
-        from: B.minZ - 0.4,
-        to: WING_END,
-        eaves: WING_EAVES,
-      },
-      {
-        axis: 'x',
-        wall: B.maxX + 0.1,
-        edge: east,
-        from: B.minZ - 0.4,
-        to: WING_END,
-        eaves: WING_EAVES,
-      },
-      {
-        axis: 'z',
-        wall: B.minZ,
-        edge: B.minZ - OVERHANG,
-        from: west,
-        to: east,
-        eaves: WING_EAVES,
-      },
-      {
-        axis: 'x',
-        wall: B.minX,
-        edge: west,
-        from: WING_END - 0.4,
-        to: GABLE.minZ,
-        eaves: HALL_EAVES,
-      },
-      {
-        axis: 'x',
-        wall: B.minX,
-        edge: west,
-        from: GABLE.maxZ,
-        to: B.maxZ + 0.4,
-        eaves: HALL_EAVES,
-      },
-      {
-        axis: 'z',
-        wall: B.maxZ,
-        edge: B.maxZ + OVERHANG,
-        from: west,
-        to: east,
-        eaves: HALL_EAVES,
-      },
-    ]);
-  } else
-    // ART finStation: goes when finStation is on for good
-    b.render.polygon(
-      [
-        [GABLE.front, GABLE.eaves, GABLE.minZ],
-        [GABLE.front, GABLE.eaves, GABLE.maxZ],
-        [GABLE.front, apex, GABLE_MID],
-      ],
-      C.gableRender,
-      [0, 0, 1]
-    );
+  b.render.polygon(
+    [
+      [GABLE.front, GABLE.eaves, GABLE.minZ],
+      [GABLE.front, GABLE.eaves, GABLE.maxZ],
+      [GABLE.front, apex, GABLE_MID],
+    ],
+    C.gableRender,
+    [0, 0, 1]
+  );
   b.paint.span(
     [GABLE.front - 0.07, GABLE.eaves - 0.05, GABLE.minZ],
     [GABLE.front + 0.02, GABLE.eaves + 0.14, GABLE.maxZ],
@@ -1309,8 +1070,7 @@ function buildBuilding(b: StationBatches) {
   );
   for (let z = GABLE.minZ + 0.95; z < GABLE.maxZ - 0.5; z += 0.95) {
     const height = apex - GABLE.eaves - Math.abs(z - GABLE_MID) * Math.tan(gablePitch);
-    // finishedGable sets its own studs. ART finStation: goes when finStation is on for good
-    if (height < 0.4 || b.fin) continue;
+    if (height < 0.4) continue;
     b.paint.span(
       [GABLE.front - 0.06, GABLE.eaves + 0.14, z - 0.07],
       [GABLE.front + 0.02, GABLE.eaves + height - 0.12, z + 0.07],
@@ -1318,8 +1078,8 @@ function buildBuilding(b: StationBatches) {
     );
   }
   b.paint.span(
-    [GABLE.front - 0.06, GABLE.eaves + 1.55, GABLE.minZ + (b.fin ? 1.45 : 1.6)],
-    [GABLE.front + 0.02, GABLE.eaves + 1.68, GABLE.maxZ - (b.fin ? 1.45 : 1.6)],
+    [GABLE.front - 0.06, GABLE.eaves + 1.55, GABLE.minZ + 1.6],
+    [GABLE.front + 0.02, GABLE.eaves + 1.68, GABLE.maxZ - 1.6],
     C.green
   );
   // The crest panel: a framed lattice of diagonal laths in the apex, each lath
@@ -1362,9 +1122,8 @@ function buildBuilding(b: StationBatches) {
       b.paint,
       [front - 0.04, GABLE.eaves - 0.1, GABLE_MID + side * gableHalf],
       [front - 0.04, gableRidge + 0.05, GABLE_MID],
-      // Across the wall, then along it: the old board lies flat under the tiles.
-      b.fin ? 0.07 : 0.32,
-      b.fin ? 0.3 : 0.07,
+      0.32,
+      0.07,
       C.green
     );
   b.paint.cylinder(0.04, 0.06, 1.1, [front - 0.04, gableRidge + 0.5, GABLE_MID], C.green, 8);
@@ -1372,7 +1131,7 @@ function buildBuilding(b: StationBatches) {
   // Nameboard bracketed across the gable front.
   b.paint.span(
     [GABLE.front - 0.12, 4.82, GABLE.minZ + 0.7],
-    [GABLE.front - (b.fin ? 0 : 0.04), b.fin ? GABLE.eaves - 0.04 : 5.48, GABLE.maxZ - 0.7],
+    [GABLE.front - 0.04, 5.48, GABLE.maxZ - 0.7],
     C.green
   );
   b.paint.span(
@@ -1387,9 +1146,46 @@ function buildBuilding(b: StationBatches) {
   chimney(b, (B.minX + B.maxX) / 2, 64, hallRidge - 0.6, hallRidge + 2.0);
 }
 
-/** ART finStation: goes when it is on for good. One sheet, one soffit and a sawtooth board. */
-function buildPlainCanopyTop(b: StationBatches) {
-  const { edgeX, minZ, maxZ, wallY, edgeY } = CANOPY;
+function buildCanopy(b: StationBatches) {
+  const { columnX, edgeX, minZ, maxZ, columnTop, wallY, edgeY } = CANOPY;
+  for (const z of CANOPY_COLUMNS_Z) {
+    b.paint.span([columnX - 0.17, P, z - 0.17], [columnX + 0.17, P + 0.42, z + 0.17], C.iron);
+    b.paint.cylinder(
+      0.085,
+      0.1,
+      columnTop - P - 0.55,
+      [columnX, (P + 0.42 + columnTop - 0.13) / 2, z],
+      C.iron,
+      10
+    );
+    b.paint.cylinder(0.12, 0.09, 0.2, [columnX, columnTop - 0.05, z], C.iron, 10);
+    b.paint.span(
+      [columnX - 0.16, columnTop + 0.05, z - 0.16],
+      [columnX + 0.16, columnTop + 0.13, z + 0.16],
+      C.iron
+    );
+    // Pierced spandrels both ways along the platform.
+    for (const sign of [-1, 1] as const)
+      b.paint.extrude(
+        spandrelShape(1.15, 0.72),
+        0.04,
+        shapeMatrix('z', sign, [columnX + 0.02 * sign, columnTop + 0.13 - 0.72, z]),
+        C.iron
+      );
+    // Cross beam back to the building.
+    b.paint.span(
+      [B.maxX + 0.1, columnTop + 0.13, z - 0.07],
+      [columnX + 0.1, columnTop + 0.35, z + 0.07],
+      C.iron
+    );
+  }
+  // Inset beam ends 18 mm behind the cream end-fascia boards so green girders
+  // never share a coplanar Z face with the outer end-boards.
+  b.paint.span(
+    [columnX - 0.12, columnTop + 0.13, minZ + 0.018],
+    [columnX + 0.12, columnTop + 0.42, maxZ - 0.018],
+    C.green
+  );
   // Roof sheet falling gently toward the track, and a boarded cream soffit.
   b.paint.polygon(
     [
@@ -1474,51 +1270,6 @@ function buildPlainCanopyTop(b: StationBatches) {
       [0, 0, 1]
     );
   }
-}
-
-function buildCanopy(b: StationBatches) {
-  const { columnX, minZ, maxZ, columnTop } = CANOPY;
-  for (const z of CANOPY_COLUMNS_Z) {
-    b.paint.span([columnX - 0.17, P, z - 0.17], [columnX + 0.17, P + 0.42, z + 0.17], C.iron);
-    b.paint.cylinder(
-      0.085,
-      0.1,
-      columnTop - P - 0.55,
-      [columnX, (P + 0.42 + columnTop - 0.13) / 2, z],
-      C.iron,
-      10
-    );
-    b.paint.cylinder(0.12, 0.09, 0.2, [columnX, columnTop - 0.05, z], C.iron, 10);
-    b.paint.span(
-      [columnX - 0.16, columnTop + 0.05, z - 0.16],
-      [columnX + 0.16, columnTop + 0.13, z + 0.16],
-      C.iron
-    );
-    // Pierced spandrels both ways along the platform.
-    for (const sign of [-1, 1] as const)
-      b.paint.extrude(
-        spandrelShape(1.15, 0.72, b.fin),
-        0.04,
-        shapeMatrix('z', sign, [columnX + 0.02 * sign, columnTop + 0.13 - 0.72, z]),
-        C.iron
-      );
-    // Cross beam back to the building.
-    b.paint.span(
-      [b.fin ? canopyBeamStart(z) : B.maxX + 0.1, columnTop + 0.13, z - 0.07],
-      [columnX + 0.1, columnTop + 0.35, z + 0.07],
-      C.iron
-    );
-  }
-  // Inset beam ends 18 mm behind the cream end-fascia boards so green girders
-  // never share a coplanar Z face with the outer end-boards.
-  b.paint.span(
-    [columnX - 0.12, columnTop + 0.13, minZ + 0.018],
-    [columnX + 0.12, columnTop + 0.42, maxZ - 0.018],
-    C.green
-  );
-  if (b.fin) finishedCanopy(b, C, CANOPY, CANOPY_COLUMNS_Z, P);
-  // ART finStation: goes when finStation is on for good
-  else buildPlainCanopyTop(b);
   // Platform number, hung from the beam facing the tracks.
   b.paint.cylinder(0.42, 0.42, 0.06, [columnX + 0.05, columnTop - 0.35, 50.75], C.green, 24, 'x');
   for (const dz of [-0.2, 0.2])
@@ -1531,14 +1282,6 @@ function buildCanopy(b: StationBatches) {
       C.iron
     );
 }
-
-/** The flour poster on platform 2's screen. */
-const POSTER = {
-  y: P + 2.05,
-  z: (SHELTER.minZ + SHELTER.maxZ) / 2 + 1.1,
-  width: 1.15,
-  height: 1.6,
-} as const;
 
 function buildShelter(b: StationBatches) {
   const { minX, maxX, minZ, maxZ, eaves } = SHELTER;
@@ -1556,7 +1299,7 @@ function buildShelter(b: StationBatches) {
       );
       for (const sign of [-1, 1] as const)
         b.paint.extrude(
-          spandrelShape(0.8, 0.5, b.fin),
+          spandrelShape(0.8, 0.5),
           0.035,
           shapeMatrix('z', sign, [x + 0.018 * sign, eaves - 0.2 - 0.5, z]),
           C.iron
@@ -1565,9 +1308,12 @@ function buildShelter(b: StationBatches) {
   for (const x of [minX, maxX])
     b.paint.span([x - 0.1, eaves - 0.2, minZ], [x + 0.1, eaves, maxZ], C.green);
   // Timber-boarded screen at the back, green below and cream above.
-  const boardTop = eaves - (b.fin ? 0.12 : 0.25);
   b.paint.span([maxX - 0.04, P, minZ + 0.2], [maxX + 0.04, P + 1.1, maxZ - 0.2], C.green);
-  b.paint.span([maxX - 0.035, P + 1.1, minZ + 0.2], [maxX + 0.035, boardTop, maxZ - 0.2], C.cream);
+  b.paint.span(
+    [maxX - 0.035, P + 1.1, minZ + 0.2],
+    [maxX + 0.035, eaves - 0.25, maxZ - 0.2],
+    C.cream
+  );
   // Cover battens over the board joints and a green rail, on both faces: the
   // back is seen from the meadow.
   for (const [inner, outer] of [
@@ -1575,7 +1321,7 @@ function buildShelter(b: StationBatches) {
     [maxX + 0.035, maxX + 0.06],
   ] as const) {
     for (let z = minZ + 0.45; z < maxZ - 0.3; z += 0.5)
-      b.paint.span([inner, P + 1.1, z - 0.025], [outer, boardTop, z + 0.025], C.batten);
+      b.paint.span([inner, P + 1.1, z - 0.025], [outer, eaves - 0.25, z + 0.025], C.batten);
     const railIn = inner < maxX ? inner - 0.01 : inner;
     const railOut = inner < maxX ? outer : outer + 0.01;
     b.paint.span([railIn, P + 1.05, minZ + 0.2], [railOut, P + 1.15, maxZ - 0.2], C.green);
@@ -1611,30 +1357,26 @@ function buildShelter(b: StationBatches) {
   // Underneath, boarded sarking on green rafters, so the tiles' underside
   // never shows from the bench.
   const under = 0.06;
-  if (b.fin) finishedShelterEnds(b, C, SHELTER);
-  else {
-    // ART finStation: goes when finStation is on for good
-    b.paint.polygon(
-      [
-        [cx, ridge - under, z0],
-        [cx, ridge - under, z1],
-        [cx - half, eaves - under, z1],
-        [cx - half, eaves - under, z0],
-      ],
-      C.timber,
-      [0, 0, 1]
-    );
-    b.paint.polygon(
-      [
-        [cx + half, eaves - under, z0],
-        [cx + half, eaves - under, z1],
-        [cx, ridge - under, z1],
-        [cx, ridge - under, z0],
-      ],
-      C.timber,
-      [0, 0, 1]
-    );
-  }
+  b.paint.polygon(
+    [
+      [cx, ridge - under, z0],
+      [cx, ridge - under, z1],
+      [cx - half, eaves - under, z1],
+      [cx - half, eaves - under, z0],
+    ],
+    C.timber,
+    [0, 0, 1]
+  );
+  b.paint.polygon(
+    [
+      [cx + half, eaves - under, z0],
+      [cx + half, eaves - under, z1],
+      [cx, ridge - under, z1],
+      [cx, ridge - under, z0],
+    ],
+    C.timber,
+    [0, 0, 1]
+  );
   for (let z = z0 + 0.45; z < z1 - 0.2; z += 0.9)
     for (const side of [-1, 1])
       beam(
@@ -1652,31 +1394,28 @@ function buildShelter(b: StationBatches) {
   ] as const) {
     const left = sign > 0 ? minX - 0.1 : maxX + 0.1;
     const right = sign > 0 ? maxX + 0.1 : minX - 0.1;
-    // ART finStation: goes when finStation is on for good
-    if (!b.fin) {
-      b.render.polygon(
-        [
-          [left, eaves, z],
-          [right, eaves, z],
-          [cx, apexY, z],
-        ],
-        C.gableRender,
-        [sign, 0, 0]
-      );
-      b.paint.span(
-        [minX - 0.1, eaves - 0.08, Math.min(z, z + sign * 0.07)],
-        [maxX + 0.1, eaves + 0.08, Math.max(z, z + sign * 0.07)],
-        C.iron
-      );
-      for (const dx of [-1.05, -0.35, 0.35, 1.05]) {
-        const h = apexY - eaves - Math.abs(dx) * Math.tan(pitch) - 0.1;
-        if (h > 0.2)
-          b.paint.span(
-            [cx + dx - 0.05, eaves + 0.08, Math.min(z, z + sign * 0.06)],
-            [cx + dx + 0.05, eaves + h, Math.max(z, z + sign * 0.06)],
-            C.iron
-          );
-      }
+    b.render.polygon(
+      [
+        [left, eaves, z],
+        [right, eaves, z],
+        [cx, apexY, z],
+      ],
+      C.gableRender,
+      [sign, 0, 0]
+    );
+    b.paint.span(
+      [minX - 0.1, eaves - 0.08, Math.min(z, z + sign * 0.07)],
+      [maxX + 0.1, eaves + 0.08, Math.max(z, z + sign * 0.07)],
+      C.iron
+    );
+    for (const dx of [-1.05, -0.35, 0.35, 1.05]) {
+      const h = apexY - eaves - Math.abs(dx) * Math.tan(pitch) - 0.1;
+      if (h > 0.2)
+        b.paint.span(
+          [cx + dx - 0.05, eaves + 0.08, Math.min(z, z + sign * 0.06)],
+          [cx + dx + 0.05, eaves + h, Math.max(z, z + sign * 0.06)],
+          C.iron
+        );
     }
     for (const side of [-1, 1])
       beam(
@@ -1688,7 +1427,6 @@ function buildShelter(b: StationBatches) {
         C.green
       );
   }
-  if (b.fin) printFrame(b, maxX - 0.056, POSTER.y, POSTER.z, POSTER.width, POSTER.height, C.green);
   // Platform number on the shelter's front beam.
   b.paint.cylinder(
     0.36,
@@ -1705,10 +1443,6 @@ function buildShelter(b: StationBatches) {
 export const RAILWAY_CLOCK = { x: CANOPY.columnX, y: 4.2, z: 55.25, radius: 0.38 } as const;
 /** Front and back dial planes, just proud of each face. */
 const CLOCK_DIALS = [1, -1] as const;
-/** The clock that hangs in platform 2's shelter. */
-const SHELTER_CLOCK = { x: SHELTER.minX + 0.24, y: SHELTER.eaves - 0.56, z: 52.8 } as const;
-/** ART A18: all six outdoor dials, lit from behind and on the plant's time. */
-const CLOCK_DIALS_LIT = artOn('A18') ? stationDials(RAILWAY_CLOCK, SHELTER_CLOCK) : null;
 
 /** Lantern rows under the canopy and in the shelter. */
 const CANOPY_LANTERNS_Z = [35, 44, 53, 62] as const;
@@ -1745,8 +1479,6 @@ function buildClockAndLanterns(b: StationBatches) {
       28,
       'z'
     );
-    // ART A18: the painted face and its marks go when A18 is on for good.
-    if (CLOCK_DIALS_LIT) continue;
     b.paint.cylinder(
       radius - 0.07,
       radius - 0.07,
@@ -1765,8 +1497,6 @@ function buildClockAndLanterns(b: StationBatches) {
       b.paint.add(mark, C.clockMark);
     }
   }
-  if (CLOCK_DIALS_LIT)
-    drawDialMarks((mark, colour) => b.paint.add(mark, colour), CLOCK_DIALS_LIT, 'platform-1');
   for (const dx of [-0.12, 0.12])
     beam(
       b.paint,
@@ -1860,11 +1590,6 @@ function buildFurniture(b: StationBatches) {
     const top = P + kerb + 0.07;
     const cz = (g.minZ + g.maxZ) / 2;
     const midX = (g.minX + g.maxX) / 2;
-    // ART finForecourt: what follows goes when finForecourt is on for good.
-    if (b.garden) {
-      platformGarden(b.paint, b.garden, g, top, gi);
-      return;
-    }
     const hedgeTones = [C.hedge, '#264d2b', '#3d6938'];
     // Trimmed smooth multi-clump English boxwood edging along both brick kerbs
     for (const x of [g.minX + 0.34, g.maxX - 0.34]) {
@@ -1945,21 +1670,19 @@ function buildFurniture(b: StationBatches) {
   });
   // Baskets on the canopy columns.
   for (const [i, z] of [39.5, 48.5, 57.5, 66.5].entries()) {
-    if (!b.garden)
-      beam(
-        b.paint,
-        [CANOPY.columnX, 3.35, z],
-        [CANOPY.columnX - 0.42, 3.35, z],
-        0.035,
-        0.035,
-        C.iron
-      );
+    beam(
+      b.paint,
+      [CANOPY.columnX, 3.35, z],
+      [CANOPY.columnX - 0.42, 3.35, z],
+      0.035,
+      0.035,
+      C.iron
+    );
     planter(b, [CANOPY.columnX - 0.42, 2.95, z], 0.24, true, i + 9);
   }
   // A red porters' barrow by the booking hall door loaded with vintage luggage & mail sack.
   const tx = B.maxX + 1.2;
-  // Art F6: the way out of the booking hall comes through where it stood.
-  const tz = b.panes ? 60.15 : 61.6;
+  const tz = 61.6;
   // A four-wheeled platform trolley: slatted timber bed on a red frame, cast-iron
   // hubbed wheels, end & side rails, T-handle, strapped leather trunks and MillOS mailbag.
   const bed = P + 0.36;
@@ -1993,8 +1716,6 @@ function buildFurniture(b: StationBatches) {
   // Vintage strapped leather luggage trunks & tied canvas mail sack on the oak deck
   const deckTop = bed + 0.035;
   // Large steamer trunk
-  // ART finForecourt: the trunks and the sack go when finForecourt is on for good.
-  const kept = b.paint.size;
   b.paint.span([tx - 0.32, deckTop, tz + 0.06], [tx + 0.32, deckTop + 0.34, tz + 0.62], '#6d4428');
   for (const lz of [tz + 0.18, tz + 0.5]) {
     b.paint.span(
@@ -2034,10 +1755,6 @@ function buildFurniture(b: StationBatches) {
     7
   );
   b.paint.cylinder(0.06, 0.08, 0.06, [tx - 0.04, deckTop + 0.35, tz - 0.34], '#7a5c3a', 8);
-  if (FORECOURT_FINISH.boards) {
-    b.paint.takeBack(kept);
-    addLuggage((part, colour) => b.paint.add(part, colour), 'mail', [tx, deckTop, tz]);
-  }
 }
 
 /** Running-in boards: world position (y on the platform) and the side their face looks to. */
@@ -2073,8 +1790,7 @@ export const RAILWAY_BENCHES: BenchInstanceData[] = [
   { position: [SHELTER.maxX - 0.6, P, 52], rotation: -Math.PI / 2 },
 ];
 
-/** The station's batches; `open` gives the building rooms and adds their panes. */
-export function buildRailwayStationGeometry(open = false, finished = open && FIN) {
+export function buildRailwayStationGeometry() {
   const batches: StationBatches = {
     brick: new RailwayGeometry(),
     render: new RailwayGeometry(),
@@ -2083,10 +1799,6 @@ export function buildRailwayStationGeometry(open = false, finished = open && FIN
     paint: new RailwayGeometry(),
     glass: new RailwayGeometry(),
     lens: new RailwayGeometry(),
-    ...(open && { panes: new RailwayGeometry() }),
-    ...(FORECOURT_FINISH.planting && { garden: new PotPlants() }),
-    fin: finished,
-    ends: finished && ENDS,
   };
   buildPlatforms(batches);
   buildBuilding(batches);
@@ -2094,42 +1806,14 @@ export function buildRailwayStationGeometry(open = false, finished = open && FIN
   buildShelter(batches);
   buildClockAndLanterns(batches);
   buildFurniture(batches);
-  if (batches.ends) {
-    frameJoints(batches.paint, C.green);
-    oddBricks(batches.brick, G + 0.3, PLINTH_TOP - 0.02, P + 0.16);
-  }
-  const drawn = batches.paint.finish('railway-station-paint');
-  const paint = batches.ends ? weathered(drawn, wornFrame()) : drawn;
-  if (batches.garden) paint.userData.garden = batches.garden.pack();
-  const brick = batches.brick.finish('railway-station-brick');
-  const render = batches.render.finish('railway-station-render');
   return {
-    brick: finished
-      ? weathered(
-          brick,
-          batches.ends
-            ? wornBrick(brickWalls(G, PLINTH_TOP, WING_EAVES), PLINTH_TOP)
-            : brickWalls(G, PLINTH_TOP, WING_EAVES)
-        )
-      : brick,
-    render: finished
-      ? weathered(
-          render,
-          plasterWalls({
-            front: GABLE.front,
-            eaves: GABLE.eaves,
-            studs: gableStuds(GABLE),
-            rail: GABLE.eaves + 1.55,
-          })
-        )
-      : render,
+    brick: batches.brick.finish('railway-station-brick'),
+    render: batches.render.finish('railway-station-render'),
     roof: batches.roof.finish('railway-station-roof'),
     paving: batches.paving.finish('railway-station-paving'),
-    paint,
-    // Every pane is a clear one once the building has rooms behind them.
-    ...(!batches.glass.empty && { glass: batches.glass.finish('railway-station-glass') }),
+    paint: batches.paint.finish('railway-station-paint'),
+    glass: batches.glass.finish('railway-station-glass'),
     lens: batches.lens.finish('railway-station-lens'),
-    ...(batches.panes && { panes: batches.panes.finish('railway-station-panes') }),
   };
 }
 
@@ -2152,13 +1836,8 @@ const _handScale = new THREE.Vector3();
 const _handAxis = new THREE.Vector3(0, 0, 1);
 
 const LETTERING = '#1f4d36';
-/** ART finStation: paint lies in the shade of the board it is painted on. */
-const SHADED = { receiveShadow: FIN } as const;
 
-/** Between the two north benches, on a panel with no window in it. */
-const OPEN_NOTICE_Z = 51.77;
-
-function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry {
+function createRailwayPlatformCraftGeometry(): THREE.BufferGeometry {
   const b = new RailwayGeometry();
   const iron = '#222b2e';
   const heritageGreen = '#1f4b3a';
@@ -2180,7 +1859,7 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
 
   // Four cast-iron & heritage-green slatted platform litter bins paired beside Platform 1 & 2 benches.
   for (const [bx, bz] of [
-    [B.maxX + 0.55, open ? 66.75 : 63.1],
+    [B.maxX + 0.55, 63.1],
     [B.maxX + 0.55, 42.1],
     [SHELTER.maxX - 0.55, 44.1],
     [SHELTER.maxX - 0.55, 54.4],
@@ -2193,9 +1872,6 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
   }
 
   // Vintage station luggage stack (brass-cornered steamer trunk, leather valise & tied mail sacks) on Platform 1.
-  // ART finForecourt: the old loads and barrels go when finForecourt is on for good.
-  const load: AddPart = (part, colour) => b.add(part, colour);
-  let kept = b.size;
   const lx = B.maxX + 0.44;
   const lz = 58.6;
   b.box([0.52, 0.42, 0.78], [lx, P + 0.21, lz], trunkWood);
@@ -2212,18 +1888,11 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
   b.cylinder(0.11, 0.14, 0.06, [lx + 0.02, P + 0.54, lz + 0.6], mailCord, 10);
   b.cylinder(0.15, 0.19, 0.44, [lx + 0.34, P + 0.22, lz + 0.44], mailCanvas, 10);
   b.cylinder(0.09, 0.12, 0.05, [lx + 0.34, P + 0.46, lz + 0.44], mailCord, 10);
-  if (FORECOURT_FINISH.boards) {
-    b.takeBack(kept);
-    addLuggage(load, 'traveller', [B.maxX + 0.36, P, lz]);
-  }
 
   // Brass-framed heritage departures notice board bolted onto Platform 1 brick wall.
-  // Art F6: it hung where the way out of the hall now is.
-  const noticeZ = open ? OPEN_NOTICE_Z : 61.5;
-  const noticeWidth = open ? 0.68 : 1;
-  b.box([0.08, 0.92, 1.36 * noticeWidth], [B.maxX + 0.04, P + 1.56, noticeZ], heritageGreen);
-  b.box([0.04, 0.76, 1.18 * noticeWidth], [B.maxX + 0.085, P + 1.56, noticeZ], noticeCream);
-  b.box([0.14, 0.055, 1.44 * noticeWidth], [B.maxX + 0.06, P + 2.045, noticeZ], iron);
+  b.box([0.08, 0.92, 1.36], [B.maxX + 0.04, P + 1.56, 61.5], heritageGreen);
+  b.box([0.04, 0.76, 1.18], [B.maxX + 0.085, P + 1.56, 61.5], noticeCream);
+  b.box([0.14, 0.055, 1.44], [B.maxX + 0.06, P + 2.045, 61.5], iron);
 
   // --- Platform 2 Heritage Shelter & Concourse Craft ---
 
@@ -2236,12 +1905,10 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
   b.box([0.03, 0.92, 1.18], [tx - 0.055, P + 1.62, tz], brass);
   b.box([0.03, 0.84, 1.1], [tx - 0.068, P + 1.62, tz], noticeCream);
   // Timetable header bar & printed columns
-  kept = b.size;
   b.box([0.018, 0.12, 1.0], [tx - 0.082, P + 1.94, tz], heritageGreen);
   for (const dz of [-0.32, 0, 0.32] as const) {
     b.box([0.015, 0.56, 0.24], [tx - 0.082, P + 1.54, tz + dz], '#d8ceba');
   }
-  if (FORECOURT_FINISH.boards) b.takeBack(kept);
 
   // 2. Heritage hanging enamel directional board (z = 45.2) & brass-rimmed shelter clock (z = 52.8)
   // suspended under Platform 2's front eaves beam, balancing the central "2" roundel at z = 49.0.
@@ -2252,10 +1919,8 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
   }
   b.box([0.07, 0.38, 1.56], [beamX, SHELTER.eaves - 0.56, boardZ], heritageGreen);
   b.box([0.086, 0.28, 1.44], [beamX, SHELTER.eaves - 0.56, boardZ], noticeCream);
-  kept = b.size;
   b.box([0.094, 0.07, 1.12], [beamX, SHELTER.eaves - 0.51, boardZ], heritageGreen);
   b.box([0.094, 0.045, 0.78], [beamX, SHELTER.eaves - 0.62, boardZ], iron);
-  if (FORECOURT_FINISH.boards) b.takeBack(kept);
 
   // Double-sided brass platform shelter clock at z = 52.8.
   const clkZ = 52.8;
@@ -2271,8 +1936,6 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
       20,
       'x'
     );
-    // ART A18: the painted face and its stopped hands go when A18 is on for good.
-    if (CLOCK_DIALS_LIT) continue;
     b.cylinder(
       0.24,
       0.24,
@@ -2286,8 +1949,6 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
     b.box([0.012, 0.15, 0.022], [beamX + side * 0.092, SHELTER.eaves - 0.5, clkZ - 0.04], iron);
     b.box([0.012, 0.022, 0.18], [beamX + side * 0.092, SHELTER.eaves - 0.54, clkZ + 0.05], iron);
   }
-  if (CLOCK_DIALS_LIT)
-    drawDialMarks((mark, colour) => b.add(mark, colour), CLOCK_DIALS_LIT, 'platform-2');
 
   // 3. Vintage 4-wheeled railway parcel & milk-churn trolley beside Platform 2's south shelter cheek.
   const px = SHELTER.maxX - 0.92;
@@ -2310,7 +1971,6 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
     b.box([0.78, 0.07, 0.04], [px, P + dy, pz + 0.74], oakWood);
   }
   // Steamer trunk, strapped leather valise & twin galvanized dairy milk churns on the trolley deck
-  kept = b.size;
   b.box([0.56, 0.38, 0.74], [px, P + 0.565, pz + 0.26], trunkWood);
   for (const dz of [0.04, 0.48] as const) {
     b.box([0.585, 0.395, 0.04], [px, P + 0.565, pz + dz], brass);
@@ -2323,10 +1983,6 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
     b.cylinder(0.145, 0.16, 0.46, [cx, P + 0.605, cz], galvChurn, 12);
     b.cylinder(0.095, 0.145, 0.14, [cx, P + 0.905, cz], galvChurn, 12);
     b.cylinder(0.115, 0.105, 0.07, [cx, P + 1.005, cz], iron, 12);
-  }
-  if (FORECOURT_FINISH.boards) {
-    b.takeBack(kept);
-    addLuggage(load, 'dairy', [px, P + 0.375, pz]);
   }
 
   // 4. Heritage Passenger Assistance / Emergency Help Point Pillar north of Platform 2 shelter.
@@ -2346,13 +2002,7 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
     [P2.maxX - 0.72, 33.4, lavender],
     [P2.maxX - 0.72, 64.6, geraniumRed],
   ];
-  const plants = FORECOURT_FINISH.planting ? new PotPlants() : null;
-  for (const [i, [fx, fz, bloomHex]] of p2Barrels.entries()) {
-    if (plants) {
-      const kind = (['ball', 'bedding', 'lavender', 'bedding'] as const)[i];
-      plantedBarrel(b, plants, [fx, P, fz], 0.36, kind, i + 20);
-      continue;
-    }
+  for (const [fx, fz, bloomHex] of p2Barrels) {
     b.cylinder(0.36, 0.31, 0.48, [fx, P + 0.24, fz], oakWood, 12);
     b.cylinder(0.365, 0.355, 0.045, [fx, P + 0.39, fz], iron, 12);
     b.cylinder(0.33, 0.32, 0.045, [fx, P + 0.12, fz], iron, 12);
@@ -2379,29 +2029,10 @@ function createRailwayPlatformCraftGeometry(open = false): THREE.BufferGeometry 
     }
   }
 
-  const craft = b.finish('railway-platform-craft');
-  if (plants) craft.userData.garden = plants.pack();
-  return craft;
+  return b.finish('railway-platform-craft');
 }
 
-/** Platform 2's timetable, and both faces of the board hung over its waiting room. */
-const PLATFORM_BOARDS = FORECOURT_FINISH.boards
-  ? mergeQuads(
-      [
-        sheetQuad('timetable', [SHELTER.maxX - 0.186, P + 1.62, 47.95], -Math.PI / 2),
-        ...[-1, 1].map((side) =>
-          sheetQuad(
-            'platform',
-            [SHELTER.minX + 0.24 + side * 0.047, SHELTER.eaves - 0.56, 45.2],
-            (side * Math.PI) / 2
-          )
-        ),
-      ],
-      'railway-platform-boards'
-    )
-  : null;
-
-const RAILWAY_PLATFORM_CRAFT_GEOMETRY = createRailwayPlatformCraftGeometry(artOn('F6'));
+const RAILWAY_PLATFORM_CRAFT_GEOMETRY = createRailwayPlatformCraftGeometry();
 const RAILWAY_PLATFORM_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     name: 'railway-platform-craft',
@@ -2411,14 +2042,13 @@ const RAILWAY_PLATFORM_CRAFT_MATERIAL = applyWorldSurface(
     envMapIntensity: 1.05,
   }),
   'painted',
-  { weatherWet: true, ...(FIN && { streak: 0 }) }
+  { weatherWet: true }
 );
 
 export const RailwayStation: React.FC = React.memo(() => {
-  const open = useArtSwitch('F6');
-  const geometry = useMemo(() => buildRailwayStationGeometry(open), [open]);
+  const geometry = useMemo(buildRailwayStationGeometry, []);
   useLayoutEffect(
-    () => () => Object.values(geometry).forEach((part) => part?.dispose()),
+    () => () => Object.values(geometry).forEach((part) => part.dispose()),
     [geometry]
   );
   const handsRef = useRef<THREE.InstancedMesh>(null);
@@ -2496,7 +2126,6 @@ export const RailwayStation: React.FC = React.memo(() => {
         material={PAVING_MATERIAL}
         receiveShadow
       />
-      {ENDS && open && FIN && <StationLawnMesh />}
       <mesh
         name="railway-station-paint"
         geometry={geometry.paint}
@@ -2504,15 +2133,11 @@ export const RailwayStation: React.FC = React.memo(() => {
         castShadow
         receiveShadow
       />
-      {geometry.glass && (
-        <mesh
-          name="railway-station-glass"
-          geometry={geometry.glass}
-          material={RAILWAY_GLASS_MATERIAL}
-        />
-      )}
-
-      {geometry.panes && <StationHall panes={geometry.panes} />}
+      <mesh
+        name="railway-station-glass"
+        geometry={geometry.glass}
+        material={RAILWAY_GLASS_MATERIAL}
+      />
 
       {/* Lantern glass under the canopy, in the shelter and by the door. No new light. */}
       <mesh
@@ -2520,17 +2145,12 @@ export const RailwayStation: React.FC = React.memo(() => {
         geometry={geometry.lens}
         material={EXTERIOR_LAMP_LENS_MATERIAL}
       />
-      {CLOCK_DIALS_LIT ? (
-        <StationClocks dials={CLOCK_DIALS_LIT} />
-      ) : (
-        // ART A18: platform 1's own hands go when A18 is on for good.
-        <instancedMesh
-          name="railway-clock-hands"
-          ref={handsRef}
-          args={[CLOCK_HAND_GEOMETRY, CLOCK_HAND_MATERIAL, CLOCK_HANDS.length]}
-          frustumCulled={false}
-        />
-      )}
+      <instancedMesh
+        name="railway-clock-hands"
+        ref={handsRef}
+        args={[CLOCK_HAND_GEOMETRY, CLOCK_HAND_MATERIAL, CLOCK_HANDS.length]}
+        frustumCulled={false}
+      />
       {/* A railway flour poster on the shelter screen, facing the trains. It
           sits 1.1 m along from the centre, so the hanging "2" disc in front
           of the shelter never covers it. */}
@@ -2538,7 +2158,7 @@ export const RailwayStation: React.FC = React.memo(() => {
         position={[SHELTER.maxX - 0.075, P + 2.05, (SHELTER.minZ + SHELTER.maxZ) / 2 + 1.1]}
         rotation={[0, -Math.PI / 2, 0]}
       >
-        <HeritagePoster brand="flour" width={1.15} height={1.6} pasted={FIN} />
+        <HeritagePoster brand="flour" width={1.15} height={1.6} />
       </group>
 
       {/* Painted lettering, lit with the boards it is painted on. */}
@@ -2551,7 +2171,6 @@ export const RailwayStation: React.FC = React.memo(() => {
         anchorX="center"
         anchorY="middle"
         surface="painted"
-        {...SHADED}
         font={RAILWAY_LETTERING_FONT}
       >
         {`${RAILWAY_STATION.name} Station`}
@@ -2567,7 +2186,6 @@ export const RailwayStation: React.FC = React.memo(() => {
             anchorX="center"
             anchorY="middle"
             surface="painted"
-            {...SHADED}
             font={RAILWAY_LETTERING_FONT}
           >
             {/* Mixed case, as Translink's Ocean Sans nameboards were: the
@@ -2585,7 +2203,6 @@ export const RailwayStation: React.FC = React.memo(() => {
               anchorX="center"
               anchorY="middle"
               surface="painted"
-              {...SHADED}
               font={RAILWAY_LETTERING_FONT}
             >
               {RAILWAY_STATION.name}
@@ -2601,7 +2218,6 @@ export const RailwayStation: React.FC = React.memo(() => {
         anchorX="center"
         anchorY="middle"
         surface="painted"
-        {...SHADED}
         font={RAILWAY_LETTERING_FONT}
       >
         1
@@ -2614,7 +2230,6 @@ export const RailwayStation: React.FC = React.memo(() => {
         anchorX="center"
         anchorY="middle"
         surface="painted"
-        {...SHADED}
         font={RAILWAY_LETTERING_FONT}
       >
         2
@@ -2636,24 +2251,14 @@ export const RailwayStation: React.FC = React.memo(() => {
         receiveShadow
         dispose={null}
       />
-      {PLATFORM_BOARDS && (
-        <mesh
-          name="railway-platform-boards"
-          geometry={PLATFORM_BOARDS}
-          material={stationSheetMaterial()}
-          receiveShadow
-          dispose={null}
-        />
-      )}
       <SceneText
-        position={[B.maxX + 0.112, P + 1.56, open ? OPEN_NOTICE_Z : 61.5]}
+        position={[B.maxX + 0.112, P + 1.56, 61.5]}
         rotation={[0, Math.PI / 2, 0]}
-        fontSize={open ? 0.066 : 0.095}
+        fontSize={0.095}
         color="#1d2b24"
         anchorX="center"
         anchorY="middle"
         surface="painted"
-        {...SHADED}
         font={RAILWAY_LETTERING_FONT}
       >
         {'RIVERSIDE DEPARTURES\n08:15  MILLFORD\n09:00  VALLEY JCT\n10:30  HIGHCREST'}

@@ -44,14 +44,11 @@ export function customerDisplayNameOf(id: string): string | undefined {
 }
 
 /**
- * Share of a warm customer's recorded revenue paid into the fund. A measured
- * shift's 18,038 of revenue (measuredPlant.ts) pays about 22. It was 0.0018,
- * set to pay 27 of 15,000; the plant has sold more since, and four works stopped
- * charging upkeep (CS5), so a full-length buyer's fund no longer bound (D-180).
- * This share moves no price: events and forecasts are priced from the
- * reinvested one (engine.ts, REINVESTMENT_SHARE).
+ * Share of a warm customer's recorded revenue paid into the fund. Re-tuned with
+ * the fund's move to plant currency (engine.ts, REINVESTMENT_SHARE): was 0.04 at
+ * 0.18 fund a unit; a measured shift’s 15,000 of revenue now pays about 27.
  */
-export const LOYALTY_PREMIUM_SHARE = 0.0012;
+export const LOYALTY_PREMIUM_SHARE = 0.0018;
 
 export const RELATIONSHIP_DELTAS = {
   fulfilledOnTime: 8,

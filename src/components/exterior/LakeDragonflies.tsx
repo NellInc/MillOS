@@ -1,7 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
@@ -203,14 +202,8 @@ export function createLakeDragonflyContacts(
         ).applyMatrix4(pose.matrix);
         ray.ray.origin.set(foot.x, perch.y + 0.1, foot.z);
         const hit = ray.intersectObject(support)[0];
-        if (hit && perch.y - hit.point.y <= 0.1) return hit.point.applyMatrix4(inverse);
-        // endWater: on a slim reed a foot that finds nothing under it holds the stem's side.
-        // ART endWater: the throw goes when endWater is on for good.
-        if (!artOn('endWater')) throw new Error('Missing dragonfly foot support');
-        return foot
-          .lerp(perch, 0.7)
-          .setY(perch.y - 0.006)
-          .applyMatrix4(inverse);
+        if (!hit || perch.y - hit.point.y > 0.1) throw new Error('Missing dragonfly foot support');
+        return hit.point.applyMatrix4(inverse);
       });
     });
   } finally {

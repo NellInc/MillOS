@@ -11,7 +11,7 @@ import { EVENT_DECK, getEventDeck } from '../eventDeck';
 import { EPILOGUE_SECTIONS } from '../epilogue';
 import { MARKS, localizedMarkLabel } from '../record';
 import { localizedNotice } from '../presentation';
-import { D17_SUBSTITUTIONS, ENGLISH_CORRECTIONS } from '../legacyWording';
+import { D17_SUBSTITUTIONS } from '../legacyWording';
 
 const OLD_RESULT = 'The pasta works gets the early slot; the hard durum is heavier on the rolls.';
 
@@ -60,25 +60,6 @@ describe('D17 in the Chronicle', () => {
       .choices.find((c) => c.id === 'pasta')!;
     expect(local.body).toBe(shown.effect.result);
     expect(local.title).toMatch(/cozinha de polenta/);
-  });
-
-  it('reads a notice saved before the English was put right, in both languages', () => {
-    const saved = {
-      id: 'notice-13',
-      shift: 20,
-      kind: 'event' as const,
-      title: 'The members’ meeting: Table the motion',
-      body: 'The motion is tabled until the next meeting.',
-      relatedId: 'event-10',
-    };
-    expect(localizedNotice(saved).body).toBe('The motion is postponed until the next meeting.');
-    setLocale('pt-BR');
-    const event = getEventDeck().find((e) => e.id === 'evt-members-meeting')!;
-    const table = event.choices.find((c) => c.id === 'table')!;
-    expect(localizedNotice(saved).body).toBe(table.effect.result);
-    expect(localizedNotice(saved).title).toBe(`${event.title}: ${table.label}`);
-    const english = JSON.stringify([EVENT_DECK, EPILOGUE_SECTIONS]);
-    for (const [before] of ENGLISH_CORRECTIONS) expect(english, before).not.toContain(before);
   });
 
   it('labels the record’s marks in both languages', () => {

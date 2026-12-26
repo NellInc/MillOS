@@ -133,7 +133,7 @@ describe('held time of day (capture mode)', () => {
     expect(controller).toContain('game.setTimeOfDayHeld(true);');
     expect(controller).toContain('currentGame.setTimeOfDayHeld(previousGameInputs.timeOfDayHeld);');
     const sky = readFileSync('src/components/environment/OptimizedSkySystem.tsx', 'utf8');
-    expect(sky).toContain('timeOfDayHeld ? 0 : shownPace(gameSpeed)');
+    expect(sky).toContain('timeOfDayHeld ? 0 : gameSpeed');
     // The display extrapolation does not lead a held clock.
     expect(getSmoothedGameTime(12, 0.4, 0)).toBe(12);
   });

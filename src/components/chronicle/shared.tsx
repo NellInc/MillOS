@@ -13,7 +13,7 @@ export const BUTTON_PRIMARY =
   'min-h-11 rounded-xl border border-cyan-300/55 bg-cyan-400/18 px-3 py-2 text-xs font-semibold text-white transition-colors motion-reduce:transition-none hover:border-cyan-300/75 hover:bg-cyan-400/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:border-slate-700 disabled:opacity-60';
 export const CARD = 'millos-card rounded-xl p-3.5 text-sm text-slate-200';
 export const CHIP =
-  'millos-well inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.6875rem] text-slate-200';
+  'millos-well inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] text-slate-200';
 
 export function whole(value: number): string {
   return formatGrouped(Number.isFinite(value) ? Math.round(value) : 0);

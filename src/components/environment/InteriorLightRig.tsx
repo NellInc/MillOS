@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { shownHour } from '../../runtime/openingHour';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import {
   createAtmosphereState,
@@ -18,7 +17,6 @@ import { updateEmitterField } from '../../shaders/emitterField';
 import { INDOOR_SKY_BANK_GAIN } from '../../shaders/interiorLighting';
 import { INDOOR_SKY_TERM } from '../performance/IndoorSkyOcclusion';
 import { visualTerm } from '../../runtime/visualTerms';
-import { HALL_ALARM, HALL_DIP } from '../../shaders/hallAlarmLight';
 
 /**
  * Fifteen real ceiling fittings and additive floor pools, lit by one source per
@@ -292,7 +290,6 @@ export function InteriorLightRig() {
     referenceBanks: false,
     indoorSkyOcclusion: false,
     hallDusk: Number.NaN,
-    dip: 0,
   });
   const positions = useMemo(() => floorPoolPositions(), []);
   const poolMaterial = useMemo(
@@ -329,14 +326,8 @@ export function InteriorLightRig() {
   );
   useFrame(({ scene, camera, clock }) => updateEmitterField(scene, camera, clock.elapsedTime));
   useFrame(({ camera }) => {
-    const {
-      gameDay,
-      gameTime: plantHour,
-      weather,
-      isTabVisible,
-    } = useGameSimulationStore.getState();
+    const { gameDay, gameTime, weather, isTabVisible } = useGameSimulationStore.getState();
     if (!isTabVisible) return;
-    const gameTime = shownHour(plantHour);
     // The indoor sky term and its control (`litIndoorSky`, IndoorSkyOcclusion).
     const indoorSkyOcclusion = INDOOR_SKY_TERM.value > 0;
     const prev = lastSampleRef.current;
@@ -349,8 +340,7 @@ export function InteriorLightRig() {
       prev.referenceLighting === referenceLighting &&
       prev.referenceValley === referenceValley &&
       prev.referenceBanks === referenceBanks &&
-      prev.indoorSkyOcclusion === indoorSkyOcclusion &&
-      prev.dip === HALL_ALARM.z
+      prev.indoorSkyOcclusion === indoorSkyOcclusion
     ) {
       const mesh = beamsRef.current;
       if (mesh?.visible) daylightField.write(mesh, camera.getWorldPosition(eye));
@@ -367,10 +357,6 @@ export function InteriorLightRig() {
     prev.referenceLighting = referenceLighting;
     prev.referenceBanks = referenceBanks;
     prev.indoorSkyOcclusion = indoorSkyOcclusion;
-    // ART B6: a stopped line has its work lights down (HallAlarm.tsx); 0 in normal running.
-    const dipChanged = prev.dip !== HALL_ALARM.z;
-    prev.dip = HALL_ALARM.z;
-    const lampsLeft = 1 - HALL_DIP.stopped * HALL_ALARM.z;
     const sampledAtmo = sampleAtmosphere(gameDay, gameTime, weather, atmosphere);
     const sampledCelestial = sampleCelestial(sampledAtmo, celestial);
     const daylight = referenceLighting ? 1 : sampledAtmo.daylight;
@@ -391,8 +377,7 @@ export function InteriorLightRig() {
         beamMesh.visible = daylightField.write(beamMesh, camera.getWorldPosition(eye)) > 0;
       }
     }
-    const intensity =
-      zoneWorkLightIntensity(daylight, quality, referenceBanks, indoorSkyOcclusion) * lampsLeft;
+    const intensity = zoneWorkLightIntensity(daylight, quality, referenceBanks, indoorSkyOcclusion);
     const duskHold = hallDuskHold(sampledAtmo.solarElevation);
     const goldenWarmth = referenceLighting ? 0 : sampledCelestial.goldenHour * 0.48 * duskHold;
     const twilightWarmth = referenceLighting ? 0 : sampledAtmo.twilight * 0.88 * duskHold;
@@ -407,7 +392,6 @@ export function InteriorLightRig() {
         );
     if (
       !paletteChanged &&
-      !dipChanged &&
       intensity === lastIntensityRef.current &&
       warmth === lastWarmthRef.current
     )
@@ -430,11 +414,8 @@ export function InteriorLightRig() {
       FACTORY_FIXTURE_GLOW_MATERIAL.color.copy(FIXTURE_DAY_COLOR);
     } else {
       poolMaterial.color.copy(POOL_DAY_COLOR).lerp(POOL_WARM_COLOR, warmth);
-      poolMaterial.opacity = (FLOOR_POOL_OPACITY + 0.34 * warmth) * lampsLeft;
-      FACTORY_FIXTURE_GLOW_MATERIAL.color
-        .copy(FIXTURE_DAY_COLOR)
-        .lerp(FIXTURE_NIGHT_COLOR, warmth)
-        .multiplyScalar(lampsLeft);
+      poolMaterial.opacity = FLOOR_POOL_OPACITY + 0.34 * warmth;
+      FACTORY_FIXTURE_GLOW_MATERIAL.color.copy(FIXTURE_DAY_COLOR).lerp(FIXTURE_NIGHT_COLOR, warmth);
     }
   });
 

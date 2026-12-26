@@ -7,8 +7,7 @@ import {
   restoreGeometryOrigin,
   createGeneratedSurfaceMaterial,
 } from './GeneratedGeometrySurface';
-import { applyCivicLampShadows } from '../../shaders/civicLampShadows';
-import { applyWorldSurface, hasWorldSurface, ownsOnlyWorldSurface } from '../../utils/worldSurface';
+import { hasWorldSurface, ownsOnlyWorldSurface } from '../../utils/worldSurface';
 import { MACHINE_MATERIALS } from '../machines/machineSurfaces';
 
 const holder = vi.hoisted(() => ({ scene: null as THREE.Group | null }));
@@ -74,37 +73,6 @@ it('keeps the host material defines and live uniform objects on the layered clon
   expect(live.userData.machineGalvanised).toBe(original.userData.machineGalvanised);
   live.normalMap?.dispose();
   live.dispose();
-});
-
-it.each([
-  ['a plain surface', null],
-  ['one with a normal map of its own', new THREE.Texture()],
-])('gives a layered copy of %s its lamp shadows once, as any other material', (_, normalMap) => {
-  const text = (material: THREE.MeshStandardMaterial) => {
-    const { vertexShader, fragmentShader, uniforms } = THREE.ShaderLib.standard;
-    const shader = { vertexShader, fragmentShader, uniforms: { ...uniforms } };
-    material.onBeforeCompile(
-      shader as unknown as Parameters<typeof material.onBeforeCompile>[0],
-      {} as THREE.WebGLRenderer
-    );
-    return shader.vertexShader + shader.fragmentShader;
-  };
-  // Layered before the sweep has met the original, and after it.
-  const [early, late] = [false, true].map((swept) => {
-    const original = applyWorldSurface(new THREE.MeshStandardMaterial({ normalMap }), 'painted');
-    if (swept) applyCivicLampShadows(original);
-    const live = createGeneratedSurfaceMaterial(original, new THREE.Texture());
-    expect(applyCivicLampShadows(live)).toBe(true);
-    return live;
-  });
-  expect(late.customProgramCacheKey()).toBe(early.customProgramCacheKey());
-  expect(late.customProgramCacheKey().split('civic-lamp')).toHaveLength(2);
-  expect(text(late)).toBe(text(early));
-  expect(text(late)).toContain('civic');
-  for (const live of [early, late]) {
-    live.normalMap?.dispose();
-    live.dispose();
-  }
 });
 
 it('uses the reviewed asset normal strength without changing the authored tread strength', () => {

@@ -5,35 +5,23 @@
  */
 import { createTranslator, formatFixed, formatGrouped, getLocale, type Locale } from '../i18n';
 import { breakdownStoreMessages } from '../stores/breakdownStore.messages';
-import { minutesToFailureRange } from './unsettledProposal';
-import { unsettledMessages } from './unsettled.messages';
 import { partnerProposalMessages as msg } from './partnerProposals.messages';
 import {
   minutesToFailure,
   proposalReason,
   type OptionPrice,
-  type PricedOption,
   type PartName,
   type PartnerProposal,
   type ProposalDecider,
   type ProposalKind,
 } from './partnerProposals';
 import { customerDisplayName } from '../stores/customerNames';
-import { operationsCampaignMessages as campaign } from '../stores/operationsCampaignStore.messages';
 import { floorProposalMessages as floor, FLOOR_OPTION_IDS } from './floorProposals.messages';
 import { incidentDescription, incidentTitle } from '../stores/incidentText';
 import {
   temperProposalMessages as temper,
   TEMPER_OPTION_LABEL_IDS,
 } from './temperProposal.messages';
-import {
-  buyerName,
-  CAPACITY_OPTION_LABEL_IDS,
-  capacityProposalMessages as capacity,
-} from './capacityProposal.messages';
-import { capacityReason } from './capacityProposalText';
-import { sizeProposalMessages as size, SIZE_OPTION_LABEL_IDS } from './sizeProposal.messages';
-import { sizeKg } from './sizeProposal';
 
 const OPTION_KEYS = {
   accept: 'optionAccept',
@@ -64,37 +52,16 @@ export function proposalOptionLabel(optionId: string, locale: Locale = getLocale
   // Temper answers (plan item 7.7).
   if ((TEMPER_OPTION_LABEL_IDS as readonly string[]).includes(optionId))
     return createTranslator(temper, locale)(optionId as (typeof TEMPER_OPTION_LABEL_IDS)[number]);
-  // Capacity contracts (FE1).
-  if ((CAPACITY_OPTION_LABEL_IDS as readonly string[]).includes(optionId))
-    return createTranslator(
-      capacity,
-      locale
-    )(optionId as (typeof CAPACITY_OPTION_LABEL_IDS)[number]);
-  // The programme's size (GW1).
-  if ((SIZE_OPTION_LABEL_IDS as readonly string[]).includes(optionId))
-    return createTranslator(size, locale)(optionId as (typeof SIZE_OPTION_LABEL_IDS)[number]);
   // Intake and incident answers (plan items 3.1, 3.5).
   return (FLOOR_OPTION_IDS as readonly string[]).includes(optionId)
     ? createTranslator(floor, locale)(optionId as (typeof FLOOR_OPTION_IDS)[number])
     : optionId;
 }
 
-/** An answer as its card names it: the grain intake's own "accept" is not the programme's. */
-export const optionName = (
-  kind: ProposalKind,
-  optionId: string,
-  locale: Locale = getLocale()
-): string =>
-  kind === 'intake' && optionId === 'accept'
-    ? createTranslator(floor, locale)('accept')
-    : proposalOptionLabel(optionId, locale);
-
 export function proposalKindLabel(kind: ProposalKind, locale: Locale = getLocale()): string {
   if (kind === 'intake') return createTranslator(floor, locale)('kindIntake');
   if (kind === 'incident') return createTranslator(floor, locale)('kindIncident');
   if (kind === 'temper') return createTranslator(temper, locale)('kindTemper');
-  if (kind === 'capacity') return createTranslator(capacity, locale)('kindCapacity');
-  if (kind === 'size') return createTranslator(size, locale)('kindSize');
   return createTranslator(
     msg,
     locale
@@ -121,109 +88,16 @@ export function proposalDuration(minutes: number, locale: Locale = getLocale()):
 }
 
 /** An option's price as its button shows it: money, parts, kilograms, minutes, a grade risk. */
-export function formatProposalPrice(
-  price: OptionPrice,
-  locale: Locale = getLocale(),
-  exactCosts = false
-): string {
-  const pieces = pricePieces(price, locale, exactCosts);
-  return pieces.length > 0 ? pieces.join(' · ') : createTranslator(msg, locale)('nothing');
-}
-
-/**
- * What an answer's button says. On the grain intake that is first the grade
- * the flour would have and the strictest minimum an open order asks for, so
- * the three answers compare at a glance; then the price as anywhere else.
- */
-export function proposalAnswerText(
-  proposal: PartnerProposal,
-  option: PricedOption,
-  locale: Locale = getLocale()
-): string {
-  const { price } = option;
-  if (proposal.kind !== 'intake' || price.quality === null || !Number.isFinite(price.quality))
-    return formatProposalPrice(price, locale);
-  const t = createTranslator(msg, locale);
-  const { openMinimums } = (proposal as PartnerProposal<'intake'>).facts;
-  const strictest = openMinimums.length > 0 ? Math.max(...openMinimums) : null;
-  const meets = strictest === null || price.quality >= strictest - 1e-6;
-  const lead = [t('grade', { grade: formatFixed(price.quality, 1, locale) })];
-  if (!meets) return [...lead, ...pricePieces(price, locale)].join(' · ');
-  if (strictest !== null)
-    lead.push(t('gradeMinimum', { minimum: formatFixed(strictest, 0, locale) }));
-  // Refused with too little wheat left, the price counts every minimum missed
-  // though the grade meets them: the cause is the wheat, so it says the wheat.
-  if (price.gradeRisk) lead.push(t('shortOfWheat'));
-  const rest = pricePieces({ ...price, gradeRisk: false, belowMinimums: undefined }, locale);
-  return [...lead, ...rest].join(' · ');
-}
-
-const RECIPE_KEYS: Record<
-  string,
-  'recipeStrongWhite' | 'recipeFineSemolina' | 'recipeCommunityFlour'
-> = {
-  strong_white: 'recipeStrongWhite',
-  fine_semolina: 'recipeFineSemolina',
-  community_flour: 'recipeCommunityFlour',
-};
-
-/**
- * The early programme's rush order in one line: who it is for, what it is and
- * when it falls due, which is what taking the programme early commits the dock
- * to first. Null for any other card, and for one saved before the order's
- * customer was kept.
- */
-export function proposalRushText(
-  proposal: PartnerProposal,
-  locale: Locale = getLocale()
-): string | null {
-  if (proposal.kind !== 'commitment') return null;
-  const rush = (proposal as PartnerProposal<'commitment'>).facts.orders.find(
-    (order) => order.priority === 'critical'
-  );
-  const recipe =
-    rush?.recipeId && Object.prototype.hasOwnProperty.call(RECIPE_KEYS, rush.recipeId)
-      ? RECIPE_KEYS[rush.recipeId]
-      : null;
-  if (!rush?.customer || !recipe) return null;
-  return createTranslator(msg, locale)('commitmentRush', {
-    customer: customerDisplayName(rush.customer),
-    product: createTranslator(campaign, locale)(recipe),
-    time: proposalDuration(rush.dueInMinutes, locale),
-  });
-}
-
-/** What the partner is asking about, on one line: the card's heading, and the unit or buyer it names. */
-export function proposalHeadline(proposal: PartnerProposal, locale: Locale = getLocale()): string {
-  if (proposal.kind === 'incident') return proposalSubject(proposal, locale);
-  const kind = proposalKindLabel(proposal.kind, locale);
-  if (proposal.kind === 'service')
-    return `${kind}: ${(proposal as PartnerProposal<'service'>).facts.machineName}`;
-  if (proposal.kind === 'forfeit' || proposal.kind === 'dispatch')
-    return `${kind}: ${customerDisplayName((proposal as PartnerProposal<'forfeit' | 'dispatch'>).facts.customer)}`;
-  if (proposal.kind === 'capacity')
-    return `${kind}: ${buyerName((proposal as PartnerProposal<'capacity'>).facts.buyer, locale)}`;
-  return kind;
-}
-
-function pricePieces(price: OptionPrice, locale: Locale, exactCosts = false): string[] {
+export function formatProposalPrice(price: OptionPrice, locale: Locale = getLocale()): string {
   const t = createTranslator(msg, locale);
   const part = createTranslator(breakdownStoreMessages, locale);
   const pieces: string[] = [];
-  const duration = (minutes: number) =>
-    exactCosts
-      ? t('minutes', { minutes: formatGrouped(minutes, { maximumFractionDigits: 2 }, locale) })
-      : proposalDuration(minutes, locale);
   // A priced net (the early programme) carries its charges: shown once, as net.
   const netted = price.net !== undefined && Number.isFinite(price.net);
   if (Number.isFinite(price.currency) && price.currency > 0 && !netted)
     pieces.push(
       t('money', {
-        amount: formatGrouped(
-          price.currency,
-          { maximumFractionDigits: exactCosts ? 2 : 0 },
-          locale
-        ),
+        amount: formatGrouped(Math.round(price.currency), { maximumFractionDigits: 0 }, locale),
       })
     );
   // An answer that cannot run as things stand says why, first.
@@ -236,29 +110,31 @@ function pricePieces(price: OptionPrice, locale: Locale, exactCosts = false): st
   if (Number.isFinite(price.kg) && price.kg > 0)
     pieces.push(t('kg', { kg: formatGrouped(Math.round(price.kg), undefined, locale) }));
   if (price.lateOrders !== undefined && Number.isFinite(price.lateOrders)) {
-    // Orders inside the forecast's margin leave on time: they read as at risk,
-    // apart from the ones that leave late.
+    // Orders at risk (inside the forecast's margin) with no late minutes read as at risk.
     const lateMinutes =
       price.minutes !== null && Number.isFinite(price.minutes) ? price.minutes : 0;
-    const late = lateMinutes >= 0.5 ? Math.max(0, price.leavingLate ?? price.lateOrders) : 0;
-    const risk = Math.max(0, price.lateOrders - late);
-    const count = (orders: number) => formatFixed(orders, 0, locale);
     const time = proposalDuration(lateMinutes, locale);
-    if (late > 0)
-      pieces.push(
-        late === 1 ? t('lateOne', { time }) : t('lateMany', { count: count(late), time })
-      );
-    if (risk > 0) pieces.push(risk === 1 ? t('riskOne') : t('riskMany', { count: count(risk) }));
-    // An answer that adds none can still leave deliveries late: the grade below says so.
-    if (late === 0 && risk === 0 && !((price.lateDeliveries ?? 0) > 0)) pieces.push(t('noneLate'));
+    const count = formatFixed(price.lateOrders, 0, locale);
+    const late = lateMinutes >= 0.5;
+    pieces.push(
+      price.lateOrders <= 0
+        ? t('noneLate')
+        : price.lateOrders === 1
+          ? late
+            ? t('lateOne', { time })
+            : t('riskOne')
+          : late
+            ? t('lateMany', { count, time })
+            : t('riskMany', { count })
+    );
   } else if (price.minutes !== null && Number.isFinite(price.minutes) && price.minutes > 0)
-    pieces.push(duration(price.minutes));
+    pieces.push(proposalDuration(price.minutes, locale));
   if (
     price.offlineMinutes !== undefined &&
     Number.isFinite(price.offlineMinutes) &&
     price.offlineMinutes > 0
   )
-    pieces.push(t('offline', { time: duration(price.offlineMinutes) }));
+    pieces.push(t('offline', { time: proposalDuration(price.offlineMinutes, locale) }));
   if (
     price.waitMinutes !== undefined &&
     Number.isFinite(price.waitMinutes) &&
@@ -304,21 +180,13 @@ function pricePieces(price: OptionPrice, locale: Locale, exactCosts = false): st
     });
     pieces.push(t('net', { amount: value > 0 ? `+${money}` : value < 0 ? `−${money}` : money }));
   }
-  return pieces;
+  return pieces.length > 0 ? pieces.join(' · ') : t('nothing');
 }
 
 /** What a proposal is about: the programme's number, or the unit's name. */
 export function proposalSubject(proposal: PartnerProposal, locale: Locale = getLocale()): string {
   if (proposal.kind === 'intake') return createTranslator(floor, locale)('subjectIntake');
   if (proposal.kind === 'temper') return createTranslator(temper, locale)('subjectTemper');
-  if (proposal.kind === 'capacity')
-    return createTranslator(capacity, locale)('subjectCapacity', {
-      buyer: buyerName((proposal as PartnerProposal<'capacity'>).facts.buyer, locale),
-    });
-  if (proposal.kind === 'size')
-    return createTranslator(size, locale)('subjectSize', {
-      number: formatFixed((proposal as PartnerProposal<'size'>).facts.programmeNumber, 0, locale),
-    });
   if (proposal.kind === 'incident') {
     const facts = (proposal as PartnerProposal<'incident'>).facts;
     return incidentTitle({ kind: facts.incidentKind, title: facts.incidentKind }, locale);
@@ -370,23 +238,9 @@ export function proposalReasonText(
       moisture: formatFixed(facts.moisturePct, 1, locale),
     });
   }
-  if (proposal.kind === 'capacity')
-    return capacityReason(proposal as PartnerProposal<'capacity'>, locale);
-  if (proposal.kind === 'size') {
-    const { facts } = proposal as PartnerProposal<'size'>;
-    const { ordinary, larger } = sizeKg(facts);
-    return createTranslator(size, locale)('reasonSize', {
-      number: formatFixed(facts.programmeNumber, 0, locale),
-      kg: formatGrouped(Math.round(ordinary), undefined, locale),
-      larger: formatGrouped(Math.round(larger), undefined, locale),
-    });
-  }
   if (proposal.kind === 'incident') {
     const facts = (proposal as PartnerProposal<'incident'>).facts;
-    return incidentDescription(
-      { kind: facts.incidentKind, description: '', affectedMachineId: facts.machineId },
-      locale
-    );
+    return incidentDescription({ kind: facts.incidentKind, description: '' }, locale);
   }
   if (proposal.kind === 'programme') {
     const facts = (proposal as PartnerProposal<'programme'>).facts;
@@ -421,27 +275,19 @@ export function proposalReasonText(
   }
   const facts = (proposal as PartnerProposal<'service'>).facts;
   const toFailure = minutesToFailure(facts);
-  const reason = t(proposalReason('service', facts).key as 'reasonService', {
+  return t(proposalReason('service', facts).key as 'reasonService', {
     machine: facts.machineName,
     time: proposalDuration(toFailure ?? 0, locale),
   });
-  // An unsettled mill's unit fails somewhere in a range; a settled one's reason is as it was.
-  const range = minutesToFailureRange(facts);
-  return range
-    ? `${reason} ${createTranslator(unsettledMessages, locale)(
-        facts.failsRead ? 'failsRead' : 'failsBetween',
-        { from: proposalDuration(range[0], locale), to: proposalDuration(range[1], locale) }
-      )}`
-    : reason;
 }
 
-const DECIDER_KEYS = {
-  operator: 'deciderOperator',
-  agent: 'deciderAgent',
-  partner: 'deciderPartner',
-  nobody: 'deciderNobody',
-} as const satisfies Record<ProposalDecider, string>;
-
 export function proposalDeciderText(decider: ProposalDecider, locale: Locale = getLocale()) {
-  return createTranslator(msg, locale)(DECIDER_KEYS[decider] ?? DECIDER_KEYS.operator);
+  const t = createTranslator(msg, locale);
+  return t(
+    decider === 'partner'
+      ? 'deciderPartner'
+      : decider === 'agent'
+        ? 'deciderAgent'
+        : 'deciderOperator'
+  );
 }

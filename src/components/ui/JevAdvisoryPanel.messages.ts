@@ -41,7 +41,7 @@ export const jevAdvisoryPanelMessages = defineMessages({
     send: 'Send to Jev',
     cancelRequest: 'Cancel request',
     sendNote:
-      'Only this text is sent. No automatic requests or retries. A cancelled request may still be billed.',
+      'Only this text is sent. No automatic requests or retries. Cancellation may still be billed.',
     resultHeading: 'Suggested queue for the submitted text',
     resultCaveat:
       'Review the underlying evidence. This suggestion cannot clear an incident or establish that the mill is safe.',
@@ -50,7 +50,7 @@ export const jevAdvisoryPanelMessages = defineMessages({
   'pt-BR': {
     noAdvisory: 'Nenhuma recomendação foi retornada.',
     regionLabel: 'Recomendação do Jev',
-    title: 'Encaminhamento de ocorrências pelo Jev',
+    title: 'Encaminhamento de ocorrências do Jev',
     titleGemini: 'Encaminhamento de ocorrências pelo Gemini Decision 2',
     titleOpenAI: 'Encaminhamento de ocorrências pelo OpenAI Decisions',
     apiKeyLabel: 'Sua chave de API do OpenRouter',
@@ -62,12 +62,12 @@ export const jevAdvisoryPanelMessages = defineMessages({
     providerOpenAI: 'GPT-6 Luna · OpenAI',
     providerAnthropic: 'Haiku 5.5 · Anthropic',
     providerLocal: '{model} · neste dispositivo',
-    titleLocal: 'Encaminhamento de ocorrências pelo modelo local',
+    titleLocal: 'Encaminhamento de ocorrências no dispositivo',
     sendLocal: 'Perguntar ao modelo no dispositivo',
     titleAnthropic: 'Encaminhamento de ocorrências pelo Haiku',
     apiKeyLabelAnthropic: 'Sua chave de API da Anthropic',
     consentGemini:
-      'Permito que o texto acima seja enviado ao Google Gemini Decisions (chave AIza...) ou ao OpenRouter (chave sk-or-...) quando eu selecionar Enviar ao Gemini Decision 2. As requisições usam o meu saldo de API.',
+      'Permito que o texto acima seja enviado ao Google Gemini Decisions (chave AIza...) ou ao OpenRouter (chave sk-or-...) quando eu selecionar Enviar ao Gemini Decision 2. As requisições usam o meu saldo.',
     sendGemini: 'Enviar ao Gemini Decision 2',
     consentAnthropic:
       'Permito que o texto acima seja enviado à Anthropic quando eu selecionar Enviar ao Haiku. As requisições usam o meu saldo na Anthropic.',
@@ -87,7 +87,7 @@ export const jevAdvisoryPanelMessages = defineMessages({
     send: 'Enviar ao Jev',
     cancelRequest: 'Cancelar requisição',
     sendNote:
-      'Somente este texto é enviado. Sem requisições ou novas tentativas automáticas. Uma requisição cancelada ainda pode ser cobrada.',
+      'Somente este texto é enviado. Sem requisições ou novas tentativas automáticas. O cancelamento ainda pode ser cobrado.',
     resultHeading: 'Fila sugerida para o texto enviado',
     resultCaveat:
       'Revise as evidências de base. Esta sugestão não pode encerrar uma ocorrência nem confirmar que o moinho está seguro.',

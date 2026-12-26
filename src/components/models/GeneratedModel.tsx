@@ -19,29 +19,12 @@
 
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
-import { applyRainCoat, RAINED_KEY } from '../../shaders/rainCoat';
-import {
-  applySeasonKitchen,
-  applySeasonRoofs,
-  SEASONS,
-  twoKitchenBeds,
-} from '../../shaders/seasonShade';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS, type GeneratedAssetId } from '../../utils/modelLoader';
 import ErrorBoundary from '../ErrorBoundary';
 import { applyWorldSurface, pinSurfaceProfile } from '../../utils/worldSurface';
 import { CLOSED_DOUBLE_FACED_ASSETS } from './closedDoubleFacedAssets';
 import { applyCanopyBounce } from './canopyBounce';
-import { createSchoolCornerGeometry } from './schoolCorners';
-import { applySchoolSlates } from './schoolSlates';
-import { createFarmhouseDoorsideGeometry } from './farmhouseDoorside';
-import { createVillageRoomGeometry } from './villageRoomLayout';
-import { openDoorway } from '../village/doors/doorCuts';
-import { mendVillageModel } from '../village/mend/mendVillageModel';
-import { applyVillageRooms } from './villageRooms';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { FORECOURT_FINISH } from '../exterior/forecourtFinish';
 import {
   createMarketCanopyGeometry,
   createMarketClothTexture,
@@ -203,13 +186,6 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
   receiveShadow,
 }) => {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS[asset]);
-  const laidCorners = useArtSwitch('A14') && asset === 'school';
-  const tended = useArtSwitch('F8');
-  const tidyFront = tended && asset === 'farmhouse';
-  const slated = tended && asset === 'school';
-  const roomsOn = useArtSwitch('F3');
-  const rooms =
-    roomsOn && (asset === 'school' || asset === 'townhall' || asset === 'pub') ? asset : null;
 
   const { model, materials, geometries, textures } = useMemo(() => {
     const materials: THREE.Material[] = [];
@@ -295,24 +271,11 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
             material.roughness = 0.28;
             material.metalness = 0.18;
             material.envMapIntensity = 1.45;
-            // Out in the weather for years: enamel gone dull (ART finForecourt).
-            if (FORECOURT_FINISH.pumps) {
-              material.roughness = 0.52;
-              material.envMapIntensity = 1;
-            }
           }
           mesh.geometry = geometry;
           mesh.material = material;
           geometries.push(geometry);
           materials.push(material);
-        }
-      }
-      // The fountain's basin without its painted water (ART finPub).
-      if (asset === 'fountain') {
-        const mended = mendVillageModel(asset, mesh.geometry);
-        if (mended !== mesh.geometry) {
-          mesh.geometry = mended;
-          geometries.push(mended);
         }
       }
       if (VESSEL_SHELLS.has(asset) && mesh.material instanceof THREE.MeshStandardMaterial) {
@@ -324,14 +287,6 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
         applyWorldSurface(pinSurfaceProfile(material, 'vessel'), 'vessel');
         mesh.material = material;
         materials.push(material);
-      }
-      // The model's own corner stones stand out like teeth (ART A14).
-      if (laidCorners) {
-        const geometry = createSchoolCornerGeometry(mesh.geometry);
-        if (geometry !== mesh.geometry) {
-          mesh.geometry = geometry;
-          geometries.push(geometry);
-        }
       }
       if (asset === 'nissenHut' && mesh.material instanceof THREE.MeshStandardMaterial) {
         const material = mesh.material.clone();
@@ -354,14 +309,6 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
         mesh.material instanceof THREE.MeshStandardMaterial
       ) {
         const material = mesh.material.clone();
-        // The inn's roof and timbers, the forge's hearth and anvil (ART finPub).
-        const mended = mendVillageModel(asset, mesh.geometry);
-        if (mended !== mesh.geometry) {
-          mesh.geometry = mended;
-          geometries.push(mended);
-          material.vertexColors = true;
-        }
-        const furnished = rooms ? createVillageRoomGeometry(mesh.geometry, rooms) : mesh.geometry;
         // Lancet glazing and forge workrooms keep their architectural character.
         if (asset === 'farmhouse' || asset === 'barn') {
           if (asset === 'barn') {
@@ -370,14 +317,6 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
               mesh.geometry = geometry;
               geometries.push(geometry);
               material.vertexColors = true;
-            }
-          }
-          // The orphan shutter goes, the window's own two fold back (ART F8).
-          if (tidyFront) {
-            const geometry = createFarmhouseDoorsideGeometry(mesh.geometry);
-            if (geometry !== mesh.geometry) {
-              mesh.geometry = geometry;
-              geometries.push(geometry);
             }
           }
           applyFarmWindows(material, asset);
@@ -390,12 +329,7 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
           }
         } else if (asset === 'forge') {
           applyForgeWindows(material);
-        } else if (furnished !== mesh.geometry) {
-          mesh.geometry = furnished;
-          geometries.push(furnished);
-          applyVillageRooms(material);
         } else {
-          // ART F3: the school, town hall and pub leave this branch when F3 is on for good.
           applyVillageWindows(
             material,
             undefined,
@@ -412,31 +346,8 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
           );
           if (asset === 'castle') applyCastlePaving(material);
         }
-        // C15: a doorway in place of the painted-on doors.
-        const entered = openDoorway(asset, mesh.geometry);
-        if (entered !== mesh.geometry) {
-          mesh.geometry = entered;
-          geometries.push(entered);
-        }
-        if (slated) applySchoolSlates(material);
-        // The farm's roofs are known to it (`RAIN_EAVES`); the village's rooms would soak indoors.
-        if (asset === 'farmhouse' || asset === 'barn') applyRainCoat(material);
-        applySeasonRoofs(material);
         mesh.material = material;
         materials.push(material);
-      }
-      // Hay out in the yard darkens with the boards round it (ART finSky).
-      if (asset === 'haybale' && artOn('finSky')) {
-        (mesh.material as THREE.Material).userData[RAINED_KEY] = true;
-      }
-      // The farm's two raised beds, as one, keep the kitchen garden's year (ART E17, `FarmArea`).
-      if (asset === 'gardenbed' && SEASONS && mesh.material instanceof THREE.MeshStandardMaterial) {
-        const material = mesh.material.clone();
-        applySeasonKitchen(material, 'farm');
-        mesh.material = material;
-        materials.push(material);
-        mesh.geometry = twoKitchenBeds(mesh.geometry);
-        geometries.push(mesh.geometry);
       }
       // Both faces of every thin part are modelled, so the authored
       // DoubleSide only makes each sheet's back face fight its partner's
@@ -461,18 +372,7 @@ export const GeneratedModel: React.FC<GeneratedModelProps> = ({
     });
     for (const addition of additions) addition.parent.add(addition.mesh);
     return { model: clone, materials, geometries, textures };
-  }, [
-    scene,
-    asset,
-    shopTrade,
-    marketDressing,
-    castShadow,
-    receiveShadow,
-    laidCorners,
-    rooms,
-    tidyFront,
-    slated,
-  ]);
+  }, [scene, asset, shopTrade, marketDressing, castShadow, receiveShadow]);
   useEffect(
     () => () => {
       materials.forEach((material) => material.dispose());

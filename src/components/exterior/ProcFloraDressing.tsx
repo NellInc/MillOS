@@ -21,9 +21,6 @@ import {
 import { GeneratedBoundary } from '../models/GeneratedModel';
 import { useVegetationDensity } from '../scenery/InstancedFoliage';
 import { treeSeed } from '../scenery/treeForms';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { TREE_KINDS, type TreeKind } from '../scenery/valleyTrees/treeKinds';
-import { TreeStand } from '../scenery/valleyTrees/TreeStand';
 import { LAKE_BASIN, sampleLakeBankHeight, sampleLakeBasinHeight } from '../terrain/lakeBasin';
 import {
   getDistanceToRiver,
@@ -43,10 +40,6 @@ import {
 } from './LandscapeDressing';
 import { FRONT_PARKLAND_TREES, MAIN_EXTERIOR_TREES, PARKLAND_TREES } from './ExteriorVegetation';
 import { getLandmarkTreeWorldXZ } from './landmarkTreePositions';
-import { withYardStrips } from '../truckbay/yardStripPlanting';
-import { growDrifts, layStones, setOut, type Clear } from './wildFlora/drifts';
-import { dressFlora } from './wildFlora/floraMaterial';
-import { WildFlora, type WildLayout } from './wildFlora/WildFlora';
 
 export type MillOSProcFloraAssetId = Extract<
   GeneratedAssetId,
@@ -1467,14 +1460,7 @@ const ProcFloraAssetGroup: React.FC<{
   readonly castShadow: boolean;
 }> = React.memo(({ asset, placements, castShadow }) => {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS[asset]);
-  const parts = useMemo(
-    () =>
-      collectGlbPrimitives(scene).map((part) => ({
-        ...part,
-        material: dressFlora(part.material, asset),
-      })),
-    [scene, asset]
-  );
+  const parts = useMemo(() => collectGlbPrimitives(scene), [scene]);
   const height = useMemo(() => new THREE.Box3().setFromObject(scene).max.y, [scene]);
 
   if (placements.length === 0 || parts.length === 0) return null;
@@ -1528,81 +1514,19 @@ const FLORA_ASSETS: readonly {
   { id: 'ptgRiverBasalt', castShadow: true },
 ];
 
-/** Cards that E15 grows as real plants or lays as stones. ART E15: their rows go when E15 is on for good. */
-const GROWN_WILD: readonly MillOSProcFloraAssetId[] = [
-  'ptgLadyFern',
-  'ptgAutumnFern',
-  'ptgYellowFlagIris',
-  'ptgMarshMarigold',
-  'ptgEnglishBluebell',
-  'ptgWildDaffodil',
-  'ptgRiverBasalt',
-];
-/** The same places as the cards had. What flowers in spring gives its place to what flowers in August. */
-export function wildLayoutOf(
-  layout: MillOSProcFloraLayout,
-  withStrips: MillOSProcFloraLayout,
-  segments: number
-): WildLayout {
-  const clear: Clear = (x, z, radius) =>
-    procFloraUplandClear(x, z, radius) || procFloraRiparianClear(x, z, radius, segments);
-  const every = (id: MillOSProcFloraAssetId, n: number, from = 0) =>
-    layout[id].filter((_, i) => i % n === from);
-  return {
-    fern: [
-      ...growDrifts('fern', [...layout.ptgLadyFern, ...layout.ptgAutumnFern], segments, clear),
-      // The yard's beds are planted fern by fern.
-      ...setOut(withStrips.ptgLadyFern.slice(layout.ptgLadyFern.length)),
-    ],
-    iris: growDrifts('iris', layout.ptgYellowFlagIris, segments, clear),
-    loosestrife: growDrifts('loosestrife', every('ptgMarshMarigold', 2), segments, clear),
-    fleabane: growDrifts('fleabane', every('ptgMarshMarigold', 2, 1), segments, clear),
-    harebell: growDrifts(
-      'harebell',
-      [...layout.ptgEnglishBluebell, ...every('ptgWildDaffodil', 2)],
-      segments,
-      clear
-    ),
-    stone: layStones(layout.ptgRiverBasalt, segments, clear),
-  };
-}
-
-const BAKED_KINDS = Object.entries(TREE_KINDS).flatMap(([kind, { baked }]) =>
-  baked ? [[kind as TreeKind, baked] as const] : []
-);
-
 export const ProcFloraDressing: React.FC = React.memo(() => {
   const quality = useGraphicsStore((state) => state.graphics.quality);
   const density = useVegetationDensity();
-  const placed = useMemo(
+  const layout = useMemo(
     () => buildMillOSProcFloraPlacements(getTerrainGridSegments(quality), density),
     [quality, density]
-  );
-  const layout = useMemo(() => withYardStrips(placed, density), [placed, density]);
-  const growing = useArtSwitch('E15');
-  const wild = useMemo(
-    () => (growing ? wildLayoutOf(placed, layout, getTerrainGridSegments(quality)) : null),
-    [growing, placed, layout, quality]
-  );
-  const branching = useArtSwitch('E2');
-  // The same trees in the same places, drawn with every other tree of the valley.
-  const stand = useMemo(
-    () =>
-      BAKED_KINDS.flatMap(([kind, id]) =>
-        layout[id].map(({ position, scale, yaw }) => ({ kind, position, scale, yaw }))
-      ),
-    [layout]
   );
 
   return (
     <group name="proc-flora-dressing">
-      {branching && <TreeStand trees={stand} />}
-      {wild && <WildFlora layout={wild} />}
       {FLORA_ASSETS.map(({ id, castShadow }) => {
         const placements = layout[id];
-        // ART E2: the tree rows of FLORA_ASSETS go when E2 is on for good.
-        if (placements.length === 0 || (branching && PROC_FLORA_TREE_IDS.includes(id))) return null;
-        if (wild && GROWN_WILD.includes(id)) return null;
+        if (placements.length === 0) return null;
         return (
           <GeneratedBoundary key={id} fallback={null}>
             <Suspense fallback={null}>

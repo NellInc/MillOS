@@ -6,7 +6,6 @@ import {
   Bell,
   ChevronDown,
   ChevronUp,
-  Dog,
   Egg,
   Footprints,
   Forklift,
@@ -14,8 +13,6 @@ import {
   LogOut,
   Map as MapIcon,
   ScanSearch,
-  TrainFront,
-  TriangleAlert,
   Wind,
   Zap,
   type LucideIcon,
@@ -30,14 +27,10 @@ import {
   manualForkliftInput,
   useForkliftDriveStore,
 } from '../../stores/forkliftDriveStore';
-import { useMobileDetection } from '../../hooks/useMobileDetection';
 import { useT } from '../../i18n';
 import { mobileControlsOverlayMessages } from './MobileControlsOverlay.messages';
 import { miniMapMessages } from '../game/MiniMap.messages';
-import {
-  boardingRefusalMessages,
-  forkliftWorkMessages,
-} from '../../stores/forkliftDriveStore.messages';
+import { forkliftWorkMessages } from '../../stores/forkliftDriveStore.messages';
 import { forkliftPromptMessages, interactPromptMessages } from '../FirstPersonController.messages';
 import {
   useAimedInteractableStore,
@@ -65,7 +58,7 @@ const ForkButton: React.FC<{ direction: 1 | -1; label: string }> = ({ direction,
     <button
       type="button"
       className={`
-        size-[56px] rounded-full
+        w-14 h-14 rounded-full
         flex items-center justify-center
         select-none touch-none
         pointer-events-auto
@@ -100,10 +93,6 @@ const PROMPT_ICONS: Record<WorldInteractPrompt, LucideIcon> = {
   henhouseInspection: Egg,
   controlRoom: ScanSearch,
   inspectMachine: ScanSearch,
-  boardTrain: TrainFront,
-  incident: TriangleAlert,
-  incidentAnswered: TriangleAlert,
-  callDog: Dog,
 };
 
 /**
@@ -163,23 +152,6 @@ const WorldTouchInteract: React.FC = () => {
   );
 };
 
-/** Beside a forklift that will not take the player: why, where Drive would be. */
-const BoardingRefusal: React.FC = () => {
-  const t = useT(boardingRefusalMessages);
-  const id = useForkliftDriveStore((s) => s.refusedId);
-  const refusal = useForkliftDriveStore((s) => s.refusal);
-  if (!id || !refusal) return null;
-  return (
-    <p
-      role="status"
-      data-testid="forklift-boarding-refusal"
-      className="max-w-[60vw] rounded-lg bg-slate-900/85 px-3 py-2 text-sm text-white"
-    >
-      {t(refusal, { tag: FORKLIFT_FLEET_TAGS[id] ?? id })}
-    </p>
-  );
-};
-
 /**
  * Board a forklift in reach, or drive one: phones have no F key or Q/E. The
  * D-pad drives and steers (MobileFirstPersonController); these move the forks
@@ -214,38 +186,25 @@ const ForkliftTouchControls: React.FC = () => {
     };
   }, []);
 
-  // The forks stand beside the two words, not over them: four in a column put
-  // "raise" off the top of a sideways phone, about 340 px tall in a browser.
-  // Working if all four are on the screen, clear of the view buttons, at 320 px.
   if (drivenId) {
     return (
-      <div className="flex flex-row-reverse items-end gap-3">
-        <div className="flex flex-col gap-3">
-          <ForkButton direction={1} label={t('raiseForks')} />
-          <ForkButton direction={-1} label={t('lowerForks')} />
-        </div>
-        <div className="flex flex-col items-end gap-3">
-          <ForkliftWorkButton />
-          <button
-            type="button"
-            className={FORKLIFT_BUTTON}
-            onClick={() => useForkliftDriveStore.getState().exit()}
-            data-testid="forklift-touch-leave"
-          >
-            <LogOut className="w-5 h-5 text-cyan-300" aria-hidden="true" />
-            {t('leave')}
-          </button>
-        </div>
+      <div className="flex flex-col items-end gap-3">
+        <ForkButton direction={1} label={t('raiseForks')} />
+        <ForkButton direction={-1} label={t('lowerForks')} />
+        <ForkliftWorkButton />
+        <button
+          type="button"
+          className={FORKLIFT_BUTTON}
+          onClick={() => useForkliftDriveStore.getState().exit()}
+          data-testid="forklift-touch-leave"
+        >
+          <LogOut className="w-5 h-5 text-cyan-300" aria-hidden="true" />
+          {t('leave')}
+        </button>
       </div>
     );
   }
-  if (!inReachId)
-    return (
-      <>
-        <BoardingRefusal />
-        <WorldTouchInteract />
-      </>
-    );
+  if (!inReachId) return <WorldTouchInteract />;
   return (
     <button
       type="button"
@@ -320,7 +279,7 @@ const SprintButton: React.FC = () => {
     <button
       type="button"
       className={`
-        size-[56px] rounded-full
+        w-14 h-14 rounded-full
         flex items-center justify-center
         transition-all duration-100 motion-reduce:transition-none
         touch-none select-none
@@ -391,12 +350,8 @@ interface MobileControlsOverlayProps {
 }
 
 export const MobileControlsOverlay: React.FC<MobileControlsOverlayProps> = ({
-  showTouchControls: touchControls = true,
+  showTouchControls = true,
 }) => {
-  // Upright play is the overview only (RotateDeviceOverlay): no pad, no walk
-  // button, and the camera button sits in the column at the top (GameInterface).
-  const { isUpright } = useMobileDetection();
-  const showTouchControls = touchControls && !isUpright;
   const { mobilePanelVisible, mobilePanelContent, closeMobilePanel } = useMobileControlStore(
     useShallow((s) => ({
       mobilePanelVisible: s.mobilePanelVisible,
@@ -445,7 +400,7 @@ export const MobileControlsOverlay: React.FC<MobileControlsOverlayProps> = ({
 
         {/* D-Pad - bottom left */}
         {showTouchControls && (
-          <div className="absolute bottom-[96px] left-[16px]">
+          <div className="absolute bottom-24 left-4">
             <DPad />
           </div>
         )}
@@ -454,7 +409,7 @@ export const MobileControlsOverlay: React.FC<MobileControlsOverlayProps> = ({
             seat the forks take sprint's place. */}
         {showTouchControls && fpsMode && (
           <div
-            className="absolute bottom-[112px] right-[16px] flex flex-col items-end gap-3"
+            className="absolute bottom-28 right-4 flex flex-col items-end gap-3"
             style={{
               marginBottom: 'max(16px, env(safe-area-inset-bottom))',
               marginRight: 'max(16px, env(safe-area-inset-right))',

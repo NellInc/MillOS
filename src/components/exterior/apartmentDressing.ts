@@ -1,11 +1,6 @@
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
-import {
-  APARTMENT_FRONT,
-  apartmentFacadeLayout,
-  type ApartmentFloors,
-} from './apartmentFacadeLayout';
+import { apartmentFacadeLayout, type ApartmentFloors } from './apartmentFacadeLayout';
 
 /**
  * ARCHITECTURAL DRESSING ON THE APARTMENT BLOCKS (2026-12-09).
@@ -159,31 +154,14 @@ export function createApartmentDressing(floors: ApartmentFloors): ApartmentDress
   const zw = DRESSING_FACES.southWall;
   const zc = DRESSING_FACES.southCornice;
   const xw = DRESSING_FACES.westWall;
-  const flush = artOn('A14flats');
-  // Where the courses, the roof's edge and the plinth end: the front wall's own
-  // band and cornice, each covered by as much as the other three sides are.
-  // ART A14flats: `shell.maxZ` goes when A14flats is on for good. It is the porch.
-  const courseZ = flush ? APARTMENT_FRONT.band + 0.03 : shell.maxZ + 0.07;
-  const northZ = flush ? APARTMENT_FRONT.cornice + 0.025 : shell.maxZ + 0.07;
-  const plinthZ = flush ? APARTMENT_FRONT.wall + 0.06 : northZ - 0.4;
+  const northZ = shell.maxZ + 0.07;
   const eastEnd = t.minX - 0.02;
 
   // String courses over the navy bands on the -z and -x faces, standing a few
   // centimetres past the band so its blue never shows at the lip.
   for (const c of DRESSING_BAND_CENTRES[floors]) {
     slab(stone, [-8.33, c - B, zc - 0.03], [eastEnd, c + B, zw + 0.03], TRIM);
-    slab(stone, [-8.33, c - B, zw], [xw + 0.03, c + B, courseZ], TRIM);
-    if (flush) {
-      // The course turns the corner and runs along the front to the galleries.
-      const wall = APARTMENT_FRONT.wall - 0.03;
-      slab(stone, [xw, c - B, wall], [shell.halfX - 0.03, c + B, courseZ], TRIM);
-      slab(
-        stone,
-        [-8.28, c - B - 0.03, wall],
-        [shell.halfX - 0.05, c - B, courseZ - 0.04],
-        TRIM_SHADE
-      );
-    }
+    slab(stone, [-8.33, c - B, zw], [xw + 0.03, c + B, northZ], TRIM);
     // A drip line under each course: the shadow that separates it from the wall.
     slab(stone, [-8.28, c - B - 0.03, zc + 0.01], [eastEnd, c - B, zw + 0.03], TRIM_SHADE);
   }
@@ -229,7 +207,7 @@ export function createApartmentDressing(floors: ApartmentFloors): ApartmentDress
   for (const [min, max] of capRing) slab(stone, min, max, TRIM_SHADE);
   // Dark brick plinth along the -z and -x faces.
   slab(stone, [-8.06, -0.05, zw - 0.06], [eastEnd, 0.62, zw + 0.02], PLINTH);
-  slab(stone, [xw - 0.06, -0.05, zw - 0.06], [xw + 0.02, 0.62, plinthZ], PLINTH);
+  slab(stone, [xw - 0.06, -0.05, zw - 0.06], [xw + 0.02, 0.62, northZ - 0.4], PLINTH);
 
   // Window surrounds and sills on the -z face.
   const half = DRESSING_SOUTH_PANES.width / 2;

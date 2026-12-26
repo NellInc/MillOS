@@ -8,7 +8,7 @@
  */
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
-import { mountainRidges } from './OptimizedSkySystem';
+import { MOUNTAIN_RIDGE_GEOMETRIES } from './OptimizedSkySystem';
 
 // A raycast tests every ridge triangle, about 14 ms a sample under load, which
 // made the castle setting and the town take seconds to build. The triangles are
@@ -22,7 +22,7 @@ const cellKey = (ix: number, iz: number) => ix * 100003 + iz;
 function buildRidgeCells() {
   const triangles: number[] = [];
   // The far ring is camera-locked, so only the two site rings can carry anything.
-  for (const geometry of mountainRidges().slice(1)) {
+  for (const geometry of MOUNTAIN_RIDGE_GEOMETRIES.slice(1)) {
     const position = geometry.getAttribute('position');
     const index = geometry.getIndex();
     const count = index ? index.count : position.count;

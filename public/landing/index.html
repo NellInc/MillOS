@@ -12,7 +12,7 @@
     <title>MillOS | A Living 3D Grain Mill in Your Browser</title>
     <meta
       name="description"
-      content="Run a 3D grain mill with an AI partner. Choose which customer to serve first, walk the floor, drive a forklift and sign a charter for the Mill Chronicle. Plays in your browser."
+      content="Run a working 3D grain mill. Walk the floor, inspect the rollers and choose which orders to ship with your AI partner. Play MillOS in your browser."
     />
     <meta name="author" content="Nell Watson" />
     <link rel="icon" type="image/png" href="./media/millos-mark.png" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="MillOS | A Living 3D Grain Mill in Your Browser" />
     <meta
       property="og:description"
-      content="Run a grain mill with an AI partner. Choose which customer to serve first, and how much the partner may decide alone."
+      content="Walk the milling floor, inspect a machine and run a shift with your AI partner."
     />
     <meta
       property="og:image"
@@ -96,8 +96,8 @@
             A living grain mill<br /><span class="title-gradient">in your browser.</span>
           </h1>
           <p class="hero-subtitle">
-            Walk the floor, drive a forklift and choose which customer to serve first. An AI partner
-            runs the mill with you, and you say how much it may decide alone.
+            Walk the floor. Look inside a roller mill. Decide with your AI partner which order gets
+            the last truck of the shift.
           </p>
 
           <div class="hero-actions">
@@ -344,9 +344,8 @@
           <div class="section-header reveal">
             <h2 class="section-title">Who makes the call?</h2>
             <p class="section-lead">
-              Your partner asks before it takes the next programme early: that can earn more, or make
-              other orders late. Most things it decides itself, then tells you what the other answer
-              would have cost. You can tell it to ask you about any of them.
+              A bearing runs hot just as a delivery falls behind. Read the temperature trend in
+              SCADA, weigh the cost of a stop and review your AI partner’s proposal.
             </p>
           </div>
 
@@ -373,7 +372,7 @@
                     aria-selected="false"
                     data-brain="strategic"
                   >
-                    Strategic · on change
+                    Strategic · 45s
                   </button>
                   <button
                     type="button"
@@ -396,11 +395,11 @@
                   </p>
                 </div>
                 <div class="brain-row">
-                  <span class="brain-tag tag-gold">Strategic · on change</span>
+                  <span class="brain-tag tag-gold">Strategic · 45s loop</span>
                   <p id="brain-strategic">
-                    When the mill changes, at most every 45 seconds, a language model reads the
-                    machines, the weather and the day’s output, and a connected one the orders too.
-                    It names up to three things to look at and says why.
+                    Links Silo Delta load, Roller Mill 103 vibration, and an approaching storm to
+                    propose diverting intake to Epsilon and staging outbound pallets indoors before
+                    14:00.
                   </p>
                 </div>
               </div>
@@ -451,19 +450,6 @@
                 control a physical plant.
               </p>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- The Mill Chronicle -->
-      <section class="section" id="chronicle">
-        <div class="container">
-          <div class="section-header reveal">
-            <h2 class="section-title">Stay for the Mill Chronicle</h2>
-            <p class="section-lead">
-              Sign a charter and the mill keeps a record of your next 27 or 63 shifts. Harvests turn
-              good or bad, trials come round, and what you choose early comes back later.
-            </p>
           </div>
         </div>
       </section>
@@ -665,7 +651,8 @@
             />
             <h2>Open the doors and run a shift.</h2>
             <p>
-              Runs in any browser with WebGL. No account, and nothing to install.
+              Runs locally in any WebGL-capable browser with no account, install, or server setup
+              required.
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary btn-lg" href="../">
@@ -702,10 +689,8 @@
         </div>
         <div class="footer-links">
           <a href="../">Live Simulator</a>
-          <a href="#explainer">Explainer Film</a>
           <a href="../school/">Mill School</a>
-          <a href="./your-data.html">What leaves your computer</a>
-          <a href="../?lang=pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a>
+          <a href="#explainer">Explainer Film</a>
           <a href="../llms.txt">llms.txt</a>
           <a href="https://github.com/NellInc/MillOS" target="_blank" rel="noopener noreferrer"
             >GitHub</a
@@ -718,6 +703,6 @@
       </div>
     </footer>
 
-    <script src="./landing.js?v=745d83ab" defer></script>
+    <script src="./landing.js?v=abe0bdcc" defer></script>
   </body>
 </html>

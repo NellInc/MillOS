@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { afterEach, expect, it } from 'vitest';
 import { PartnerProposalCards } from './PartnerProposalCards';
@@ -113,44 +113,3 @@ it('books one intake slot through pause, revision, delegation and reload, chargi
     useUIStore.getState().alerts.find((a) => a.id === `partner-decided-${id}`)?.message
   ).toContain('Refuse the lot');
 });
-
-it.each([
-  { penalty: 0, blend: true, asks: false, refusePenalty: 0, option: 'accept' },
-  { penalty: 9, blend: true, asks: true, refusePenalty: 0, option: 'blend' },
-  { penalty: 9, blend: false, asks: true, refusePenalty: 0, option: 'refuse' },
-  { penalty: 9, blend: false, asks: true, option: 'accept', refusePenalty: 9 },
-])(
-  'only silences an acceptance forecast to meet grade, $option / $penalty',
-  ({ penalty, blend, asks, option, refusePenalty }) => {
-    useUIStore.setState({ alerts: [] });
-    cards.getState().reset();
-    campaign.getState().resetCampaign();
-    render(<PartnerProposalCards />);
-    const grade = screen.getByRole('button', { name: /Accept if the forecast/ });
-    fireEvent.click(grade);
-    act(() => {
-      const saved = captureSavedProposals();
-      cards.getState().reset();
-      cards.getState().restoreSaved(saved);
-      stepPartnerProposals({
-        ...inputs,
-        arrivedLot: {
-          ...lot,
-          straightPenalty: penalty,
-          refusePenalty,
-          blendSiloId: blend ? lot.blendSiloId : null,
-          blendPenalty: blend ? 0 : null,
-        },
-      });
-    });
-    expect(grade).toHaveAttribute('aria-pressed', 'true');
-    const offer = cards.getState().proposals.find((p) => p.kind === 'intake')!;
-    expect(offer.defaultOptionId).toBe(option);
-    expect(offer.status).toBe('open');
-    expect(useUIStore.getState().alerts.some((a) => a.id === 'partner-proposal-' + offer.id)).toBe(
-      asks
-    );
-    fireEvent.click(within(grade.parentElement!).getByRole('button', { name: 'Ask me' }));
-    expect(captureSavedProposals().delegation.intake).toBe('ask');
-  }
-);

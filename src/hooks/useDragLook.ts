@@ -1,10 +1,8 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Euler, type Camera } from 'three';
 import { useUIStore } from '../stores/uiStore';
 import { clampNavigationDelta, isNavigationBlockedTarget } from '../utils/cameraNavigation';
 import { isKeyboardlessTouch } from '../utils/keyboardlessTouch';
-import { lookPitchScale, lookYawScale } from '../stores/lookSettings';
-import { isClaimingMouse } from './walkMouse';
 
 /**
  * Input ownership lasts for one walk. Swapping controllers at a responsive
@@ -30,12 +28,11 @@ export function useWalkingTouch(
 const look = new Euler(0, 0, 0, 'YXZ');
 const pitchLimit = Math.PI / 2 - 0.01;
 
-/** Turn the view by an input, at the player's look speed and their way up (lookSettings). */
-export function turnView(camera: Camera, dx: number, dy: number, limit = pitchLimit) {
+function turn(camera: Camera, dx: number, dy: number) {
   // Start at the current heading, including any turn the vehicle just made.
   look.setFromQuaternion(camera.quaternion);
-  look.y -= dx * lookYawScale();
-  look.x = Math.max(-limit, Math.min(limit, look.x - dy * lookPitchScale()));
+  look.y -= dx;
+  look.x = Math.max(-pitchLimit, Math.min(pitchLimit, look.x - dy));
   camera.quaternion.setFromEuler(look);
 }
 
@@ -45,27 +42,7 @@ export function stepArrowLook(camera: Camera, keys: ReadonlySet<string>, delta: 
   const y = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
   if (!x && !y) return;
   const angle = clampNavigationDelta(delta) * 1.8;
-  turnView(camera, x * angle, y * angle);
-}
-
-/** Radians per pixel at speed 1, as three's pointer-lock control has it. */
-const RADIANS_PER_PIXEL = 0.002;
-
-/**
- * Look with the captured mouse. The library's own handler offers no inversion,
- * so it is given speed 0 and keeps only the lock; the limits on looking up and
- * down are its own.
- */
-export function useCapturedLook(camera: Camera, locked: RefObject<boolean>, sensitivity: number) {
-  useEffect(() => {
-    const scale = RADIANS_PER_PIXEL * sensitivity;
-    const onMove = (event: MouseEvent) => {
-      if (!locked.current) return;
-      turnView(camera, (event.movementX || 0) * scale, (event.movementY || 0) * scale, Math.PI / 2);
-    };
-    document.addEventListener('mousemove', onMove);
-    return () => document.removeEventListener('mousemove', onMove);
-  }, [camera, locked, sensitivity]);
+  turn(camera, x * angle, y * angle);
 }
 
 /** An ordinary canvas drag, never a synthetic pointer lock. HUD controls stay clickable. */
@@ -132,7 +109,7 @@ export function useDragLook(
       x = event.clientX;
       y = event.clientY;
       // Match the native controls' radians per CSS pixel.
-      turnView(camera, dx * RADIANS_PER_PIXEL * sensitivity, dy * RADIANS_PER_PIXEL * sensitivity);
+      turn(camera, dx * 0.002 * sensitivity, dy * 0.002 * sensitivity);
     };
     const up = (event: PointerEvent) => {
       if (id !== event.pointerId) return;
@@ -151,8 +128,6 @@ export function useDragLook(
     // should a stationary click act twice through two different raycasts.
     const consume = (event: MouseEvent) => event.stopImmediatePropagation();
     const releaseLateGrant = () => {
-      // A click on the floor asked for this one (walkMouse.ts): keep it.
-      if (isClaimingMouse(canvas) || !useUIStore.getState().fpsDragLook) return;
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     };
     releaseLateGrant();

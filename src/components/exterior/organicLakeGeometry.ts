@@ -1,20 +1,6 @@
 import * as THREE from 'three';
-import { SITE_LAYOUT } from '../../constants/siteLayout';
-import { artOn } from '../../runtime/artSwitches';
 
-/**
- * Art E4: the lake lies in the ground. The lawn's own turf rolls down to a
- * water line below it (`terrain/lakeShoreRing.ts`) in place of a raised bank
- * of earth round a pool that stood 17 cm over the grass. Read once, as the
- * layout is.
- */
-export const LAKE_SUNK = artOn('E4');
-/** Metres from the sunk water line up to the lawn. */
-export const LAKE_BANK_RISE = 0.24;
-
-// ART E4: 72 goes when E4 is on for good. Twice as many, so the water's edge
-// is a curve and not 1.6 m straights when you stand beside it.
-const DEFAULT_SEGMENTS = LAKE_SUNK ? 144 : 72;
+const DEFAULT_SEGMENTS = 72;
 export const LAKE_BED_RIM = 0.94;
 export const LAKE_SHALLOW_DEPTH = 0.12;
 
@@ -92,71 +78,6 @@ export function lakeReedHold(angle: number): number {
     );
   }
   return hold;
-}
-
-/**
- * Height of the sunk lake's bank over its water line, metres, `ratio` of the
- * way from the water (0) to the lawn (1). Turf holds a short steep face and
- * rolls over at the top; bare margins come up as a shelving beach.
- */
-export function lakeBankHeight(angle: number, ratio: number, seed = 0.74): number {
-  const t = THREE.MathUtils.clamp(ratio, 0, 1);
-  const beach = lakeMarginAt(angle, seed);
-  // Undercut here, slumped there, over a few metres of shore.
-  const hold = 2.5 + 0.7 * Math.sin(angle * 9 + seed * 4.3) + 0.4 * Math.sin(angle * 23 - seed);
-  const turf = 1 - Math.pow(1 - t, hold);
-  const shelve = t * t * (3 - 2 * t);
-  return LAKE_BANK_RISE * THREE.MathUtils.lerp(turf, shelve, beach * 0.85);
-}
-
-/** Half-widths of the farm lake's water and of its bank's outer edge, metres. */
-export const lakeBankRadii = {
-  water: [
-    SITE_LAYOUT.exteriorFeatures.lake.size[0] / 2 - 1,
-    SITE_LAYOUT.exteriorFeatures.lake.size[1] / 2 - 1,
-  ],
-  shore: [
-    SITE_LAYOUT.exteriorFeatures.lake.size[0] / 2 + 1.2,
-    SITE_LAYOUT.exteriorFeatures.lake.size[1] / 2 + 1.2,
-  ],
-} as const;
-
-/**
- * The bank's plan at `angle`, `ratio` of the way from the water line (0) to
- * its outer edge (1), in the lake's plane: the curve the bank mesh is built on.
- */
-export function lakeBankPoint(
-  angle: number,
-  ratio: number,
-  water: readonly [number, number],
-  shore: readonly [number, number],
-  seed = 0.74
-): [number, number] {
-  const inner = shorelineFactor(angle, seed);
-  const outer =
-    inner + Math.sin(angle * 7 - seed * 2.1) * 0.01 + Math.sin(angle * 13 + seed) * 0.006;
-  const width = 0.65 + Math.sin(angle * 3 + seed) * 0.2 + Math.sin(angle * 7 - seed) * 0.1;
-  const factor = THREE.MathUtils.lerp(inner, outer, ratio);
-  return [
-    Math.cos(angle) *
-      THREE.MathUtils.lerp(water[0], THREE.MathUtils.lerp(water[0], shore[0], width), ratio) *
-      factor,
-    Math.sin(angle) *
-      THREE.MathUtils.lerp(water[1], THREE.MathUtils.lerp(water[1], shore[1], width), ratio) *
-      factor,
-  ];
-}
-
-/** The bank's strip under the water: all of it that is drawn when the lake is sunk. */
-export function submergedLakeBank(bank: THREE.BufferGeometry): THREE.BufferGeometry {
-  const strip = bank.clone();
-  const index = bank.index!;
-  const kept: number[] = [];
-  // Four quads a segment, the submerged one first.
-  for (let i = 0; i < index.count; i += 24)
-    for (let j = 0; j < 6; j += 1) kept.push(index.getX(i + j));
-  strip.setIndex(kept);
-  return strip;
 }
 
 /**
@@ -337,11 +258,8 @@ export function createOrganicLakeBankGeometry(
       positions.push(
         Math.cos(angle) * radiusX * factor,
         Math.sin(angle) * radiusZ * factor,
-        LAKE_SUNK && row > 0
-          ? rowHeights[1] + lakeBankHeight(angle, ratio, seed)
-          : // ART E4: goes when E4 is on for good.
-            heights[row] +
-              (row > 1 ? Math.sin(angle * 5 + seed) * 0.018 * Math.sin(Math.PI * baseRatio) : 0)
+        heights[row] +
+          (row > 1 ? Math.sin(angle * 5 + seed) * 0.018 * Math.sin(Math.PI * baseRatio) : 0)
       );
       // World-metre grain density follows the bank, independent of ring width.
       uvs.push((Math.cos(angle) * radiusX * factor) / 2, (Math.sin(angle) * radiusZ * factor) / 2);

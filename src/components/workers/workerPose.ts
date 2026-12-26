@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
 import { visualTerm } from '../../runtime/visualTerms';
 import {
   CANAL_FOOTBRIDGE_ACCESS as bridge,
@@ -37,41 +36,12 @@ export function validWorkerSeatCue(cue: WorkerSeatCue | undefined): cue is Worke
     Number.isFinite(cue.yaw)
   );
 }
-import { flourTestEase, type FlourTestCue } from './flourTest';
-import { clipPhase, createFootwork, walkShare, type WorkerSteps } from './workerFootwork';
-import type { WorkerBearing } from './bearing';
 import { WORKER_EYE_CENTRES } from './SharedWorkerGeometries';
-import type { HeldGrip } from './workerCarry';
-import { ROUNDS_ON } from '../../simulation/villageRounds';
-import { ROUND_GRIPS } from '../village/rounds/roundsGrips';
 import { createWorkerHandheldMount, isWorkerHandheldTool, workerPalmInWrist } from './WorkerTools';
 
 /** Seat top and pelvis joint are different anchors: the fleshy underside is 9 cm below the joint. */
 export const journeyMotion = visualTerm('journeyMotion');
 const stridePlant = visualTerm('journeyStance');
-
-// Art direction for the two authored rigs. Distances are model metres, angles
-// are radians. Keep the stride clock and boot targets independent of styling.
-const WALK_PROFILES = {
-  masculine: {
-    centre: 0.84,
-    rise: 0.018,
-    sway: 0.019,
-    lead: 0.19,
-    yaw: 0.053,
-    roll: 0.028,
-    shoulderTurn: 0.024,
-  },
-  feminine: {
-    centre: 0.907,
-    rise: 0.015,
-    sway: 0.025,
-    lead: 0.3,
-    yaw: 0.079,
-    roll: 0.049,
-    shoulderTurn: 0.006,
-  },
-} satisfies Record<WorkerBodyType, Record<string, number>>;
 
 /** A walking clip alone is no evidence of ground travel. Release the
  * contact smoothly through corners rather than sliding the boot laterally. */
@@ -81,8 +51,6 @@ export function forwardTransfer(dx: number, dz: number, yaw: number) {
   const cosine = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / length;
   return THREE.MathUtils.smoothstep(cosine, 0.7, 0.98);
 }
-/** C5: how much further the pen goes on a full page than on the first, 10 cm wide one. */
-const PAGE_REACH = 1.55;
 export const WORKER_SEAT_HEIGHT = 0.46;
 export const WORKER_SEAT_PELVIS_OFFSET = 0.09;
 /** Tread top .0245 m plus the measured .022-.027 m ankle-to-sole depth. */
@@ -812,20 +780,6 @@ function blendWorkerRotation(
   return out.slerpQuaternions(from, to, weight);
 }
 
-/** How far each joint of a finger bends in a fist, radians, from the knuckle out. */
-const FIST = [1.38, 1.62, 1.05] as const;
-const ROUND_RIM = artOn('A10');
-/** C3: how far a palm's centre stands over the line of a seated thigh, metres; 0 for the old arms. */
-const LAP_HANDS = artOn('C3') ? 0.1 : 0;
-/** What a coat's skirt or an apron over a lap adds to that. */
-export const SKIRT_OVER_LAP = 0.056;
-/** And in a hand closed round a bar as thick as a thumb: a rim, a handle, a pole. The palm
- * only cups; the fingers go round. */
-const WRAP = [0.14, 1.25, 1.35] as const;
-/** Where that bar lies, metres from the palm's centre: towards the fingers, and out of the palm
- * to the bar's skin. */
-export const WRAPPED_BAR = { along: 0.045, out: 0.02 } as const;
-
 export function createWorkerHandPose(
   model: THREE.Object3D,
   clips: THREE.AnimationClip[],
@@ -861,65 +815,12 @@ export function createWorkerHandPose(
       weight: 0,
     });
   }
-  // C14: a fist. The clips close a hand no further than a runner's, so every joint is
-  // turned about the line of the knuckles instead, the way the clip turns it.
-  const fist: {
-    bone: THREE.Object3D;
-    side: string;
-    closed: THREE.Quaternion;
-    wrapped: THREE.Quaternion;
-    saved: THREE.Quaternion;
-  }[] = [];
-  for (const side of ['L', 'R']) {
-    const [near, far] = ['Index1', 'Pinky1'].map((name) => model.getObjectByName(name + side));
-    if (!near || !far) continue;
-    const across = far
-      .getWorldPosition(new THREE.Vector3())
-      .sub(near.getWorldPosition(new THREE.Vector3()))
-      .normalize();
-    // The four bones of the palm start at one point; the knuckles proper stand in a row.
-    const [first, last] = ['Index2', 'Pinky2'].map((name) => model.getObjectByName(name + side));
-    if (!first || !last) continue;
-    const knuckles = last
-      .getWorldPosition(new THREE.Vector3())
-      .sub(first.getWorldPosition(new THREE.Vector3()))
-      .normalize();
-    for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) {
-      const bent = entries.find((entry) => entry.side === side && entry.finger === `${finger}2`);
-      if (!bent) continue;
-      const turn = bent.saved.clone().invert().multiply(bent.closed);
-      const about = (bone: THREE.Object3D, line: THREE.Vector3) =>
-        line.clone().applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert());
-      const way = (line: THREE.Vector3) =>
-        Math.sign(about(bent.bone, line).dot(new THREE.Vector3(turn.x, turn.y, turn.z)) * turn.w);
-      FIST.forEach((angle, joint) => {
-        const bone = model.getObjectByName(`${finger}${joint + 1}${side}`);
-        if (!bone) return;
-        const bend = (by: number, line: THREE.Vector3) =>
-          new THREE.Quaternion()
-            .setFromAxisAngle(about(bone, line), by * way(line))
-            .premultiply(bone.quaternion);
-        fist.push({
-          bone,
-          side,
-          closed: bend(angle, across),
-          wrapped: bend(WRAP[joint], knuckles),
-          saved: bone.quaternion.clone(),
-        });
-      });
-    }
-  }
   let applied = false,
-    fisted = false,
     initialised = false;
-  /** How far each hand is closed round a bar: what a curl has over 1. */
-  const round = { L: 0, R: 0 };
   return {
     jointCount: entries.length,
     restore() {
       if (!applied) return;
-      if (fisted) for (const { bone, saved } of fist) bone.quaternion.copy(saved);
-      fisted = false;
       for (const entry of entries) entry.bone.quaternion.copy(entry.saved);
       applied = false;
     },
@@ -928,17 +829,13 @@ export function createWorkerHandPose(
       tool: ToolType,
       gesture: WorkerGesture,
       delta = 0,
-      carrier = 0,
-      held?: { share: number; curl: number },
-      pen = 0
+      carrier = 0
     ) {
       const walking = motion.activity === 'walking' && !motion.cycling && !motion.cartGrip;
       let left = 0.14 + gesture.breath * 0.02,
         right = left,
         fold = 0;
-      // ART C12: 0.52 goes for a rider when C12 is on for good; their hands close round the grips.
-      if (motion.cycling || motion.cartGrip)
-        left = right = ROUNDS_ON && motion.cycling ? 0.9 : 0.52;
+      if (motion.cycling || motion.cartGrip) left = right = 0.52;
       // A long cane's grip closes the right hand, walking or standing.
       if (motion.mobility === 'long-cane' && !motion.seated) right = LONG_CANE_GRIP_CLOSE;
       else if (ridesShuttle && motion.drive && journeyMotion.value > 0) {
@@ -946,11 +843,6 @@ export function createWorkerHandPose(
         const load = THREE.MathUtils.clamp(motion.drive.rimTurn, -0.52, 0.52);
         left = 0.62 + Math.max(0, load) * 0.26;
         right = 0.62 - Math.min(0, load) * 0.26;
-        // A10: the rim's thickness is known, so the hands close right round it.
-        if (motion.drive.tube) left = right = 2;
-      } else if (motion.drive?.tube && motion.seated) {
-        // Both hands closed round the rim (art D1), and right round it (A10).
-        left = right = ROUND_RIM ? 2 : 0.94;
       } else if (motion.passenger && journeyMotion.value > 0) {
         // The index leads the turn. Tuck the other fingers clear of the leaf.
         const post = motion.passenger.side > 0;
@@ -980,7 +872,7 @@ export function createWorkerHandPose(
         fold = gesture.point * 0.58;
         right *= 1 - gesture.point;
       } else if (motion.seated || motion.activity === 'break')
-        left = right = (LAP_HANDS && motion.seated ? 0.24 : 0.1) + gesture.breath * 0.02;
+        left = right = 0.1 + gesture.breath * 0.02;
       else if (motion.activity === 'working') {
         left =
           tool === 'none'
@@ -992,19 +884,7 @@ export function createWorkerHandPose(
                 : 0.58;
         right = tool === 'bread-tray' ? 0.18 : 0.12;
       }
-      if (motion.labTest) {
-        const at = flourTestEase(motion.labTest);
-        const { left: onLeft = 1, right: onRight = 1 } = motion.labTest;
-        left = THREE.MathUtils.lerp(left, motion.labTest.state.left.curl, at * onLeft);
-        right = THREE.MathUtils.lerp(right, motion.labTest.state.right.curl, at * onRight);
-      }
-      // C5: the left hand has a tool in it, standing or walking.
-      const onTool = held ? held.share : 0;
-      if (held) left = THREE.MathUtils.lerp(left, held.curl, onTool);
-      // And the right one a pen: the fingers are drawn in, clear of the page.
-      right = THREE.MathUtils.lerp(right, 0.9, pen);
       const dt = Number.isFinite(delta) ? THREE.MathUtils.clamp(delta, 0, 0.15) : 0;
-      const thumb = motion.labTest?.thumb ?? 0;
       for (const entry of entries) {
         entry.saved.copy(entry.bone.quaternion);
         const factor = entry.finger.startsWith('Thumb')
@@ -1036,39 +916,19 @@ export function createWorkerHandPose(
             : right;
         const target = holding
           ? 0.72 * factor
-          : walking && !caneHand && !motion.labTest?.carries
-            ? entry.side === 'L' && onTool
-              ? Math.min(1, left) * factor
-              : 0
-            : (Math.min(1, entry.side === 'L' ? left : curl) * factor + outer * settle) * wave;
+          : walking && !caneHand
+            ? 0
+            : ((entry.side === 'L' ? left : curl) * factor + outer * settle) * wave;
         entry.weight =
           walking || !initialised || !motion.enabled
             ? target
             : THREE.MathUtils.damp(entry.weight, target, 8, dt);
-        const stands = entry.side === 'R' && entry.finger.startsWith('Thumb') ? thumb : 0;
         blendWorkerRotation(
           entry.bone.quaternion,
           entry.bone.quaternion,
           entry.closed,
-          entry.weight * (1 - stands)
+          entry.weight
         );
-      }
-      for (const side of ['L', 'R'] as const) {
-        const over = THREE.MathUtils.clamp((side === 'L' ? left : right) - 1, 0, 1);
-        const wanted = !walking || (side === 'L' && onTool) || motion.labTest?.carries ? over : 0;
-        round[side] =
-          walking || !initialised || !motion.enabled
-            ? wanted
-            : THREE.MathUtils.damp(round[side], wanted, 8, dt);
-      }
-      // C14: the thumb stands out of a fist closed all the way.
-      if (thumb > 0 || round.L > 0.001 || round.R > 0.001) {
-        fisted = true;
-        for (const { bone, side, closed, wrapped, saved } of fist) {
-          saved.copy(bone.quaternion);
-          if (side === 'R' && thumb > 0) bone.quaternion.slerp(closed, thumb);
-          else bone.quaternion.slerp(wrapped, round[side as 'L' | 'R']);
-        }
       }
       applied = true;
       initialised = true;
@@ -2257,9 +2117,7 @@ export function createSeatedWorkerPose(
   bodyScale = 1,
   referenceClip?: THREE.AnimationClip,
   handheldTool: ToolType = 'none',
-  ridesShuttle = false,
-  /** How far a coat's skirt stands off the thighs of its wearer, sitting, metres. */
-  skirt = 0
+  ridesShuttle = false
 ) {
   const names = [
     'Body',
@@ -2346,24 +2204,6 @@ export function createSeatedWorkerPose(
     ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...boardMount.rotation))
     : null;
   const boardScale = boardMount?.scale[0] ?? 1;
-  /** C5: the pen's nib and its way up, in the model's frame, as the right hand has it. */
-  const penAt = new THREE.Vector3(),
-    penUp = new THREE.Vector3(),
-    penLong = new THREE.Vector3(0, 1, 0);
-  const penHand = ['Index4R', 'Thumb3R', 'Index2R', 'Thumb2R'].map((name) =>
-    model.getObjectByName(name)
-  );
-  /** Between the tips of finger and thumb, and up over the root of the finger. */
-  function placePen() {
-    const [index, thumb, root, web] = penHand;
-    if (!index || !thumb || !root || !web) return false;
-    modelPosition(index, penAt).lerp(modelPosition(thumb, p), 0.45);
-    modelPosition(root, penUp).lerp(modelPosition(web, p), 0.35).sub(penAt).normalize();
-    penAt.addScaledVector(penUp, -0.046 / scale);
-    return true;
-  }
-  /** C5: the page in the model's frame while `writeOnPage` has the pen. */
-  let pageFrame: THREE.Matrix4 | null = null;
   const boardRotationInverse = boardRotation ? boardRotation.clone().invert() : null;
   const boardNormal = new THREE.Vector3(),
     boardUp = new THREE.Vector3(),
@@ -2410,10 +2250,6 @@ export function createSeatedWorkerPose(
   }
   const direction = new THREE.Vector3();
   const sides = ['L', 'R'] as const;
-  const armBefore = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
-  const armOf = (side: 'L' | 'R') =>
-    [`UpperArm${side}`, `LowerArm${side}`, `Wrist${side}`].map((name) => bones.get(name));
-  const armBones = { L: armOf('L'), R: armOf('R') };
   const shinLengths = [0.43, 0.43];
   const upperPoint = new THREE.Vector3();
   const endPoint = new THREE.Vector3();
@@ -2753,38 +2589,6 @@ export function createSeatedWorkerPose(
     aim(wrist, undefined, direction.copy(gripFingers));
   }
 
-  /** C3: a hand lies on its thigh, each a little differently, and slides with the breath.
-   * `cosine` and `sine` are the turn of the seat. */
-  function layHand(
-    side: 'L' | 'R',
-    gesture: WorkerGesture | undefined,
-    cosine: number,
-    sine: number
-  ) {
-    const knee = bones.get(`LowerLeg${side}`),
-      hip = bones.get(`UpperLeg${side}`),
-      hand = bones.get(`Wrist${side}`);
-    if (!knee || !hip || !hand) return false;
-    const sign = side === 'L' ? 1 : -1;
-    const reach = THREE.MathUtils.clamp((gesture?.restReach ?? 0) * sign, -0.32, 0.32);
-    modelPosition(hip, from);
-    modelPosition(knee, to).sub(from);
-    from.addScaledVector(to, 0.56 + (sign > 0 ? 0.07 : 0) + 0.25 * reach);
-    placeHand(
-      side,
-      from.x * widthScale + sign * 0.012 * cosine,
-      from.y * scale + LAP_HANDS + skirt,
-      from.z * widthScale - sign * 0.012 * sine,
-      direction
-        .copy(to)
-        .normalize()
-        .add(axis.set(-sign * 0.32 * cosine, -0.12, sign * 0.32 * sine)),
-      true
-    );
-    orientHand(hand, gripFingers, direction.set(-0.2 * sign * cosine, -1, 0.2 * sign * sine));
-    return true;
-  }
-
   /** Rest the album on the fingers or the palms on the straps. At the turn
    * the right index pad leads the near edge. The envelope rolls with the
    * hand, caught between the pad at its side and the thumb on its face. */
@@ -2932,8 +2736,6 @@ export function createSeatedWorkerPose(
       board = bones.get('WristL'),
       [first, second] = writingKnuckles;
     if (!boardPosition || !boardRotation || !upper || !lower || !wrist || !board) return;
-    // C5: a full page, held as `workerCarry` has it.
-    const reach = pageFrame ? PAGE_REACH : 1;
     model.updateWorldMatrix(false, true);
     chainLengths(upper, lower, wrist, lengths.armR);
     let palmLength = 0.085 / scale;
@@ -2944,33 +2746,24 @@ export function createSeatedWorkerPose(
     }
     // Fingertips meet the paper (its face is 8.5 mm off the board's centre).
     gripPalm
-      .set(gesture.offX * reach, gesture.offY * reach, (pageFrame ? 0.0065 : 0.0095) + gesture.offZ)
-      .multiplyScalar(pageFrame ? 1 : boardScale);
-    if (pageFrame) gripPalm.applyMatrix4(pageFrame);
-    else
-      gripPalm
-        .applyQuaternion(boardRotation)
-        .add(boardPosition)
-        .applyMatrix4(board.matrixWorld)
-        .applyMatrix4(inverse);
+      .set(gesture.offX, gesture.offY, 0.0095 + gesture.offZ)
+      .multiplyScalar(boardScale)
+      .applyQuaternion(boardRotation)
+      .add(boardPosition)
+      .applyMatrix4(board.matrixWorld)
+      .applyMatrix4(inverse);
     // Trace across the rows from the near edge. Reaching down from above
     // folded the hand back on its own forearm while the fingers crossed
     // the paper. Let the wrist follow the stroke, on the reader's side.
-    if (pageFrame) boardNormal.set(0, 0, 1).transformDirection(pageFrame);
-    else {
-      boardNormal.set(0, 0, 1).applyQuaternion(boardRotation).transformDirection(board.matrixWorld);
-      boardNormal.transformDirection(inverse);
-    }
+    boardNormal.set(0, 0, 1).applyQuaternion(boardRotation).transformDirection(board.matrixWorld);
+    boardNormal.transformDirection(inverse);
     gripFingers.set(1, 0.22, 0.18);
     gripFingers
       .addScaledVector(boardNormal, -gripFingers.dot(boardNormal))
       .normalize()
-      .addScaledVector(boardNormal, pageFrame ? -0.12 : -0.48)
+      .addScaledVector(boardNormal, -0.48)
       .normalize();
-    boardUp
-      .copy(boardNormal)
-      .negate()
-      .applyAxisAngle(gripFingers, pageFrame ? 0.45 : -1.08);
+    boardUp.copy(boardNormal).negate().applyAxisAngle(gripFingers, -1.08);
     target.copy(gripPalm).addScaledVector(gripFingers, -(palmLength + 0.09 / scale));
     const point = THREE.MathUtils.clamp(gesture.point, 0, 1);
     if (point > 0) {
@@ -2990,17 +2783,14 @@ export function createSeatedWorkerPose(
       orientHand(wrist, gripFingers, boardUp);
       if (pass || !pad.length || !tracingTip || point >= 1) break;
       let depth = Infinity;
-      // C5: the nib meets the paper, and no finger does.
-      if (pageFrame && placePen()) q.copy(penAt);
-      else
-        for (const v of pad) {
-          p.copy(v).applyMatrix4(tracingTip.matrixWorld).applyMatrix4(inverse);
-          const d = p.dot(boardNormal);
-          if (d < depth) {
-            depth = d;
-            q.copy(p);
-          }
+      for (const v of pad) {
+        p.copy(v).applyMatrix4(tracingTip.matrixWorld).applyMatrix4(inverse);
+        const d = p.dot(boardNormal);
+        if (d < depth) {
+          depth = d;
+          q.copy(p);
         }
+      }
       if (point) {
         // Pull off the row, clear the near edge, then point along the shelf.
         // The return stroke follows the same arc in reverse.
@@ -3018,9 +2808,7 @@ export function createSeatedWorkerPose(
     gesture?: WorkerGesture,
     gardenWeight = 1
   ) {
-    // A walking courier already captured the unmodified clip before the leg solve.
-    const walkingCart = applied && (task === 'push' || task === 'pull');
-    if (!walkingCart) capture();
+    capture();
     const body = bones.get('Body'),
       hips = bones.get('Hips'),
       abdomen = bones.get('Abdomen');
@@ -3033,7 +2821,7 @@ export function createSeatedWorkerPose(
       const upper = bones.get(`UpperArm${side}`),
         lower = bones.get(`LowerArm${side}`),
         wrist = bones.get(`Wrist${side}`);
-      if (!walkingCart && thigh && calf && foot) {
+      if (thigh && calf && foot) {
         chainLengths(thigh, calf, foot, lengths[side === 'L' ? 'legL' : 'legR']);
         modelPosition(foot, feet[index]);
       }
@@ -3085,7 +2873,7 @@ export function createSeatedWorkerPose(
       const thigh = bones.get(`UpperLeg${side}`),
         calf = bones.get(`LowerLeg${side}`),
         foot = bones.get(`Foot${side}`);
-      if (!walkingCart && thigh && calf && foot) {
+      if (thigh && calf && foot) {
         target.copy(feet[index]);
         if (task === 'garden')
           target.set((sign * 0.15) / widthScale, 0.028 / scale, -0.1 / widthScale);
@@ -3172,10 +2960,6 @@ export function createSeatedWorkerPose(
   const DRIVE_GRIP_ANGLE = 1.05;
   // A palm's centre ahead of its wrist joint, actor metres.
   const DRIVE_PALM_METRES = 0.085;
-  // A closed grip sits nearer a quarter to three, in reach from lock to lock.
-  const DRIVE_WRAP_ANGLE = 1.3;
-  /** From a closed hand's palm centre to the skin on a tube, actor metres. */
-  const DRIVE_PALM_DEPTH = 0.018;
   const driveFingers = new THREE.Vector3();
   const driveShoulder = new THREE.Vector3();
   const driveReach = new THREE.Vector3();
@@ -3209,66 +2993,6 @@ export function createSeatedWorkerPose(
     const sign = side === 'L' ? 1 : -1;
     solveChain(upper, lower, wrist, target, armLengths, pole.set(sign, -0.6, -0.25), false);
     aim(wrist, undefined, driveFingers);
-  }
-  const rimPalm = new THREE.Vector3();
-  const rimInward = new THREE.Vector3();
-  /** One hand closed round the rim's tube (art D1): the palm on its outside,
-   * the fingers over the top and away, the thumb along it. `angle` is round
-   * the rim from its top; the measured palm, not the wrist, lands on it.
-   * Working if both palms stay on the tube through the whole steering range.
-   */
-  function wrapRim(side: 'L' | 'R', cue: WorkerDriveCue, tube: number, angle: number) {
-    const upper = bones.get(`UpperArm${side}`),
-      lower = bones.get(`LowerArm${side}`),
-      wrist = bones.get(`Wrist${side}`),
-      palmLocal = palmInWrist[side === 'L' ? 0 : 1],
-      armLengths = lengths[side === 'L' ? 'armL' : 'armR'];
-    if (!upper || !lower || !wrist || !palmLocal) return;
-    upper.updateWorldMatrix(true, true);
-    chainLengths(upper, lower, wrist, armLengths);
-    const across = Math.sin(angle),
-      up = Math.cos(angle),
-      cos = Math.cos(cue.tilt),
-      sin = Math.sin(cue.tilt);
-    // In from the rim to its hub, and through the wheel away from the driver.
-    rimInward.set(-across, -up * cos, up * sin);
-    driveFingers.set(0, sin, cos);
-    rimPalm
-      .set(cue.wheelX, cue.wheelY, cue.wheelZ)
-      .addScaledVector(rimInward, -(cue.radius + (tube + DRIVE_PALM_DEPTH) * 0.72))
-      .addScaledVector(driveFingers, -(tube + DRIVE_PALM_DEPTH) * 0.62);
-    rimPalm.set(rimPalm.x / widthScale, rimPalm.y / scale, rimPalm.z / widthScale);
-    // The palm faces the tube; the fingers go over it and curl under.
-    direction.copy(rimInward).multiplyScalar(0.75).addScaledVector(driveFingers, 0.6).normalize();
-    gripFingers.copy(driveFingers).multiplyScalar(0.8).addScaledVector(rimInward, 0.25).normalize();
-    if (ROUND_RIM) {
-      // The rim lies across the roots of the fingers, not under the wrist.
-      const size = wrist.scale.y;
-      direction.copy(rimInward).addScaledVector(gripFingers, -rimInward.dot(gripFingers));
-      direction.normalize();
-      rimPalm
-        .set(cue.wheelX, cue.wheelY, cue.wheelZ)
-        .addScaledVector(rimInward, -cue.radius)
-        .addScaledVector(gripFingers, -WRAPPED_BAR.along * size)
-        .addScaledVector(direction, -(tube + WRAPPED_BAR.out * size));
-      rimPalm.set(rimPalm.x / widthScale, rimPalm.y / scale, rimPalm.z / widthScale);
-    }
-    rimInward.copy(direction);
-    driveReach.copy(gripFingers);
-    target.copy(rimPalm).addScaledVector(gripFingers, -DRIVE_PALM_METRES / scale);
-    const sign = side === 'L' ? 1 : -1;
-    const reach = armLengths[0] + armLengths[1] - 0.004;
-    for (let pass = 0; pass < 3; pass += 1) {
-      // A rim past the arm's reach is held out toward, never stretched to.
-      modelPosition(upper, driveShoulder);
-      direction.copy(target).sub(driveShoulder);
-      if (direction.length() > reach)
-        target.copy(driveShoulder).addScaledVector(direction.normalize(), reach);
-      solveChain(upper, lower, wrist, target, armLengths, pole.set(sign * 0.8, -1, -0.3), false);
-      orientHand(wrist, driveReach, rimInward);
-      q.copy(palmLocal).applyMatrix4(wrist.matrixWorld).applyMatrix4(inverse);
-      target.add(from.copy(rimPalm).sub(q));
-    }
   }
   // The root follows the continuous line between landings. Resolve the actual
   // contacts in world metres, including a seek into the middle of the flight.
@@ -3409,95 +3133,7 @@ export function createSeatedWorkerPose(
     return strength === 1;
   }
 
-  // Rotate about model axes, even when a joint has a different bind orientation.
-  const basis = new THREE.Quaternion();
-  const turn = new THREE.Quaternion();
-  function turnJoint(joint: THREE.Object3D, yaw: number, roll: number) {
-    parentInverse.copy(inverse).multiply(joint.parent!.matrixWorld);
-    parentInverse.extractRotation(parentInverse);
-    basis.setFromRotationMatrix(parentInverse).invert();
-    joint.quaternion.premultiply(
-      turn.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(basis), yaw)
-    );
-    joint.quaternion.premultiply(
-      turn.setFromAxisAngle(axis.set(0, 0, 1).applyQuaternion(basis), roll)
-    );
-    joint.updateWorldMatrix(false, true);
-  }
-
-  // Both clips swing about 0.61 radians each way. Trim the extremes
-  // in phase with the stride, preserving elbow flex and shoulder turn.
-  function softenArms(advance: number) {
-    const left = bones.get('UpperArmL');
-    const right = bones.get('UpperArmR');
-    const armTrim = 0.09 * advance;
-    if (left) turnBone(left, xAxis, -armTrim);
-    if (right) turnBone(right, xAxis, armTrim);
-  }
-
-  // Independent foot targets stay on the authored path. Hip centres are in
-  // unscaled model metres, measured at contact on the two walking clips.
-  // Weight moves over the stance leg just before the opposite hip drops.
-  function transferWeight(phase: number, weight: number, bodyType: WorkerBodyType) {
-    const body = bones.get('Body')!;
-    const t = phase * 2 * Math.PI;
-    const profile = WALK_PROFILES[bodyType];
-    const advance = Math.cos(t) * weight;
-    const yaw = -profile.yaw * advance;
-    const roll = profile.roll * Math.sin(t) * weight;
-    turnJoint(body, yaw, roll);
-    turnJoint(bones.get('Abdomen')!, -yaw * 0.55, -roll * 0.55);
-    // Finish unwinding the pelvis, then add the shoulder swing to the clip.
-    turnJoint(bones.get('Chest')!, -yaw * 0.45 + profile.shoulderTurn * advance, -roll * 0.45);
-    softenArms(advance);
-    modelPosition(bones.get('UpperLegL')!, p).lerp(modelPosition(bones.get('UpperLegR')!, q), 0.5);
-    const dx = (profile.sway * Math.sin(t + profile.lead) - p.x) * weight;
-    const dy = (profile.centre - profile.rise * Math.cos(2 * t - 0.65) - p.y) * weight;
-    modelPosition(body, p);
-    p.x += dx;
-    p.y += dy;
-    setPosition(body, p);
-  }
-
-  const footwork = createFootwork({
-    bone: (name) => bones.get(name),
-    model,
-    inverse,
-    scale,
-    widthScale,
-    neutralBody,
-    flatFeet,
-    seatedFeet: referenceFeet,
-    seatedRotation: referenceFootRotation,
-    soles,
-    legLengths: standingLegLengths,
-    modelPosition,
-    setPosition,
-    turnJoint,
-    turnBone,
-    solveChain,
-  });
-
   const controller = {
-    /** C2: boots on their planned prints (workerFootwork.ts), then on any stair.
-     * False leaves the clip's own feet to `applyGroundContact`. */
-    applyFootwork(
-      steps: WorkerSteps,
-      stairX?: number,
-      bearing?: WorkerBearing,
-      walkingBody?: WorkerBodyType
-    ) {
-      if (!applied) capture();
-      const profile = stairX === undefined && walkingBody ? WALK_PROFILES[walkingBody] : undefined;
-      if (!footwork(steps, stairX === undefined ? bearing : undefined, profile)) return false;
-      if (profile && steps.walk > 0) {
-        softenArms(Math.cos(2 * Math.PI * clipPhase(steps)) * walkShare(steps));
-      }
-      applied = true;
-      model.updateWorldMatrix(false, true);
-      if (stairX !== undefined) applyFlight(stairX);
-      return true;
-    },
     /** All four passenger walks and both flights progress in X. Keep feet
      * planted even on a paused seek or a distant low-frequency pose. */
     stairPosition() {
@@ -3576,33 +3212,9 @@ export function createSeatedWorkerPose(
         !Number.isFinite(cue.rimTurn)
       )
         return;
-      // A10: a rim too far off for a hand to close round it is leant to, from the hips.
-      let lean = 0;
-      const waist = ROUND_RIM && cue.tube ? bones.get('Abdomen') : undefined;
-      const [near, , far] = waist
-        ? ['UpperArmL', 'LowerArmL', 'WristL'].map((name) => bones.get(name))
-        : [];
-      if (waist && near && far) {
-        waist.updateWorldMatrix(true, true);
-        modelPosition(near, driveShoulder);
-        const tall = Math.max(0.1, driveShoulder.y - modelPosition(waist, p).y);
-        chainLengths(near, bones.get('LowerArmL')!, far, lengths.armL);
-        const across = Math.sin(DRIVE_WRAP_ANGLE) * cue.radius;
-        q.set((cue.wheelX + across) / widthScale, cue.wheelY / scale, cue.wheelZ / widthScale).sub(
-          driveShoulder
-        );
-        // An elbow keeps a bend: this much of the arm, less the hand that goes over the rim.
-        const spare = (lengths.armL[0] + lengths.armL[1]) * 0.92 - q.length();
-        lean = THREE.MathUtils.clamp(-spare / tall, 0, 0.3);
-        if (lean) turnBone(waist, xAxis, lean);
-      }
       for (const side of sides) {
         const sign = side === 'L' ? 1 : -1;
         const angle = sign * DRIVE_GRIP_ANGLE + cue.rimTurn;
-        if (cue.tube) {
-          wrapRim(side as 'L' | 'R', cue, cue.tube, sign * DRIVE_WRAP_ANGLE + cue.rimTurn);
-          continue;
-        }
         const across = Math.sin(angle) * cue.radius;
         const up = Math.cos(angle) * cue.radius;
         // Fingers over the rim, forward and in toward the hub.
@@ -3618,7 +3230,7 @@ export function createSeatedWorkerPose(
       if (head && !gazeAlreadyApplied && Number.isFinite(cue.lookYaw)) {
         head.rotateY(cue.lookYaw);
         // Eyes down the forks a touch, at the way ahead.
-        head.rotateX(0.06 + (cue.lookPitch ?? 0) - lean * 0.8);
+        head.rotateX(0.06);
       }
       model.updateWorldMatrix(false, true);
     },
@@ -3651,25 +3263,17 @@ export function createSeatedWorkerPose(
       model.updateWorldMatrix(false, true);
       return closed;
     },
-    /** Walking transfers weight over the supporting leg. Other clips retain
-     * their body path and use the same sole clearance and anatomical closure.
+    /** The delivered walking clips roll a sole below the actor's support plane.
+     * Reuse the cached bind bounds and anatomical closure, never lift the body.
+     * Working if soles clear the floor with exact horizontal stride and restore.
      */
-    applyGroundContact(
-      stairX?: number,
-      phase = 0,
-      stride = 0,
-      run = false,
-      mix = 0,
-      walkingBody?: WorkerBodyType
-    ) {
+    applyGroundContact(stairX?: number, phase = 0, stride = 0, run = false, mix = 0) {
       if (!applied) capture();
       if (stairX !== undefined) {
         const planted = applyFlight(stairX);
         if (planted === undefined) return false;
         if (planted) return true;
       }
-      const transfer = walkingBody && !run && stairX === undefined && stride > 0 ? mix : 0;
-      if (transfer && walkingBody) transferWeight(phase, transfer, walkingBody);
       let closed = true;
       for (let i = 0; i < sides.length; i++) {
         const foot = bones.get(`Foot${sides[i]}`),
@@ -3707,22 +3311,15 @@ export function createSeatedWorkerPose(
             if (y < bottom) bottom = y;
           }
           const support = pass === 0 ? stance : 0;
-          // The calf also weights the boot. Recheck the sole after solving the
-          // leg, including a small downward correction during stance.
-          const lift = 0.0005 / scale - bottom;
-          const settle = pass === 1 && cycle <= 0.53 && lift < -0.0002;
-          const adjust = pass === 0 || settle ? transfer : 0;
-          if (bottom >= -0.00005 && !support && !adjust) break;
+          if (bottom >= -0.00005 && !support) break;
           if (pass === 5) {
             closed = false;
             break;
           }
           modelPosition(foot, target);
-          const originalLift = lift >= 0 ? lift : support * Math.max(-0.018, lift);
-          // The authored heel and toe roll determine which sole point touches.
-          const clearance = adjust ? 0.035 * workWindow(cycle, 0.53, 0.72, 0.79, 1) : 0;
-          target.y += THREE.MathUtils.lerp(originalLift, lift + clearance / scale, adjust);
-          if (support || adjust) {
+          const lift = 0.0005 / scale - bottom;
+          target.y += lift >= 0 ? lift : support * Math.max(-0.018, lift);
+          if (support) {
             const plantedZ = stride * ((run ? 0.542 : 0.223) - cycle);
             target.z += support * THREE.MathUtils.clamp(plantedZ - target.z, -0.068, 0.068);
             // The left and right IK tracks sweep out by 8 and 10 mm,
@@ -3739,7 +3336,6 @@ export function createSeatedWorkerPose(
             if (vertical > 0) target.y = Math.max(target.y, p.y - Math.sqrt(vertical));
           }
           modelPosition(calf, pole).sub(modelPosition(thigh, p));
-          if (pass === 0 && adjust) pole.z += 0.11 * adjust;
           if (!solveChain(thigh, calf, foot, target, standingLegLengths[i], pole, true, true)) {
             // Never extend a limb for a pin. Retry only the floor clearance.
             if (support) continue;
@@ -4030,7 +3626,7 @@ export function createSeatedWorkerPose(
       applied = false;
     },
     /** Bicycle coordinates are metres in the unscaled actor root, facing +Z. */
-    applyCycling(phase: number, ride?: WorkerMotionState['ride']) {
+    applyCycling(phase: number) {
       capture();
       const body = bones.get('Body');
       const hips = bones.get('Hips');
@@ -4049,25 +3645,16 @@ export function createSeatedWorkerPose(
           chainLengths(upper, lower, wrist, lengths[side === 'L' ? 'armL' : 'armR']);
       }
       modelPosition(hips, p);
-      const down = ROUNDS_ON ? (ride?.down ?? 0) : 0;
-      const lift = (0.95 - 0.045 * down) / scale - p.y;
-      const shift = (-0.1 + 0.05 * down) / widthScale - p.z;
+      const lift = 0.95 / scale - p.y;
+      const shift = -0.1 / widthScale - p.z;
       modelPosition(body, p);
       p.y += lift;
       p.z += shift;
-      p.x -= (0.035 * down) / widthScale;
       setPosition(body, p);
       // Lean from the waist so the short authored arms can reach a city-bike bar.
-      // ART C12: that lean goes when C12 is on for good. Bars that come back let the back be up.
-      if (abdomen)
-        aim(hips, abdomen, ROUNDS_ON ? direction.set(0, 1, 0.27) : direction.set(0, 0.65, 0.76));
+      if (abdomen) aim(hips, abdomen, direction.set(0, 0.65, 0.76));
       const head = bones.get('Head');
       if (head) aim(head, undefined, direction.set(0, 1, 0));
-      if (head && ROUNDS_ON && ride) {
-        turnBone(head, direction.set(0, 1, 0), ride.look);
-        // Level eyes, whichever way the bicycle leans.
-        turnBone(head, direction.set(0, 0, 1), ride.lean * 0.7);
-      }
       const safePhase = Number.isFinite(phase) ? phase : 0;
       for (const side of sides) {
         const sign = side === 'L' ? 1 : -1;
@@ -4080,13 +3667,6 @@ export function createSeatedWorkerPose(
             (0.36 + BICYCLE_FOOT_TARGET_CLEARANCE + sign * 0.15 * Math.cos(safePhase)) / scale,
             (0.04 + sign * 0.15 * Math.sin(safePhase)) / widthScale
           );
-          // C12: at a stop the right foot comes off its pedal, out and down to the ground.
-          if (down > 0 && side === 'R') {
-            const out = -0.29;
-            const ground = 0.03 + out * Math.tan(ride?.lean ?? 0);
-            target.lerp(q.set(out / widthScale, ground / scale, 0.1 / widthScale), down);
-            target.x -= (0.05 * Math.sin(Math.PI * down)) / widthScale;
-          }
           solveChain(
             thigh,
             calf,
@@ -4100,22 +3680,7 @@ export function createSeatedWorkerPose(
         const upper = bones.get(`UpperArm${side}`);
         const lower = bones.get(`LowerArm${side}`);
         const wrist = bones.get(`Wrist${side}`);
-        if (ROUNDS_ON) {
-          // C12: a palm on each grip, the fingers over it and the elbow down.
-          const { at, along } = ROUND_GRIPS;
-          direction.set(-sign * along[2], -0.36, along[0]);
-          placeHand(
-            side as 'L' | 'R',
-            sign * at[0],
-            at[1] + 0.024,
-            at[2] - 0.006,
-            direction,
-            true,
-            0.62
-          );
-          if (wrist) orientHand(wrist, gripFingers, direction.set(0, -1, -0.36));
-        } else if (upper && lower && wrist) {
-          // ART C12: goes when C12 is on for good.
+        if (upper && lower && wrist) {
           target.set((sign * 0.23) / widthScale, 1.08 / scale, 0.57 / widthScale);
           solveChain(
             upper,
@@ -4230,118 +3795,6 @@ export function createSeatedWorkerPose(
       model.updateWorldMatrix(false, true);
     },
     /**
-     * How somebody holds themselves, over any pose (company.ts): the back turns, leans
-     * and breathes over hips that stay. The eyes have had their part (`lookByBearing`),
-     * and whatever the hands are at is solved after this.
-     */
-    applyBearing({ twist, lean, side, breath }: WorkerBearing) {
-      if (!twist && !lean && !side && !breath) return;
-      if (!applied) capture();
-      const abdomen = bones.get('Abdomen');
-      const chest = bones.get('Chest');
-      if (!abdomen || !chest) return;
-      turnBone(abdomen, xAxis, lean * 0.65);
-      turnJoint(abdomen, twist * 0.5, -side * 0.6);
-      turnBone(chest, xAxis, lean * 0.35 - 0.03 * breath);
-      turnJoint(chest, twist * 0.5, -side * 0.4);
-      if (breath) {
-        // In and out as a coat shows it from across the hall; the arms ride on it.
-        abdomen.scale.z *= 1 + 0.022 * breath;
-        chest.scale.multiplyScalar(1 + 0.012 * breath);
-        const head = bones.get('Head');
-        head?.scale.divideScalar(1 + 0.012 * breath);
-        head?.rotateX(0.024 * breath);
-        bones.get('UpperArmL')?.rotateZ(-0.05 * breath);
-        bones.get('UpperArmR')?.rotateZ(0.05 * breath);
-      }
-      applied = true;
-      model.updateWorldMatrix(false, true);
-    },
-    /**
-     * The flour test, over `applyWheelchair` at full reach: the back leans and
-     * turns to the work, each palm goes where flourTest.ts has it, and then the
-     * things on the bench are put exactly where the hands have gone.
-     */
-    applyFlourTest(cue: FlourTestCue) {
-      const w = flourTestEase(cue);
-      if (w > 0.0001) {
-        if (!applied) capture();
-        const { state } = cue;
-        // C1: solve the whole grip, then come to it joint by joint from the pose underneath.
-        const at = cue.fromBody ? 1 : w;
-        const abdomen = bones.get('Abdomen');
-        if (abdomen) {
-          turnBone(abdomen, direction.set(1, 0, 0), state.lean * w);
-          turnBone(abdomen, direction.set(0, 1, 0), state.twist * w);
-        }
-        for (const side of sides) {
-          const sign = side === 'L' ? 1 : -1;
-          const to = side === 'L' ? state.left : state.right;
-          // C3: a habit of one hand leaves the other as it hangs.
-          const share = w * ((side === 'L' ? cue.left : cue.right) ?? 1);
-          if (share <= 0) continue;
-          const mix = THREE.MathUtils.lerp;
-          const arm = at === share ? null : armBones[side];
-          if (arm)
-            for (let k = 0; k < 3; k++) armBefore[k].copy(arm[k]?.quaternion ?? armBefore[k]);
-          direction.set(mix(-sign * 0.25, to.fx, at), mix(0, to.fy, at), mix(1, to.fz, at));
-          placeHand(
-            side as 'L' | 'R',
-            mix(sign * 0.2, to.x, at),
-            mix(WHEELCHAIR.seatHeight + 0.3, to.y, at),
-            mix(0.42, to.z, at),
-            direction,
-            true,
-            0.5
-          );
-          const wrist = bones.get(`Wrist${side}`);
-          if (wrist)
-            orientHand(
-              wrist,
-              gripFingers,
-              direction.set(mix(0, to.px, at), mix(-1, to.py, at), mix(0, to.pz, at))
-            );
-          if (arm) for (let k = 0; k < 3; k++) arm[k]?.quaternion.slerp(armBefore[k], 1 - share);
-        }
-        applied = true;
-        model.updateWorldMatrix(false, true);
-      }
-      cue.place?.(cue);
-    },
-    /** The left palm on a tool that is already in its place (art entry C5): `share` of the way
-     * from the pose underneath. Call it once the body has its final pose. */
-    holdTool(grip: HeldGrip) {
-      if (!applied || grip.share <= 0) return;
-      const arm = armBones.L;
-      for (let k = 0; k < 3; k++) armBefore[k].copy(arm[k]?.quaternion ?? armBefore[k]);
-      placeHand('L', grip.at.x, grip.at.y, grip.at.z, grip.fingers, true, 0.5);
-      if (arm[2]) orientHand(arm[2], gripFingers, grip.palm);
-      if (grip.share < 1)
-        for (let k = 0; k < 3; k++) arm[k]?.quaternion.slerp(armBefore[k], 1 - grip.share);
-      model.updateWorldMatrix(false, true);
-    },
-    /** The right hand writes on a held page (art entry C5). `page` is its frame in the model's. */
-    writeOnPage(page: THREE.Matrix4, gesture: WorkerGesture, share: number, pen?: THREE.Object3D) {
-      if (!applied || share <= 0) return;
-      const arm = armBones.R;
-      for (let k = 0; k < 3; k++) armBefore[k].copy(arm[k]?.quaternion ?? armBefore[k]);
-      const long = arm[1]?.scale.y ?? 1;
-      pageFrame = page;
-      writeOnBoard(gesture);
-      pageFrame = null;
-      if (share < 1) {
-        for (let k = 0; k < 3; k++) arm[k]?.quaternion.slerp(armBefore[k], 1 - share);
-        // The hand is leaving the page: an arm drawn out to reach it is not left at that length.
-        if (arm[1]) arm[1].scale.y = THREE.MathUtils.lerp(long, arm[1].scale.y, share * share);
-      }
-      model.updateWorldMatrix(false, true);
-      if (!pen || !placePen()) return;
-      // Into the page's own frame, where the pen hangs beside the board.
-      supportedLocal.copy(page).invert();
-      pen.position.copy(penAt).applyMatrix4(supportedLocal);
-      pen.quaternion.setFromUnitVectors(penLong, penUp.transformDirection(supportedLocal));
-    },
-    /**
      * A long cane in the right hand, held at the midline at the grip
      * LONG_CANE gives, its tip on the ground `sweep` (-1..1) across the path.
      * Only the right arm moves; the gait or stance underneath is kept, so call
@@ -4412,7 +3865,6 @@ export function createSeatedWorkerPose(
         if (!foot) continue;
         if (cue.coach) modelPosition(foot, seatedFeet[i]);
         else seatedFeet[i].copy(referenceFeet[i]);
-        if (drive?.feetAhead) seatedFeet[i].z += drive.feetAhead / widthScale;
         seatedFeet[i].y += Math.max(0, floorOffset) / scale;
         seatedFootRotation[i].copy(referenceFootRotation[i]);
         seatedFootScale[i].copy(referenceFootScale[i]);
@@ -4435,24 +3887,15 @@ export function createSeatedWorkerPose(
       seatPoint(target, cue, cosine, sine);
       modelPosition(body, p).add(target.sub(q));
       setPosition(body, p);
-      // The back is held upright on the way only: at both ends it is the body's own,
-      // or it would jump in the first frame of a sit and in the last.
       if (abdomen && amount < 1)
         aim(
           hips,
           abdomen,
-          modelPosition(abdomen, direction)
-            .sub(modelPosition(hips, p))
-            .normalize()
-            .lerp(
-              q.set(
-                sine * Math.sin(amount * Math.PI) * 0.22,
-                1,
-                cosine * Math.sin(amount * Math.PI) * 0.22
-              ),
-              THREE.MathUtils.smoothstep(amount, 0, 0.15) *
-                (1 - THREE.MathUtils.smoothstep(amount, 0.85, 1))
-            )
+          direction.set(
+            sine * Math.sin(amount * Math.PI) * 0.22,
+            1,
+            cosine * Math.sin(amount * Math.PI) * 0.22
+          )
         );
       // Arms leave the lap before departure; only supported leg contacts are IK.
       for (const entry of seatArms) {
@@ -4500,24 +3943,6 @@ export function createSeatedWorkerPose(
       }
       applied = true;
       model.updateWorldMatrix(false, true);
-      const lap =
-        LAP_HANDS && skirt && !cue.coach && !ridesShuttle && !drive ? support * amount : 0;
-      if (lap > 0) {
-        // The boots on the floor lifted the thighs after the hands were laid on them, and
-        // a coat or an apron would swallow the hands.
-        for (let i = 0; i < seatArms.length; i++) priorArm[i].copy(seatArms[i].bone.quaternion);
-        for (const side of sides) layHand(side, gesture, cosine, sine);
-        for (let i = 0; i < seatArms.length; i++) {
-          poseQuaternion.copy(seatArms[i].bone.quaternion);
-          blendWorkerRotation(
-            seatArms[i].bone.quaternion,
-            priorArm[i],
-            poseQuaternion,
-            THREE.MathUtils.smoothstep(lap, 0.6, 1)
-          );
-        }
-        model.updateWorldMatrix(false, true);
-      }
       if (drive) this.applyDrive(drive);
       if (cue.coach && cue.side) {
         // Lower onto the seat holding its aisle-side rail. Release the
@@ -4646,7 +4071,6 @@ export function createSeatedWorkerPose(
           if (wrist) orientHand(wrist, gripFingers, direction.set(-0.23 * sign, -1, 0));
           continue;
         }
-        if (LAP_HANDS && layHand(side, gesture, 1, 0)) continue;
         const upper = bones.get(`UpperArm${side}`);
         const lower = bones.get(`LowerArm${side}`);
         if (upper && lower) {

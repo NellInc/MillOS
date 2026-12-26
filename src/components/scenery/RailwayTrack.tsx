@@ -1,5 +1,4 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
@@ -23,11 +22,7 @@ import {
 } from '../../textures/railwayBallast';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
-import { artOn } from '../../runtime/artSwitches';
 import { metreTiled } from './railwayGeometry';
-import { crushedBallastMaterial, createBallastBed } from './permanentWay';
-import { TrackNearParts } from './TrackNearParts';
-import { closerStations, keepSteady, measureRailFace, RAIL_VIEW } from './steadyRail';
 
 /**
  * The permanent way: one ballast bed for both tracks, timber sleepers and four
@@ -62,10 +57,7 @@ const RAIL_PROFILE: readonly (readonly [number, number])[] = [
 ];
 /** The rail head's running face is its own edge, so it can carry a polished tint. */
 const RAIL_HEAD_EDGE = 4;
-const STEADY_RAILS = artOn('A22');
-/** ART endStation: the finished bed, brown rails and chairs. */
-const BEDDED = artOn('endStation');
-const RAIL_RUST = new THREE.Color(BEDDED ? '#8a6148' : '#6e5444');
+const RAIL_RUST = new THREE.Color('#6e5444');
 const RAIL_HEAD = new THREE.Color('#dcddd8');
 /** Rail centres sit half the gauge plus half the 72 mm head off the track centre. */
 const RAIL_CENTRE = RAILWAY.gauge / 2 + 0.036;
@@ -122,18 +114,15 @@ function sweepProfile(
   return geometry;
 }
 
-export function createBallastGeometry(bedded = BEDDED): THREE.BufferGeometry {
-  if (bedded) return createBallastBed();
-  // ART endStation: goes when endStation is on for good.
+export function createBallastGeometry(): THREE.BufferGeometry {
   return sweepProfile(BALLAST_PROFILE, [0], railwaySweepStations(1.5));
 }
 
 /**
  * Four rails, in two groups: 0 the rusty web and foot, 1 the running head, so
  * each carries its own finish (`RAIL_BODY_MATERIAL`, `RAIL_HEAD_MATERIAL`).
- * `steady` (A22) keeps a far running face whole: see `steadyRail.ts`.
  */
-export function createRailGeometry(steady = STEADY_RAILS): THREE.BufferGeometry {
+export function createRailGeometry(): THREE.BufferGeometry {
   const offsets = ([1, 2] as const).flatMap((track) => [
     trackOffset(track) - RAIL_CENTRE,
     trackOffset(track) + RAIL_CENTRE,
@@ -141,14 +130,7 @@ export function createRailGeometry(steady = STEADY_RAILS): THREE.BufferGeometry 
   const stations = railwaySweepStations(1);
   const colour = (edge: number) => (edge === RAIL_HEAD_EDGE ? RAIL_HEAD : RAIL_RUST);
   const body = sweepProfile(RAIL_PROFILE, offsets, stations, colour, (e) => e !== RAIL_HEAD_EDGE);
-  const faceStations = steady ? closerStations(stations, 6) : stations;
-  const face = (e: number) => e === RAIL_HEAD_EDGE;
-  const head = sweepProfile(RAIL_PROFILE, offsets, faceStations, colour, face);
-  if (steady) {
-    measureRailFace(head);
-    const none = new Float32Array(body.getAttribute('position').count * 2);
-    body.setAttribute('railHalf', new THREE.BufferAttribute(none, 2));
-  }
+  const head = sweepProfile(RAIL_PROFILE, offsets, stations, colour, (e) => e === RAIL_HEAD_EDGE);
   const merged = mergeGeometries([body, head], true);
   body.dispose();
   head.dispose();
@@ -172,24 +154,22 @@ export function railwaySleeperPlacements(): { x: number; z: number; yaw: number 
 }
 
 // Ballast: angular crushed British granite aggregate with dielectric mineral roughness (2.4 m tile).
-const ballastMap = BEDDED ? null : metreTiled(generateRailwayBallastColor(512), 2.4);
-const ballastNormal = BEDDED ? null : metreTiled(generateRailwayBallastNormal(512), 2.4);
-const ballastRoughness = BEDDED ? null : metreTiled(generateRailwayBallastRoughness(512), 2.4);
-const BALLAST_MATERIAL = BEDDED
-  ? crushedBallastMaterial()
-  : applyWorldSurface(
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        map: ballastMap,
-        normalMap: ballastNormal,
-        normalScale: new THREE.Vector2(0.68, 0.68),
-        roughnessMap: ballastRoughness,
-        roughness: 0.84,
-        metalness: 0,
-      }),
-      'paving',
-      { lichen: 0.04, weatherWet: true }
-    );
+const ballastMap = metreTiled(generateRailwayBallastColor(512), 2.4);
+const ballastNormal = metreTiled(generateRailwayBallastNormal(512), 2.4);
+const ballastRoughness = metreTiled(generateRailwayBallastRoughness(512), 2.4);
+const BALLAST_MATERIAL = applyWorldSurface(
+  new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: ballastMap,
+    normalMap: ballastNormal,
+    normalScale: new THREE.Vector2(0.68, 0.68),
+    roughnessMap: ballastRoughness,
+    roughness: 0.84,
+    metalness: 0,
+  }),
+  'paving',
+  { lichen: 0.04, weatherWet: true }
+);
 // Weathered creosoted oak timber sleepers (zero extra draw calls; 1 InstancedMesh).
 const sleeperMap = generateSleeperWoodColor(256).clone();
 const sleeperNormal = generateSleeperWoodNormal(256).clone();
@@ -199,8 +179,7 @@ for (const texture of [sleeperMap, sleeperNormal, sleeperRoughness]) {
 }
 const SLEEPER_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
-    // Oak that has stood in the weather, not fresh from the creosote.
-    color: BEDDED ? new THREE.Color(1.72, 1.68, 1.5) : '#ffffff',
+    color: '#ffffff',
     map: sleeperMap,
     normalMap: sleeperNormal,
     normalScale: new THREE.Vector2(0.58, 0.58),
@@ -227,7 +206,7 @@ const railMaterial = () =>
     }
   );
 const RAIL_BODY_MATERIAL = railMaterial();
-const RAIL_HEAD_MATERIAL = STEADY_RAILS ? keepSteady(railMaterial()) : railMaterial();
+const RAIL_HEAD_MATERIAL = railMaterial();
 const RAIL_MATERIALS = [RAIL_BODY_MATERIAL, RAIL_HEAD_MATERIAL];
 /**
  * RAILS AT DUSK (round 3, #3). At 17.25 the line read as four wide salmon
@@ -244,7 +223,7 @@ const RAIL_MATERIALS = [RAIL_BODY_MATERIAL, RAIL_HEAD_MATERIAL];
 visualTerm('frmRailFinish');
 onVisualTerm('frmRailFinish', (value) => {
   const on = value > 0.5;
-  RAIL_BODY_MATERIAL.color.set(on ? (BEDDED ? '#c2c2c2' : '#959595') : '#ffffff');
+  RAIL_BODY_MATERIAL.color.set(on ? '#959595' : '#ffffff');
   RAIL_BODY_MATERIAL.roughness = on ? 0.82 : RAIL_SHEEN.roughness;
   RAIL_BODY_MATERIAL.metalness = on ? 0 : RAIL_SHEEN.metalness;
   RAIL_BODY_MATERIAL.envMapIntensity = on ? 1 : RAIL_SHEEN.envMapIntensity;
@@ -253,8 +232,8 @@ onVisualTerm('frmRailFinish', (value) => {
 });
 
 export const RailwayTrack: React.FC = React.memo(() => {
-  const ballast = useMemo(() => createBallastGeometry(), []);
-  const rails = useMemo(() => createRailGeometry(), []);
+  const ballast = useMemo(createBallastGeometry, []);
+  const rails = useMemo(createRailGeometry, []);
   const sleepers = useMemo(railwaySleeperPlacements, []);
   const sleeperRef = useRef<THREE.InstancedMesh>(null);
 
@@ -267,22 +246,14 @@ export const RailwayTrack: React.FC = React.memo(() => {
     const position = new THREE.Vector3();
     const scale = new THREE.Vector3(1, 1, 1);
     sleepers.forEach(({ x, z, yaw }, index) => {
-      // Packed by hand (endStation): no two quite square to the rails or quite in line.
-      const [turn, out] = BEDDED
-        ? [((index * 0.618) % 1) - 0.5, ((index * 0.381) % 1) - 0.5]
-        : [0, 0];
-      rotation.setFromAxisAngle(axis, yaw + turn * 0.03);
-      position.set(x + Math.cos(yaw) * out * 0.07, 0, z - Math.sin(yaw) * out * 0.07);
+      rotation.setFromAxisAngle(axis, yaw);
+      position.set(x, 0, z);
       mesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
   }, [sleepers]);
-
-  useFrame(({ gl }) => {
-    if (STEADY_RAILS) gl.getDrawingBufferSize(RAIL_VIEW.value);
-  });
 
   useLayoutEffect(
     () => () => {
@@ -302,7 +273,6 @@ export const RailwayTrack: React.FC = React.memo(() => {
         receiveShadow
       />
       <mesh name="railway-rails" geometry={rails} material={RAIL_MATERIALS} receiveShadow />
-      {BEDDED && <TrackNearParts sleepers={sleepers} rail={RAIL_CENTRE} />}
     </group>
   );
 });

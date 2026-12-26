@@ -95,7 +95,7 @@ export const stewardDeckMessages = defineMessages({
       'The firm sends a relief van the same day. The haulier hears the mill has two rules.',
     'evt-debt-pasta.title': 'The polenta kitchen asks what was promised',
     'evt-debt-pasta.text':
-      'Community Polenta Kitchen writes to ask for the storage it was promised when the old granary went to the village bakery. The east bin would do. The kitchen’s buyer copies the federation in.',
+      'Community Polenta Kitchen writes to ask for the storage it was promised when the old granary went to the village bakery. The east bin would do. Its buyer copies the federation.',
     'evt-debt-pasta.choices.pay.label': 'Lease the polenta kitchen the east bin as promised',
     'evt-debt-pasta.choices.pay.effect.result':
       'The east bin is cleaned out and leased to the polenta kitchen.',
@@ -170,9 +170,6 @@ export const stewardDeckMessages = defineMessages({
       'Because the standby cover was placed away from the intake',
     'evt-valley-meeting.echoes.3.text':
       'The growers ask about the storm season. The intake has no standby cover, and they want to know who will be there when the bins flood.',
-    'evt-valley-meeting.echoes.4.because': 'Because the hill farms went first at the weighbridge',
-    'evt-valley-meeting.echoes.4.text':
-      'The hill growers have come down early and taken the front row. The valley farms sit behind them and ask whose mill this is.',
     'evt-valley-meeting.choices.speak.label': 'Answer from the mill’s record',
     'evt-valley-meeting.choices.speak.effect.result':
       'The meeting hears the record read out and goes home satisfied.',
@@ -285,16 +282,16 @@ export const stewardDeckMessages = defineMessages({
     'evt-standby-cover.title': 'Onde fica a equipe de prontidão',
     'evt-standby-cover.text':
       'A região tem uma única empresa de manutenção de prontidão, e seu contrato permite ao moinho escolher onde os técnicos aguardam durante uma pane: no recebimento e nos armazéns de grãos, no setor de moagem ou no pátio de expedição. Divididos entre os três, os técnicos não ficam muito tempo em lugar nenhum. O parceiro de IA os colocaria no setor de moagem.',
-    'evt-standby-cover.choices.intake.label': 'Colocar no recebimento e nos armazéns de grãos',
+    'evt-standby-cover.choices.intake.label': 'Cobrir o recebimento e os armazéns de grãos',
     'evt-standby-cover.choices.intake.effect.result':
       'Os técnicos ficam no recebimento, onde os caminhões dos produtores descarregam.',
-    'evt-standby-cover.choices.floor.label': 'Colocar no setor de moagem',
+    'evt-standby-cover.choices.floor.label': 'Cobrir o setor de moagem',
     'evt-standby-cover.choices.floor.effect.result':
       'Os técnicos ficam no setor de moagem, ao lado da sala elétrica.',
-    'evt-standby-cover.choices.yard.label': 'Colocar no pátio de expedição',
+    'evt-standby-cover.choices.yard.label': 'Cobrir o pátio de expedição',
     'evt-standby-cover.choices.yard.effect.result':
       'Os técnicos ficam no pátio de expedição, onde a transportadora carrega.',
-    'evt-standby-cover.choices.thin.label': 'Distribuir a equipe por todo o moinho',
+    'evt-standby-cover.choices.thin.label': 'Distribuir a cobertura pela instalação',
     'evt-standby-cover.choices.thin.effect.result':
       'Os técnicos circulam entre as três áreas e não ficam muito tempo em lugar nenhum.',
     'evt-standby-cover.choices.partner.label': 'Deixar com o parceiro de IA',
@@ -317,24 +314,24 @@ export const stewardDeckMessages = defineMessages({
       'O parceiro de IA aplica o contrato como está escrito e decide os casos restantes.',
     'evt-court-haulier.title': 'A viagem abandonada',
     'evt-court-haulier.text':
-      'O próximo caso da arbitragem: a Valley Haulage abandonou uma viagem da tarde no meio do caminho. Seu próprio depósito estava alagando e os caminhões eram necessários para levar o estoque a um local elevado. O contrato trata o abandono de uma viagem como descumprimento. A transportadora pede para manter o contrato.',
+      'O próximo caso da arbitragem: Valley Haulage abandonou uma viagem da tarde no meio do caminho. Seu próprio depósito estava alagando e os caminhões eram necessários para levar o estoque a um local elevado. O contrato trata o abandono de uma viagem como descumprimento. A transportadora pede para manter o contrato.',
     'evt-court-haulier.choices.terminate.label': 'Rescindir o contrato de transporte',
     'evt-court-haulier.choices.terminate.effect.result':
       'O contrato é encerrado. A transportadora conclui a semana e retira seus caminhões.',
     'evt-court-haulier.choices.suspend.label':
-      'Colocar a Valley Haulage em observação por um ano agrícola',
+      'Dar a Valley Haulage aviso de rescisão de uma safra',
     'evt-court-haulier.choices.suspend.effect.result':
-      'A Valley Haulage mantém o contrato, em observação por um ano agrícola. O condado considera a medida justa.',
+      'Valley Haulage mantém o contrato com aviso de rescisão de uma safra. O condado considera o aviso justo.',
     'evt-court-haulier.choices.shelter.label':
-      'Deixar a Valley Haulage operar no pátio do moinho enquanto seu depósito seca',
+      'Deixar Valley Haulage operar no pátio do moinho enquanto seu depósito seca',
     'evt-court-haulier.choices.shelter.effect.result':
-      'A Valley Haulage estaciona no pátio do moinho até seu depósito secar.',
+      'Valley Haulage estaciona no pátio do moinho até seu depósito secar.',
     'evt-court-haulier.choices.partner.label': 'Entregar os casos restantes ao parceiro de IA',
     'evt-court-haulier.choices.partner.effect.result':
       'O parceiro de IA encerra o contrato de transporte e decide os casos restantes.',
     'evt-court-granary.title': 'O antigo celeiro',
     'evt-court-granary.text':
-      'O próximo caso da arbitragem: há duas reivindicações sobre o antigo celeiro do outro lado da estrada. A gerência anterior o prometeu à Community Polenta Kitchen para armazenar fubá; o comitê da vila o usa há três anos para guardar a farinha de sua padaria comunitária e quer a confirmação desse uso. A escritura pertence ao moinho.',
+      'O próximo caso da arbitragem: há duas reivindicações sobre o antigo celeiro do outro lado da estrada. A gerência anterior o prometeu a Community Polenta Kitchen para armazenar fubá; o comitê da vila o usa há três anos para guardar a farinha de sua padaria comunitária e quer a confirmação desse uso. A escritura pertence ao moinho.',
     'evt-court-granary.choices.pasta.label': 'Honrar a promessa à cozinha de polenta',
     'evt-court-granary.choices.pasta.effect.result':
       'A cozinha de polenta fica com o celeiro; a padaria da vila retira sua farinha.',
@@ -360,12 +357,12 @@ export const stewardDeckMessages = defineMessages({
       'O fornecedor é dispensado por suspeita. O condado registra que o moinho agiu sem fazer a contagem.',
     'evt-court-sacks.choices.audit.label': 'Pagar por uma entrega conferida',
     'evt-court-sacks.choices.audit.effect.result':
-      'Cada fardo é contado na entrada e faltam três sacos em cada um. O fornecedor credita a diferença e conserta a máquina de contar.',
+      'Cada fardo é contado na entrada e faltam três sacos em cada um. O fornecedor credita a conta e conserta seu contador.',
     'evt-court-sacks.choices.keep.label': 'Continuar comprando sem dizer nada',
     'evt-court-sacks.choices.keep.effect.result': 'O fornecedor continua e nada é contado.',
     'evt-precedent.title': 'Outra empresa pede o mesmo tratamento',
     'evt-precedent.text':
-      'A empresa de controle de pragas faltou à visita porque sua van ficou alagada e lembra que a Valley Haulage pôde trabalhar no pátio do moinho depois de abandonar uma viagem. Pede a mesma compreensão.',
+      'A empresa de controle de pragas faltou à visita porque sua van ficou alagada e lembra que Valley Haulage pôde trabalhar no pátio do moinho depois de abandonar uma viagem. Pede a mesma compreensão.',
     'evt-precedent.choices.grant.label': 'Conceder a mesma compreensão',
     'evt-precedent.choices.grant.effect.modifier.label': 'Visita de controle de pragas perdida',
     'evt-precedent.choices.grant.effect.result':
@@ -375,7 +372,7 @@ export const stewardDeckMessages = defineMessages({
       'A empresa envia uma van substituta no mesmo dia. A transportadora fica sabendo que o moinho usa dois critérios.',
     'evt-debt-pasta.title': 'A cozinha de polenta cobra a promessa',
     'evt-debt-pasta.text':
-      'A Community Polenta Kitchen escreve cobrando o espaço de armazenamento prometido quando o antigo celeiro ficou com a padaria da vila. O silo leste serviria. O comprador da cozinha envia cópia à federação.',
+      'Community Polenta Kitchen escreve cobrando o espaço de armazenamento prometido quando o antigo celeiro ficou com a padaria da vila. O silo leste serviria. Seu comprador envia cópia à federação.',
     'evt-debt-pasta.choices.pay.label': 'Alugar o silo leste à cozinha de polenta como prometido',
     'evt-debt-pasta.choices.pay.effect.result':
       'O silo leste é esvaziado, limpo e alugado à cozinha de polenta.',
@@ -403,9 +400,9 @@ export const stewardDeckMessages = defineMessages({
     'evt-culvert-mason.choices.decline.label': 'Deixar o bueiro como está',
     'evt-culvert-mason.choices.decline.effect.result':
       'O pedreiro recebe os agradecimentos e o bueiro fica como está.',
-    'evt-switchgear-survey.title': 'A inspeção dos quadros elétricos',
+    'evt-switchgear-survey.title': 'A inspeção dos equipamentos elétricos',
     'evt-switchgear-survey.text':
-      'A empresa de instalações elétricas oferece uma inspeção dos quadros elétricos do setor de moagem enquanto a linha está parada para limpeza. Não espera encontrar nada urgente. O que passar despercebido aparecerá numa falha da rede.',
+      'A empresa de instalações elétricas oferece uma inspeção dos equipamentos de manobra do setor de moagem enquanto a linha está parada para limpeza. Não esperam encontrar nada urgente. O que passar despercebido apareceria numa falha da rede.',
     'evt-switchgear-survey.choices.survey.label': 'Contratar a inspeção',
     'evt-switchgear-survey.choices.survey.effect.result':
       'A inspeção encontra duas conexões de barramento frouxas e um contator desgastado, todos corrigidos.',
@@ -422,9 +419,9 @@ export const stewardDeckMessages = defineMessages({
     'evt-quarry-haul.title': 'O transporte da pedra da pedreira',
     'evt-quarry-haul.text':
       'A pedra para o muro contra enchentes aguarda na pedreira. Doze viagens pela estrada da pedreira a trarão para baixo. Uma transportadora que confie no moinho fará as viagens entre as coletas.',
-    'evt-quarry-haul.choices.haulier.label': 'Pedir à Valley Haulage que faça as viagens',
+    'evt-quarry-haul.choices.haulier.label': 'Pedir a Valley Haulage que faça as viagens',
     'evt-quarry-haul.choices.haulier.effect.result':
-      'A Valley Haulage traz a pedra entre as coletas e o muro é erguido.',
+      'Valley Haulage traz a pedra entre as coletas e o muro é erguido.',
     'evt-quarry-haul.choices.hire.label': 'Contratar caminhões da pedreira',
     'evt-quarry-haul.choices.hire.effect.result':
       'Os caminhões contratados trazem a pedra e o muro é erguido.',
@@ -444,41 +441,37 @@ export const stewardDeckMessages = defineMessages({
     'evt-valley-meeting.echoes.2.because':
       'Porque o antigo celeiro foi retirado da padaria da vila',
     'evt-valley-meeting.echoes.2.text':
-      'O comitê da vila fala primeiro. Sua padaria perdeu o antigo celeiro e está guardando farinha em um barracão, e o comitê pergunta o que o moinho oferece à vila onde está instalado.',
+      'O comitê da vila fala primeiro. Sua padaria perdeu o antigo celeiro e está guardando farinha em um barracão; pergunta o que o moinho oferece à vila onde está instalado.',
     'evt-valley-meeting.echoes.3.because':
       'Porque a equipe de prontidão foi colocada longe do recebimento',
     'evt-valley-meeting.echoes.3.text':
-      'Os produtores perguntam sobre a temporada de tempestades. O recebimento não tem equipe de prontidão, e eles querem saber quem estará lá quando os silos alagarem.',
-    'evt-valley-meeting.echoes.4.because':
-      'Porque as fazendas das colinas passaram primeiro pela balança',
-    'evt-valley-meeting.echoes.4.text':
-      'Os produtores das colinas desceram cedo e ocuparam a primeira fila. Os do vale sentam-se atrás deles e perguntam de quem é este moinho.',
+      'Os produtores perguntam sobre a temporada de tempestades. O recebimento não tem cobertura de prontidão, e eles querem saber quem estará lá quando os silos alagarem.',
     'evt-valley-meeting.choices.speak.label': 'Responder com base no histórico do moinho',
     'evt-valley-meeting.choices.speak.effect.result':
       'Os presentes ouvem a leitura do histórico e voltam satisfeitos para casa.',
     'evt-valley-meeting.choices.principles.label': 'Falar dos princípios de Rochdale',
     'evt-valley-meeting.choices.principles.effect.result':
-      'Os presentes ouvem como uma cooperativa presta contas aos seus cooperados e concordam em se reunir novamente.',
-    'evt-valley-meeting.choices.reserve.label': 'Pagar uma bonificação ao vale',
+      'Os presentes ouvem como uma cooperativa responde aos seus cooperados e concordam em se reunir novamente.',
+    'evt-valley-meeting.choices.reserve.label': 'Pagar um abatimento ao vale',
     'evt-valley-meeting.choices.reserve.effect.result':
-      'O moinho usa o fundo para pagar uma bonificação ao vale, e a reunião termina em boa ordem.',
+      'O moinho paga ao vale um abatimento com o fundo, e a reunião termina em boa ordem.',
     'evt-valley-meeting.choices.close.label': 'Encerrar a reunião',
     'evt-valley-meeting.choices.close.effect.result':
       'A reunião é encerrada com as perguntas sem resposta.',
     'evt-valley-meeting.choices.close.variants.0.because':
-      'Porque o contrato da Valley Haulage foi encerrado na arbitragem',
+      'Porque o contrato de Valley Haulage foi encerrado na arbitragem',
     'evt-valley-meeting.choices.close.variants.0.effect.result':
       'A reunião termina sem respostas, e os motoristas da transportadora falam contra o moinho na saída.',
     'evt-cleaning-log.title': 'Uma lacuna no registro de limpeza',
     'evt-cleaning-log.text':
-      'O registro de limpeza noturna do setor de peneiramento tem uma semana em branco: a limpeza foi feita, mas as fichas nunca foram assinadas. A County Food Standards lê o registro em toda auditoria.',
+      'O registro de limpeza noturna do setor de peneiramento tem uma semana em branco: a limpeza foi feita, mas as fichas nunca foram assinadas. County Food Standards lê o registro em toda auditoria.',
     'evt-cleaning-log.choices.invoices.label':
       'Pedir ao condado que aceite as notas da empresa de limpeza',
     'evt-cleaning-log.choices.invoices.effect.result':
       'Com base no histórico do moinho, o condado aceita as notas da empresa de limpeza para a semana em branco.',
     'evt-cleaning-log.choices.report.label': 'Registrar a situação encontrada e comunicar a lacuna',
     'evt-cleaning-log.choices.report.effect.result':
-      'A lacuna é comunicada com as notas da empresa de limpeza anexadas. O condado fica ciente.',
+      'A lacuna é comunicada com as notas da empresa de limpeza anexadas. O condado registra a ocorrência.',
     'evt-cleaning-log.choices.reclean.label': 'Limpar o setor novamente e registrar agora',
     'evt-cleaning-log.choices.reclean.effect.modifier.label':
       'Nova limpeza do setor de peneiramento',
@@ -492,7 +485,7 @@ export const stewardDeckMessages = defineMessages({
       'O auditor encontra a semana em branco e a registra no relatório.',
     'evt-reinstatement-audit.title': 'A auditoria de restabelecimento',
     'evt-reinstatement-audit.text':
-      'A County Food Standards restabelecerá a aprovação do moinho após uma auditoria completa: todos os registros abertos, todos os lotes rastreados e todas as fichas de limpeza conferidas com as notas fiscais.',
+      'County Food Standards restabelecerá a aprovação do moinho após uma auditoria completa: todos os registros abertos, todos os lotes rastreados e todas as fichas de limpeza conferidas com suas notas.',
     'evt-reinstatement-audit.choices.open.label': 'Abrir todos os registros aos auditores',
     'evt-reinstatement-audit.choices.open.effect.result':
       'A auditoria dura dois dias e a aprovação é restabelecida.',
@@ -500,11 +493,11 @@ export const stewardDeckMessages = defineMessages({
     'evt-reinstatement-audit.choices.wait.effect.result': 'Os auditores concordam em voltar.',
     'evt-hire-sifter.title': 'Um plansifter móvel para alugar',
     'evt-hire-sifter.text':
-      'Uma locadora de equipamentos oferece um plansifter móvel para as semanas de maior movimento. A unidade grande tem o dobro da vazão e uma peneira mais grossa; a pequena é certificada para farinha e mais lenta.',
+      'Uma locadora de equipamentos oferece um plansifter móvel para as semanas de maior movimento. A unidade grande tem o dobro da capacidade e uma peneira mais grossa; a pequena é certificada para farinha e mais lenta.',
     'evt-hire-sifter.choices.large.label': 'Alugar a unidade grande',
     'evt-hire-sifter.choices.large.effect.modifier.label': 'Plansifter móvel grande',
     'evt-hire-sifter.choices.large.effect.result':
-      'O plansifter grande chega em um caminhão-prancha e a linha opera mais rápido, com peneiramento mais grosso.',
+      'O plansifter grande chega em um caminhão prancha e a linha opera mais rápido, com peneiramento mais grosso.',
     'evt-hire-sifter.choices.small.label': 'Alugar a unidade certificada',
     'evt-hire-sifter.choices.small.effect.modifier.label': 'Plansifter móvel certificado',
     'evt-hire-sifter.choices.small.effect.result':
@@ -513,7 +506,7 @@ export const stewardDeckMessages = defineMessages({
     'evt-hire-sifter.choices.decline.effect.result': 'A locadora de equipamentos segue adiante.',
     'evt-premium-buyer.title': 'Um preço extra do atacadista da cidade',
     'evt-premium-buyer.text':
-      'Um atacadista da cidade oferece um preço extra pela prioridade sobre a farinha de trigo forte do moinho durante o próximo ano agrícola. Seus compradores pagam bem e em dia. A Riverside Bakers’ Cooperative e a County School Meals ficariam atrás dele.',
+      'Um atacadista da cidade oferece um preço extra pela prioridade sobre a farinha branca forte do moinho durante a próxima safra. Seus compradores pagam bem e em dia. Riverside Bakers’ Cooperative e County School Meals ficariam atrás dele.',
     'evt-premium-buyer.choices.accept.label': 'Dar prioridade ao atacadista',
     'evt-premium-buyer.choices.accept.effect.modifier.label': 'Preço extra do atacadista',
     'evt-premium-buyer.choices.accept.effect.result':
@@ -526,7 +519,7 @@ export const stewardDeckMessages = defineMessages({
     'evt-premium-buyer.choices.decline.effect.result': 'O atacadista procura outro fornecedor.',
     'evt-second-haulier.title': 'Uma transportadora maior faz contato',
     'evt-second-haulier.text':
-      'Uma transportadora maior propõe assumir as coletas do moinho por uma tarifa menor, com mais caminhões e menos atenção a cada cliente. A Valley Haulage fica sabendo no mesmo dia.',
+      'Uma transportadora maior oferece assumir as coletas do moinho por uma tarifa menor, com mais caminhões e menos atenção a cada cliente. Valley Haulage fica sabendo no mesmo dia.',
     'evt-second-haulier.choices.switch.label': 'Transferir as coletas para a empresa maior',
     'evt-second-haulier.choices.switch.effect.modifier.label': 'Transportadora maior',
     'evt-second-haulier.choices.switch.effect.result':
@@ -534,9 +527,9 @@ export const stewardDeckMessages = defineMessages({
     'evt-second-haulier.choices.share.label': 'Dividir as coletas entre as duas',
     'evt-second-haulier.choices.share.effect.result':
       'As coletas são divididas entre as duas empresas.',
-    'evt-second-haulier.choices.stay.label': 'Continuar com a Valley Haulage',
+    'evt-second-haulier.choices.stay.label': 'Continuar com Valley Haulage',
     'evt-second-haulier.choices.stay.effect.result':
-      'O moinho continua com a Valley Haulage, que reconhece o gesto.',
+      'O moinho continua com Valley Haulage, que reconhece o gesto.',
     'evt-long-night.title': 'A longa noite',
     'evt-long-night.text':
       'Uma frente de tempestade e uma emergência na rede elétrica chegam na mesma noite. O moinho pode empregar sua própria equipe em uma frente. A outra terá de resistir com o que foi construído para ela.',
@@ -554,7 +547,7 @@ export const stewardDeckMessages = defineMessages({
       'O parceiro de IA defende o recebimento e os armazéns de grãos.',
     'evt-federation-administrator.title': 'A federação oferece um administrador',
     'evt-federation-administrator.text':
-      'A federação regional propõe enviar um administrador por quatro turnos: as políticas ficam onde estão, o custo de manutenção fica em x1,1 (pago pela federação) e o parceiro de IA age no nível Previsões ou acima. O moinho pertence aos seus cooperados, então a assembleia pode aceitar o apoio ou recusá-lo.',
+      'A federação regional oferece enviar um administrador por quatro turnos: as políticas ficam onde estão, a manutenção x1,1 (paga pela federação) e o parceiro de IA agindo em Previsões ou acima. O moinho pertence aos seus cooperados, então a assembleia pode aceitar o apoio ou recusá-lo.',
     'evt-federation-administrator.choices.accept.label':
       'Aceitar o apoio da federação: ela paga a manutenção por 4 turnos',
     'evt-federation-administrator.choices.accept.effect.result':

@@ -13,8 +13,6 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { galleryLift } from '../../stores/galleryLift';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { CALL_POST, CALL_POST_ON } from '../../constants/galleryLayout';
-import { bar, bentBar, softBox, turned } from '../facilities/roomCraft';
 
 const enamel = '#20555b',
   shadow = '#102c34',
@@ -60,18 +58,7 @@ function landing(g: PlotGeometry, lamps: PlotGeometry, side: number) {
         cream
       );
   }
-  // Upstairs the plate stood behind the yellow rail: under B19 it has a post on the deck.
-  // ART B19: the plate on the upper jamb goes when B19 is on for good.
-  if (side === 1 && CALL_POST_ON) callPost(g, lamps);
-  else callPlate(g, lamps, side, y, f);
-  lamps.box([1.37, 0.042, 0.045], [0, y + 2.322, f + side * 0.026], cream);
-  g.box([1.36, 0.008, 0.32], [0, y + 0.004, side * 1.46], iron);
-  for (let n = -5; n <= 5; n++)
-    g.box([0.056, 0.012, 0.082], [n * 0.12, y + 0.006, side * 1.553], ochre, -0.38);
-}
-
-// Backlit enamel wheelchair roundel on the call post.
-function callPlate(g: PlotGeometry, lamps: PlotGeometry, side: number, y: number, f: number) {
+  // Backlit enamel wheelchair roundel on the call post.
   const px = -side * 1.03,
     pz = f + side * 0.091;
   g.rolled([0.34, 0.69, 0.065], [px, y + 1.16, pz], brass, 0.019);
@@ -91,81 +78,10 @@ function callPlate(g: PlotGeometry, lamps: PlotGeometry, side: number, y: number
       .translate(px, y + 0.978, face),
     cream
   );
-}
-
-/**
- * The upper call station on its own post, a clear step inside the rail and to
- * one side of the gate. Its face leans back to be read standing or seated, and
- * the button is at 0.98 m with room to roll up beside it.
- */
-function callPost(g: PlotGeometry, lamps: PlotGeometry) {
-  const x = CALL_POST.x - LIFT_X,
-    z = CALL_POST.z - LIFT_Z,
-    y = TOP;
-  g.add(turned([x, y, z], 0.13, 0.126, 0.014, 24), iron);
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2;
-    g.add(
-      turned([x + Math.cos(a) * 0.1, y + 0.014, z + Math.sin(a) * 0.1], 0.013, 0.013, 0.011, 6),
-      brass
-    );
-  }
-  g.add(turned([x, y + 0.014, z], 0.07, 0.05, 0.05, 20), enamel);
-  g.add(turned([x, y + 0.05, z], 0.043, 0.043, 0.8, 18), enamel);
-  g.add(turned([x, y + 0.8, z], 0.05, 0.05, 0.022, 18), brass);
-
-  // The head, made upright about its own centre and then leant back.
-  const lean = -0.2,
-    middle = y + 1.09;
-  const head = (target: PlotGeometry, geometry: THREE.BufferGeometry, colour: string) =>
-    target.add(geometry.rotateX(lean).translate(x, middle, z), colour);
-  head(g, softBox([0.33, 0.58, 0.085], [0, 0, 0], 0.03, 2), enamel);
-  head(g, softBox([0.3, 0.55, 0.02], [0, 0, 0.038], 0.009, 2), brass);
-  head(g, softBox([0.268, 0.518, 0.016], [0, 0, 0.0455], 0.006), shadow);
-  const face = 0.056;
-  // Somebody in a wheelchair, rolling to the right: the plate's sign since the lift was built.
-  const flat = (points: [number, number][], radius: number) =>
-    bentBar(
-      points.map(([u, v]) => [u, v, face] as const),
-      radius,
-      points.length * 4,
-      8
-    );
-  head(
-    g,
-    new THREE.TorusGeometry(0.072, 0.0095, 8, 30, Math.PI * 1.5)
-      .rotateZ(1.95)
-      .translate(-0.012, 0.075, face),
-    cream
-  );
-  head(g, new THREE.SphereGeometry(0.0235, 14, 10).translate(-0.036, 0.212, face), cream);
-  head(
-    g,
-    flat(
-      [
-        [-0.034, 0.172],
-        [-0.024, 0.092],
-        [0.042, 0.088],
-        [0.076, 0.006],
-        [0.096, 0.012],
-      ],
-      0.0115
-    ),
-    cream
-  );
-  head(g, bar([-0.03, 0.137, face], [0.036, 0.132, face], 0.0088, 8), cream);
-  // Down to the hall floor: a chevron over the button.
-  for (const s of [-1, 1])
-    head(g, bar([s * 0.034, -0.038, face], [0, -0.064, face], 0.0062, 8), brass);
-  // A big round button in a brass ring, lit from within.
-  head(g, new THREE.TorusGeometry(0.057, 0.009, 8, 28).translate(0, -0.142, face - 0.004), brass);
-  head(
-    lamps,
-    new THREE.CylinderGeometry(0.047, 0.05, 0.022, 26)
-      .rotateX(Math.PI / 2)
-      .translate(0, -0.142, face + 0.002),
-    cream
-  );
+  lamps.box([1.37, 0.042, 0.045], [0, y + 2.322, f + side * 0.026], cream);
+  g.box([1.36, 0.008, 0.32], [0, y + 0.004, side * 1.46], iron);
+  for (let n = -5; n <= 5; n++)
+    g.box([0.056, 0.012, 0.082], [n * 0.12, y + 0.006, side * 1.553], ochre, -0.38);
 }
 
 // The tower is a single piece of steelwork. Joined glazed bays leave the

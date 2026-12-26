@@ -1,12 +1,9 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
-import { sampleAtmosphere, sampleCelestial } from '../../simulation/atmosphere';
-import { setVisualTerm } from '../../runtime/visualTerms';
+import { describe, expect, it } from 'vitest';
 import {
   KEY_LIGHT_DAY,
   KEY_LIGHT_GOLDEN,
   KEY_LIGHT_MOON,
-  keyAmberHour,
   keyAmberShare,
   keyGoldenBoost,
   keyLightColour,
@@ -74,49 +71,5 @@ describe('keyAmberShare (D-124)', () => {
     // Level ground at 17.25: the key about equals the fill, not four times it.
     expect(keyGoldenBoost(0.83, 0)).toBeLessThan(1.5);
     expect(KEY_GOLDEN_GAIN).toBeGreaterThan(0);
-  });
-});
-
-describe('the light after sunset (A19)', () => {
-  afterEach(() => setVisualTerm('artA19', 0));
-  /** Red over blue in the key's colour, and whether the sun still outshines the moon. */
-  const at = (hour: number) => {
-    const sky = sampleAtmosphere(1, hour, 'clear');
-    const { goldenHour, sunLightIntensity: sun, moonLightIntensity: moon } = sampleCelestial(sky);
-    const moonKey = moon / Math.max(1e-5, sun + moon);
-    const amber = keyAmberHour(goldenHour, sky.solarElevation);
-    const colour = keyLightColour(new THREE.Color(), goldenHour, moonKey, amber);
-    return { warmth: colour.r / colour.b, goldenHour, amber, sunLeads: sun > moon };
-  };
-
-  it('never loses its amber from 17:45 to 18:15 while the sun gives more than the moon', () => {
-    setVisualTerm('artA19', 0);
-    const drained = at(17.75).warmth / at(18 + 1 / 6).warmth;
-    expect(drained).toBeGreaterThan(3); // as it was
-    setVisualTerm('artA19', 1);
-    let last = 0;
-    for (let minute = 0; minute <= 30; minute++) {
-      const { warmth, sunLeads } = at(17.75 + minute / 60);
-      if (!sunLeads) continue;
-      expect(warmth, `${minute} min after 17:45`).toBeGreaterThanOrEqual(last - 1e-6);
-      last = warmth;
-    }
-    expect(last).toBeGreaterThan(10);
-  });
-
-  it('leaves the light under rain as it was', () => {
-    setVisualTerm('artA19', 1);
-    const sky = sampleAtmosphere(1, 18 + 1 / 12, 'rain');
-    const { goldenHour } = sampleCelestial(sky);
-    expect(keyAmberHour(goldenHour, sky.solarElevation, sky.cloudCoverage)).toBe(goldenHour);
-  });
-
-  it('is the golden hour itself all day, before sunrise the same amber', () => {
-    setVisualTerm('artA19', 1);
-    for (let hour = 6.5; hour <= 17.5; hour += 0.25) {
-      const { amber, goldenHour } = at(hour);
-      expect(amber).toBe(goldenHour);
-    }
-    expect(at(5.85).amber).toBe(1);
   });
 });

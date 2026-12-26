@@ -178,7 +178,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                         type="button"
                         aria-pressed={active}
                         onClick={() => setTypeFilter(key)}
-                        className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[0.6875rem] font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[10px] font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           active
                             ? theme === 'light'
                               ? 'border-cyan-600 bg-cyan-100 text-cyan-900'
@@ -211,7 +211,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                       return (
                         <div
                           key={incident.id}
-                          className={`flex items-start gap-2 p-2 rounded-xl text-[0.6875rem] ${getIncidentColor(incident.type)}`}
+                          className={`flex items-start gap-2 p-2 rounded-xl text-[10px] ${getIncidentColor(incident.type)}`}
                         >
                           <Clock className="w-3 h-3 mt-0.5 flex-shrink-0" aria-hidden="true" />
                           <div className="flex-1 min-w-0">
@@ -233,7 +233,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                 )}
                 {filteredIncidents.length > 20 && (
                   <div
-                    className={`text-center text-[0.6875rem] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
+                    className={`text-center text-[10px] tabular-nums ${theme === 'light' ? 'text-slate-600' : 'text-slate-300'}`}
                   >
                     {t('showingLatest', { total: formatFixed(filteredIncidents.length, 0) })}
                   </div>
@@ -245,7 +245,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                         type="button"
                         ref={confirmRef}
                         onClick={handleClearClick}
-                        className={`flex-1 min-h-11 text-[0.6875rem] font-medium transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`flex-1 min-h-11 text-[10px] font-medium transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           theme === 'light'
                             ? 'text-red-700 bg-red-100 hover:bg-red-200'
                             : 'text-red-300 bg-red-500/20 hover:bg-red-500/30'
@@ -259,7 +259,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                           setConfirmingClear(false);
                           focusNext.current = clearRef;
                         }}
-                        className={`flex-1 min-h-11 text-[0.6875rem] transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`flex-1 min-h-11 text-[10px] transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                           theme === 'light'
                             ? 'text-slate-700 bg-slate-100 hover:bg-slate-200'
                             : 'text-slate-200 bg-slate-500/20 hover:bg-slate-500/30'
@@ -273,7 +273,7 @@ export const IncidentHistoryPanel: React.FC = () => {
                       type="button"
                       ref={clearRef}
                       onClick={handleClearClick}
-                      className={`w-full min-h-11 text-[0.6875rem] transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`w-full min-h-11 text-[10px] transition-colors motion-reduce:transition-none py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         theme === 'light'
                           ? 'text-slate-600 hover:text-red-600'
                           : 'text-slate-300 hover:text-red-400'

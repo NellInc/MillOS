@@ -114,10 +114,7 @@ function PlanSavingsTable({ state }: { state: ChronicleState }) {
                 <th scope="row" className="py-1 pr-2 text-left font-normal text-slate-200">
                   {plan.label}
                 </th>
-                <td className="py-1 text-right text-rose-300">
-                  {plan.upkeep > 0 ? '-' : ''}
-                  {whole(plan.upkeep)}
-                </td>
+                <td className="py-1 text-right text-rose-300">-{whole(plan.upkeep)}</td>
                 <td className="py-1 text-right text-emerald-300">+{amount(savings?.last ?? 0)}</td>
                 <td className="py-1 text-right text-emerald-300">+{amount(savings?.total ?? 0)}</td>
               </tr>

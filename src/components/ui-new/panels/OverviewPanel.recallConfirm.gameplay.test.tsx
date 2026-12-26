@@ -1,12 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
-import {
-  BENCH_TEST_MINUTES,
-  stepLabBench,
-  useQCLabStore,
-  type ContaminationAlert,
-} from '../../../stores/qcLabStore';
+import { useQCLabStore, type ContaminationAlert } from '../../../stores/qcLabStore';
 import { BatchGenealogySection } from './OverviewPanel';
 
 const batch = (id: string): ProductionBatch => ({
@@ -72,7 +67,6 @@ describe('Overview recall confirmation', () => {
 
     // The player retests instead of answering; the batch passes and is released.
     fireEvent.click(row('b-1').getByRole('button', { name: /Retest/ }));
-    act(() => stepLabBench(BENCH_TEST_MINUTES, [], () => false));
     expect(
       useMaterialFlowStore.getState().productionBatches.find((candidate) => candidate.id === 'b-1')
         ?.disposition

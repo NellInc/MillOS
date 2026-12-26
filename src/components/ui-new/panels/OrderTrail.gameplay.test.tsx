@@ -221,7 +221,7 @@ it('lets a player inspect either mill in one mixed batch without assigning eithe
     })
   );
   act(() => setLocale('pt-BR'));
-  expect(screen.getByRole('combobox', { name: 'Trajeto de origem' })).toHaveValue(second.value);
+  expect(screen.getByRole('combobox', { name: 'Rota de entrada' })).toHaveValue(second.value);
   expect(screen.getByText('sifter-b')).toBeVisible();
   expect(campaign.getState().activeOrderId).toBe(start.activeOrderId);
 });

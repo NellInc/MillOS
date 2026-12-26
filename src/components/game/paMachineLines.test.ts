@@ -79,7 +79,6 @@ describe('no Portuguese machine line makes an adjective agree with the name', ()
       partner('reasonService', { machine, time: '40 min' }),
       partner('bellServiceProposed', { machine, minutes: 40 }),
       partner('bellServiceDecided', { machine }),
-      partner('bellServiceWaits', { machine }),
       partner('bellServiceRefused', { machine }),
     ];
     for (const line of lines) expect(line).not.toMatch(AGREEING);
@@ -91,6 +90,6 @@ describe('no Portuguese machine line makes an adjective agree with the name', ()
       best: '91',
       minimum: '95',
     });
-    expect(line).toMatch(/^O pedido da Riverside Bakers' Cooperative está atrasado/);
+    expect(line).toMatch(/^O pedido de Riverside Bakers' Cooperative está atrasado/);
   });
 });

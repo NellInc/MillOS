@@ -34,12 +34,11 @@ function literal(n) {
   if (ts.isStringLiteral(n)) return n.text;
   throw Error('Unanticipated literal in scoped banner JSX');
 }
-function props(open, except = []) {
+function props(open) {
   const result = {};
   for (const a of open.attributes.properties) {
     assert(ts.isJsxAttribute(a));
     const name = a.name.text;
-    if (except.includes(name)) continue;
     if (!a.initializer) result[name] = true;
     else
       result[name] = ts.isJsxExpression(a.initializer)
@@ -57,16 +56,6 @@ function children(node, tag) {
 }
 function open(n) {
   return ts.isJsxElement(n) ? n.openingElement : n;
-}
-/** The board's lettering. Since D14 it stands in a choice: the signwriter's board, or this. */
-function lettering(group) {
-  const found = [];
-  const visit = (n) => {
-    if (ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'Text') found.push(n);
-    ts.forEachChild(n, visit);
-  };
-  visit(group);
-  return found;
 }
 function boxBounds(args, position) {
   const geometry = new THREE.BoxGeometry(...args);
@@ -131,7 +120,7 @@ function sourceBanner(source) {
   const wallArgs = props(open(children(walls[0].n, 'boxGeometry')[0])).args;
   assert.deepEqual(wallArgs, [8, 4, 6], 'Telemetry wall dimensions changed');
   const boardGroup = groups.find(({ n }) => children(n, 'mesh').length === 1);
-  const captionGroup = groups.find(({ n }) => lettering(n).length === 1);
+  const captionGroup = groups.find(({ n }) => children(n, 'Text').length === 1);
   assert(boardGroup && captionGroup);
   const mesh = children(boardGroup.n, 'mesh')[0];
   assert.deepEqual(props(open(mesh)), {}, 'Fallback board mesh acquired a transform or behavior');
@@ -140,9 +129,8 @@ function sourceBanner(source) {
   const args = props(open(box)).args;
   assert.deepEqual(args, [4.8, 0.65, 0.12]);
   assert.deepEqual(props(open(material)), { color: '#0c4a6e', roughness: 0.45, metalness: 0.3 });
-  // `surface` says how the paint is lit, not where it stands.
-  const text = lettering(captionGroup.n)[0],
-    textProps = props(open(text), ['surface']);
+  const text = children(captionGroup.n, 'Text')[0],
+    textProps = props(open(text));
   assert.deepEqual(textProps, {
     position: [0, 0, 0.07],
     fontSize: 0.24,

@@ -15,7 +15,6 @@ import {
   voronoi,
   blendTileEdges,
 } from '../utils/textureGenerator';
-import { artOn } from '../runtime/artSwitches';
 
 /**
  * The base the truck yard's aggregate was tuned on: the map the yard and the
@@ -76,14 +75,7 @@ export const generateTarmac = (
   } = options;
 
   // v8: aggregate tones relative to the binder. Keep old HMR cache entries separate.
-  const netted = !artOn('finPaving');
-  // endGround: the chippings lay on a square grid, and lifted to concrete they stood on the
-  // yard as rows of pale beads. Each lies off its cell's middle now, no two alike, and on
-  // the poured yard they are the faint sand of a worn slab.
-  // ART endGround: the grid goes when endGround is on for good.
-  const strewn = artOn('endGround');
-  const chipping = strewn ? (baseColor === TARMAC_YARD_BASE ? 0.17 : 0.42) : 0.55;
-  const cacheKey = `tarmac-${netted ? 'v8' : 'v9'}${strewn ? '-strewn' : ''}-${size}-${baseColor.join(',')}-${aggregateAmount}-${aggregateTone}-${stoneTone}-${wearAmount}-${oilStains}`;
+  const cacheKey = `tarmac-v8-${size}-${baseColor.join(',')}-${aggregateAmount}-${aggregateTone}-${stoneTone}-${wearAmount}-${oilStains}`;
 
   return getTexture(cacheKey, () => {
     const data = new Uint8Array(size * size * 4);
@@ -112,17 +104,10 @@ export const generateTarmac = (
         const aggregateY = y * 0.25;
         const aggregateNoise = hash(Math.floor(aggregateX), Math.floor(aggregateY));
         if (aggregateNoise > 1 - aggregateAmount * 0.7) {
-          const [cellX, cellY] = [Math.floor(aggregateX), Math.floor(aggregateY)];
-          const aside = strewn ? (hash(cellX + 211, cellY + 17) - 0.5) * 0.5 : 0;
-          const along = strewn ? (hash(cellX + 89, cellY + 307) - 0.5) * 0.5 : 0;
-          const wide = strewn ? 0.36 + 0.24 * hash(cellX + 53, cellY + 131) : 0.64;
-          const distance = Math.hypot(
-            (aggregateX % 1) - 0.5 - aside,
-            (aggregateY % 1) - 0.5 - along
-          );
-          const coverage = 1 - THREE.MathUtils.smoothstep(distance, strewn ? 0.1 : 0.18, wide);
+          const distance = Math.hypot((aggregateX % 1) - 0.5, (aggregateY % 1) - 0.5);
+          const coverage = 1 - THREE.MathUtils.smoothstep(distance, 0.18, 0.64);
           const brightness = aggregateTone + aggregateNoise * 0.09;
-          const blend = coverage * chipping;
+          const blend = coverage * 0.55;
           r = r * (1 - blend) + brightness * blend;
           g = g * (1 - blend) + brightness * blend;
           b = b * (1 - blend) + brightness * blend;
@@ -171,8 +156,7 @@ export const generateTarmac = (
         }
 
         // Subtle cracks (using voronoi edges)
-        // ART finPaving: goes when finPaving is on for good (a net, in every bay)
-        const crackEdge = netted ? voronoi(u * 15, v * 15).edge : 1;
+        const { edge: crackEdge } = voronoi(u * 15, v * 15);
         if (crackEdge < 0.08) {
           const crackDark = (0.08 - crackEdge) * 3;
           r -= crackDark * 0.05;

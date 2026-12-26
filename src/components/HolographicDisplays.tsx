@@ -17,7 +17,6 @@ import { shouldRunThisFrame, getThrottleLevel } from '../utils/frameThrottle';
 import { MachineType, type MachineData } from '../types';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { useArtSwitch } from '../runtime/useArtSwitch';
 import { formatFixed, formatGrouped, useT } from '../i18n';
 import { holographicDisplaysMessages } from './HolographicDisplays.messages';
 
@@ -69,8 +68,6 @@ type Dock = 'shipping' | 'receiving';
 
 export const HolographicDisplays: React.FC = () => {
   const t = useT(holographicDisplaysMessages);
-  const noSquares = useArtSwitch('B4');
-  const realSigns = useArtSwitch('B8');
   // Use useShallow to prevent re-renders when unrelated store values change
   const { dockStatus, machines, metrics, totalBagsProduced } = useProductionStore(
     useShallow((state) => ({
@@ -110,10 +107,6 @@ export const HolographicDisplays: React.FC = () => {
     return eta > 0 ? t('subNextTruck', { minutes: formatFixed(eta, 0) }) : t('subAwaitingTruck');
   };
 
-  // The solid hall signs and the docks' lamp boards (truckbay/DockLampBoard.tsx) say it instead.
-  if (realSigns) return noSquares ? null : <DataParticles />;
-
-  // ART B8: the boards go, with `HoloPanel` and their copy, when B8 is on for good
   return (
     <group>
       {/* Main production display - centered, high visibility */}
@@ -217,8 +210,7 @@ export const HolographicDisplays: React.FC = () => {
       />
 
       {/* Floating data particles */}
-      {/* ART B4: the blue squares go, with `DataParticles`, when B4 is on for good */}
-      {!noSquares && <DataParticles />}
+      <DataParticles />
     </group>
   );
 };

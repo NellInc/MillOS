@@ -19,10 +19,6 @@ const AGREEMENT_LABEL_KEYS: Readonly<
 
 const agreementTask = (value: string) => translate(communityAgreementMessages, 'task', { value });
 
-/** What the scene writes for a person whose chosen task they may not do. */
-const AWAITING = 'Awaiting a qualified assignment';
-const awaitingAssignment = () => translate(communityAgreementMessages, 'awaitingAssignment');
-
 function agreementLabel(label: string): string | null {
   const key = Object.prototype.hasOwnProperty.call(AGREEMENT_LABEL_KEYS, label)
     ? AGREEMENT_LABEL_KEYS[label]
@@ -31,7 +27,10 @@ function agreementLabel(label: string): string | null {
   const agreed = /^Agreed: (.+)$/.exec(label);
   if (!agreed) return null;
   return translate(communityAgreementMessages, 'agreed', {
-    task: agreed[1] === AWAITING ? awaitingAssignment() : agreementTask(agreed[1]),
+    task:
+      agreed[1] === 'Awaiting a qualified assignment'
+        ? translate(communityAgreementMessages, 'awaitingAssignment')
+        : agreementTask(agreed[1]),
   });
 }
 
@@ -49,9 +48,9 @@ export function describeCommunityTask(task: string): string | null {
   const representing =
     /^Representing the qualified (.+) agreement at a safe observation post$/.exec(task);
   if (representing)
-    return representing[1] === AWAITING
-      ? awaitingAssignment()
-      : translate(communityTaskMessages, 'representing', { task: agreementTask(representing[1]) });
+    return translate(communityTaskMessages, 'representing', {
+      task: agreementTask(representing[1]),
+    });
   const under = /^(.+) under the fictional shift agreement$/.exec(task);
   if (under) {
     const label = agreementLabel(under[1]);

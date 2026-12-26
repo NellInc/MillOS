@@ -116,8 +116,7 @@ describe('near horizon city layout', () => {
     const wood = buildUplandWood(lots);
     const castle = SITE_LAYOUT.landmarks.castle;
     const radius = (Math.hypot(...castle.footprint) * castle.scale) / 2;
-    // Two forestry blocks (finHills); no fir stands alone in a pasture.
-    expect(wood.length).toBeGreaterThan(300);
+    expect(wood.length).toBeGreaterThan(700);
     expect((UPLAND_FIR.getIndex()!.count / 3) * wood.length).toBeLessThan(26000);
     let clearance = Infinity,
       castleGap = Infinity,

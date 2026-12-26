@@ -22,7 +22,6 @@ import { galleryLift } from '../stores/galleryLift';
 import { useForkliftDriveStore } from '../stores/forkliftDriveStore';
 import type { MachineData } from '../types';
 import { getMachineAssemblyScale } from '../constants/siteLayout';
-import { MILL_AUTHORED, MILL_BANK, MILL_BANKS_ON } from '../constants/millBank';
 import type { MachineInspectionCameraKind } from '../components/machines/machineInspectionCamera';
 
 /** Only mounted subjects offer a lesson. Aim at the case, not distant pipework. */
@@ -33,7 +32,7 @@ export function registerInspectionTarget(
   const [x, y, z] = machine.position;
   const [sx, sy, sz] = getMachineAssemblyScale(machine);
   const [width, height, depth] = {
-    mill: [MILL_BANKS_ON ? MILL_BANK.plinth.length * MILL_AUTHORED : 4.8, 5.05, 3.8],
+    mill: [4.8, 5.05, 3.8],
     sifter: [6.5, 5.95, 5.65],
     packer: [3.7, 5.025, 3.45],
     silo: [4.5, 15, 4.5],

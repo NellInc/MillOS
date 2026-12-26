@@ -97,9 +97,6 @@ async function computeScaleFaceProof() {
       formatScaleWeight: constants.formatScaleWeight,
       useRef: (value) => ({ current: value }),
       useEffect: () => {},
-      // As the game ships: the hut's livery (D14) is paint of its own, beside the faces read here.
-      artOn: () => true,
-      ScaleHutLivery: () => null,
     },
     'WeightScale'
   );

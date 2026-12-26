@@ -4,27 +4,14 @@ import { formatFixed, formatGrouped, useT } from '../../i18n';
 import { formatPaceRatio, STANDARD_GAME_SPEED } from '../../simulation/pace';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { messages } from './CharterScreen.messages';
-import { useRef, useState } from 'react';
-import { Dices, ScrollText } from 'lucide-react';
-import {
-  charterScore,
-  DEFAULT_CHARTER,
-  fortuneCounts,
-  UNSTORED_CHOICES,
-} from '../../chronicle/charter';
-import { newCharterSeed } from '../../chronicle/rng';
-import type { CharterTier } from '../../chronicle/types';
-import { readValleyNumber, valleyOfTheWeek, type CharterChoice } from '../../chronicle/valley';
+import { useState } from 'react';
+import { ScrollText } from 'lucide-react';
+import { charterScore, DEFAULT_CHARTER, fortuneCounts } from '../../chronicle/charter';
+import type { Charter, CharterTier } from '../../chronicle/types';
 import { useChronicleStore } from '../../stores/chronicleStore';
-import { useKeptChroniclesStore } from '../../stores/keptChroniclesStore';
-import { KeptChronicles } from './KeptChronicles';
-import { CopyValleyLink } from './results';
-import { resultsMessages } from './results.messages';
-import { BUTTON, BUTTON_PRIMARY, CARD, plural } from './shared';
-import { pageValleyOffer, spendPageValley } from './valleyPage';
+import { BUTTON_PRIMARY, CARD, plural } from './shared';
 
-/** Every column answered: two are stored only off their usual answer, and a radio needs them named. */
-const answered = (choice: CharterChoice): CharterChoice => ({ ...UNSTORED_CHOICES, ...choice });
+type CharterChoice = Omit<Charter, 'seed'>;
 
 const TIER_LABEL: Record<CharterTier, 'm0' | 'm1' | 'm2'> = {
   beginner: 'm0',
@@ -40,27 +27,7 @@ const TIER_CLASS: Record<CharterTier, string> = {
 
 export function CharterScreen() {
   const t = useT(messages);
-  const results = useT(resultsMessages);
-  const kept = useKeptChroniclesStore((s) => s.kept);
-  // A link's valley fills the charter in; nothing is signed until the player signs.
-  const [offer] = useState(pageValleyOffer);
-  // A first chronicle is offered short (CS8); after that, the length last finished.
-  const [choice, setChoice] = useState<CharterChoice>(() => {
-    const last = kept.at(-1);
-    return answered(
-      offer?.choice ?? {
-        ...DEFAULT_CHARTER,
-        length: last ? (last.charter.length ?? 'full') : 'short',
-      }
-    );
-  });
-  const [seed, setSeed] = useState(() => offer?.seed ?? newCharterSeed());
-  const [typed, setTyped] = useState(String(seed));
-  const chooseValley = (next: number) => {
-    setSeed(next);
-    setTyped(String(next));
-  };
-  const signRef = useRef<HTMLButtonElement>(null);
+  const [choice, setChoice] = useState<CharterChoice>({ ...DEFAULT_CHARTER, length: 'full' });
   const shifts = chronicleShifts(choice);
   const sign = useChronicleStore((s) => s.sign);
   const bonus = charterScore(choice);
@@ -119,58 +86,10 @@ export function CharterScreen() {
           </div>
         </fieldset>
       ))}
-      <fieldset className={CARD}>
-        <legend className="px-1 font-semibold text-white">{results('valley')}</legend>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={6}
-            aria-label={results('valleyNumber')}
-            value={typed}
-            onChange={(event) => {
-              const digits = event.target.value.replace(/\D/g, '').slice(0, 6);
-              setTyped(digits);
-              const next = readValleyNumber(digits);
-              if (next !== null) setSeed(next);
-            }}
-            // An emptied box shows the number that would still be signed.
-            onBlur={() => setTyped(String(seed))}
-            className="min-h-11 w-24 rounded-lg border border-slate-700 bg-slate-950 px-3 tabular-nums text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-          />
-          <button
-            type="button"
-            className={`${BUTTON} min-w-11`}
-            aria-label={results('anotherValley')}
-            onClick={() => chooseValley(newCharterSeed())}
-          >
-            <Dices className="mx-auto h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={BUTTON}
-            onClick={() => chooseValley(valleyOfTheWeek(new Date()))}
-          >
-            {results('weekValley')}
-          </button>
-          <CopyValleyLink seed={seed} choice={choice} />
-        </div>
-      </fieldset>
-      <p className="text-xs leading-5 text-slate-200">
-        {t('session', {
-          minutes: formatFixed(realHoursForShifts(1, pace) * 60, 0),
-          pace: formatPaceRatio(pace),
-        })}
-      </p>
       <button
         type="button"
-        ref={signRef}
         className={`${BUTTON_PRIMARY} w-full tabular-nums`}
-        onClick={() => {
-          sign(choice, seed);
-          spendPageValley();
-        }}
+        onClick={() => sign(choice)}
       >
         <ScrollText className="mr-2 inline h-4 w-4" aria-hidden="true" />
         {t('m4')}
@@ -183,15 +102,6 @@ export function CharterScreen() {
         {firstTrial !== null ? t('firstTrial', { shift: formatGrouped(firstTrial) }) : ''}
         {bonus > 0 ? t('m5', { bonus }) : ''}
       </button>
-      <KeptChronicles
-        kept={kept}
-        onUseValley={(entry) => {
-          chooseValley(entry.seed);
-          setChoice(answered(entry.charter));
-          // The valley filled in above is signed from here.
-          signRef.current?.focus();
-        }}
-      />
     </section>
   );
 }

@@ -41,7 +41,7 @@ import {
 } from '../longNight';
 import { improvementById } from '../plans';
 import { describeEffect } from '../describe';
-import { CHARACTERS, conditionMet, ENGINE_MARKS, MARKS, millCharacter } from '../record';
+import { conditionMet, ENGINE_MARKS, MARKS, millCharacter } from '../record';
 import { chronicleChance } from '../rng';
 import { COURT_EVENT_IDS, FEDERATION_ADMINISTRATOR_EVENT_ID } from '../stewardDeck';
 import type {
@@ -50,7 +50,6 @@ import type {
   ChronicleEventDefinition,
   DecisionMark,
   ForecastState,
-  Leaning,
 } from '../types';
 
 const baseline = { reportId: null, qcTestIds: [], challengeIds: [], orders: [] };
@@ -593,163 +592,15 @@ describe('the long night', () => {
   });
 });
 
-/**
- * Every way through the events that can lean a mill, from the real deck:
- * scheduled events in order with the follow-ups they place, then each drawn
- * event arriving or not. Ways that lean alike are counted together once no later
- * event can tell their marks apart, so no Chronicle is played. Conditions on marks are held to; one on a plan,
- * a note, a party or the certifier is taken as met, since play can meet it.
- */
-function titlePaths(): Map<string, number> {
-  type Way = {
-    marks: ReadonlySet<string>;
-    /** Leanings of the marks already let go, sorted. */
-    leaned: readonly Leaning[];
-    queue: readonly string[];
-    count: number;
-  };
-  const deck = new Map(EVENT_DECK.map((event) => [event.id, event]));
-  const onMarks = (condition: ChronicleCondition | undefined, marks: ReadonlySet<string>) => {
-    const asked = condition?.marks;
-    return (
-      (asked?.all ?? []).every((id) => marks.has(id)) &&
-      (!asked?.any || asked.any.some((id) => marks.has(id))) &&
-      !(asked?.none ?? []).some((id) => marks.has(id))
-    );
-  };
-  const followed = (effect: ChronicleEventEffect) => [
-    ...(!effect.followUp
-      ? []
-      : Array.isArray(effect.followUp)
-        ? effect.followUp
-        : [effect.followUp]
-    ).map((followUp) => followUp.eventId),
-    ...(effect.suspend ? [REINSTATEMENT_EVENT_ID] : []),
-  ];
-  const leans = (event: ChronicleEventDefinition, seen: readonly string[] = []): boolean =>
-    !seen.includes(event.id) &&
-    effectsOf(event).some(
-      (effect) =>
-        (effect.marks ?? []).some((id) => MARKS[id]?.leaning) ||
-        followed(effect).some((id) => leans(deck.get(id)!, [...seen, event.id]))
-    );
-  const merged = (ways: readonly Way[]): Way[] => {
-    const byKey = new Map<string, Way>();
-    for (const way of ways) {
-      const key = [[...way.marks].sort(), way.leaned, way.queue].join('|');
-      const same = byKey.get(key);
-      byKey.set(key, same ? { ...same, count: same.count + way.count } : way);
-    }
-    return [...byKey.values()];
-  };
-  const answer = (way: Way, event: ChronicleEventDefinition): Way[] =>
-    !onMarks(event.requires, way.marks)
-      ? [way]
-      : event.choices
-          .filter((choice) => onMarks(choice.requires, way.marks))
-          .map(({ effect }) => {
-            const marks = new Set(way.marks);
-            const chain = effect.resolveChain ?? [];
-            // The rest of a handed-over chain is ruled by the partner's defaults.
-            const effects = [
-              effect,
-              ...chain.map((id) => {
-                const handed = deck.get(id)!;
-                return handed.choices.find((c) => c.id === handed.defaultChoiceId)!.effect;
-              }),
-            ];
-            for (const each of effects) {
-              for (const id of each.clearMarks ?? []) marks.delete(id);
-              for (const id of each.marks ?? []) marks.add(id);
-            }
-            const placed = effects
-              .flatMap(followed)
-              .filter((id) => id !== event.id && !chain.includes(id));
-            return { ...way, marks, queue: [...way.queue, ...placed] };
-          });
-  const settled = (ways: Way[]): Way[] => {
-    let open = ways;
-    while (open.some((way) => way.queue.length))
-      open = merged(
-        open.flatMap((way) => {
-          const [next, ...queue] = way.queue;
-          return next === undefined ? [way] : answer({ ...way, queue }, deck.get(next)!);
-        })
-      );
-    return open;
-  };
-  const events = EVENT_DECK.filter((event) => !event.chained && leans(event)).sort(
-    (a, b) => (a.scheduled?.shift ?? CHRONICLE_SHIFTS) - (b.scheduled?.shift ?? CHRONICLE_SHIFTS)
-  );
-  const withFollowers = (event: ChronicleEventDefinition, seen = new Set<string>()): string[] => {
-    if (seen.has(event.id)) return [];
-    seen.add(event.id);
-    const next = effectsOf(event).flatMap((e) => [...followed(e), ...(e.resolveChain ?? [])]);
-    return [event.id, ...next.flatMap((id) => withFollowers(deck.get(id)!, seen))];
-  };
-  const touches = (event: ChronicleEventDefinition) => [
-    ...conditions(event).flatMap(conditionMarks),
-    ...effectsOf(event).flatMap((effect) => [
-      ...(effect.marks ?? []),
-      ...(effect.clearMarks ?? []),
-    ]),
-  ];
-  // Marks no later event reads or sets become their leanings alone.
-  const letGo = (way: Way, live: ReadonlySet<string>): Way => {
-    const gone = [...way.marks].filter((id) => !live.has(id));
-    const leanings = gone.flatMap((id) => MARKS[id]?.leaning ?? []);
-    return {
-      ...way,
-      marks: new Set([...way.marks].filter((id) => live.has(id))),
-      leaned: [...way.leaned, ...leanings].sort(),
-    };
-  };
-  let ways: Way[] = [{ marks: new Set(), leaned: [], queue: [], count: 1 }];
-  events.forEach((event, index) => {
-    const live = new Set(
-      events
-        .slice(index + 1)
-        .flatMap((later) => withFollowers(later))
-        .flatMap((id) => touches(deck.get(id)!))
-    );
-    const next = settled(
-      ways.flatMap((way) => [...(event.scheduled ? [] : [way]), ...answer(way, event)])
-    );
-    ways = merged(next.map((way) => letGo(way, live)));
-  });
-  const titles = new Map<string, number>();
-  for (const way of ways) {
-    // As many marks of each leaning as this way left, for the real title rule.
-    const spare = Object.keys(MARKS).filter((id) => MARKS[id].leaning);
-    const left = way.leaned.map((leaning) => {
-      const at = spare.findIndex((id) => MARKS[id].leaning === leaning);
-      return spare.splice(at, 1)[0];
-    });
-    const { title } = millCharacter({
-      marks: Object.fromEntries(left.map((id) => [id, mark(id)])),
-    });
-    titles.set(title, (titles.get(title) ?? 0) + way.count);
-  }
-  return titles;
-}
-
 describe('the mill’s character and the epilogue', () => {
-  it('names the mill from its leading leaning, and calls a tie Steady', () => {
+  it('names the mill only when one leaning leads by two', () => {
     expect(millCharacter(signed()).title).toBe('the Steady Mill');
-    expect(millCharacter(withMarks(signed(), 'grower-advanced', 'granary-kept')).title).toBe(
-      'the Steady Mill'
-    );
     expect(
       millCharacter(withMarks(signed(), 'grower-advanced', 'cover-intake', 'granary-kept')).title
-    ).toBe('the Growers’ Mill');
-  });
-
-  it('gives every title to some way of answering, and the Steady Mill to under half (CS4)', () => {
-    const paths = titlePaths();
-    const total = [...paths.values()].reduce((sum, count) => sum + count, 0);
-    for (const title of Object.values(CHARACTERS))
-      expect((paths.get(title) ?? 0) / total, title).toBeGreaterThan(0.01);
-    expect(paths.get(CHARACTERS.steady)! / total).toBeLessThan(0.5);
+    ).toBe('the Steady Mill');
+    expect(millCharacter(withMarks(signed(), 'grower-advanced', 'cover-intake')).title).toBe(
+      'the Growers’ Mill'
+    );
   });
 
   it('chooses one slide per section from the record', () => {

@@ -267,42 +267,36 @@ export const SCADAValueOverlay: React.FC<{
   return (
     <Html position={position} center distanceFactor={15}>
       <div className="bg-slate-900/85 backdrop-blur px-2 py-1 rounded border border-slate-700/50 min-w-[80px] pointer-events-none">
-        <div className="text-[0.6875rem] text-slate-500 uppercase tracking-wider mb-0.5">SCADA</div>
+        <div className="text-[8px] text-slate-500 uppercase tracking-wider mb-0.5">SCADA</div>
         <div className="space-y-0.5">
           {tagValues.temperature !== undefined && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[0.6875rem] text-slate-400">Temp</span>
-              <span
-                className="text-[0.6875rem] font-mono font-bold"
-                style={{ color: temperatureColor }}
-              >
+              <span className="text-[9px] text-slate-400">Temp</span>
+              <span className="text-[10px] font-mono font-bold" style={{ color: temperatureColor }}>
                 {formatFixed(tagValues.temperature, 1)}&deg;C
               </span>
             </div>
           )}
           {tagValues.vibration !== undefined && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[0.6875rem] text-slate-400">Vib</span>
-              <span
-                className="text-[0.6875rem] font-mono font-bold"
-                style={{ color: vibrationColor }}
-              >
+              <span className="text-[9px] text-slate-400">Vib</span>
+              <span className="text-[10px] font-mono font-bold" style={{ color: vibrationColor }}>
                 {formatFixed(tagValues.vibration, 2)} mm/s
               </span>
             </div>
           )}
           {tagValues.rpm !== undefined && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[0.6875rem] text-slate-400">RPM</span>
-              <span className="text-[0.6875rem] font-mono font-bold text-cyan-400">
+              <span className="text-[9px] text-slate-400">RPM</span>
+              <span className="text-[10px] font-mono font-bold text-cyan-400">
                 {formatFixed(Math.round(tagValues.rpm), 0)}
               </span>
             </div>
           )}
           {tagValues.current !== undefined && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[0.6875rem] text-slate-400">Curr</span>
-              <span className="text-[0.6875rem] font-mono font-bold text-purple-400">
+              <span className="text-[9px] text-slate-400">Curr</span>
+              <span className="text-[10px] font-mono font-bold text-purple-400">
                 {formatFixed(tagValues.current, 1)}A
               </span>
             </div>

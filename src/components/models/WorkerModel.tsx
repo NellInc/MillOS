@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
-import { applyWorldSurface, weaveOnlyBelow } from '../../utils/worldSurface';
+import { applyWorldSurface } from '../../utils/worldSurface';
 import { lightInCoach } from '../scenery/coachLighting';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { consoleFingers } from '../workers/consoleFingers';
@@ -23,7 +23,6 @@ import { consoleHeadset } from '../workers/consoleHeadset';
 import { coachKeepsake } from '../workers/coachKeepsakes';
 import { DISTANCE_LOD } from '../performance/DistanceLod';
 import {
-  civilianSpectacles,
   createAccessoryDetail,
   journeyFitting,
   journeyFace,
@@ -39,7 +38,6 @@ import {
   fitEyes,
   fitEars,
   taperBrows,
-  facePart,
   fitMoustache,
   groomHair,
   headFrame,
@@ -47,34 +45,10 @@ import {
   shapeCheeks,
 } from '../workers/workerPortrait';
 import { portraitLids } from '../workers/portraitLids';
-import { createBaldFringe, isBareHeaded, roundBareCrown } from '../workers/workerBaldCrown';
-import { createWorkerBeard, joinWhiskers } from '../workers/workerBeard';
-import { withBag } from '../workers/workerJourney';
-import { createWarehouseCoat, tuckUnderCoat } from '../workers/workerWarehouseCoat';
-import { clearUnderWholeCoat, createWholeCoat } from '../workers/workerWholeCoat';
-import { endPeople, wornCloth } from '../workers/endPeople';
-import { clearUnderApron, createOnePieceApron } from '../workers/workerApron';
-import { easeElbows, gloveHands } from '../workers/workerGloves';
-import { helmetEarArms } from '../workers/workerEarDefenders';
-import { GLOVE_BINDING, gloveCloth, shirtCut } from '../workers/workerWardrobe';
-import {
-  applyWorkerBuild,
-  buildGirth,
-  createWorkerCarriage,
-  createWorkerOver,
-} from '../workers/workerBuild';
-import { artOn } from '../../runtime/artSwitches';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
 import { sculptWorkerProfile } from '../workers/workerFacialProfile';
-import { createWorkerFace } from '../workers/face/workerFace';
-import { sculptedSkin } from '../workers/face/faceFinish';
 import { WORKER_ASSET_PATHS } from '../../constants/worldAssetUrls';
 import type { WorkerAppearance, WorkerBodyType, WorkerWorkAction } from '../workers/workerTypes';
-import {
-  ToolAccessory,
-  createWorkerHandheldMount,
-  isWorkerHandheldTool,
-} from '../workers/WorkerTools';
+import { ToolAccessory, createWorkerHandheldMount } from '../workers/WorkerTools';
 import {
   SHARED_WORKER_GEOMETRY,
   WORKER_EYE_CENTRES,
@@ -86,34 +60,18 @@ import {
   createWorkerShirtTrim,
 } from '../workers/SharedWorkerGeometries';
 import {
-  CLEAR_LENS,
   SHARED_WORKER_ACCESSORY_MATERIALS,
   SHARED_WORKER_MATERIALS,
 } from '../workers/SharedWorkerMaterials';
 import { createWorkerBodyLod } from '../workers/workerBodyLod';
-import { flourClothes } from '../workers/flourClothes';
 import { createWorkerFootwear } from '../workers/workerFootwear';
 import { createWorkerCuffSockets } from '../workers/workerCuffSockets';
 import { createWorkerGarmentMotion } from '../workers/workerGarmentMotion';
 import { createWorkerHeadClosure, WORKER_HAIR_FIT } from '../workers/workerHeadClosure';
 import type { WorkerMotionState } from '../workers/workerTypes';
-import { flourTestEase, lookAtFlourTest } from '../workers/flourTest';
-import { wipesScreen, type PostCue } from '../workers/postJobs';
-import { canCarry, createToolCarry, type CarryNow } from '../workers/workerCarry';
-import {
-  boardInUse,
-  TOOL_SCREEN,
-  toolBody,
-  toolPen,
-  toolScreen,
-  type CarriedTool,
-} from '../workers/workerToolCraft';
-import { lookByBearing } from '../workers/bearing';
-import { mixSteps } from '../workers/workerFootwork';
 import { notePoseSettled, resumePose } from '../workers/poseHold';
 import {
   createSeatedWorkerPose,
-  SKIRT_OVER_LAP,
   validWorkerSeatCue,
   createWorkerHandPose,
   createWorkerGesture,
@@ -755,17 +713,11 @@ export function createWorkerAccessoryPair(
       // on the narrow authored eyes and on rigs without a measured socket.
       if (eyeSurfaces.every((s) => s.halfWidth > 0.013))
         transform.scale.set(0.00455, 0.00545, 0.00236);
-      // C6: a round pupil in the iris, not a bead that stands out through the lids.
-      const flat = artOn('C6');
-      if (flat) transform.scale.set(0.0042, 0.0042, 0.0004);
       eyeSurfaces.forEach((surface, index) => {
         right.fromArray(surface.right);
         up.fromArray(surface.up);
         normal.fromArray(surface.normal);
-        point
-          .fromArray(surface.centre)
-          .sub(centre)
-          .addScaledVector(normal, flat ? 0.0001 : 0.0012);
+        point.fromArray(surface.centre).sub(centre).addScaledVector(normal, 0.0012);
         matrix.makeBasis(right, up, normal).scale(transform.scale).setPosition(point);
         mesh.setMatrixAt(index, matrix);
       });
@@ -917,19 +869,13 @@ const enamel = new THREE.MeshStandardMaterial({
 
 // Dye lives in the bind pose, so a bent knee or a reaching sleeve carries the
 // same wear marks. Multiply the original stitching rather than painting over it.
-export function shadeWorkerCloth(
-  geometry: THREE.BufferGeometry,
-  trousers: boolean,
-  whole?: THREE.Box3 | null
-) {
+export function shadeWorkerCloth(geometry: THREE.BufferGeometry, trousers: boolean) {
   const p = geometry.getAttribute('position'),
     prior = geometry.getAttribute('color');
   if (!geometry.boundingBox) geometry.computeBoundingBox();
-  // C7: a knee patch is shaded as the part of the leg it is, not as a garment of its own.
-  const box = whole ?? geometry.boundingBox!;
+  const box = geometry.boundingBox!;
   const span = box.max.y - box.min.y;
   if (!(span > 0.08)) return;
-  const lighter = trousers && artOn('C7');
   const color = new THREE.BufferAttribute(new Float32Array(3 * p.count), 3);
   for (let i = 0; i < p.count; i++) {
     const t = (p.getY(i) - box.min.y) / span;
@@ -939,12 +885,10 @@ export function shadeWorkerCloth(
     const edge = THREE.MathUtils.smoothstep(t, 0, 0.14);
     const fold = Math.sin(49 * t + 16 * x + 7 * z) * Math.sin(9 * t + 21 * z);
     const front = THREE.MathUtils.smoothstep(z, box.min.z, box.max.z);
-    // C7: less of the dye goes into the belt and the inside leg, so the cloth has a colour.
     const tone = trousers
       ? 0.74 +
-        (lighter ? 0.12 * THREE.MathUtils.smoothstep(t, 0.14, 0.3) : 0) +
         0.23 * edge -
-        (lighter ? 0.12 : 0.22) * THREE.MathUtils.smoothstep(t, 0.81, 1) +
+        0.22 * THREE.MathUtils.smoothstep(t, 0.81, 1) +
         0.24 * front * Math.exp(-(((t - 0.41) / 0.14) ** 2)) -
         0.18 * Math.exp(-((x / 0.064) ** 2)) +
         0.046 * fold
@@ -991,7 +935,6 @@ interface AccessoryMaterials {
 function createAccessoryMaterials(appearance: WorkerAppearance): AccessoryMaterials {
   return {
     ...SHARED_WORKER_ACCESSORY_MATERIALS,
-    ...(artOn('A3') ? { glasses: CLEAR_LENS } : null),
     accent: new THREE.MeshStandardMaterial({
       color: appearance.accentColor,
       vertexColors: true,
@@ -1001,13 +944,6 @@ function createAccessoryMaterials(appearance: WorkerAppearance): AccessoryMateri
   };
 }
 
-/** C5: a tool at its real size, carried standing and walking (`workerCarry.ts`). */
-const carriesTool = (tool: WorkerAppearance['tool']) => artOn('C5') && isWorkerHandheldTool(tool);
-const PAGE = new THREE.Matrix4();
-const PAGE_FIT = new THREE.Matrix4();
-const pageScale = new THREE.Vector3(1, 1, 1);
-
-const walkTransfer = visualTerm('walkTransfer');
 const kitDetail = visualTerm('journeyNearKit');
 
 interface BoneMountProps {
@@ -1208,16 +1144,6 @@ const SURFACE_PROFILES: Record<WorkerSurface, SurfaceProfile> = {
   },
 };
 
-const coatCloth = (a: WorkerAppearance) => {
-  const cloth = a.coatColor ?? '#eef0e7';
-  return endPeople('dark') ? wornCloth(cloth) : cloth;
-};
-/** C7: a coat has a shirt under it. ART C7: the coat's own colour goes when C7 is on for good. */
-const underCoat = (a: WorkerAppearance) =>
-  artOn('C7') && artOn('C8')
-    ? new THREE.Color(a.uniformColor).lerp(new THREE.Color('#f4efe2'), a.coatColor ? 0.35 : 0.12)
-    : new THREE.Color(coatCloth(a));
-
 function surfaceColor(surface: WorkerSurface, appearance: WorkerAppearance): THREE.Color {
   switch (surface) {
     case 'skin':
@@ -1225,17 +1151,15 @@ function surfaceColor(surface: WorkerSurface, appearance: WorkerAppearance): THR
     case 'hardHat':
       return new THREE.Color(appearance.hatColor);
     case 'hiVisStrap':
-      if (appearance.hasLabCoat) return underCoat(appearance);
+      if (appearance.hasLabCoat) return new THREE.Color('#eef0e7');
       return appearance.hasVest
         ? new THREE.Color(appearance.hatColor)
         : shade(appearance.uniformColor, 0.88);
     case 'hiVis':
-      if (appearance.hasLabCoat) return underCoat(appearance);
+      if (appearance.hasLabCoat) return new THREE.Color('#eef0e7');
       return new THREE.Color(appearance.hasVest ? appearance.accentColor : appearance.uniformColor);
     case 'shirt':
-      return appearance.hasLabCoat
-        ? underCoat(appearance)
-        : new THREE.Color(appearance.uniformColor);
+      return new THREE.Color(appearance.hasLabCoat ? '#eef0e7' : appearance.uniformColor);
     case 'eye':
       return new THREE.Color(appearance.eyeColor);
     case 'hair':
@@ -1243,7 +1167,7 @@ function surfaceColor(surface: WorkerSurface, appearance: WorkerAppearance): THR
     case 'denim':
       return new THREE.Color(appearance.pantsColor);
     case 'denimDark':
-      return shade(appearance.pantsColor, artOn('C7') ? 0.95 : 0.86);
+      return shade(appearance.pantsColor, 0.86);
     case 'bootUpper':
       return new THREE.Color('#313b43');
     case 'bootSole':
@@ -1483,20 +1407,6 @@ const FABRIC_SURFACES = new Set<WorkerSurface>([
   'boot',
 ]);
 
-/** Cloth, or something soft that is not woven: boot leather and reflective tape. */
-function wearCloth<T extends THREE.Material>(
-  material: T,
-  surface: WorkerSurface,
-  appearance: WorkerAppearance
-): T {
-  const cloth = applyWorldSurface(material, 'fabric');
-  const plain =
-    surface === 'boot' ||
-    surface === 'bootUpper' ||
-    (surface === 'hiVisStrap' && appearance.hasVest);
-  return plain ? weaveOnlyBelow(cloth) : cloth;
-}
-
 /**
  * Build the runtime material for one primitive.
  *
@@ -1517,10 +1427,7 @@ function createSurfaceMaterial(
 ): THREE.MeshStandardMaterial {
   const profile =
     SURFACE_PROFILES[
-      (!appearance.hasVest || (artOn('C8') && appearance.hasLabCoat)) &&
-      (surface === 'hiVis' || surface === 'hiVisStrap')
-        ? 'shirt'
-        : surface
+      !appearance.hasVest && (surface === 'hiVis' || surface === 'hiVisStrap') ? 'shirt' : surface
     ];
   const base = {
     color: surfaceColor(surface, appearance),
@@ -1533,10 +1440,6 @@ function createSurfaceMaterial(
     flatShading: false,
   };
 
-  // C8: the top of a coat is the same cloth as its skirt and sleeves.
-  if (artOn('C8') && appearance.hasLabCoat && profile === SURFACE_PROFILES.shirt)
-    Object.assign(base, { roughness: 0.94, envMapIntensity: 0.8 });
-
   if (!profile.physical) {
     const standard = new THREE.MeshStandardMaterial(base);
     if (
@@ -1545,7 +1448,7 @@ function createSurfaceMaterial(
       (surface === 'hiVis' || surface === 'hiVisStrap' || surface === 'shirt')
     )
       return finishShirt(standard, appearance);
-    return FABRIC_SURFACES.has(surface) ? wearCloth(standard, surface, appearance) : standard;
+    return FABRIC_SURFACES.has(surface) ? applyWorldSurface(standard, 'fabric') : standard;
   }
 
   const physical = new THREE.MeshPhysicalMaterial(base);
@@ -1553,11 +1456,6 @@ function createSurfaceMaterial(
     physical.sheen = profile.sheen;
     physical.sheenRoughness = profile.sheenRoughness ?? 0.5;
     // Hair catches a lighter version of its own colour rather than a fixed tint.
-    if (surface === 'hair' && endPeople('hair')) {
-      // ART endPeople: a wide soft bloom made a moulded cap of it.
-      Object.assign(physical, { roughness: 0.7, envMapIntensity: 0.75, sheen: 0.2 });
-      physical.sheenRoughness = 0.6;
-    }
     if (profile.sheenColor) {
       physical.sheenColor.set(profile.sheenColor);
     } else {
@@ -1568,24 +1466,15 @@ function createSurfaceMaterial(
     physical.clearcoat = profile.clearcoat;
     physical.clearcoatRoughness = profile.clearcoatRoughness ?? 0.1;
   }
-  // C6: the features are shape and vertex colour, so nothing of them is painted on.
-  if (surface === 'skin' && portrait && artOn('C6'))
-    return sculptedSkin(physical, portrait, !!appearance.coachRole, appearance.hasHardHat ? 1 : 0);
   if (surface === 'skin')
     return portrait
-      ? portraitSkin(
-          physical,
-          portrait,
-          appearance.bodyType,
-          !!appearance.coachRole,
-          artOn('A11') && isBareHeaded(appearance)
-        )
+      ? portraitSkin(physical, portrait, appearance.bodyType, !!appearance.coachRole)
       : applyWorldSurface(physical, 'skin');
   if (surface === 'hair' && portrait) return groomHair(physical, portrait);
   if (surface === 'eye') return applyWorkerEyeShader(physical, irisOffset);
   if (fittedPanel && (surface === 'hiVis' || surface === 'hiVisStrap'))
     return finishWorkerVest(physical, appearance.bodyType);
-  if (FABRIC_SURFACES.has(surface)) return wearCloth(physical, surface, appearance);
+  if (FABRIC_SURFACES.has(surface)) return applyWorldSurface(physical, 'fabric');
   return physical;
 }
 
@@ -1721,11 +1610,8 @@ const WorkerAccessories: React.FC<{
   pupilRef: React.RefObject<THREE.InstancedMesh | null>;
   eyeSurfaces: readonly WorkerEyeSurface[];
   fittedVest: boolean;
-  over: ReturnType<typeof createWorkerOver>;
   highBelt: boolean;
   mouth: ReturnType<typeof createWorkerFaceExpression>['mouth'];
-  /** C6: the curved shield of this person's glasses, null without; absent on the old heads. */
-  shield?: THREE.BufferGeometry | null;
 }> = ({
   appearance,
   model,
@@ -1738,9 +1624,7 @@ const WorkerAccessories: React.FC<{
   hair,
   eyeSurfaces,
   mouth,
-  shield,
   fittedVest,
-  over,
   highBelt,
 }) => {
   const head = model.getObjectByName('Head') ?? null;
@@ -1749,13 +1633,8 @@ const WorkerAccessories: React.FC<{
   const wrist = model.getObjectByName('WristL') ?? null;
   const isSupervisor = appearance.workAction === 'supervise';
   const small = appearance.bodyType === 'feminine';
-  // ART C5: the small tools on the wrist go when C5 is on for good.
-  const lifeSize = useMemo(
-    () => carriesTool(appearance.tool) && canCarry(model),
-    [model, appearance.tool]
-  );
   const handheldMount = useMemo(
-    () => (carriesTool(appearance.tool) ? null : createWorkerHandheldMount(model, appearance.tool)),
+    () => createWorkerHandheldMount(model, appearance.tool),
     [model, appearance.tool]
   );
   const eyeCentre = WORKER_EYE_CENTRES[appearance.bodyType];
@@ -1765,9 +1644,8 @@ const WorkerAccessories: React.FC<{
     [atConsole, appearance.bodyType]
   );
   useEffect(() => () => headset?.dispose(), [headset]);
-  // C6: a tail made for this head needs no fitting.
   const hairScale =
-    appearance.hairStyle === 'bald' || shield !== undefined
+    appearance.hairStyle === 'bald'
       ? 1
       : WORKER_HAIR_FIT[appearance.bodyType][appearance.hairStyle];
   return (
@@ -1778,9 +1656,9 @@ const WorkerAccessories: React.FC<{
             name="worker-authored-hair"
             geometry={hair.motion.geometry}
             material={hair.material}
-            position={[0, shield === undefined ? WORKER_HAIR_FIT.offsetY : 0, 0]}
+            position={[0, WORKER_HAIR_FIT.offsetY, 0]}
             scale={[
-              hairScale * (appearance.bodyType === 'feminine' && shield === undefined ? 0.92 : 1),
+              hairScale * (appearance.bodyType === 'feminine' ? 0.92 : 1),
               hairScale,
               hairScale,
             ]}
@@ -1811,18 +1689,7 @@ const WorkerAccessories: React.FC<{
           />
         </group>
       </BoneMount>
-      {shield && (
-        <BoneMount bone={head} name="worker-safety-glasses" detail={smallKit}>
-          <mesh
-            geometry={shield}
-            material={materials.glasses}
-            receiveShadow
-            renderOrder={4}
-            dispose={null}
-          />
-        </BoneMount>
-      )}
-      {appearance.hasSafetyGlasses && shield === undefined && (
+      {appearance.hasSafetyGlasses && (
         <BoneMount
           bone={head}
           name="worker-safety-glasses"
@@ -1872,33 +1739,21 @@ const WorkerAccessories: React.FC<{
             material={materials.accent}
             bodyType={appearance.bodyType}
           />
-          {/* ART C7: under a hard hat the band goes when C7 is on for good. */}
-          {artOn('C7') && appearance.hasHardHat ? (
-            <mesh
-              geometry={helmetEarArms(appearance.bodyType)}
-              material={materials.dark}
-              dispose={null}
-            />
-          ) : (
-            <mesh
-              position={[0, 0.002, 0]}
-              geometry={SHARED_WORKER_GEOMETRY.hearingBand}
-              scale={[1, hearingFit.bandScaleY, 1]}
-              material={materials.dark}
-            />
-          )}
+          <mesh
+            position={[0, 0.002, 0]}
+            geometry={SHARED_WORKER_GEOMETRY.hearingBand}
+            scale={[1, hearingFit.bandScaleY, 1]}
+            material={materials.dark}
+          />
         </BoneMount>
       )}
 
-      {(appearance.hasHardHat ||
-        appearance.hatOff ||
-        appearance.hasVest ||
-        (appearance.hasLabCoat && appearance.badge !== false)) && (
+      {(appearance.hasHardHat || appearance.hasVest || appearance.hasLabCoat) && (
         <BoneMount
           bone={chest}
           name="worker-identity-badge"
           detail={smallKit}
-          position={over.point('Chest', small ? [0.068, 0.066, 0.122] : [0.084, 0.072, 0.111])}
+          position={small ? [0.068, 0.066, 0.122] : [0.084, 0.072, 0.111]}
           rotation={small ? [-0.62, 0.06, 0] : [-0.34, 0.18, 0]}
         >
           <mesh geometry={SHARED_WORKER_GEOMETRY.identityBadge} material={materials.badge} />
@@ -1911,7 +1766,7 @@ const WorkerAccessories: React.FC<{
           bone={chest}
           name="supervisor-radio-and-lanyard"
           detail={smallKit}
-          position={over.point('Chest', small ? [-0.066, 0.071, 0.131] : [-0.082, 0.02, 0.129])}
+          position={small ? [-0.066, 0.071, 0.131] : [-0.082, 0.02, 0.129]}
           rotation={small ? [-0.62, -0.06, 0] : [-0.02, -0.22, 0]}
         >
           <mesh geometry={SHARED_WORKER_GEOMETRY.chestRadio} material={materials.dark} />
@@ -1948,14 +1803,16 @@ const WorkerAccessories: React.FC<{
           bone={hips}
           name="worker-tool-belt"
           detail={smallKit}
-          {...over.belt(
+          position={
             highBelt
               ? small
                 ? [0, 0.247, 0.095]
                 : [0, 0.239, 0.132]
               : small
                 ? [0, 0.107, 0.094]
-                : [0, 0.118, 0.119],
+                : [0, 0.118, 0.119]
+          }
+          scale={
             highBelt
               ? small
                 ? [0.69, 0.68, 1.155]
@@ -1963,7 +1820,7 @@ const WorkerAccessories: React.FC<{
               : small
                 ? [0.686, 0.84, 1.548]
                 : [0.777, 0.91, 1.42]
-          )}
+          }
         >
           <mesh
             name="worker-utility-belt"
@@ -1973,30 +1830,7 @@ const WorkerAccessories: React.FC<{
         </BoneMount>
       )}
 
-      {lifeSize && (
-        <BoneMount
-          bone={model}
-          name={`worker-tool-${appearance.tool}`}
-          detail={smallKit}
-          scale={[1 / appearance.bodyScale, 1 / appearance.heightScale, 1 / appearance.bodyScale]}
-        >
-          <group name="worker-held-tool" ref={toolRef} dispose={null}>
-            <mesh
-              geometry={toolBody(appearance.tool as CarriedTool)}
-              material={enamel}
-              castShadow
-              receiveShadow
-            />
-            {appearance.tool === 'tablet' && (
-              <mesh geometry={toolScreen()} material={TOOL_SCREEN} />
-            )}
-            {appearance.tool === 'clipboard' && appearance.workAction === 'stocktake' && (
-              <mesh name="held-pen" geometry={toolPen()} material={enamel} visible={false} />
-            )}
-          </group>
-        </BoneMount>
-      )}
-      {appearance.tool !== 'none' && !lifeSize && (
+      {appearance.tool !== 'none' && (
         <BoneMount
           bone={appearance.tool === 'bread-tray' || appearance.tool === 'trowel' ? model : wrist}
           name={`worker-tool-${appearance.tool}`}
@@ -2039,17 +1873,14 @@ const WorkerAccessories: React.FC<{
 /** One private garment, same bind frame and palette as the existing body.
  * Working if near cloth deforms and its colours survive the two-draw far body.
  */
-export function createBakerApron(model: THREE.Object3D, bodyType?: WorkerBodyType) {
+export function createBakerApron(model: THREE.Object3D) {
   let source: THREE.SkinnedMesh | undefined;
   model.traverse((object) => {
     const mesh = object as THREE.SkinnedMesh;
     if (!source && mesh.isSkinnedMesh && mesh.parent?.name === 'Worker_Body') source = mesh;
   });
   if (!source) return null;
-  // ART C7: the first apron, slit up the middle, goes when C7 is on for good.
-  const geometry =
-    (artOn('C7') && bodyType && createOnePieceApron(source, bodyType)) ||
-    createWorkerApronGeometry(source);
+  const geometry = createWorkerApronGeometry(source);
   if (!geometry) return null;
   const material = applyWorldSurface(
     new THREE.MeshStandardMaterial({
@@ -2080,44 +1911,26 @@ export function createBakerApron(model: THREE.Object3D, bodyType?: WorkerBodyTyp
 /** The coat shares this person's existing bind frame, never the cached rig.
  * Working if one owned garment follows the original clips and joins the far LOD.
  */
-export function createWorkerLabCoat(
-  model: THREE.Object3D,
-  wearer?: Pick<WorkerAppearance, 'bodyType' | 'coatColor' | 'coatCut'>
-) {
+export function createWorkerLabCoat(model: THREE.Object3D) {
   let source: THREE.SkinnedMesh | undefined;
   model.traverse((object) => {
     const mesh = object as THREE.SkinnedMesh;
     if (!source && mesh.isSkinnedMesh && mesh.parent?.name === 'Worker_Body') source = mesh;
   });
   if (!source) return null;
-  // ART C8: the first coat, whose skirt was cut like shorts, goes when C8 is on for good.
-  // ART C7: `createWarehouseCoat` goes when C7 is on for good.
-  const geometry =
-    (artOn('C7') &&
-      artOn('C8') &&
-      wearer &&
-      createWholeCoat(source, wearer.bodyType, wearer.coatCut === 'jacket')) ||
-    (artOn('C8') &&
-      wearer &&
-      createWarehouseCoat(source, wearer.bodyType, wearer.coatCut === 'jacket')) ||
-    createWorkerLabCoatGeometry(source);
+  const geometry = createWorkerLabCoatGeometry(source);
   if (!geometry) return null;
   const material = applyWorldSurface(
     new THREE.MeshStandardMaterial({
       name: 'quality-ivory-lab-coat',
-      color: endPeople('dark')
-        ? wornCloth(wearer?.coatColor ?? '#eef0e7')
-        : (wearer?.coatColor ?? '#eef0e7'),
+      color: '#eef0e7',
       vertexColors: true,
       roughness: 0.94,
       metalness: 0,
       envMapIntensity: 0.8,
       side: (Array.isArray(source.material) ? source.material[0] : source.material).side,
     }),
-    'fabric',
-    // ART endPeople: patches a hand wide, made for a shirt broken by a vest and straps, read
-    // as fur on a plain coat. Twill is even. The old finish goes when endPeople is on for good.
-    endPeople('coat') ? { macro: 0.05, meso: 0.07, reliefMetres: 0.0012, grime: 0.1 } : {}
+    'fabric'
   );
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = 'quality-authored-lab-coat';
@@ -2173,8 +1986,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
   const dutyWeight = useRef(0);
   const lastPose = useRef<{
     clip?: WorkerClipName;
-    cuePosed?: number;
-    stride?: number;
     journey?: number;
     steering?: number;
     mirror?: number;
@@ -2204,7 +2015,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     ) as Record<WorkerClipName, number>
   );
 
-  const bareCrown = useArtSwitch('A11') && isBareHeaded(appearance);
   const prepared = useMemo(() => {
     const model = cloneSkeleton(scene) as THREE.Group;
     const skeletons = shareWorkerSkin(model);
@@ -2225,10 +2035,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     const helmets: { mesh: THREE.Mesh; near: THREE.BufferGeometry }[] = [];
     const scalpDonors: { mesh: THREE.SkinnedMesh; brows: THREE.BufferGeometry }[] = [];
     let civilianHairAllowed = true;
-    let fringe: THREE.BufferGeometry | null = null;
-    // C6: the exported head's meshes, but for the helmet, take one sculpted head instead.
-    const sculpted = artOn('C6');
-    const headParts: THREE.SkinnedMesh[] = [];
 
     _bindBox.makeEmpty();
 
@@ -2256,7 +2062,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
           (s) =>
             s.name === 'Skin' ||
             s.name === 'Moustache' ||
-            ((appearance.hasHardHat || sculpted) &&
+            (appearance.hasHardHat &&
               resolveSurface(appearance.bodyType, s.name, nodeName) === 'hair')
         )
           ? headFrame(mesh, model.getObjectByName('Head'))
@@ -2293,16 +2099,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         return material;
       });
       mesh.material = Array.isArray(mesh.material) ? built : built[0];
-      if (
-        sculpted &&
-        nodeName.includes('Worker_Head') &&
-        (mesh as THREE.SkinnedMesh).isSkinnedMesh &&
-        sources.length === 1 &&
-        resolveSurface(appearance.bodyType, sources[0].name, nodeName) !== 'hardHat'
-      ) {
-        headParts.push(mesh as THREE.SkinnedMesh);
-        return;
-      }
       if (
         nodeName.includes('Worker_Head') &&
         sources.length === 1 &&
@@ -2540,19 +2336,11 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       const head = model.getObjectByName('Head');
       const closed =
         head && scalpDonors.length === 1 && headSkins.length === 1
-          ? createWorkerHeadClosure(headSkins[0], scalpDonors[0].mesh, head, bareCrown)
+          ? createWorkerHeadClosure(headSkins[0], scalpDonors[0].mesh, head)
           : null;
       civilianHairAllowed = !!closed;
       if (closed) {
         headSkins[0].geometry = closed;
-        const crown = bareCrown && head ? roundBareCrown(headSkins[0], head) : null;
-        if (crown) {
-          headSkins[0].geometry = crown;
-          ownedGeometry.push(crown);
-          // Before the ears go on: it is fitted to the side of the skull itself.
-          fringe = createBaldFringe(headSkins[0], head!, appearance.bodyType);
-          if (fringe) ownedGeometry.push(fringe);
-        }
         if (head && !appearance.hasHearingProtection)
           fitEars(headSkins[0], head, appearance.bodyType);
         ownedGeometry.push(closed);
@@ -2576,10 +2364,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       moustaches.length === 1
     ) {
       const mesh = moustaches[0];
-      const lip = fitMoustache(mesh, portraitHead, headSkins[0], appearance.moustache);
-      const beard =
-        appearance.beard && createWorkerBeard(headSkins[0], mesh, portraitHead, appearance.beard);
-      const fit = beard ? joinWhiskers(lip === 'clean' ? null : lip, beard) : lip;
+      const fit = fitMoustache(mesh, portraitHead, headSkins[0], appearance.moustache);
       if (fit === 'clean') (mesh.material as THREE.Material).visible = false;
       else if (fit) {
         mesh.geometry = fit;
@@ -2592,24 +2377,13 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     // separate skeleton, mesh, surface shader or safety-policy change.
     for (const source of gloveSources) {
       const material = source.material as THREE.MeshStandardMaterial;
-      // ART C7: `dressWorkerHands` goes when C7 is on for good.
-      const dressed = artOn('C7')
-        ? gloveHands(
-            source.geometry,
-            source.skeleton,
-            appearance.bodyType,
-            material.color,
-            new THREE.Color(gloveCloth(appearance)),
-            new THREE.Color(GLOVE_BINDING),
-            appearance.hasLabCoat
-          )
-        : dressWorkerHands(
-            source.geometry,
-            source.skeleton,
-            material.color,
-            new THREE.Color(appearance.hasLabCoat && !appearance.coatColor ? '#e6e8df' : '#435365'),
-            appearance.hasLabCoat
-          );
+      const dressed = dressWorkerHands(
+        source.geometry,
+        source.skeleton,
+        material.color,
+        new THREE.Color(appearance.hasLabCoat ? '#e6e8df' : '#435365'),
+        appearance.hasLabCoat
+      );
       if (!dressed) continue;
       source.geometry = dressed;
       source.userData.workerGloves = true;
@@ -2618,19 +2392,11 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       material.needsUpdate = true;
     }
 
-    if (artOn('C7'))
-      for (const mesh of skinned as THREE.SkinnedMesh[])
-        if (mesh.userData.workerSoftArms && ownedGeometry.includes(mesh.geometry))
-          easeElbows(mesh.geometry, mesh.skeleton);
-
     // Civilian tailoring is cut for uncovered shirts. Leave PPE alone even
     // on a hard-hatted role without a vest. The lab coat has its own fitting.
     // Build the complete fitting before assigning either private garment buffer.
     // Working if the original body buffers/skin and near/far draw counts survive.
-    if (
-      (!appearance.hasHardHat && !appearance.hatOff && !appearance.hasVest) ||
-      appearance.hasLabCoat
-    ) {
+    if ((!appearance.hasHardHat && !appearance.hasVest) || appearance.hasLabCoat) {
       const tailored = clothSources
         .filter(({ region }) => region === 'hiVis' || region === 'shirt')
         .map(({ mesh, region }) => ({
@@ -2654,22 +2420,14 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       }
     }
 
-    const legs = artOn('C7') ? clothSources.find(({ region }) => region === 'denim') : undefined;
-    legs?.mesh.geometry.computeBoundingBox();
     for (const { mesh, region } of clothSources) {
       if (!ownedGeometry.includes(mesh.geometry)) continue;
-      shadeWorkerCloth(
-        mesh.geometry,
-        region === 'denim' || region === 'denimDark',
-        region === 'denimDark' ? legs?.mesh.geometry.boundingBox : undefined
-      );
+      shadeWorkerCloth(mesh.geometry, region === 'denim' || region === 'denimDark');
       if (mesh.geometry.hasAttribute('color'))
         (mesh.material as THREE.MeshStandardMaterial).vertexColors = true;
     }
 
-    // C7: a vest goes over a shirt with a collar and turned-up sleeves too.
-    const plain = artOn('C7') ? shirtCut(appearance) : undefined;
-    if ((plain || !appearance.hasVest) && !appearance.hasLabCoat) {
+    if (!appearance.hasVest && !appearance.hasLabCoat) {
       const panels = clothSources.filter(
         ({ mesh, region }) =>
           ownedGeometry.includes(mesh.geometry) &&
@@ -2681,8 +2439,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
           sleeve,
           panels.map(({ mesh }) => mesh),
           appearance.bodyType,
-          (appearance.hasHardHat || !!appearance.hatOff) && !appearance.hasVest,
-          plain
+          appearance.hasHardHat
         );
         if (cut) {
           ownedGeometry.push(cut);
@@ -2692,97 +2449,21 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       }
     }
 
-    const apron =
-      appearance.workAction === 'bake' || appearance.apron
-        ? createBakerApron(model, appearance.bodyType)
-        : null;
+    const apron = appearance.workAction === 'bake' ? createBakerApron(model) : null;
     if (apron) {
-      if (appearance.apron) apron.material.color.set(appearance.apron);
       ownedGeometry.push(apron.geometry);
       materials.push(apron.material);
       skinned.push(apron);
       if (apron.geometry.boundingBox) _bindBox.union(apron.geometry.boundingBox);
-      if (apron.geometry.userData.onePiece)
-        for (const { mesh, region } of clothSources)
-          if (
-            (region === 'denim' || region === 'denimDark') &&
-            ownedGeometry.includes(mesh.geometry)
-          )
-            clearUnderApron(mesh.geometry, appearance.bodyType);
-    }
-    // B4: the packing crew's flour, before the far body takes a copy of their clothes.
-    if (appearance.flour) {
-      const { flour } = appearance;
-      if (apron) flourClothes(apron, 'apron', flour);
-      for (const { mesh, region } of clothSources)
-        if (mesh.isSkinnedMesh && ownedGeometry.includes(mesh.geometry))
-          flourClothes(
-            mesh,
-            region === 'denim' || region === 'denimDark' ? 'trousers' : 'sleeves',
-            flour
-          );
-      for (const mesh of skinned as THREE.SkinnedMesh[])
-        if (mesh.userData.workerSoftArms && !clothSources.some((cloth) => cloth.mesh === mesh))
-          if (ownedGeometry.includes(mesh.geometry)) flourClothes(mesh, 'arms', flour);
     }
 
-    // C8: the finished clothes and the skin take the wearer's figure together, last
-    // of all, so every fitting above has met the two bodies it was made for.
-    const { build, bodyType } = appearance;
-    if (build)
-      for (const mesh of skinned as THREE.SkinnedMesh[]) {
-        const part = mesh.parent?.name ?? '';
-        if (!mesh.isSkinnedMesh || !ownedGeometry.includes(mesh.geometry)) continue;
-        if (part.includes('Worker_Feet') || (part.includes('Worker_Head') && mesh !== headSkins[0]))
-          continue;
-        applyWorkerBuild(mesh.geometry, mesh.bindMatrix, build, bodyType);
-        if (mesh.geometry.boundingBox) _bindBox.union(mesh.geometry.boundingBox);
-      }
-
-    const coat = appearance.hasLabCoat ? createWorkerLabCoat(model, appearance) : null;
+    const coat = appearance.hasLabCoat ? createWorkerLabCoat(model) : null;
     if (coat) {
       ownedGeometry.push(coat.geometry);
       materials.push(coat.material);
       skinned.push(coat);
       if (coat.geometry.boundingBox) _bindBox.union(coat.geometry.boundingBox);
-      if (coat.geometry.userData.wholeCoat) {
-        const { hem } = coat.geometry.userData.labCoatFit;
-        for (const mesh of skinned) {
-          const part = mesh.parent?.name;
-          if (mesh === coat || !ownedGeometry.includes(mesh.geometry)) continue;
-          if (part === 'Worker_Body') clearUnderWholeCoat(mesh.geometry, 'body', hem, bodyType);
-          if (part === 'Worker_Legs') clearUnderWholeCoat(mesh.geometry, 'legs', hem);
-        }
-      } else if (artOn('C8'))
-        for (const mesh of skinned)
-          if (
-            mesh !== coat &&
-            mesh.parent?.name === 'Worker_Body' &&
-            ownedGeometry.includes(mesh.geometry)
-          )
-            tuckUnderCoat(mesh.geometry, bodyType);
     }
-
-    const face = sculpted
-      ? createWorkerFace(model, appearance, headParts, {
-          cups: appearance.hasHearingProtection || !!motion.consoleSide,
-          spectacles:
-            appearance.hasHardHat || !civilianSpectacles(appearance)
-              ? 'none'
-              : appearance.workAction === 'stocktake' || appearance.bodyType === 'feminine'
-                ? 'round'
-                : 'square',
-          hat:
-            !!appearance.hat ||
-            appearance.workAction === 'garden' ||
-            appearance.coachRole === 'driver' ||
-            appearance.coachRole === 'post' ||
-            (!appearance.hasHardHat &&
-              appearance.workAction === 'none' &&
-              appearance.hairStyle === 'ponytail' &&
-              bodyType === 'masculine'),
-        })
-      : null;
 
     // One conservative bind-pose volume shared by every primitive: all meshes
     // live in the same armature space, so a single character-sized sphere is
@@ -2812,18 +2493,14 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
           Math.max(0, Math.min(0.0013, surface.halfHeight - 0.0086)) / (2 * surface.halfHeight)
         )
       : new THREE.Vector2();
-    // C6: the lips and brows move with the skin they are part of, in `face`.
-    const faceExpression: ReturnType<typeof createWorkerFaceExpression> = face
-      ? { mouth: null, refreshAttachment() {}, apply() {}, dispose: face.dispose }
-      : createWorkerFaceExpression(model, appearance.bodyType, appearance.skinTone);
-    // ART A3: the plain lip paint goes when A3 is on for good. It took the hall's and
-    // the control room's light, which skin does not, and stood out from the face.
-    if (artOn('A3') && faceExpression.mouth)
-      faceExpression.mouth.material = facePart(!!appearance.coachRole);
+    const faceExpression = createWorkerFaceExpression(
+      model,
+      appearance.bodyType,
+      appearance.skinTone
+    );
     // The ear cups and headband remain visible at distance. Copy the fitted
     // shell into the far body before giving its near draw the rolled lip.
     const bodyLod = createWorkerBodyLod(model);
-    face?.showNear();
     for (const { mesh, near } of helmets) {
       mesh.geometry = near;
       (mesh.material as THREE.MeshStandardMaterial).vertexColors = true;
@@ -2836,7 +2513,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       mesh.geometry = geometry;
       (mesh.material as THREE.MeshStandardMaterial).vertexColors = true;
       ownedGeometry.push(geometry);
-      if (appearance.flour) flourClothes(mesh, 'boots', appearance.flour);
     }
     // Far copies keep the neutral fitted cloth. Only the existing private near
     // garments receive follow-through; no extra mesh, clock or palette upload.
@@ -2844,10 +2520,9 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       const garment = mesh && createWorkerGarmentMotion(mesh);
       return garment ? [garment] : [];
     });
-    const style = face
-      ? face.tail
-      : !appearance.hasHardHat && civilianHairAllowed
-        ? (WORKER_HAIR_GEOMETRIES[appearance.hairStyle] ?? fringe)
+    const style =
+      !appearance.hasHardHat && civilianHairAllowed
+        ? WORKER_HAIR_GEOMETRIES[appearance.hairStyle]
         : null;
     const hair = style
       ? {
@@ -2877,15 +2552,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         ? journeyFitting(arms, appearance, shirt, !!motion.consoleSide)
         : null;
     if (fitting) {
-      if (build)
-        applyWorkerBuild(
-          fitting.geometry,
-          fitting.bindMatrix,
-          build,
-          bodyType,
-          fitting.geometry.userData.cutAsWorn
-        );
-      if (appearance.bag) fitting.geometry = withBag(fitting, skinned, appearance);
       ownedGeometry.push(fitting.geometry);
       materials.push(fitting.material);
     }
@@ -2898,13 +2564,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         : null;
     const lids =
       faceSkin && portraitHead
-        ? portraitLids(
-            faceSkin,
-            portraitHead,
-            eyeBlink.surfaces,
-            appearance.skinTone,
-            !!appearance.coachRole
-          )
+        ? portraitLids(faceSkin, portraitHead, eyeBlink.surfaces, appearance.skinTone)
         : undefined;
     if (lids && portraitHead) {
       portraitHead.add(lids.mesh);
@@ -2912,7 +2572,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       materials.push(lids.mesh.material);
     }
     const forelock =
-      !face && (motion.consoleSide || appearance.coachRole) && hair && style && portraitHead
+      (motion.consoleSide || appearance.coachRole) && hair && style && portraitHead
         ? consoleForelock(style, appearance, hair.material)
         : null;
     if (forelock && portraitHead) {
@@ -2937,7 +2597,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       if (splats) splats.material.visible = on;
       if (lids) lids.mesh.material.visible = on;
       hands?.(on);
-      if (on && hands && arms && appearance.flour) flourClothes(arms, 'gloves', appearance.flour);
       portrait?.(on);
       if (fitting) fitting.material.visible = on;
       if (hair) {
@@ -2965,33 +2624,19 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       irisOffset,
       irisTravel,
       faceExpression,
-      face,
       finish,
       splats,
       forelock,
       lids,
       fitting,
       fittedVest: !!fittedVest,
-      over: createWorkerOver(skeletons[0], appearance),
       hair,
     };
-  }, [appearance, scene, ridesShuttle, motion.consoleSide, bareCrown]);
+  }, [appearance, scene, ridesShuttle, motion.consoleSide]);
 
   const accessoryMaterials = useMemo(() => createAccessoryMaterials(appearance), [appearance]);
   useLayoutEffect(() => onVisualTerm('journeyPortraits', prepared.finish), [prepared]);
   const mixer = useMemo(() => new THREE.AnimationMixer(prepared.model), [prepared.model]);
-  const carriage = useMemo(
-    () => (appearance.stoop ? createWorkerCarriage(prepared.model, appearance.stoop) : null),
-    [prepared.model, appearance.stoop]
-  );
-  const carry = useMemo(() => {
-    if (!carriesTool(appearance.tool)) return null;
-    const { build, bodyType, bodyScale, heightScale } = appearance;
-    const girth = build ? buildGirth(build, bodyType, 1.1) : undefined;
-    const person = { bodyType, bodyScale, heightScale, ...girth };
-    return createToolCarry(prepared.model, appearance.tool as CarriedTool, person);
-  }, [prepared.model, appearance]);
-  const carryNow = useRef<CarryNow>({ read: 0, aside: 0, lap: 0 });
   const fingers = useMemo(
     () => (motion.consoleSide ? consoleFingers(prepared.model, appearance.heightScale) : null),
     [prepared.model, motion.consoleSide, appearance.heightScale]
@@ -3008,22 +2653,13 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         appearance.bodyScale,
         animations.find((clip) => clip.name === 'worker-break'),
         appearance.tool,
-        ridesShuttle,
-        (appearance.hasLabCoat && appearance.coatCut !== 'jacket') ||
-          appearance.apron ||
-          appearance.workAction === 'bake'
-          ? SKIRT_OVER_LAP
-          : 0
+        ridesShuttle
       ),
     [
       prepared.model,
       appearance.heightScale,
       appearance.bodyScale,
       appearance.tool,
-      appearance.hasLabCoat,
-      appearance.coatCut,
-      appearance.apron,
-      appearance.workAction,
       animations,
       ridesShuttle,
     ]
@@ -3073,13 +2709,11 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     actionsRef.current = actions;
     lastPose.current = {};
     mixer.update(0);
-    if (!motion.seated && !motion.cycling) carriage?.apply();
     if (motion.cycling) {
       // A wheelchair user is a seated, wheeled, self-propelled rider too.
       if (motion.mobility === 'wheelchair')
         seatedPose.applyWheelchair(motion.cyclePhase ?? 0, motion.wheelReach ?? 0, gesture);
-      else seatedPose.applyCycling(motion.cyclePhase ?? 0, motion.ride);
-      if (motion.labTest) seatedPose.applyFlourTest(motion.labTest);
+      else seatedPose.applyCycling(motion.cyclePhase ?? 0);
     } else if (
       validWorkerSeatCue(motion.seat) &&
       !motion.cartGrip &&
@@ -3113,29 +2747,18 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     )
       seatedPose.applyGroundContact(motion.mobility ? undefined : seatedPose.stairPosition());
     handPose.apply(motion, appearance.tool, gesture);
-    if (carry && toolRef.current) {
-      const now = carryNow.current;
-      now.read = now.aside = 0;
-      now.lap = motion.seated ? 1 : 0;
-      const held = carry.weigh(now);
-      carry.solve(toolRef.current);
-      const carried = !motion.cycling && !motion.cartGrip;
-      if (carried) seatedPose.holdTool(held);
-      toolRef.current.visible = carried;
-    } else if (toolRef.current)
+    if (toolRef.current)
       toolRef.current.visible =
         !moving &&
         !motion.cartGrip &&
         !motion.seated &&
         !motion.cycling &&
-        motion.activity === 'working' &&
-        !motion.labTest?.bare;
+        motion.activity === 'working';
 
     return () => {
       fingers?.restore();
       handPose.restore();
       seatedPose.restore();
-      carriage?.restore();
       actionsRef.current = {};
       mixer.stopAllAction();
       mixer.uncacheRoot(prepared.model);
@@ -3148,8 +2771,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     seatedPose,
     handPose,
     fingers,
-    carriage,
-    carry,
     gesture,
     appearance.workAction,
     appearance.tool,
@@ -3199,14 +2820,11 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
           ? state.camera.getWorldPosition(_cameraWorld)
           : state.camera.position;
         const distanceSq = eye.distanceToSquared(_center);
-        prepared.bodyLod?.update(state.camera, distanceSq * (motion.farSooner ?? 1) ** 2);
-        prepared.face?.detail(distanceSq, state.camera.projectionMatrix.elements[5]);
+        prepared.bodyLod?.update(state.camera, distanceSq);
         if (keepsake.current)
           keepsake.current.visible = journeyMotion.value > 0 && distanceSq < 26 * 26;
         if (prepared.fitting) {
-          // C9: a hat and a bag tell who is coming from the far side of the yard.
-          const kit = appearance.hat || appearance.bag ? 30 : 0;
-          const reach = kit + (prepared.fitting.visible ? 35 : 30);
+          const reach = prepared.fitting.visible ? 35 : 30;
           prepared.fitting.visible = distanceSq < reach * reach;
         }
         if (prepared.lids) {
@@ -3313,14 +2931,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       lastPose.current.cartGrip !== motion.cartGrip ||
       lastPose.current.seatFloorOffset !== motion.seatFloorOffset ||
       lastPose.current.activity !== motion.activity;
-    // C2: planned steps, for anybody whose own feet carry them.
-    const steps = seat || motion.seated || motion.cycling ? undefined : motion.steps;
-    const stride = steps && steps.stride + steps.grip * 1e4 + steps.carried * 1e6;
     const poseChanged =
-      semanticChanged ||
-      lastPose.current.stride !== stride ||
-      lastPose.current.cuePosed !== motion.labTest?.posed ||
-      (motion.cycling && lastPose.current.cyclePhase !== motion.cyclePhase);
+      semanticChanged || (motion.cycling && lastPose.current.cyclePhase !== motion.cyclePhase);
     if (!motion.enabled && !poseChanged) {
       pendingDelta.current = 0;
       notePoseSettled(motion);
@@ -3328,18 +2940,15 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     }
     // About to write bones: no held matrix may be drawn with them (poseHold.ts).
     resumePose(motion);
-    // Too far off for motion, people still walk: their steps keep the same interval.
-    pendingDelta.current += motion.enabled
-      ? safeDelta
-      : Number.isFinite(delta)
-        ? Math.max(0, delta)
+    if (motion.enabled) {
+      pendingDelta.current += safeDelta;
+      const interval = Number.isFinite(motion.animationInterval)
+        ? THREE.MathUtils.clamp(motion.animationInterval ?? 0, 0, 1 / 15)
         : 0;
-    const interval = Number.isFinite(motion.animationInterval)
-      ? THREE.MathUtils.clamp(motion.animationInterval ?? 0, 0, 1 / 15)
-      : 0;
-    // Pedals update every frame, so their rider must use the identical phase.
-    if (!semanticChanged && !motion.cycling && pendingDelta.current + 1e-6 < interval) return;
-    if (motion.enabled) safeDelta = pendingDelta.current;
+      // Pedals update every frame, so their rider must use the identical phase.
+      if (!semanticChanged && !motion.cycling && pendingDelta.current + 1e-6 < interval) return;
+      safeDelta = pendingDelta.current;
+    }
     pendingDelta.current = 0;
     gestureTime.current += safeDelta;
     prepared.hair?.motion.apply(
@@ -3421,10 +3030,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         0.115 * Math.exp(-(((greetingElapsed.current - 0.48) / 0.18) ** 2));
     if (motion.mobility === 'wheelchair' && motion.activity === 'working')
       sampledGesture.lookPitch += 0.13 * (motion.wheelReach ?? 0);
-    if (motion.labTest) lookAtFlourTest(sampledGesture, motion.labTest);
-    // C3, B6: over the job, whoever came up, or what has stopped.
-    const { bearing } = motion;
-    if (bearing) lookByBearing(sampledGesture, bearing);
     // Let the eyes lead, the face answer, then release rather than stare.
     const encounter = recognition.current;
     const id = motion.encounterId ?? null;
@@ -3464,7 +3069,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
               sampledGesture
             );
     }
-    if (bearing) answer = Math.max(answer, bearing.smile);
     encounter.smile = THREE.MathUtils.damp(encounter.smile, answer, 11, safeDelta);
     if (encounter.smile < 0.002) encounter.smile = 0;
     easeWorkerGesture(gesture, sampledGesture, safeDelta, !motion.enabled);
@@ -3481,7 +3085,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       faceRef.current?.visible === false
         ? 0
         : Math.max(sampleWorkerBlink(gestureTime.current), encounter.smile * 0.135, turnSquint);
-    if (!prepared.face) prepared.eyeBlink.apply(blink);
+    prepared.eyeBlink.apply(blink);
     if (faceRef.current?.visible === false) gaze.horizontal = gaze.vertical = 0;
     else if (motion.enabled) {
       // Close work: brief fixations cross the page or instrument row. The
@@ -3525,8 +3129,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     }
     lastPose.current = {
       clip: activeClip,
-      stride,
-      cuePosed: motion.labTest?.posed,
       journey: ridesShuttle ? journeyMotion.value : undefined,
       steering: motion.drive?.rimTurn,
       mirror: motion.drive?.lookYaw,
@@ -3555,7 +3157,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     fingers?.restore();
     handPose.restore();
     seatedPose.restore();
-    carriage?.restore();
     const ordinaryDuty =
       !motion.seated &&
       !motion.cycling &&
@@ -3569,7 +3170,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
       appearance.workAction !== 'bake' &&
       (activeClip === dutyClip || actionWeights.current[dutyClip] > 0.00001);
     for (const clipName of WORKER_CLIPS) {
-      if (steps) break; // `mixSteps`, below, weighs them.
       const action = actionsRef.current[clipName];
       if (!action) continue;
       const weight = motion.enabled
@@ -3591,18 +3191,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     const run = actionsRef.current['worker-run'];
     if (walk) walk.timeScale = gait.walk;
     if (run) run.timeScale = gait.run;
-    if (steps)
-      mixSteps(
-        actionsRef.current,
-        actionWeights.current,
-        steps,
-        moving ? 'worker-idle' : activeClip,
-        motion.enabled ? safeDelta : Infinity
-      );
     mixer.update(safeDelta);
-    // A seat takes the stoop away as it takes the body, and gives it back the same way.
-    if (!motion.cycling && (seat || !motion.seated)) carriage?.apply(seat ? 1 - seat.amount : 1);
-    const strideAction = actionsRef.current[steps && moving ? 'worker-walk' : activeClip];
+    const strideAction = actionsRef.current[activeClip];
     const stridePhase = strideAction
       ? (strideAction.time * Math.PI * 2) / Math.max(strideAction.getClip().duration, 0.001)
       : 0;
@@ -3612,8 +3202,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
           safeDelta,
           speed,
           stridePhase,
-          !moving || motion.seated || motion.cycling || !!motion.cartGrip,
-          seat ? seat.amount : motion.seated || motion.cycling ? 1 : 0
+          !moving || motion.seated || motion.cycling || !!motion.cartGrip
         );
     const dutyTarget = ordinaryDuty && motion.activity === 'working' && !moving ? 1 : 0;
     dutyWeight.current = !ordinaryDuty
@@ -3632,33 +3221,13 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     // The stock count lands the index pad on a row of the real clipboard.
     // Sample its finger curl before solving the arm and wrist.
     const carrier = canopy?.visible && rain && !rain.mounted ? rain.side : 0;
-    const cue = motion.labTest;
-    if (carry) {
-      const now = carryNow.current;
-      // A hand the job wants puts the tool down; a carrier is on the floor before the hand is there.
-      const wanted = cue ? flourTestEase(cue) * (cue.left ?? 1) : 0;
-      now.aside =
-        appearance.tool === 'sample-kit' ? THREE.MathUtils.smoothstep(wanted, 0.45, 0.95) : wanted;
-      now.read =
-        appearance.workAction === 'stocktake'
-          ? dutyAmount
-          : cue && 'job' in cue
-            ? wipesScreen(cue as PostCue)
-            : 0;
-      // A seat is eased already, and so is getting up from one.
-      now.lap = seat ? THREE.MathUtils.clamp(seat.amount, 0, 1) : motion.seated ? 1 : 0;
-    }
-    const held = carry?.weigh(carryNow.current);
-    const pen = held && appearance.workAction === 'stocktake' ? dutyAmount : 0;
-    handPose.apply(motion, appearance.tool, gesture, safeDelta, carrier, held, pen);
+    handPose.apply(motion, appearance.tool, gesture, safeDelta, carrier);
     if (!stationaryGarden) seatedPose.releaseGarden();
     if (motion.cycling) {
       // A wheelchair user is a seated, wheeled, self-propelled rider too.
       if (motion.mobility === 'wheelchair')
         seatedPose.applyWheelchair(motion.cyclePhase ?? 0, motion.wheelReach ?? 0, gesture);
-      else seatedPose.applyCycling(motion.cyclePhase ?? 0, motion.ride);
-      if (bearing) seatedPose.applyBearing(bearing);
-      if (motion.labTest) seatedPose.applyFlourTest(motion.labTest);
+      else seatedPose.applyCycling(motion.cyclePhase ?? 0);
     } else if (seat) seatedPose.applySeat(seat, motion.seatFloorOffset ?? 0, gesture, motion.drive);
     else if (motion.seated) {
       seatedPose.apply(
@@ -3671,14 +3240,15 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         seatedPose.applyConsole(gestureTime.current, motion.consoleSide, gesture);
       else if (ridesShuttle && motion.drive)
         seatedPose.applyDrive(motion.drive, journeyMotion.value > 0);
-    } else if (
+    } else if (motion.cartGrip) seatedPose.applyTask(motion.cartGrip);
+    else if (
       stationaryGarden &&
       seatedPose.applyGarden(motion.activity === 'working', gesture, safeDelta, !motion.enabled)
     ) {
       // Contact-aware garden overlay already applied.
     } else if (ordinaryDuty && (motion.activity === 'working' || dutyAmount > 0))
       seatedPose.applyDuty(appearance.workAction, gesture, dutyAmount, moving);
-    else if (motion.activity === 'walking' && !motion.cartGrip) {
+    else if (motion.activity === 'walking') {
       seatedPose.applyWalkingLook(
         gesture,
         motion.enabled ? stridePhase : undefined,
@@ -3696,7 +3266,7 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         !briefing
       )
         seatedPose.applyWalkingAside(motion.walkingAside, encounter.elapsed);
-    } else if (!motion.cartGrip && (motion.activity === 'idle' || motion.activity === 'break'))
+    } else if (motion.activity === 'idle' || motion.activity === 'break')
       seatedPose.applyIdle(gesture);
     // Neutral standing and the walk have independent Foot tracks too. Reuse
     // the existing anatomical closure for this handover, preserving both foot
@@ -3705,35 +3275,27 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
     const dutyMix = actionWeights.current[dutyClip];
     const neutralMix = actionWeights.current['worker-break'];
     const closureMix = dutyMix > 0.00001 && dutyMix < 0.99999 ? dutyMix : neutralMix;
-    const onPrints =
-      !!steps &&
-      seatedPose.applyFootwork(
-        steps,
-        stairX,
-        bearing,
-        walkTransfer.value > 0 ? appearance.bodyType : undefined
-      );
     if (
-      !onPrints &&
       ordinaryDuty &&
       appearance.workAction !== 'bake' &&
       closureMix > 0.00001 &&
       closureMix < 0.99999
     )
       seatedPose.closeDutyTransition(closureMix);
-    const walking = activeClip === 'worker-walk' && walkTransfer.value > 0;
+    // The cane arm goes over the gait or stance; the legs underneath stay the clip's.
+    if (motion.mobility === 'long-cane' && !motion.seated && !motion.cycling && !seat)
+      seatedPose.applyLongCane(motion.caneSweep ?? 0);
     if (
-      !onPrints &&
       !motion.seated &&
       !motion.cycling &&
-      (!motion.cartGrip || walking) &&
+      !motion.cartGrip &&
       !seat &&
       !stationaryGarden &&
       (moving || appearance.workAction !== 'bake')
     ) {
       const running = activeClip === 'worker-run';
       const length =
-        strideAction && moving && (walking || faceRef.current?.visible)
+        strideAction && moving && faceRef.current?.visible
           ? strideAction.getClip().duration *
             prepared.rigScale *
             (running ? clipSpeed.run : clipSpeed.walk)
@@ -3746,39 +3308,8 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         length
           ? (motion.forwardTransfer ?? 0) *
               THREE.MathUtils.smoothstep(actionWeights.current[activeClip], 0.92, 0.998)
-          : 0,
-        walking ? appearance.bodyType : undefined
+          : 0
       );
-    }
-    if (bearing && !motion.cycling) seatedPose.applyBearing(bearing);
-    // Solve external grips from the final shoulder positions after weight transfer.
-    if (!motion.seated && !motion.cycling && !seat) {
-      if (motion.cartGrip) seatedPose.applyTask(motion.cartGrip);
-      else if (motion.mobility === 'long-cane') seatedPose.applyLongCane(motion.caneSweep ?? 0);
-    }
-    // Hands on something held or fixed, for a person who is not on the wheels (the engine's crew).
-    // C1: `fromBody` hands also lie over somebody getting up from a chair.
-    if (motion.labTest && !motion.cycling && (!seat || motion.labTest.fromBody))
-      seatedPose.applyFlourTest(motion.labTest);
-    if (carry && held && toolRef.current && !motion.cycling && !motion.cartGrip) {
-      const tool = toolRef.current;
-      carry.solve(tool);
-      seatedPose.holdTool(held);
-      const share = dutyAmount * (1 - (cue?.offPage ?? 0));
-      const [board, nib] = tool.children as THREE.Mesh[];
-      if (nib?.name === 'held-pen' && nib.visible !== share > 0.5) {
-        // Out of the clip and into the hand, as the hand comes to the board.
-        nib.visible = share > 0.5;
-        board.geometry = nib.visible ? boardInUse() : toolBody('clipboard');
-      }
-      if (appearance.workAction === 'stocktake' && dutyAmount > 0) {
-        const { bodyScale: wide, heightScale: tall } = appearance;
-        PAGE.compose(tool.position, tool.quaternion, pageScale).premultiply(
-          PAGE_FIT.makeScale(1 / wide, 1 / tall, 1 / wide)
-        );
-        // C14: a hand that has gone up from the page is not brought back to it.
-        seatedPose.writeOnPage(PAGE, gesture, share, nib);
-      }
     }
     if (keepsake.current && journeyMotion.value > 0) {
       keepsake.current.position.set(gesture.toolX, gesture.toolY, gesture.toolZ);
@@ -3794,19 +3325,13 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         ? 0
         : Math.max(gesture.greetingLift, Math.round(encounter.smile * 18) / 18),
       faceRef.current?.visible !== false,
-      motion.mouth ?? (motion.passenger || motion.consoleSide ? sampledGesture.articulation : 0),
+      motion.passenger || motion.consoleSide ? sampledGesture.articulation : 0,
       motion.passenger || motion.consoleSide
         ? gesture.lookYaw *
             (0.6 * gesture.articulation + 0.72 * gesture.greetingLift + 0.5 * gesture.point)
         : 0
     );
-    prepared.face?.apply(
-      // The upper lid follows a downward look a little way.
-      Math.max(prepared.irisOffset.z, faceRef.current?.visible ? -0.22 * gaze.vertical : 0),
-      faceRef.current?.visible === false ? 0 : Math.max(gesture.greetingLift, encounter.smile),
-      motion.mouth ?? (motion.passenger || motion.consoleSide ? sampledGesture.articulation : 0)
-    );
-    if (toolRef.current && !carry) {
+    if (toolRef.current) {
       const heldTask =
         motion.activity === 'working' &&
         (appearance.workAction === 'bake' || appearance.workAction === 'garden');
@@ -3824,14 +3349,12 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         'YXZ'
       );
     }
-    if (carry && toolRef.current) toolRef.current.visible = !motion.cycling && !motion.cartGrip;
-    else if (toolRef.current)
+    if (toolRef.current)
       toolRef.current.visible =
         !motion.seated &&
         !motion.cycling &&
         motion.activity === 'working' &&
         !moving &&
-        !motion.labTest?.bare &&
         (appearance.workAction === 'garden' ? seatedPose.gardenGripReady() : dutyAmount === 1);
   });
 
@@ -3867,7 +3390,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         atConsole={!!motion.consoleSide}
         hair={prepared.hair}
         fittedVest={prepared.fittedVest}
-        over={prepared.over}
         highBelt={motion.mobility === 'wheelchair'}
         appearance={appearance}
         model={prepared.model}
@@ -3877,7 +3399,6 @@ export const WorkerModel: React.FC<WorkerModelProps> = ({
         faceRef={faceRef}
         pupilRef={pupilRef}
         eyeSurfaces={prepared.eyeBlink.surfaces}
-        shield={prepared.face?.shield}
         mouth={prepared.faceExpression.mouth}
       />
     </group>

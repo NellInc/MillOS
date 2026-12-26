@@ -6,9 +6,8 @@
       CSP connect-src third-party domains and their runtime consumers:
       - https://api.anthropic.com               Claude Haiku BYOK (cloudAIClient)
       - https://api.openai.com                  GPT-6 Luna and GPT-6.1 Sol BYOK (cloudAIClient)
-      - https://generativelanguage.googleapis.com  Gemini 4 Helium BYOK (cloudAIClient)
-      - https://openrouter.ai                     the same models through OpenRouter BYOK (cloudAIClient)
-                                                  and opt-in Jev advisory (jevClient.ts)
+      - https://generativelanguage.googleapis.com  Gemini 3.8 Flash BYOK (cloudAIClient)
+      - https://openrouter.ai                     opt-in Jev advisory (jevClient.ts)
       - https://cdn.jsdelivr.net                  troika-three-text unicode-font-resolver fallback
                                                   for glyphs outside the self-hosted Inter
                                                   (src/components/shared/SceneText.tsx)
@@ -46,7 +45,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
-      content="Run a grain mill in your browser with an AI partner. Choose which customer to serve first, say how much the partner may decide alone, and walk the floor or drive a forklift."
+      content="A staffed grain mill in your browser: fifteen machines turn wheat into flour, autonomous forklifts and trucks move it, and 122 SCADA tags track every step."
     />
     <meta name="author" content="Nell Watson" />
     <meta
@@ -64,7 +63,7 @@
     <meta property="og:title" content="MillOS | 3D Grain Mill Operations Simulator" />
     <meta
       property="og:description"
-      content="Run a grain mill with an AI partner. Choose which customer to serve first, and how much the partner may decide alone."
+      content="A staffed grain mill in your browser: fifteen machines turn wheat into flour, with autonomous forklifts, scheduled trucks and 122 simulated SCADA tags in view."
     />
     <meta property="og:image" content="https://www.millos.net/og-image.png" />
     <meta
@@ -82,7 +81,7 @@
     <meta name="twitter:title" content="MillOS | 3D Grain Mill Operations Simulator" />
     <meta
       name="twitter:description"
-      content="Run a grain mill with an AI partner. Choose which customer to serve first, and how much the partner may decide alone."
+      content="A staffed grain mill in your browser: fifteen machines turn wheat into flour while autonomous forklifts and scheduled trucks keep it moving."
     />
     <meta name="twitter:image" content="https://www.millos.net/og-image.png" />
     <meta
@@ -110,7 +109,7 @@
             "@type": "WebApplication",
             "@id": "https://www.millos.net/#application",
             "name": "MillOS",
-            "description": "A 3D grain mill you run in the browser with an AI partner: choose customers, set how much the partner decides alone, walk the floor, drive a forklift and follow a Mill Chronicle of 27 or 63 shifts.",
+            "description": "A staffed 3D grain mill operations simulator in the browser, with autonomous forklifts, scheduled trucks, live production metrics and a simulated SCADA workspace.",
             "applicationCategory": "SimulationApplication",
             "operatingSystem": "Any",
             "browserRequirements": "Requires a WebGL-capable browser",
@@ -321,8 +320,6 @@
       .loading-status {
         margin: 8px 0 0;
         min-height: 20px;
-        color: #9fb3ad;
-        font: 13px 'Inter', system-ui, sans-serif;
       }
       .loading-bar {
         width: min(320px, 78vw);
@@ -352,21 +349,6 @@
         transform: none;
         width: 35%;
       }
-      .loading-reload {
-        min-height: 44px;
-        margin-top: 24px;
-        padding: 8px 16px;
-        border: 1px solid #64748b;
-        border-radius: 6px;
-        background: transparent;
-        color: #f1f5f9;
-        font: 14px 'Inter', system-ui, sans-serif;
-        cursor: pointer;
-      }
-      .loading-reload:focus-visible {
-        outline: 2px solid #fbbf24;
-        outline-offset: 2px;
-      }
       @keyframes loading {
         0% {
           transform: translateX(-100%);
@@ -377,27 +359,6 @@
       }
     </style>
     <link rel="describedby" href="/llms.txt" type="text/plain" />
-    <!-- The stylesheet can fail to arrive on its own, and the game then ran without
-      its looks and said nothing. A fresh link asks for it again, up to five times.
-      Here, before the link the build adds. Working if a dropped stylesheet is asked
-      for again and the page is styled without a reload. -->
-    <script>
-      (function () {
-        var asked = 0;
-        addEventListener(
-          'error',
-          function (event) {
-            var link = event.target;
-            if (!link || link.rel !== 'stylesheet' || asked === 5) return;
-            asked += 1;
-            setTimeout(function () {
-              link.replaceWith(link.cloneNode());
-            }, 1000 * asked);
-          },
-          true
-        );
-      })();
-    </script>
   </head>
   <body>
     <noscript>
@@ -470,37 +431,6 @@
             document.documentElement.setAttribute('data-motion', 'reduce');
           }
         } catch (e) {}
-      })();
-    </script>
-    <!-- React never starts when its first file does not arrive or cannot run, and
-      then only this cover can say so, in the words LoadingScreen.tsx has for it.
-      Working if such a start offers Reload, not a bar that moves for ever. -->
-    <script>
-      (function () {
-        var cover = document.querySelector('#root .loading-screen');
-        addEventListener(
-          'error',
-          function (event) {
-            var isMissing = event.target && event.target.type === 'module';
-            var isBroken = String(event.filename || '').indexOf(location.origin) === 0;
-            var bar = cover.isConnected && cover.querySelector('.loading-bar');
-            if (!bar || !(isMissing || isBroken)) return;
-            var isPortuguese = document.documentElement.lang === 'pt-BR';
-            var status = cover.querySelector('.loading-status');
-            status.removeAttribute('aria-hidden');
-            status.textContent = isPortuguese
-              ? 'Não foi possível concluir o carregamento'
-              : 'Loading could not finish';
-            var reload = document.createElement('button');
-            reload.className = 'loading-reload';
-            reload.textContent = isPortuguese ? 'Recarregar' : 'Reload';
-            reload.onclick = function () {
-              location.reload();
-            };
-            bar.replaceWith(reload);
-          },
-          true
-        );
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

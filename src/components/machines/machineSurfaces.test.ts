@@ -19,8 +19,6 @@ import {
   SILO_ACCESS_LAYOUT,
   getMachineAssemblyScale,
 } from '../../constants/siteLayout';
-import { MILL_BANK, MILL_BANK_HALF_LENGTH, MILL_BANKS_ON } from '../../constants/millBank';
-import { SMOOTH_PAINT } from './machinePaint';
 import { generateGalvanizedORM, generateGalvanizedNormal } from '../../textures/brushedMetal';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
@@ -44,7 +42,6 @@ import {
   MACHINE_DECAL_GEOMETRY,
   MACHINE_DECAL_MATERIAL,
 } from './machineDecals';
-import { createMillBankNumbers } from './millBankLettering';
 import { useProductionStore } from '../../stores/productionStore';
 import { MachineData, MachineType } from '../../types';
 import { generateMachineORM, generateMachinePanelNormal } from '../../textures';
@@ -198,9 +195,7 @@ describe('machine ORM channel wiring', () => {
   it('keeps the authored normal-map contribution enabled', () => {
     for (const [name, material] of standardMaterials) {
       if (!material.normalMap) continue;
-      // Smooth paint has a fine peel of its own (art entry B10); every worn surface keeps its relief.
-      const peel = (SMOOTH_PAINT as Record<string, { peel?: number }>)[name]?.peel;
-      expect(material.normalScale.x, `${name} normalScale`).toBeGreaterThanOrEqual(peel ?? 0.5);
+      expect(material.normalScale.x, `${name} normalScale`).toBeGreaterThanOrEqual(0.5);
     }
   });
 
@@ -557,18 +552,6 @@ describe('machine decals', () => {
     const sidePlates = plates.filter(
       (plate) => plate.rotationY === -Math.PI / 2 && plate.cell !== DECAL_CELL.motorLoadDial
     );
-    if (MILL_BANKS_ON) {
-      // A bank keeps its dial; its number is cut in solid letters, a different one each (B11).
-      expect(plates.map((plate) => plate.cell)).toEqual(mills.map(() => DECAL_CELL.motorLoadDial));
-      const cut = mills.map(({ id }) =>
-        createMillBankNumbers([{ id, position: [0, 0, 0] }])!
-          .getAttribute('position')
-          .array.join()
-      );
-      expect(new Set(cut).size).toBe(4);
-      return;
-    }
-    // ART B11: the rest goes when B11 is on for good
     expect(sidePlates.map((plate) => plate.cell)).toEqual([
       DECAL_CELL.mill101,
       DECAL_CELL.mill102,
@@ -594,8 +577,7 @@ describe('machine decals', () => {
       ),
     };
     const placements = planMachineDecals(roster);
-    // Five decals to a mill, or with banks (B11) its dial alone: the number is not a decal.
-    expect(placements).toHaveLength(MILL_BANKS_ON ? 32 : 48);
+    expect(placements).toHaveLength(48);
     const expected = [
       ['silo-0', DECAL_CELL.siloAlpha],
       ['silo-1', DECAL_CELL.siloBeta],
@@ -615,7 +597,7 @@ describe('machine decals', () => {
     ] as const;
     for (const [id, cell] of expected) {
       const tags = placements.filter((p) => p.machineId === id && p.cell >= DECAL_CELL.mill101);
-      expect(tags.length, id).toBe(id.startsWith('rm-') ? (MILL_BANKS_ON ? 0 : 2) : 1);
+      expect(tags.length, id).toBe(id.startsWith('rm-') ? 2 : 1);
       expect(
         tags.every((p) => p.cell === cell),
         id
@@ -688,21 +670,19 @@ describe('machine decals', () => {
 
   it('places each placard at its host, including the side-mounted load dial', () => {
     const placements = planMachineDecals(subsets);
-    expect(placements).toHaveLength(2 + (MILL_BANKS_ON ? 1 : 4) + 3 + 3);
-    // A placard is on its machine: within 4 m of its middle, or of a bank's half length (B11).
-    const reach = MILL_BANKS_ON ? MILL_BANK_HALF_LENGTH : 4;
+    expect(placements).toHaveLength(2 + 4 + 3 + 3);
     const hosts = [...subsets.silos, ...subsets.mills, ...subsets.sifters, ...subsets.packers];
     for (const placement of placements) {
       const host = hosts.find(
         (candidate) =>
-          Math.abs(candidate.position[0] - placement.position[0]) < reach &&
+          Math.abs(candidate.position[0] - placement.position[0]) < 4 &&
           Math.abs(candidate.position[2] - placement.position[2]) < 4
       );
       expect(host, `no host for decal at ${placement.position.join(',')}`).toBeDefined();
       if (placement.rotationY === -Math.PI / 2)
-        // The authored side face at x -2.4, installed with its mill; or a bank's end panel.
+        // The authored side face at x -2.4, installed with its mill.
         expect(placement.position[0] - host!.position[0]).toBeLessThan(
-          MILL_BANKS_ON ? MILL_BANK.plates.west.x : -2.4 * getMachineAssemblyScale(host!)[0]
+          -2.4 * getMachineAssemblyScale(host!)[0]
         );
       else expect(placement.position[2] - host!.position[2]).toBeGreaterThan(0);
       expect(placement.size[0]).toBeGreaterThan(0);

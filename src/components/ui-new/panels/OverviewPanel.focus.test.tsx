@@ -1,14 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useMaterialFlowStore, type ProductionBatch } from '../../../stores/materialFlowStore';
-import {
-  BENCH_TEST_MINUTES,
-  stepLabBench,
-  useQCLabStore,
-  type ContaminationAlert,
-} from '../../../stores/qcLabStore';
-import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
-import { shipmentOrdersFrom } from '../../../simulation/shipmentPlan';
+import { useQCLabStore, type ContaminationAlert } from '../../../stores/qcLabStore';
 import { setLocale } from '../../../i18n';
 import { BatchGenealogySection } from './OverviewPanel';
 
@@ -47,16 +40,6 @@ const alert = (batchId: string): ContaminationAlert => ({
   resolution: null,
   resolvedAt: null,
 });
-
-/** Run the bench for one whole test: a press only asks for it. */
-const runBench = () =>
-  act(() =>
-    stepLabBench(
-      BENCH_TEST_MINUTES,
-      shipmentOrdersFrom(useOperationsCampaignStore.getState().orders),
-      () => false
-    )
-  );
 
 const row = (id: string) => within(screen.getByText(id.toUpperCase()).closest('li')!);
 
@@ -115,12 +98,10 @@ describe('Overview batch actions keep keyboard focus', () => {
     expect(document.activeElement).toBe(row('held').getByRole('button', { name: 'Trace batch' }));
   });
 
-  it('lands on the batch trace after asking for a retest, and stays through its release', () => {
+  it('lands on the batch trace after a passing retest releases it', () => {
     holdWithAlert('held');
     render(<BatchGenealogySection />);
-    press(row('held').getByRole('button', { name: /^Retest and release/ }));
-    expect(document.activeElement).toBe(row('held').getByRole('button', { name: 'Trace batch' }));
-    runBench();
+    press(row('held').getByRole('button', { name: 'Retest and release' }));
     expect(useMaterialFlowStore.getState().productionBatches[0].disposition).toBe('released');
     expect(document.activeElement).toBe(row('held').getByRole('button', { name: 'Trace batch' }));
   });

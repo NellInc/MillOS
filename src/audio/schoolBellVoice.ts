@@ -59,59 +59,14 @@ export function schoolBellLevel(distance: number): number {
 
 const SILENT = 0.0001;
 
-/** Beyond this the bell rung by itself is not heard at all (ART F8), m. */
-export const SCHOOL_BELL_EARSHOT = 160;
-
-/**
- * Level when the school rings its own bell: nobody asked for it, so it has no
- * floor, and fades to nothing at the edge of the village.
- */
-export function schoolBellOwnLevel(distance: number): number {
-  if (!Number.isFinite(distance) || distance >= SCHOOL_BELL_EARSHOT) return 0;
-  const rolloff = SCHOOL_BELL_REF_DISTANCE / Math.max(SCHOOL_BELL_REF_DISTANCE, distance);
-  return SCHOOL_BELL_LEVEL * 0.7 * rolloff * (1 - distance / SCHOOL_BELL_EARSHOT);
-}
-
 /**
  * Strike the bell once. `pan` is -1 (left) to 1 (right) from the listener.
- * `byItself`: rung by the school day, not by the player.
  * Returns false, creating nothing, when muted or before audio exists.
  */
-export function playSchoolBell({
-  distance,
-  pan = 0,
-  byItself = false,
-}: {
-  distance: number;
-  pan?: number;
-  byItself?: boolean;
-}): boolean {
+export function playSchoolBell({ distance, pan = 0 }: { distance: number; pan?: number }): boolean {
   if (audioManager.muted) return false;
-  const level = byItself ? schoolBellOwnLevel(distance) : schoolBellLevel(distance);
-  if (level <= 0) return false;
-  // A click or key activation is a gesture, so it may resume audio.
-  if (!byItself) void audioManager.resume().catch(() => undefined);
-  if (byItself && audioManager.getAudioContext()?.state !== 'running') return false;
-  return strikeBell({ level, pan });
-}
-
-/**
- * One stroke on a cast bell. `prime` is its strike note, Hz; a larger bell also
- * rings longer, `ring` times as long as the school's (the mill's bell, ART F9).
- * Returns false, creating nothing, when muted or before audio exists.
- */
-export function strikeBell({
-  level,
-  pan = 0,
-  prime = SCHOOL_BELL_PRIME_HZ,
-  ring = 1,
-}: {
-  level: number;
-  pan?: number;
-  prime?: number;
-  ring?: number;
-}): boolean {
-  if (audioManager.muted || !(level > 0)) return false;
+  // Every caller is a click or key activation, so this gesture may resume audio.
+  void audioManager.resume().catch(() => undefined);
   const ctx = audioManager.getAudioContext();
   const out = audioManager.getAnalyzerMasterGain();
   if (!ctx || !out || ctx.state === 'closed' || !Number.isFinite(ctx.currentTime)) return false;
@@ -133,7 +88,7 @@ export function strikeBell({
   try {
     const t = ctx.currentTime + 0.005;
     const bus = track(ctx.createGain());
-    bus.gain.setValueAtTime(level, t);
+    bus.gain.setValueAtTime(schoolBellLevel(distance), t);
     const panner =
       typeof ctx.createStereoPanner === 'function' ? track(ctx.createStereoPanner()) : null;
     if (panner) {
@@ -147,8 +102,7 @@ export function strikeBell({
     let last: AudioScheduledSourceNode | null = null;
     let lastEnd = 0;
     for (const partial of SCHOOL_BELL_PARTIALS) {
-      const frequency = prime * partial.ratio;
-      const decay = partial.decay * ring;
+      const frequency = SCHOOL_BELL_PRIME_HZ * partial.ratio;
       const detunes = partial.beat > 0 ? [-partial.beat / 2, partial.beat / 2] : [0];
       for (const detune of detunes) {
         const osc = track(ctx.createOscillator());
@@ -157,10 +111,10 @@ export function strikeBell({
         osc.frequency.setValueAtTime(frequency * (1 + detune), t);
         gain.gain.setValueAtTime(0, t);
         gain.gain.linearRampToValueAtTime(partial.gain / detunes.length, t + 0.004);
-        gain.gain.exponentialRampToValueAtTime(SILENT, t + decay);
+        gain.gain.exponentialRampToValueAtTime(SILENT, t + partial.decay);
         osc.connect(gain);
         gain.connect(bus);
-        const end = t + decay + 0.05;
+        const end = t + partial.decay + 0.05;
         osc.start(t);
         osc.stop(end);
         osc.onended = () => {
@@ -186,7 +140,7 @@ export function strikeBell({
     const strikeGain = track(ctx.createGain());
     strike.buffer = buffer;
     band.type = 'bandpass';
-    band.frequency.setValueAtTime(prime * 4, t);
+    band.frequency.setValueAtTime(SCHOOL_BELL_PRIME_HZ * 4, t);
     band.Q.setValueAtTime(1.2, t);
     strikeGain.gain.setValueAtTime(0.35, t);
     strike.connect(band);

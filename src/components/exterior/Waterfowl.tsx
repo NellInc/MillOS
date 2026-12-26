@@ -3,8 +3,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { WATER_VISUAL_TIME } from '../../utils/waterAppearance';
 import { LAKE_BASIN } from '../terrain/lakeBasin';
-import { CANAL_LOCK_ON } from '../../constants/canalLockLayout';
-import { artOn } from '../../runtime/artSwitches';
 
 // Local to the parent craft (world for the canal and lake, pond-centred on
 // the east green). Signed turning radius selects the clear side of the perch.
@@ -21,17 +19,10 @@ export const flights = {
     [-144.77, -46.45, 0.88, 0.46, 'hen'],
     [-145.77, -44.86, 1.52, -0.53, 'hen'],
   ],
-  // The swans keep out of a lock that works: the quiet water north of the wharf (E8).
-  // ART E8: the second pair goes when E8 is on for good.
-  lock: CANAL_LOCK_ON
-    ? [
-        [-143.2, -12.5, 0.85, 0.81, 'swan'],
-        [-145.6, -10.9, 0.45, -0.78, 'swan'],
-      ]
-    : [
-        [-143.2, 57.5, 0.85, 0.81, 'swan'],
-        [-145.6, 59.1, 0.45, -0.78, 'swan'],
-      ],
+  lock: [
+    [-143.2, 57.5, 0.85, 0.81, 'swan'],
+    [-145.6, 59.1, 0.45, -0.78, 'swan'],
+  ],
   lake: [
     [122.89, 127.54, 0.65, -0.53, 'drake'],
     [124.92, 128.28, 0.92, 0.46, 'hen'],
@@ -52,45 +43,7 @@ export function birdTrack(x: number, z: number, tall: boolean, i: number) {
     atStart: phase - 0.88 * Math.sin(phase),
   };
 }
-export type Reach = keyof typeof flights;
-/** One bird's course: everything that follows a bird (its body, its wake, its click box) asks `birdAt`. */
-export interface Bird {
-  readonly x: number;
-  readonly z: number;
-  readonly yaw: number;
-  readonly r: number;
-  readonly phase: number;
-  readonly rate: number;
-  readonly atStart: number;
-  readonly tall: boolean;
-  /** ART G5: a bird that swims somewhere says itself where it is (fowl/fowlWater.ts). */
-  readonly at?: (time: number, out: BirdPlace) => BirdPlace;
-}
-export const birdsOf = (reach: Reach): Bird[] =>
-  (flights[reach] as readonly Site[]).map(([x, z, yaw, r, coat], i) => {
-    const tall = coat === 'swan';
-    return { x, z, yaw, r, tall, ...birdTrack(x, z, tall, i) };
-  });
-export interface BirdPlace {
-  x: number;
-  z: number;
-  /** Turn about y; the bird swims toward (sin, cos) of it. */
-  heading: number;
-  /** Metres a second through the water. */
-  speed: number;
-}
-/** Where a bird is at `time` on the water's clock, so a seek or a pause is exact. */
-export function birdAt(bird: Bird, time: number, out: BirdPlace): BirdPlace {
-  if (bird.at) return bird.at(time, out);
-  const { x, z, yaw, r, phase, rate, atStart } = bird;
-  const a = time * rate + phase;
-  const heading = yaw + Math.sign(r) * (a - 0.88 * Math.sin(a) - atStart);
-  out.x = x + r * (Math.cos(yaw) - Math.cos(heading));
-  out.z = z + r * (Math.sin(heading) - Math.sin(yaw));
-  out.heading = heading;
-  out.speed = Math.abs(r) * rate * (1 - 0.88 * Math.cos(a));
-  return out;
-}
+type Reach = keyof typeof flights;
 const ink = '#172638';
 
 // Elliptical sections following a spine in the profile plane. Each part
@@ -423,8 +376,7 @@ export function createWaterfowl(reach: Reach) {
         4
       );
     }
-    // ART A17: `wake` and the foam bone go when A17 is on for good (waterfowlWake.ts).
-    if (!artOn('A17')) wake(j + 2, tall ? 2 : 1);
+    wake(j + 2, tall ? 2 : 1);
     head.position.set(0, tall ? 0.228 : 0.113, tall ? 0.271 : 0.114);
     foam.position.y = reach === 'lake' ? 0.0065 : reach === 'pond' ? 0.001 : 0.002;
     const { phase, rate, atStart } = birdTrack(x, z, tall, i);
@@ -441,7 +393,6 @@ export function createWaterfowl(reach: Reach) {
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = 'waterfowl-' + reach;
   mesh.receiveShadow = true;
-  mesh.castShadow = artOn('G8');
   mesh.userData.noStaticBatch = true;
   for (const bird of flock) mesh.add(bird.root);
   mesh.bind(
@@ -453,17 +404,20 @@ export function createWaterfowl(reach: Reach) {
   );
   mesh.boundingSphere = bounds.expandByScalar(3.5).getBoundingSphere(new THREE.Sphere());
   const level = reach === 'lake' ? LAKE_BASIN.waterLevel : 0.15;
-  const place: BirdPlace = { x: 0, z: 0, heading: 0, speed: 0 };
   let last = NaN;
   function pose(time: number) {
     if (time === last) return;
     last = time;
     for (const bird of flock) {
-      const { phase, rate, tall, root, body, head, foam } = bird;
+      const { x, z, r, yaw, phase, rate, atStart, tall, root, body, head, foam } = bird;
       const a = time * rate + phase;
-      birdAt(bird, time, place);
-      root.position.set(place.x, level, place.z);
-      root.rotation.y = place.heading;
+      const heading = yaw + Math.sign(r) * (a - 0.88 * Math.sin(a) - atStart);
+      root.position.set(
+        x + r * (Math.cos(yaw) - Math.cos(heading)),
+        level,
+        z + r * (Math.sin(heading) - Math.sin(yaw))
+      );
+      root.rotation.y = heading;
       // Slow into each feeding reach. The neck turns to forage while the
       // narrow wake shortens, then a stroke through the breast carries it on.
       const glide = (1 - Math.cos(a)) * 0.5;

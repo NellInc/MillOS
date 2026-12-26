@@ -19,8 +19,6 @@ import { useProductionStore } from '../../stores/productionStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import { describeCommunityTask } from './communityTaskText';
 import { SiloLotReadings } from '../ui-new/sidebar/SiloLotReadings';
-import { FinishedWorks } from '../ui-new/widgets/FinishedWorks';
-import { RideButton } from '../camera/RideButton';
 import { worldCardMessages } from './WorldCard.messages';
 import { useWorldCardStore } from './worldCardStore';
 
@@ -49,10 +47,6 @@ const ROLE_KEYS: Readonly<Record<string, CardKey>> = {
   'mill-packing-quiet': 'rolePackingQuiet',
   'village-hall-clerk': 'roleHallClerk',
   'village-hall-officer': 'roleHallOfficer',
-  'market-greengrocer': 'roleGreengrocer',
-  'market-breadseller': 'roleBreadSeller',
-  'market-harvest': 'roleHarvestSeller',
-  'market-cheesemonger': 'roleCheesemonger',
 };
 
 /** A resident's role in the active language; a forklift operator by their forklift. */
@@ -111,7 +105,6 @@ const ResidentCard: React.FC<{ personId: string; task: string; interactableId: s
           </p>
         </div>
       )}
-      <RideButton id={personId} className="mt-2" />
     </section>
   );
 };
@@ -152,7 +145,6 @@ const SiloCard: React.FC<{ siloId: string }> = ({ siloId }) => {
         </p>
       )}
       <SiloLotReadings machineId={siloId} />
-      <FinishedWorks machineId={siloId} className="mt-2" />
     </section>
   );
 };

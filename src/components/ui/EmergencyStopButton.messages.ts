@@ -21,7 +21,7 @@ export const emergencyStopButtonMessages = defineMessages({
     stopLabel: 'Parada de emergência - parar todas as empilhadeiras',
     drillButton: 'INTERTRAVAMENTO DO SIMULADO ATIVO',
     interlockButton: 'INTERTRAVAMENTO ATIVO',
-    releaseButton: 'LIBERAR AS EMPILHADEIRAS',
+    releaseButton: 'LIBERAR PARADA DE EMERGÊNCIA',
     stopButton: 'PARADA DE EMERGÊNCIA',
   },
 });

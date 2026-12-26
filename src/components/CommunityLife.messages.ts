@@ -5,6 +5,6 @@ export const communityLifeMessages = defineMessages({
     siteSafetyStop: 'Site safety stop',
   },
   'pt-BR': {
-    siteSafetyStop: 'Parada de segurança do moinho',
+    siteSafetyStop: 'Parada de segurança da unidade',
   },
 });

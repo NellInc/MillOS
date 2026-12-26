@@ -43,7 +43,7 @@ it('submits compact finish groups together without changing any triangle or fini
   g.dispose();
 });
 
-it('leaves a hidden end of a shadow packet as it is, folds a hidden middle and falls back for changed vertices', () => {
+it('shares shadow positions, retains a hidden tail and falls back for changed vertices', () => {
   const scene = new T.Scene(),
     sun = new T.DirectionalLight(),
     eye = new T.PerspectiveCamera();
@@ -65,9 +65,8 @@ it('leaves a hidden end of a shadow packet as it is, folds a hidden middle and f
   scene.add(sun, sun.target);
   scene.updateMatrixWorld();
   const source = walls[0].geometry;
-  let range = { start: 0, count: 0 },
-    version = 0,
-    sent: { start: number; count: number }[] = [];
+  let count = 0,
+    version = 0;
   const renderer = {
     info: { programs: [] },
     xr: { isPresenting: false },
@@ -78,13 +77,10 @@ it('leaves a hidden end of a shadow packet as it is, folds a hidden middle and f
       render() {
         const packet = scene.getObjectByName('architecture-depth') as T.Mesh;
         expect(packet.intersectsFrustum(frustum)).toBe(true);
-        const { index, drawRange } = packet.geometry;
-        expect(index!.array).toBeInstanceOf(Uint16Array);
-        range = { ...drawRange };
-        version = index!.version;
-        // As three does once it has sent them.
-        sent = [...index!.updateRanges];
-        index!.clearUpdateRanges();
+        expect(walls[0].geometry.attributes.position).toBe(source.attributes.position);
+        expect(packet.geometry.index!.array).toBeInstanceOf(Uint16Array);
+        count = packet.geometry.drawRange.count;
+        version = packet.geometry.index!.version;
       },
     },
   } as unknown as T.WebGLRenderer;
@@ -94,28 +90,20 @@ it('leaves a hidden end of a shadow packet as it is, folds a hidden middle and f
   try {
     lights.update(eye);
     draw();
-    const whole = { start: 0, count: 3 * 384 };
-    expect(range).toEqual(whole);
+    expect(count).toBe(3 * 384);
     const first = version;
     walls[2].visible = false;
     draw();
-    expect(range).toEqual({ start: 0, count: 2 * 384 });
+    expect(count).toBe(2 * 384);
+    expect(version).toBe(first);
     walls[2].visible = true;
     draw();
-    expect(range).toEqual(whole);
+    expect(count).toBe(3 * 384);
     expect(version).toBe(first);
-    for (const visible of [false, true]) {
-      walls[1].visible = visible;
-      draw();
-      expect(range).toEqual(whole);
-      expect(sent).toEqual([{ start: 384, count: 384 }]);
-    }
-    expect(version).toBe(first + 2);
     source.attributes.position.setX(0, 42);
     source.attributes.position.needsUpdate = true;
     draw();
-    expect(range).toEqual({ start: 384, count: 2 * 384 });
-    expect(version).toBe(first + 2);
+    expect(count).toBe(2 * 384);
     expect(walls[0].castShadow).toBe(true);
   } finally {
     release();

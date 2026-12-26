@@ -11,7 +11,6 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { History, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useProductionStore } from '../../stores/productionStore';
 import type { AIDecision } from '../../types';
-import { DecisionAuthorTag, decisionAuthor } from './DecisionAuthorTag';
 import { DecisionReplay } from './DecisionReplay';
 import { decisionReplayMessages } from './DecisionReplay.messages';
 import {
@@ -25,13 +24,7 @@ import { decisionCardText } from '../../utils/aiEngine';
 import { decisionHistoryPanelMessages } from './DecisionHistoryPanel.messages';
 
 const ITEMS_PER_PAGE = 5;
-type HistoryFilter = 'all' | 'pending' | 'completed' | 'superseded' | 'advice';
-const historyStatus = (decision: AIDecision) =>
-  decisionAuthor(decision) === 'model'
-    ? 'advice'
-    : decision.status === 'in_progress'
-      ? 'pending'
-      : decision.status;
+type HistoryFilter = 'all' | 'pending' | 'completed' | 'superseded';
 
 export const DecisionHistoryPanel: React.FC = () => {
   const reducedMotion = useReducedMotion();
@@ -77,20 +70,25 @@ export const DecisionHistoryPanel: React.FC = () => {
   }, [aiDecisions]);
 
   const filterCounts = useMemo(() => {
-    const counts = {
-      all: sortedDecisions.length,
-      pending: 0,
-      completed: 0,
-      superseded: 0,
-      advice: 0,
-    };
-    for (const decision of sortedDecisions) counts[historyStatus(decision)] += 1;
-    return counts;
+    let pending = 0;
+    let completed = 0;
+    let superseded = 0;
+    for (const decision of sortedDecisions) {
+      if (decision.status === 'pending' || decision.status === 'in_progress') pending += 1;
+      else if (decision.status === 'completed') completed += 1;
+      else if (decision.status === 'superseded') superseded += 1;
+    }
+    return { all: sortedDecisions.length, pending, completed, superseded };
   }, [sortedDecisions]);
 
   const filteredDecisions = useMemo(() => {
     if (statusFilter === 'all') return sortedDecisions;
-    return sortedDecisions.filter((decision) => historyStatus(decision) === statusFilter);
+    if (statusFilter === 'pending') {
+      return sortedDecisions.filter(
+        (decision) => decision.status === 'pending' || decision.status === 'in_progress'
+      );
+    }
+    return sortedDecisions.filter((decision) => decision.status === statusFilter);
   }, [sortedDecisions, statusFilter]);
 
   const totalPages = Math.ceil(filteredDecisions.length / ITEMS_PER_PAGE);
@@ -184,7 +182,6 @@ export const DecisionHistoryPanel: React.FC = () => {
                     ['all', t('filterAll'), filterCounts.all],
                     ['pending', t('filterPending'), filterCounts.pending],
                     ['completed', t('filterCompleted'), filterCounts.completed],
-                    ['advice', tReplay('advice'), filterCounts.advice],
                     ['superseded', t('filterSuperseded'), filterCounts.superseded],
                   ] as const
                 ).map(([key, label, count]) => {
@@ -198,7 +195,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                         setStatusFilter(key);
                         setCurrentPage(0);
                       }}
-                      className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[0.6875rem] font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[10px] font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         active
                           ? 'border-cyan-300/45 bg-cyan-400/18 text-cyan-100'
                           : 'millos-well text-slate-300 hover:border-cyan-200/30 hover:text-white'
@@ -239,23 +236,40 @@ export const DecisionHistoryPanel: React.FC = () => {
                               <span className="text-xs font-medium text-slate-200 truncate">
                                 {text.action}
                               </span>
-                              {historyStatus(decision) !== 'advice' &&
-                                getDecisionStatusIcon(decision.status, 'sm')}
+                              {getDecisionStatusIcon(decision.status, 'sm')}
                             </div>
-                            <p className="text-[0.6875rem] text-slate-300 line-clamp-2 mt-0.5">
+                            <p className="text-[10px] text-slate-300 line-clamp-2 mt-0.5">
                               {text.reasoning}
                             </p>
                             <div className="flex items-center gap-2 mt-1">
-                              <span className="text-[0.6875rem] tabular-nums text-slate-300">
+                              <span className="text-[10px] tabular-nums text-slate-300">
                                 {formatPlantStamp(decision.gameClock) ??
                                   formatTime(decision.timestamp)}
                               </span>
                               <span
-                                className={`text-[0.6875rem] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
+                                className={`text-[10px] px-1.5 py-0.5 rounded border ${getDecisionPriorityBadge(decision.priority)}`}
                               >
                                 {t('priority', { value: decision.priority })}
                               </span>
-                              <DecisionAuthorTag decision={decision} />
+                              {typeof decision.confidence === 'number' &&
+                                Number.isFinite(decision.confidence) &&
+                                decision.confidence > 0 && (
+                                  <span className="text-[10px] tabular-nums text-cyan-300">
+                                    {formatFixed(
+                                      Math.min(
+                                        100,
+                                        Math.max(
+                                          0,
+                                          decision.confidence <= 1
+                                            ? decision.confidence * 100
+                                            : decision.confidence
+                                        )
+                                      ),
+                                      0
+                                    )}
+                                    %
+                                  </span>
+                                )}
                             </div>
                           </div>
                         </div>
@@ -279,7 +293,7 @@ export const DecisionHistoryPanel: React.FC = () => {
                 >
                   <ChevronLeft className="w-4 h-4 text-slate-300" aria-hidden="true" />
                 </button>
-                <span className="text-[0.6875rem] tabular-nums text-slate-300">
+                <span className="text-[10px] tabular-nums text-slate-300">
                   {currentPage + 1} / {totalPages}
                 </span>
                 <button

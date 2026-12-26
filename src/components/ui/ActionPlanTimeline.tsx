@@ -235,7 +235,7 @@ export const ActionPlanTimeline: React.FC = () => {
                 className={`w-1.5 h-1.5 bg-cyan-400 rounded-full ${isRunning && !clockHeld ? 'animate-pulse motion-reduce:animate-none' : ''}`}
                 aria-hidden="true"
               />
-              <span className="text-[0.6875rem] text-cyan-200 font-mono tabular-nums">
+              <span className="text-[10px] text-cyan-200 font-mono tabular-nums">
                 {formatTime(countdown)}
               </span>
             </motion.div>
@@ -335,12 +335,12 @@ export const ActionPlanTimeline: React.FC = () => {
                   >
                     {step.label}
                   </span>
-                  <span className="text-[0.6875rem] tabular-nums text-slate-300">
+                  <span className="text-[10px] tabular-nums text-slate-300">
                     {t('duration', { minutes: formatFixed(step.duration, 0) })}
                   </span>
                 </div>
                 <p
-                  className={`text-[0.6875rem] mt-0.5 line-clamp-2 ${
+                  className={`text-[11px] mt-0.5 line-clamp-2 ${
                     status === 'active'
                       ? 'text-slate-200'
                       : status === 'completed'

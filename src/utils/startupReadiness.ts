@@ -9,7 +9,6 @@ export interface StartupSnapshot {
   errors: number;
   revision: number;
   prepared: boolean;
-  sustainedSlow: boolean;
   opened: boolean;
   ready: boolean;
   /** A shader prewarm outlived its window and was deferred, not failed. */
@@ -40,7 +39,6 @@ let snapshot: StartupSnapshot = {
   errors: 0,
   revision: 0,
   prepared: false,
-  sustainedSlow: false,
   opened: false,
   ready: false,
   deferredShaders: false,
@@ -119,7 +117,7 @@ function update(changes: Partial<StartupSnapshot>, resourceChanged = true): void
   }
   snapshot = {
     ...snapshot,
-    ...(resourceChanged ? { prepared: false, sustainedSlow: false } : {}),
+    ...(resourceChanged ? { prepared: false } : {}),
     ...changes,
     revision: snapshot.revision + Number(resourceChanged),
   };
@@ -242,7 +240,7 @@ manager.itemError = (url) => {
 
 export function markStartupReady(): void {
   if (snapshot.ready) return;
-  update({ ready: true, prepared: true, sustainedSlow: false, opened: true }, false);
+  update({ ready: true, prepared: true, opened: true }, false);
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.millosStartupReady = 'true';
   }
@@ -255,16 +253,11 @@ export function markStartupReady(): void {
 }
 
 /** Preparation never grants access or changes the resource revision. */
-export function markStartupPrepared(
-  prepared: boolean,
-  guard?: () => boolean,
-  sustainedSlow = false
-): void {
+export function markStartupPrepared(prepared: boolean, guard?: () => boolean): void {
   preparationGuard = prepared ? (guard ?? null) : null;
   if (preparationGuard)
     latchedPreparation = { revision: snapshot.revision, guard: preparationGuard };
-  if (snapshot.prepared !== prepared || snapshot.sustainedSlow !== sustainedSlow)
-    update({ prepared, sustainedSlow }, false);
+  if (snapshot.prepared !== prepared) update({ prepared }, false);
 }
 
 /** Says why a deferred world is offered; never grants access or changes the revision. */
@@ -325,17 +318,6 @@ export class StartupFrameWindow {
   private renderedDraws = 0;
   private renderedElapsedMs = 0;
 
-  private consecutiveSlow = 0;
-
-  // Count actual consecutive missed draws, including those too long to keep
-  // in the strict window. One long compilation followed by fast frames is not evidence.
-  get sustainedSlow(): boolean {
-    return (
-      this.consecutiveSlow >= SLOW_PREPARED_MIN_DRAWS &&
-      this.renderedElapsedMs >= SLOW_PREPARED_MIN_MS
-    );
-  }
-
   get prepared(): boolean {
     return (
       this.frames.length === STARTUP_SETTLE_FRAMES ||
@@ -361,13 +343,11 @@ export class StartupFrameWindow {
     this.previousTime = now;
     if (!prerequisitesReady || revision !== this.revision || elapsed <= 0) {
       this.frames.length = 0;
-      this.consecutiveSlow = 0;
       this.renderedDraws = 0;
       this.renderedElapsedMs = 0;
       this.revision = revision;
       return false;
     }
-    this.consecutiveSlow = elapsed > 50 ? this.consecutiveSlow + 1 : 0;
     this.renderedDraws++;
     this.renderedElapsedMs += elapsed;
     if (elapsed > 1000) {

@@ -7,45 +7,6 @@ import { useProductionStore } from '../../stores/productionStore';
 import { useOperationsCampaignStore } from '../../stores/operationsCampaignStore';
 
 describe('MillOS runtime agent projection', () => {
-  it('separates old advisory fields from measured confidence and execution receipts', () => {
-    const { aiDecisions } = useProductionStore.getState();
-    try {
-      useProductionStore.setState({
-        aiDecisions: [
-          {
-            id: 'strategic-legacy',
-            timestamp: new Date(),
-            type: 'optimization',
-            action: 'Inspect',
-            impact: 'Recorded',
-            confidence: 85,
-            status: 'completed',
-            priority: 'medium',
-            reasoning: '',
-          },
-        ],
-      });
-      expect(captureMillOSAgentState().domains.production).toMatchObject({
-        aiDecisions: expect.arrayContaining([
-          expect.objectContaining({
-            confidence: 85,
-            status: 'completed',
-            decisionViewV2: expect.objectContaining({
-              schemaVersion: 2,
-              kind: 'advisory',
-              confidence: null,
-              execution: 'not-applicable',
-              receipt: null,
-              input: null,
-            }),
-          }),
-        ]),
-      });
-    } finally {
-      useProductionStore.setState({ aiDecisions });
-    }
-  });
-
   it('reads canonical stores without publishing a store mutation', () => {
     const simulationListener = vi.fn();
     const productionListener = vi.fn();

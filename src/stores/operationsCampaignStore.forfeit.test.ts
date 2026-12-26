@@ -83,7 +83,7 @@ describe('an order runs late for a stated time, then is forfeited', () => {
     expect(line?.relatedId).toBe('order-001');
     expect(line?.message).toContain("Riverside Bakers' Cooperative");
     setLocale('pt-BR');
-    expect(logWordingText(line?.wording)).toMatch(/^Pedido da Riverside .* perdido com 240 min/);
+    expect(logWordingText(line?.wording)).toMatch(/^Pedido de Riverside .* perdido com 240 min/);
     setLocale('en');
     // A late order accrues no more once it is closed.
     const after = campaign().economics.latePenalties;
@@ -154,38 +154,6 @@ describe('an order runs late for a stated time, then is forfeited', () => {
     expect(campaign().forfeitOrder('order-001', 'controller', WET)).toBe(false);
     useTruckScheduleStore.getState().setTruckDocked('shipping', false);
     expect(campaign().forfeitOrder('order-001', 'controller', WET)).toBe(true);
-  });
-
-  it('waits for a loaded truck pulling out, which the dock no longer holds', () => {
-    // Between undocking and the counted departure the load is still 'ready':
-    // forfeited then, the truck left with flour no order paid for.
-    const due = order('order-001').dueAtMinute;
-    const product = order('order-001').recipe.finishedMaterial;
-    useOperationsCampaignStore.setState({
-      orders: campaign().orders.map((candidate) =>
-        candidate.id !== 'order-001' && candidate.recipe.finishedMaterial === product
-          ? { ...candidate, status: 'fulfilled' as const, shippedKg: candidate.requiredKg }
-          : candidate
-      ),
-    });
-    const leaving = {
-      shippingDocked: false,
-      dispatchLoad: {
-        cycleId: 'shipping-3',
-        status: 'ready' as const,
-        loadedKg: 3000,
-        capacityKg: 5000,
-        materialType: product,
-        blockReason: null,
-        lastDispatchKg: 0,
-      },
-    };
-    tick(due + FORFEIT_LATENESS_MINUTES - 1);
-    tick(2, leaving);
-    expect(order('order-001').status).toBe('late');
-    expect(campaign().forfeitOrder('order-001', 'controller', WET)).toBe(false);
-    tick(1, { dispatchLoad: { ...leaving.dispatchLoad, status: 'departed' as const } });
-    expect(order('order-001').status).toBe('cancelled');
   });
 
   it('a truck that never leaves (a stop holds the dock) holds the forfeit for one truck cycle, no longer', () => {

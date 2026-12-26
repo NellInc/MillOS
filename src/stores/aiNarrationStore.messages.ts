@@ -20,6 +20,6 @@ export const aiNarrationStoreMessages = defineMessages({
     extendedSession:
       'A simulação está rodando há uma hora. Este é um bom momento para revisar o histórico de alarmes, o desgaste de manutenção, o balanço da genealogia e o desempenho gráfico antes de aumentar a escala de tempo.',
     emergencyActive:
-      'Uma parada de segurança está ativa. A produção e os equipamentos móveis continuam intertravados até que o estado de recuperação seja verificado.',
+      'Uma parada à prova de falhas está ativa. A produção e os equipamentos móveis continuam intertravados até que o estado de recuperação seja verificado.',
   },
 });

@@ -1,7 +1,6 @@
 import * as T from 'three';
 import { useTruckScheduleStore } from '../stores/truckScheduleStore';
 import { SITE_LAYOUT } from '../constants/siteLayout';
-import { visualTerm } from '../runtime/visualTerms';
 
 // A sparse XYZ grid. One header fetch for empty ground, no scene-wide light loop.
 // Texel 0 holds the camera-relative grid origin. The first source is inline, followed by a chain
@@ -74,25 +73,6 @@ export class EmitterField {
   private data = new Float32Array(SIZE * 4);
   readonly texture = new SharedField(this.data, WIDTH, WIDTH, T.RGBAFormat, T.FloatType);
   private previous = new Float32Array(SIZE * 4);
-  private dirtyHeaders = new Int32Array(HEADER);
-  private dirtyHeaderCount = 0;
-  private prevDirtyHeaders = new Int32Array(HEADER);
-  private prevDirtyHeaderCount = 0;
-  private lastEnd = 4 * HEADER;
-  private instanceWorldCache = new WeakMap<
-    T.InstancedMesh,
-    {
-      instanceMatrix: T.InstancedBufferAttribute;
-      matrixVersion: number;
-      count: number;
-      sx: number;
-      sy: number;
-      sz: number;
-      sr: number;
-      worldElements: Float64Array;
-      packed: Float64Array; // [px, py, pz, radius] per instance
-    }
-  >();
   private sources: Source[] = [];
   private displays = new WeakMap<T.Texture, { version: number; tint: T.Color }>();
   private screenTint(map: T.Texture) {
@@ -280,21 +260,9 @@ export class EmitterField {
     }
     const legacy = scene.userData.referenceEmitters === true;
     const d = this.data;
-    // Clear only header slots touched on the previous frame (exact same zero state as d.fill(0, 0, 4 * HEADER)).
+    d.fill(0, 0, 4 * HEADER);
     d[0] = Math.floor(eye.x / CELL) - SIDE / 2;
     d[1] = Math.floor(eye.z / CELL) - SIDE / 2;
-    d[2] = 0;
-    d[3] = 0;
-    const prevDirty = this.prevDirtyHeaders;
-    const prevDirtyCount = this.prevDirtyHeaderCount;
-    for (let k = 0; k < prevDirtyCount; k++) {
-      const h = prevDirty[k];
-      d[h] = 0;
-      d[h + 1] = 0;
-      d[h + 2] = 0;
-      d[h + 3] = 0;
-    }
-    this.dirtyHeaderCount = 0;
     this.cursor = HEADER;
     this.count = this.overflow = 0;
     for (const o of this.sources) {
@@ -373,79 +341,12 @@ export class EmitterField {
     d[2] = this.count;
     d[3] = this.overflow;
     const end = this.cursor * 4;
-    const prev = this.previous;
-    let changed =
-      end !== this.lastEnd ||
-      prev[0] !== d[0] ||
-      prev[1] !== d[1] ||
-      prev[2] !== d[2] ||
-      prev[3] !== d[3];
-    if (!changed) {
-      for (let k = 0; k < prevDirtyCount; k++) {
-        const h = prevDirty[k];
-        if (
-          prev[h] !== d[h] ||
-          prev[h + 1] !== d[h + 1] ||
-          prev[h + 2] !== d[h + 2] ||
-          prev[h + 3] !== d[h + 3]
-        ) {
-          changed = true;
-          break;
-        }
+    for (let i = 0; i < end; i++)
+      if (this.previous[i] !== d[i]) {
+        this.previous.set(d);
+        this.texture.needsUpdate = true;
+        break;
       }
-    }
-    const currDirty = this.dirtyHeaders;
-    const currDirtyCount = this.dirtyHeaderCount;
-    if (!changed) {
-      for (let k = 0; k < currDirtyCount; k++) {
-        const h = currDirty[k];
-        if (
-          prev[h] !== d[h] ||
-          prev[h + 1] !== d[h + 1] ||
-          prev[h + 2] !== d[h + 2] ||
-          prev[h + 3] !== d[h + 3]
-        ) {
-          changed = true;
-          break;
-        }
-      }
-    }
-    if (!changed) {
-      for (let i = 4 * HEADER; i < end; i++) {
-        if (prev[i] !== d[i]) {
-          changed = true;
-          break;
-        }
-      }
-    }
-    if (changed) {
-      prev[0] = d[0];
-      prev[1] = d[1];
-      prev[2] = d[2];
-      prev[3] = d[3];
-      for (let k = 0; k < prevDirtyCount; k++) {
-        const h = prevDirty[k];
-        prev[h] = d[h];
-        prev[h + 1] = d[h + 1];
-        prev[h + 2] = d[h + 2];
-        prev[h + 3] = d[h + 3];
-      }
-      for (let k = 0; k < currDirtyCount; k++) {
-        const h = currDirty[k];
-        prev[h] = d[h];
-        prev[h + 1] = d[h + 1];
-        prev[h + 2] = d[h + 2];
-        prev[h + 3] = d[h + 3];
-      }
-      if (end > 4 * HEADER) {
-        prev.set(d.subarray(4 * HEADER, end), 4 * HEADER);
-      }
-      this.lastEnd = end;
-      this.texture.needsUpdate = true;
-    }
-    this.dirtyHeaders = prevDirty;
-    this.prevDirtyHeaders = currDirty;
-    this.prevDirtyHeaderCount = currDirtyCount;
   }
   private emit(o: Source, m: LightMaterial, eye: T.Vector3, legacy: boolean, group?: T.Sphere) {
     const basic = m instanceof T.MeshBasicMaterial;
@@ -507,86 +408,15 @@ export class EmitterField {
         return;
     }
     const instances = o instanceof T.InstancedMesh ? o : null;
-    let cachedPacked: Float64Array | null = null;
-    if (instances && instances.count > 0) {
-      const count = instances.count;
-      const matVer = instances.instanceMatrix.version;
-      const we = o.matrixWorld.elements;
-      let entry = this.instanceWorldCache.get(instances);
-      let valid =
-        entry !== undefined &&
-        entry.instanceMatrix === instances.instanceMatrix &&
-        entry.matrixVersion === matVer &&
-        entry.count === count &&
-        entry.sx === sphere.center.x &&
-        entry.sy === sphere.center.y &&
-        entry.sz === sphere.center.z &&
-        entry.sr === sphere.radius;
-      if (valid && entry) {
-        const cachedWe = entry.worldElements;
-        for (let k = 0; k < 16; k++) {
-          if (cachedWe[k] !== we[k]) {
-            valid = false;
-            break;
-          }
-        }
-      }
-      if (!valid) {
-        const worldElements = entry ? entry.worldElements : new Float64Array(16);
-        for (let k = 0; k < 16; k++) worldElements[k] = we[k];
-        const packed =
-          entry && entry.packed.length >= count * 4 ? entry.packed : new Float64Array(count * 4);
-        const tmpMat = this.matrix;
-        const tmpPt = this.point;
-        for (let idx = 0; idx < count; idx++) {
-          instances.getMatrixAt(idx, tmpMat);
-          tmpMat.premultiply(o.matrixWorld);
-          tmpPt.copy(sphere.center).applyMatrix4(tmpMat);
-          const off = idx * 4;
-          packed[off] = tmpPt.x;
-          packed[off + 1] = tmpPt.y;
-          packed[off + 2] = tmpPt.z;
-          packed[off + 3] = sphere.radius * tmpMat.getMaxScaleOnAxis();
-        }
-        entry = {
-          instanceMatrix: instances.instanceMatrix,
-          matrixVersion: matVer,
-          count,
-          sx: sphere.center.x,
-          sy: sphere.center.y,
-          sz: sphere.center.z,
-          sr: sphere.radius,
-          worldElements,
-          packed,
-        };
-        this.instanceWorldCache.set(instances, entry);
-      }
-      cachedPacked = entry!.packed;
-    }
     for (let i = 0; i < (instances ? instances.count : 1); i++) {
       const mat = this.matrix;
-      let matReady = false;
-      let p: T.Vector3;
-      let radius: number;
-      if (instances && cachedPacked) {
-        const off = i * 4;
-        radius = cachedPacked[off + 3];
-        if (!(radius > 0.0001 && radius < 6)) continue;
-        const px = cachedPacked[off];
-        const pz = cachedPacked[off + 2];
-        const distance = Math.hypot(px - eye.x, pz - eye.z);
-        if (distance >= 45) continue;
-        p = this.point.set(px, cachedPacked[off + 1], pz);
-      } else {
-        if (instances) {
-          instances.getMatrixAt(i, mat);
-          mat.premultiply(o.matrixWorld);
-        } else mat.copy(o.matrixWorld);
-        matReady = true;
-        p = this.point.copy(sphere.center).applyMatrix4(mat);
-        radius = sphere.radius * mat.getMaxScaleOnAxis();
-        if (!(radius > 0.0001 && radius < 6)) continue;
-      }
+      if (instances) {
+        instances.getMatrixAt(i, mat);
+        mat.premultiply(o.matrixWorld);
+      } else mat.copy(o.matrixWorld);
+      const p = this.point.copy(sphere.center).applyMatrix4(mat);
+      const radius = sphere.radius * mat.getMaxScaleOnAxis();
+      if (!(radius > 0.0001 && radius < 6)) continue;
       const distance = Math.hypot(p.x - eye.x, p.z - eye.z);
       if (distance >= 45) continue;
       const c = this.colour.copy(basic ? m.color : m.emissive).multiplyScalar(power * m.opacity);
@@ -609,21 +439,6 @@ export class EmitterField {
 
       c.multiplyScalar(1 - T.MathUtils.smoothstep(distance, 36, 45));
       const axis = this.axis.set(0, 0, 0);
-      const directional =
-        !legacy &&
-        (o.name === 'near-city-windows' ||
-          (!screen &&
-            !fixture &&
-            !beacon &&
-            geo instanceof T.PlaneGeometry &&
-            m.side !== T.DoubleSide));
-      if (!matReady && (screen || (strip && !legacy) || fixture || directional)) {
-        if (instances) {
-          instances.getMatrixAt(i, mat);
-          mat.premultiply(o.matrixWorld);
-        } else mat.copy(o.matrixWorld);
-        matReady = true;
-      }
       if (screen) {
         axis.set(0, 0, 1).transformDirection(mat);
         p.addScaledVector(axis, 0.12);
@@ -653,6 +468,14 @@ export class EmitterField {
         continue;
       }
       if (fixture) axis.set(0, -1, 0).transformDirection(mat);
+      const directional =
+        !legacy &&
+        (o.name === 'near-city-windows' ||
+          (!screen &&
+            !fixture &&
+            !beacon &&
+            geo instanceof T.PlaneGeometry &&
+            m.side !== T.DoubleSide));
       if (directional) axis.set(0, 0, m.side === T.BackSide ? -1 : 1).transformDirection(mat);
       this.insert(
         p,
@@ -716,8 +539,6 @@ export class EmitterField {
             d[4 * node + 1] = d[h + 1];
             d[4 * node + 2] = d[h + 2];
             d[h + 1] = node;
-          } else {
-            this.dirtyHeaders[this.dirtyHeaderCount++] = h;
           }
           d[h] = id;
           d[h + 2] = (columns * 0x1111) & rows;
@@ -728,7 +549,6 @@ const { minX, maxX, minZ, maxZ, maxY } = SITE_LAYOUT.factory.bounds;
 const pars = `
 #ifndef MILLOS_NO_SPILL
 uniform highp sampler2D millEmitterField;
-uniform vec2 millSpillGain;
 vec4 millRead(int i){return texelFetch(millEmitterField,ivec2(i%128,i/128),0);}
 bool millInside(vec3 p){return p.y<${maxY}. && p.x>${minX}. && p.x<${maxX}. && p.z>${minZ}. && p.z<${maxZ}.;}
 vec3 millSpill(vec3 p,vec3 n,vec3 v,vec3 base,vec3 spec,float rough){
@@ -835,23 +655,15 @@ vec3 millSpill(vec3 p,vec3 n,vec3 v,vec3 base,vec3 spec,float rough){
 `;
 const gather = `
 #ifndef MILLOS_NO_SPILL
-if (millSpillGain.x > 0.) outgoingLight+=millSpillGain.x*millSpill(cameraPosition-vViewPosition*mat3(viewMatrix),normal*mat3(viewMatrix),geometryViewDir*mat3(viewMatrix),material.diffuseColor,material.specularColor,material.roughness);
+outgoingLight+=millSpill(cameraPosition-vViewPosition*mat3(viewMatrix),normal*mat3(viewMatrix),geometryViewDir*mat3(viewMatrix),material.diffuseColor,material.specularColor,material.roughness);
 #endif
 `;
 let field: EmitterField | undefined;
-const spill = visualTerm('localSpill');
-const gain = {
-  get x() {
-    return spill.value;
-  },
-  y: 0,
-};
 export function installEmitterField() {
   if (field) return;
   field = new EmitterField();
   for (const lib of [T.ShaderLib.standard, T.ShaderLib.physical]) {
     lib.uniforms.millEmitterField = { value: field.texture };
-    lib.uniforms.millSpillGain = { value: gain };
     lib.fragmentShader =
       pars +
       lib.fragmentShader.replace(
@@ -861,6 +673,5 @@ export function installEmitterField() {
   }
 }
 export function updateEmitterField(scene: T.Scene, camera: T.Camera, t: number) {
-  if (field && spill.value > 0 && !scene.userData.disableEmitterField)
-    field.update(scene, camera.position, t);
+  if (field && !scene.userData.disableEmitterField) field.update(scene, camera.position, t);
 }

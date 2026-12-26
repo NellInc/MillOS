@@ -9,7 +9,7 @@ import type { PartnerProposal } from '../../simulation/partnerProposals';
 // An incident bell is kept and restored, and read in the language active now.
 // Filed with the incident's title already worded, a language switch left the
 // title in the old language beside a translated rest: "Bearing overheat.
-// Parceiro: Isolar o moinho de rolos." The bell keeps the kind and words it at display.
+// Parceiro: Isolar o moinho." The bell keeps the kind and words it at display.
 
 const proposal = {
   id: 'proposal-00042',
@@ -42,9 +42,9 @@ describe('an incident bell after a language switch', () => {
     ringIncidentDecision(proposal, false);
     const refused = bell('partner-decided');
     const enTitle = incidentTitle({ kind: 'bearing_overheat', title: '' }, 'en');
-    expect(
-      alertText(asked).message.startsWith(`${enTitle}. Partner: Isolate the roller mill.`)
-    ).toBe(true);
+    expect(alertText(asked).message.startsWith(`${enTitle}. Partner: Isolate the mill.`)).toBe(
+      true
+    );
 
     setLocale('pt-BR');
     const ptTitle = incidentTitle({ kind: 'bearing_overheat', title: '' }, 'pt-BR');
@@ -73,6 +73,6 @@ describe('an incident bell after a language switch', () => {
       },
     };
     setLocale('pt-BR');
-    expect(alertText(saved).message).toBe('Bearing overheat. Parceiro: Isolar o moinho de rolos.');
+    expect(alertText(saved).message).toBe('Bearing overheat. Parceiro: Isolar o moinho.');
   });
 });

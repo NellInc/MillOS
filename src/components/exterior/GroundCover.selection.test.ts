@@ -8,7 +8,6 @@ import {
   LOOK_AHEAD,
   selectGroundCover,
 } from './GroundCover';
-import { leanOnRidge } from './railRidge';
 import { grassAlbedoAt, groundCharacterAt } from '../terrain/groundCharacter';
 import { sampleTerrainGroundHeight } from '../terrain/splatMapGenerator';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
@@ -39,11 +38,9 @@ function legacySelect(
     if ((x - fx) ** 2 + (z - fz) ** 2 > reach2) continue;
     if ((x - camX) ** 2 + (y - camY) ** 2 + (z - camZ) ** 2 > GROUND_COVER_REACH ** 2) continue;
     quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), placements[i + 5]);
-    // On the railway's hillside a clump grows out of the slope, its root in it.
-    const sunk = leanOnRidge(x, z, quaternion) ? 0.1 : 0;
     matrix
       .compose(
-        new THREE.Vector3(x, y - sunk, z),
+        new THREE.Vector3(x, y, z),
         quaternion,
         new THREE.Vector3(placements[i + 3], placements[i + 4], placements[i + 3])
       )

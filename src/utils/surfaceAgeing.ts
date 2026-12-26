@@ -61,7 +61,6 @@
  */
 
 import * as THREE from 'three';
-import { PLUMB_RUN_GLSL } from './surfaceClose';
 
 /**
  * Run-off streak layout, all as fractions so the TS mirror and the GLSL read one
@@ -258,15 +257,13 @@ export const AGEING_PARS_GLSL = /* glsl */ `
 uniform float uSurfAgeing;
 uniform vec4 uSurfAge;
 uniform vec4 uSurfAgeSpan;
-${PLUMB_RUN_GLSL}
+
 // wear/09: drainage channels, one candidate per column of width pitch, in a
 // band of STOREY pitches. u runs along the wall, y is world height, both in
 // metres; lane decorrelates walls. x = coverage, y = the dried tail stain.
 vec2 surfStreak( float u, float y, float pitch, float lane ) {
   float fw = max( fwidth( u ), 1e-4 );
   float fwy = max( fwidth( y ), 1e-4 );
-  if ( uArtA12.z > 0.5 ) return vec2( surfPlumbRun( u, y, pitch, lane, fw ), 0.0 );
-  // ART A12: the rest goes when A12 is on for good, with AGEING_STREAK and its mean.
   // Under ~4 px a column the pattern aliases; hand over to its exact mean.
   // Both fwidth() calls have already run in uniform control flow above.
   float far = smoothstep( ${f(STREAK_FAR_FADE.from, 2)}, ${f(STREAK_FAR_FADE.to, 2)}, fw / pitch );

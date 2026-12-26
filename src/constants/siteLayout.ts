@@ -1,4 +1,3 @@
-import { artOn } from '../runtime/artSwitches';
 import { MachineType } from '../types';
 
 export type Vec3Tuple = readonly [number, number, number];
@@ -18,10 +17,6 @@ export const GAS_STATION_SITE = {
     mouthHalfWidth: 9,
   },
 } as const;
-/** Where D11 lays the stone dinosaur: on the verge at the way in, its plinth in the station's metres. */
-export const STATION_MASCOT = { x: 12, z: 8.8, yaw: 1.9, halfX: 1.21, halfZ: 0.56 } as const;
-/** The strip of tarmac by the petrol station where a few cars are parked: its middle and size. */
-export const STATION_LAYBY = { x: -70, z: 125.5, width: 17, depth: 7 } as const;
 
 // The west edge line stops at the flared mouth; the east edge stays continuous.
 // It also stops where the shuttle turnaround's apron (BUS_TURNAROUND, centre
@@ -669,22 +664,8 @@ export const SITE_LAYOUT = {
     ),
   } satisfies Record<string, Vec3Tuple>,
   cameras: {
-    overview: {
-      // The clock tower, the elevator and the castle stand on one line from here.
-      // Seen from about the roof's height, the tower hides both and the bell has the
-      // sky to itself. Just in front of the small office at [-45, 110]: from further
-      // back, or from lower, its roof shows in the foreground.
-      position: (artOn('F1view') ? [-55.2, 22.4, 123.3] : [-61, 32, 132]) as Vec3Tuple, // ART F1view: goes
-      target: (artOn('F1view') ? [12, 6.4, 0] : [14, 5, 0]) as Vec3Tuple,
-      // A little wider, or the lorries on the yard road would be cut at both edges.
-      fov: artOn('F1view') ? 51 : 45,
-    },
-    // In past the last truss and down to the gallery's height, so the mills lead.
-    interior: {
-      position: (artOn('A6') ? [-34, 10.5, 42] : [-36, 14, 48]) as Vec3Tuple, // ART A6: goes
-      target: (artOn('A6') ? [2, 3.5, 25] : [0, 7, 25]) as Vec3Tuple,
-      fov: 55,
-    },
+    overview: { position: [-61, 32, 132], target: [14, 5, 0], fov: 45 },
+    interior: { position: [-36, 14, 48], target: [0, 7, 25], fov: 55 },
     silos: { position: [95, 26, 74], target: [65, 13, 33], fov: 55 },
     // Aimed at the real-size mills (inlet 2.64 m), not the mezzanine soffit.
     milling: { position: [-36, 4.5, 42], target: [12, 1.8, 23], fov: 50 },

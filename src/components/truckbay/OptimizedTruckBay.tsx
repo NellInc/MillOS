@@ -22,8 +22,6 @@ import {
 import { toSimulationMinutes } from '../../simulation/simulationClock';
 import { TRAILER_BED_Y } from '../../constants/dockLoading';
 import { getRuntimeMode } from '../../runtime/runtimeMode';
-import { artOn } from '../../runtime/artSwitches';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
 import { visualTerm } from '../../runtime/visualTerms';
 import { createLinearDataTexture } from '../../utils/textureGenerator';
 import { applyVehicleSurface } from '../../utils/vehicleSurface';
@@ -47,12 +45,6 @@ import {
   createTruckSideGlassGeometry,
   createTruckWindscreenGeometry,
 } from './truckCabBody';
-import { useDrawnFromTheStart } from './drawnFromTheStart';
-import { GrainLorryBody } from './GrainLorry';
-import { HollowParkedTrailers, HollowTruckTrailer, type ParkedTrailerKit } from './HollowTrailer';
-import { TIPPER_WHEEL_LAYOUT } from './tipperBody';
-import { LorryAir, LorryCab } from './LorryCab';
-import { tuckedWheels } from './lorryCabShape';
 
 export { TRUCK_CAB_SIDE_GLASS };
 
@@ -118,14 +110,7 @@ const lathe = (profile: readonly (readonly [number, number])[], segments: number
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
     segments
   );
-/**
- * endCars (crit-3): the wheels were drawn round an axle 0.58 m up with a tyre of 0.52 m,
- * on ground at -0.02: every lorry and trailer stood eight centimetres in the air. The
- * tyre is 5 % larger and lower now, and 1.2 cm into the ground, which leaves the flat
- * a loaded tyre stands on. `TRUCK_WHEEL_LAYOUT` keeps the axle's old height.
- */
-const TYRE_STANDS = artOn('endCars') ? { size: 1.05, drop: 0.066 } : { size: 1, drop: 0 };
-const WHEEL = lathe(TRUCK_TYRE_PROFILE, 24).scale(TYRE_STANDS.size, 1, TYRE_STANDS.size);
+const WHEEL = lathe(TRUCK_TYRE_PROFILE, 24);
 // Steering is flagged explicitly rather than inferred from array position:
 // the old `index < 2` test silently steers the wrong wheels the moment the
 // layout grows or is reordered, and it typechecks either way. The yard's tyre
@@ -208,7 +193,7 @@ const HUB = (() => {
   const merged = mergeGeometries([rim, ...nuts], false);
   [rim, ...nuts].forEach((g) => g.dispose());
   if (!merged) throw new Error('Could not merge the truck rim');
-  return merged.scale(TYRE_STANDS.size, 1, TYRE_STANDS.size);
+  return merged;
 })();
 const CAB_BODY = createTruckCabBodyGeometry();
 const CAB_DEFLECTOR = createTruckRoofDeflectorGeometry();
@@ -1519,21 +1504,6 @@ export const CONSPICUITY_TAPE = (() => {
 
 const TAPE_RED = new THREE.Color('#c0271f');
 const TAPE_WHITE = new THREE.Color('#e9e6dd');
-/** ART D4: one unbroken yellow line, as lorries here wear it. */
-const TAPE_YELLOW = new THREE.Color('#d2a733');
-
-/** The leaning group of a cab: `instead` of its own parts when that is given (ART D4). */
-function CabGroup({
-  ref,
-  instead,
-  children,
-}: {
-  readonly ref: React.Ref<THREE.Group>;
-  readonly instead: React.ReactNode;
-  readonly children: React.ReactNode;
-}) {
-  return <group ref={ref}>{instead || children}</group>;
-}
 
 export function OptimizedTruckVisual({
   colour,
@@ -1642,8 +1612,6 @@ export function OptimizedTruckVisual({
   // Headlamps were `MeshBasicMaterial` cream boxes: permanently full-bright and
   // never switched by anything. A dark reflector lens with a driven emissive is
   // what reads as a lamp when it is off, which is most of the time.
-  // ART D4: a cab with a driver in it (`LorryCab.tsx`), its wheels in under its body.
-  const crewed = useArtSwitch('D4');
   const headlightMaterial = useMemo(
     () =>
       // A dark polished reflector bowl behind clear glass by day, not the old
@@ -1654,15 +1622,14 @@ export function OptimizedTruckVisual({
         // Pale glass in a dark bezel, with a little glow to hold in shade:
         // the darker metal bowls (`#4a5258`, `#7d878e`) read as "dark
         // squares" at native size.
-        // ART D4: the round lamps are silvered bowls that mirror the yard.
-        color: crewed ? '#b4bcbf' : '#cfd6da',
+        color: '#cfd6da',
         emissive: '#ffe9b8',
-        emissiveIntensity: crewed ? 0.04 : 0.15,
-        roughness: crewed ? 0.2 : 0.12,
-        metalness: crewed ? 0.85 : 0.2,
+        emissiveIntensity: 0.15,
+        roughness: 0.12,
+        metalness: 0.2,
         toneMapped: true,
       }),
-    [crewed]
+    []
   );
   const amberMarkerMaterial = useMemo(
     () =>
@@ -1851,31 +1818,7 @@ export function OptimizedTruckVisual({
     ]
   );
 
-  const hollowLamps = useMemo(
-    () => ({
-      brake: brakeMaterial,
-      reverse: reverseMaterial,
-      'left-signal': leftSignalMaterial,
-      'right-signal': rightSignalMaterial,
-    }),
-    [brakeMaterial, leftSignalMaterial, reverseMaterial, rightSignalMaterial]
-  );
-
-  // ART D6: grain comes in a rigid tipper on the same cab (`GrainLorry.tsx`).
-  const tipper = useArtSwitch('D6') && transportBrandForCompany(company) === 'grainCo';
-  const plainLayout = tipper ? TIPPER_WHEEL_LAYOUT : TRUCK_WHEEL_LAYOUT;
-  const wheelLayout = useMemo(
-    () => (crewed ? tuckedWheels(plainLayout) : plainLayout),
-    [crewed, plainLayout]
-  );
-  const cabLamps = useMemo(
-    () => ({
-      head: headlightMaterial,
-      left: leftSignalMaterial,
-      right: rightSignalMaterial,
-    }),
-    [headlightMaterial, leftSignalMaterial, rightSignalMaterial]
-  );
+  const wheelLayout = TRUCK_WHEEL_LAYOUT;
 
   // Every tyre is an open ring now, so every wheel carries its rim; an inner
   // dual's rim face is the bare steel a real inner dual shows.
@@ -1916,7 +1859,7 @@ export function OptimizedTruckVisual({
       const x = isTrailer ? baseX * trailerCos + baseZ * trailerSin : baseX;
       const z = isTrailer ? -baseX * trailerSin + baseZ * trailerCos : baseZ;
       const steer = isSteer ? state.steeringAngle : 0;
-      object.position.set(x, y - TYRE_STANDS.drop, z);
+      object.position.set(x, y, z);
       // 'YXZ' spins the wheel about its own axle before yawing it; the default
       // 'XYZ' spun it about the parent X axis, so a steered or articulated wheel
       // wobbled once per revolution.
@@ -1934,10 +1877,6 @@ export function OptimizedTruckVisual({
     hubs.instanceMatrix.needsUpdate = true;
   };
 
-  // ART D5: the box with a floor in it (`HollowTrailer.tsx`), and legs that could hold it up.
-  const hollow = useArtSwitch('D5');
-  // The cab's own shapes go over with the first picture, like the trailer's.
-  useDrawnFromTheStart(cabRef, hollow || tipper || crewed);
   const updateLandingGearMatrices = (amount: number, force = false): void => {
     const landingGear = landingGearRef.current;
     if (!landingGear) return;
@@ -1953,8 +1892,7 @@ export function OptimizedTruckVisual({
       const x = LANDING_GEAR_SIDE_OFFSETS[side];
       object.position.set(x, legCentreY, -1.85);
       object.rotation.set(0, 0, 0);
-      const thick = hollow ? 0.19 : 0.12;
-      object.scale.set(thick, legLength, thick);
+      object.scale.set(0.12, legLength, 0.12);
       object.updateMatrix();
       landingGear.setMatrixAt(side, object.matrix);
 
@@ -1986,10 +1924,7 @@ export function OptimizedTruckVisual({
     applyDetailInstances(mudflapHangerRef.current, TRAILER_MUDFLAP_HANGERS, scratch);
     const bevels = cabBevelRef.current;
     if (bevels) {
-      // The tipper's roof is bare: no deflector, so none of the plates that close it.
-      const kept = TRUCK_CAB_BEVELS.filter(({ part }) => !tipper || !part.startsWith('fairing'));
-      bevels.count = kept.length;
-      kept.forEach(({ position, scale, rotationX }, index) => {
+      TRUCK_CAB_BEVELS.forEach(({ position, scale, rotationX }, index) => {
         scratch.position.set(...position);
         scratch.rotation.set(rotationX, 0, 0);
         scratch.scale.set(...scale);
@@ -2010,28 +1945,19 @@ export function OptimizedTruckVisual({
     const tape = tapeRef.current;
     if (tape) {
       CONSPICUITY_TAPE.forEach((strip, index) => {
-        tape.setColorAt(index, crewed ? TAPE_YELLOW : strip.red ? TAPE_RED : TAPE_WHITE);
+        tape.setColorAt(index, strip.red ? TAPE_RED : TAPE_WHITE);
       });
       if (tape.instanceColor) tape.instanceColor.needsUpdate = true;
     }
     scratch.scale.set(1, 1, 1);
-  }, [
-    amberMarkerMaterial,
-    cabMaterial,
-    crewed,
-    frameMaterial,
-    hollow,
-    redMarkerMaterial,
-    tipper,
-    trailerMaterial,
-  ]);
+  }, [amberMarkerMaterial, cabMaterial, frameMaterial, redMarkerMaterial, trailerMaterial]);
 
   useLayoutEffect(() => {
     wheelsRef.current?.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     hubsRef.current?.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     landingGearRef.current?.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     updateWheelMatrices(stateRef.current, wheelRotationRef.current, true);
-    updateLandingGearMatrices(crewed ? 0 : stateRef.current.landingGearAmount, true);
+    updateLandingGearMatrices(stateRef.current.landingGearAmount, true);
     wheelsRef.current?.computeBoundingSphere();
     hubsRef.current?.computeBoundingSphere();
     landingGearRef.current?.computeBoundingSphere();
@@ -2090,15 +2016,14 @@ export function OptimizedTruckVisual({
     const lightsOn = hour < LIGHTS_ON_BEFORE_HOUR || hour >= LIGHTS_ON_AFTER_HOUR;
     if (lightsOn !== lightsOnRef.current) {
       lightsOnRef.current = lightsOn;
-      headlightMaterial.emissiveIntensity = lightsOn ? 5.5 : crewed ? 0.04 : 0.15;
+      headlightMaterial.emissiveIntensity = lightsOn ? 5.5 : 0.15;
       amberMarkerMaterial.emissiveIntensity = lightsOn ? 2.6 : 0.35;
       redMarkerMaterial.emissiveIntensity = lightsOn ? 2.6 : 0.35;
     }
     // Assigned every frame, not inside the transition: `visible` is also a JSX
     // prop, so any re-render of this component would otherwise re-hide the beam
     // until the next day/night boundary - potentially a whole game day away.
-    // ART endCars: this first patch of light goes when endCars is on for good; `LorryAir` has the one.
-    if (beamRef.current) beamRef.current.visible = lightsOn && !(crewed && artOn('endCars'));
+    if (beamRef.current) beamRef.current.visible = lightsOn;
 
     const lamps = truckRearLampIntensities(state, lightsOn, _rearLampScratch);
     brakeMaterial.emissiveIntensity = lamps.brake;
@@ -2111,29 +2036,12 @@ export function OptimizedTruckVisual({
     if (rightDoorRef.current) rightDoorRef.current.rotation.y = -doorAngle;
 
     updateWheelMatrices(state, wheelRotationRef.current);
-    // ART D4: a trailer that stays on its tractor keeps its legs up.
-    updateLandingGearMatrices(crewed ? 0 : state.landingGearAmount);
+    updateLandingGearMatrices(state.landingGearAmount);
   });
 
   return (
     <group dispose={null}>
-      {crewed && <LorryAir tipper={tipper} stateRef={stateRef} />}
-      <CabGroup
-        ref={cabRef}
-        instead={
-          crewed && (
-            <LorryCab
-              dock={transportBrandForCompany(company) === 'grainCo' ? 'receiving' : 'shipping'}
-              colour={colour}
-              tipper={tipper}
-              plateNumber={plateNumber}
-              stateRef={stateRef}
-              lamps={cabLamps}
-            />
-          )
-        }
-      >
-        {/* ART D4: goes when D4 is on for good (all of the cab from here to `CabGroup`'s end) */}
+      <group ref={cabRef}>
         {/* The lofted shell (`truckCabBody.ts`): sides, rounded corners as
             the pillars, raked front, rolled roof, all one draw. The roof
             deflector rides on it in the accent paint. */}
@@ -2144,15 +2052,13 @@ export function OptimizedTruckVisual({
           castShadow
           receiveShadow
         />
-        {!tipper && (
-          <mesh
-            name="tractor-roof-deflector"
-            geometry={CAB_DEFLECTOR}
-            material={cabMaterial}
-            castShadow
-            receiveShadow
-          />
-        )}
+        <mesh
+          name="tractor-roof-deflector"
+          geometry={CAB_DEFLECTOR}
+          material={cabMaterial}
+          castShadow
+          receiveShadow
+        />
         {/* Window backings and frames, door shut lines and handles. */}
         <mesh
           name="tractor-cab-trim"
@@ -2190,15 +2096,13 @@ export function OptimizedTruckVisual({
         />
         {/* Wheel guards over the steer and drive tyres, and the suzie coils:
             one vertex-toned draw. */}
-        {!tipper && (
-          <mesh
-            name="tractor-wheel-guards"
-            geometry={CAB_WHEEL_GUARDS}
-            material={MATERIALS.toned}
-            castShadow
-            receiveShadow
-          />
-        )}
+        <mesh
+          name="tractor-wheel-guards"
+          geometry={CAB_WHEEL_GUARDS}
+          material={MATERIALS.toned}
+          castShadow
+          receiveShadow
+        />
         <mesh
           geometry={UNIT_BOX}
           material={MATERIALS.grille}
@@ -2279,256 +2183,231 @@ export function OptimizedTruckVisual({
           args={[ROUNDED_BOX, cabMaterial, TRUCK_CAB_BEVELS.length]}
           receiveShadow
         />
-        {!tipper && (
-          <>
-            {/* Two chassis rails with a crossmember, not a 2.35 m slab: the gap
-                between the cab back and the trailer nose shows a frame. */}
-            {TRUCK_CHASSIS_RAILS.map(({ position, scale }) => (
-              <mesh
-                key={`rail-${position[0]}`}
-                geometry={UNIT_BOX}
-                material={frameMaterial}
-                position={[...position]}
-                scale={[...scale]}
-                castShadow
-                receiveShadow
-              />
-            ))}
+        {/* Two chassis rails with a crossmember, not a 2.35 m slab: the gap
+            between the cab back and the trailer nose shows a frame. */}
+        {TRUCK_CHASSIS_RAILS.map(({ position, scale }) => (
+          <mesh
+            key={`rail-${position[0]}`}
+            geometry={UNIT_BOX}
+            material={frameMaterial}
+            position={[...position]}
+            scale={[...scale]}
+            castShadow
+            receiveShadow
+          />
+        ))}
+        <mesh
+          geometry={UNIT_BOX}
+          material={frameMaterial}
+          position={[...TRUCK_CROSSMEMBER.position]}
+          scale={[...TRUCK_CROSSMEMBER.scale]}
+          receiveShadow
+        />
+        {/* Fuel tank straps, from the rails out to the tanks. */}
+        {TRUCK_CAB_PARTS.tankStraps.map(({ position, scale }) => (
+          <mesh
+            key={`strap-${position.join(',')}`}
+            geometry={UNIT_BOX}
+            material={frameMaterial}
+            position={[...position]}
+            scale={[...scale]}
+            receiveShadow
+          />
+        ))}
+        {/* Fuel tanks run FORE-AFT along the frame rails. The old
+            `rotation={[0, 0, Math.PI / 2]}` laid the 1.65 m cylinder across the
+            truck, so each tank stuck a metre out past the cab skin. */}
+        {/* Frame-rail fuel tanks. They tuck under the cab, between the wheels,
+            in the shadow the cab shell already casts. Hung inside the cab's
+            width (x 0.57-1.33) and between the drive tyre and the step well,
+            1.35 m long: at x 1.3 the 1.65 m barrel stood 0.4 m outside the
+            cab and read as a canister bolted onto a toy. */}
+        <group ref={registerNearDetail}>
+          {[-0.95, 0.95].map((x) => (
             <mesh
-              geometry={UNIT_BOX}
-              material={frameMaterial}
-              position={[...TRUCK_CROSSMEMBER.position]}
-              scale={[...TRUCK_CROSSMEMBER.scale]}
+              key={`fuel-tank-${x}`}
+              geometry={FUEL_TANK}
+              material={MATERIALS.hub}
+              position={[x, 0.8, 1.625]}
+              rotation={[Math.PI / 2, 0, 0]}
+              scale={[1, 0.82, 1]}
               receiveShadow
             />
-            {/* Fuel tank straps, from the rails out to the tanks. */}
-            {TRUCK_CAB_PARTS.tankStraps.map(({ position, scale }) => (
-              <mesh
-                key={`strap-${position.join(',')}`}
-                geometry={UNIT_BOX}
-                material={frameMaterial}
-                position={[...position]}
-                scale={[...scale]}
-                receiveShadow
-              />
-            ))}
-            {/* Fuel tanks run FORE-AFT along the frame rails. The old
-                `rotation={[0, 0, Math.PI / 2]}` laid the 1.65 m cylinder across the
-                truck, so each tank stuck a metre out past the cab skin. */}
-            {/* Frame-rail fuel tanks. They tuck under the cab, between the wheels,
-                in the shadow the cab shell already casts. Hung inside the cab's
-                width (x 0.57-1.33) and between the drive tyre and the step well,
-                1.35 m long: at x 1.3 the 1.65 m barrel stood 0.4 m outside the
-                cab and read as a canister bolted onto a toy. */}
-            <group ref={registerNearDetail}>
-              {[-0.95, 0.95].map((x) => (
-                <mesh
-                  key={`fuel-tank-${x}`}
-                  geometry={FUEL_TANK}
-                  material={MATERIALS.hub}
-                  position={[x, 0.8, 1.625]}
-                  rotation={[Math.PI / 2, 0, 0]}
-                  scale={[1, 0.82, 1]}
-                  receiveShadow
-                />
-              ))}
-            </group>
-            {/* Stacks stay VISIBLE at every range - two 2.3 m verticals either side
-                of the cab are part of the vehicle's read - but 0.22 m of diameter is
-                one texel of a 1024 map fitted to a 180+ m box, so they do not cast. */}
-            {[-1.03, 1.03].map((x) => (
-              <mesh
-                key={`exhaust-${x}`}
-                geometry={EXHAUST_STACK}
-                material={MATERIALS.chrome}
-                position={[x, 2.33, 1.3]}
-                receiveShadow
-              />
-            ))}
-          </>
-        )}
-      </CabGroup>
-
-      {tipper && <GrainLorryBody plateNumber={plateNumber} lamps={hollowLamps} />}
-      {!tipper && (
-        <group ref={trailerRef} name="truck-trailer" position={[0, 0, 0]}>
-          {hollow ? (
-            <HollowTruckTrailer
-              stateRef={stateRef}
-              skin={trailerMaterial}
-              metal={frameMaterial}
-              matte={MATERIALS.toned}
-              lamps={hollowLamps}
-              cargo={HOLLOW_CARGO[transportBrandForCompany(company) ?? ''] ?? null}
-            />
-          ) : (
-            // ART D5: goes when D5 is on for good (the solid box and its parts)
-            <>
-              <mesh
-                name="trailer-box"
-                geometry={TRAILER_BOX}
-                material={trailerMaterial}
-                position={[0, 2.45, -5.75]}
-                castShadow
-                receiveShadow
-              />
-              {/* No accent band on the towed trailer: its signwriting panel covers
-                  all but the band's two ends, and the 1 m stub ahead of the panel,
-                  in the cab colour, read as a stray blue decal at the cab and
-                  trailer join (2026-12-11). Parked trailers keep it as livery. */}
-              <mesh
-                geometry={UNIT_BOX}
-                material={frameMaterial}
-                position={[...TRAILER_UNDERFRAME.position]}
-                scale={[...TRAILER_UNDERFRAME.scale]}
-                castShadow
-                receiveShadow
-              />
-              {/* Skirts and wheel arches, in the body colour. */}
-              <instancedMesh
-                ref={trailerSkinDetailRef}
-                name="trailer-skin-detail"
-                args={[UNIT_BOX, trailerMaterial, TRAILER_SKIN_DETAILS.length]}
-                receiveShadow
-              />
-              {/* Slide rails and the ICC rear underride guard. */}
-              <instancedMesh
-                ref={trailerFrameDetailRef}
-                name="trailer-frame-detail"
-                args={[UNIT_BOX, frameMaterial, TRAILER_FRAME_DETAILS.length]}
-                castShadow
-                receiveShadow
-              />
-              {/* 0.03 m flaps trailing 0.4 m tyres that already cast. */}
-              <group ref={registerNearDetail}>
-                {/* Rounded, so their edges catch the light a black box never did. */}
-                <instancedMesh
-                  ref={mudflapRef}
-                  name="trailer-mudflaps"
-                  args={[ROUNDED_BOX, MATERIALS.rubber, TRAILER_MUDFLAPS.length]}
-                  receiveShadow
-                />
-                <instancedMesh
-                  ref={mudflapHangerRef}
-                  name="trailer-mudflap-hangers"
-                  args={[UNIT_BOX, MATERIALS.chrome, TRAILER_MUDFLAP_HANGERS.length]}
-                  receiveShadow
-                />
-              </group>
-              {/* Aluminium corner posts and roof rails: the box's edges, framed. */}
-              <instancedMesh
-                ref={trailerEdgeRef}
-                name="trailer-edge-trim"
-                args={[UNIT_BOX, MATERIALS.trailerTrim, TRAILER_EDGE_TRIM.length]}
-                receiveShadow
-              />
-              {/* Rear lamp housings: each lens sits 4 cm inside its own walls. */}
-              <instancedMesh
-                ref={lampBezelRef}
-                name="trailer-lamp-housings"
-                args={[UNIT_BOX, frameMaterial, TRAILER_LAMP_BEZELS.length]}
-                receiveShadow
-              />
-              <instancedMesh
-                ref={tapeRef}
-                name="trailer-conspicuity-tape"
-                args={[UNIT_BOX, MATERIALS.conspicuityTape, CONSPICUITY_TAPE.length]}
-                receiveShadow
-              />
-              {/* Roof cap: 0.12 m proud of the trailer roof, fully inside the box's
-                  own shadow at any sun angle that lights the roof at all. */}
-              <mesh
-                geometry={UNIT_BOX}
-                material={frameMaterial}
-                position={[...TRAILER_ROOF_CAP.position]}
-                scale={[...TRAILER_ROOF_CAP.scale]}
-                receiveShadow
-              />
-              {/* Each leaf hangs from its hinge line and carries its own hardware, so
-                  rods, handles and the astragal swing with it at the dock. The
-                  hardware is never distance-gated: the astragal is what closes the
-                  centre slot, and the slot only aliases from far away. */}
-              {(['left', 'right'] as const).map((leaf) => {
-                const side = leaf === 'left' ? -1 : 1;
-                return (
-                  <group
-                    key={leaf}
-                    ref={leaf === 'left' ? leftDoorRef : rightDoorRef}
-                    position={[
-                      side * TRAILER_REAR_DOOR.hingeX,
-                      TRAILER_REAR_DOOR.centreY,
-                      TRAILER_REAR_DOOR.z,
-                    ]}
-                  >
-                    <mesh
-                      geometry={UNIT_BOX}
-                      material={trailerMaterial}
-                      position={[-side * (TRAILER_REAR_DOOR.width / 2), 0, 0]}
-                      scale={[
-                        TRAILER_REAR_DOOR.width,
-                        TRAILER_REAR_DOOR.height,
-                        TRAILER_REAR_DOOR.depth,
-                      ]}
-                      castShadow
-                      receiveShadow
-                    />
-                    {/* 3.5 cm rods and hinges standing on a leaf that already casts. */}
-                    <mesh
-                      name={`trailer-door-hardware-${leaf}`}
-                      geometry={DOOR_HARDWARE_GEOMETRY[leaf]}
-                      material={frameMaterial}
-                      receiveShadow
-                    />
-                  </group>
-                );
-              })}
-              {/* REAR LAMP CLUSTER - inside `trailerRef`, not beside it.
-                  These meshes used to sit at the root, so they did not take
-                  `trailerAngle`. The trailer yaws up to 0.176 rad and the cluster is
-                  11.4 m behind the pivot, which threw the lamps up to 2 m clear of
-                  the trailer every time the combination turned in. */}
-              {TRAILER_REAR_LAMPS.map(({ lamp, position, scale }, index) => (
-                <mesh
-                  key={index}
-                  geometry={UNIT_BOX}
-                  material={
-                    lamp === 'brake'
-                      ? brakeMaterial
-                      : lamp === 'reverse'
-                        ? reverseMaterial
-                        : lamp === 'left-signal'
-                          ? leftSignalMaterial
-                          : rightSignalMaterial
-                  }
-                  position={position}
-                  scale={scale}
-                  receiveShadow
-                />
-              ))}
-            </>
-          )}
-          {/* 0.12 m legs and their pads, under a trailer nose that already casts. */}
-          <group ref={registerNearDetail}>
-            <instancedMesh
-              ref={landingGearRef}
-              name="trailer-landing-gear"
-              args={[UNIT_BOX, frameMaterial, 4]}
-              receiveShadow
-            />
-          </group>
-          <instancedMesh
-            ref={amberMarkerRef}
-            name="trailer-amber-markers"
-            args={[UNIT_BOX, amberMarkerMaterial, AMBER_MARKERS.length]}
-          />
-          <instancedMesh
-            ref={redMarkerRef}
-            name="trailer-red-markers"
-            args={[UNIT_BOX, redMarkerMaterial, RED_MARKERS.length]}
-          />
-          <TruckIdentityDecals company={company} plateNumber={plateNumber} colour={colour} />
+          ))}
         </group>
-      )}
+        {/* Stacks stay VISIBLE at every range - two 2.3 m verticals either side
+            of the cab are part of the vehicle's read - but 0.22 m of diameter is
+            one texel of a 1024 map fitted to a 180+ m box, so they do not cast. */}
+        {[-1.03, 1.03].map((x) => (
+          <mesh
+            key={`exhaust-${x}`}
+            geometry={EXHAUST_STACK}
+            material={MATERIALS.chrome}
+            position={[x, 2.33, 1.3]}
+            receiveShadow
+          />
+        ))}
+      </group>
+
+      <group ref={trailerRef} position={[0, 0, 0]}>
+        <mesh
+          name="trailer-box"
+          geometry={TRAILER_BOX}
+          material={trailerMaterial}
+          position={[0, 2.45, -5.75]}
+          castShadow
+          receiveShadow
+        />
+        {/* No accent band on the towed trailer: its signwriting panel covers
+            all but the band's two ends, and the 1 m stub ahead of the panel,
+            in the cab colour, read as a stray blue decal at the cab and
+            trailer join (2026-12-11). Parked trailers keep it as livery. */}
+        <mesh
+          geometry={UNIT_BOX}
+          material={frameMaterial}
+          position={[...TRAILER_UNDERFRAME.position]}
+          scale={[...TRAILER_UNDERFRAME.scale]}
+          castShadow
+          receiveShadow
+        />
+        {/* 0.12 m legs and their pads, under a trailer nose that already casts. */}
+        <group ref={registerNearDetail}>
+          <instancedMesh
+            ref={landingGearRef}
+            name="trailer-landing-gear"
+            args={[UNIT_BOX, frameMaterial, 4]}
+            receiveShadow
+          />
+        </group>
+        {/* Skirts and wheel arches, in the body colour. */}
+        <instancedMesh
+          ref={trailerSkinDetailRef}
+          name="trailer-skin-detail"
+          args={[UNIT_BOX, trailerMaterial, TRAILER_SKIN_DETAILS.length]}
+          receiveShadow
+        />
+        {/* Slide rails and the ICC rear underride guard. */}
+        <instancedMesh
+          ref={trailerFrameDetailRef}
+          name="trailer-frame-detail"
+          args={[UNIT_BOX, frameMaterial, TRAILER_FRAME_DETAILS.length]}
+          castShadow
+          receiveShadow
+        />
+        {/* 0.03 m flaps trailing 0.4 m tyres that already cast. */}
+        <group ref={registerNearDetail}>
+          {/* Rounded, so their edges catch the light a black box never did. */}
+          <instancedMesh
+            ref={mudflapRef}
+            name="trailer-mudflaps"
+            args={[ROUNDED_BOX, MATERIALS.rubber, TRAILER_MUDFLAPS.length]}
+            receiveShadow
+          />
+          <instancedMesh
+            ref={mudflapHangerRef}
+            name="trailer-mudflap-hangers"
+            args={[UNIT_BOX, MATERIALS.chrome, TRAILER_MUDFLAP_HANGERS.length]}
+            receiveShadow
+          />
+        </group>
+        {/* Aluminium corner posts and roof rails: the box's edges, framed. */}
+        <instancedMesh
+          ref={trailerEdgeRef}
+          name="trailer-edge-trim"
+          args={[UNIT_BOX, MATERIALS.trailerTrim, TRAILER_EDGE_TRIM.length]}
+          receiveShadow
+        />
+        {/* Rear lamp housings: each lens sits 4 cm inside its own walls. */}
+        <instancedMesh
+          ref={lampBezelRef}
+          name="trailer-lamp-housings"
+          args={[UNIT_BOX, frameMaterial, TRAILER_LAMP_BEZELS.length]}
+          receiveShadow
+        />
+        <instancedMesh
+          ref={tapeRef}
+          name="trailer-conspicuity-tape"
+          args={[UNIT_BOX, MATERIALS.conspicuityTape, CONSPICUITY_TAPE.length]}
+          receiveShadow
+        />
+        <instancedMesh
+          ref={amberMarkerRef}
+          name="trailer-amber-markers"
+          args={[UNIT_BOX, amberMarkerMaterial, AMBER_MARKERS.length]}
+        />
+        <instancedMesh
+          ref={redMarkerRef}
+          name="trailer-red-markers"
+          args={[UNIT_BOX, redMarkerMaterial, RED_MARKERS.length]}
+        />
+        {/* Roof cap: 0.12 m proud of the trailer roof, fully inside the box's
+            own shadow at any sun angle that lights the roof at all. */}
+        <mesh
+          geometry={UNIT_BOX}
+          material={frameMaterial}
+          position={[...TRAILER_ROOF_CAP.position]}
+          scale={[...TRAILER_ROOF_CAP.scale]}
+          receiveShadow
+        />
+        {/* Each leaf hangs from its hinge line and carries its own hardware, so
+            rods, handles and the astragal swing with it at the dock. The
+            hardware is never distance-gated: the astragal is what closes the
+            centre slot, and the slot only aliases from far away. */}
+        {(['left', 'right'] as const).map((leaf) => {
+          const side = leaf === 'left' ? -1 : 1;
+          return (
+            <group
+              key={leaf}
+              ref={leaf === 'left' ? leftDoorRef : rightDoorRef}
+              position={[
+                side * TRAILER_REAR_DOOR.hingeX,
+                TRAILER_REAR_DOOR.centreY,
+                TRAILER_REAR_DOOR.z,
+              ]}
+            >
+              <mesh
+                geometry={UNIT_BOX}
+                material={trailerMaterial}
+                position={[-side * (TRAILER_REAR_DOOR.width / 2), 0, 0]}
+                scale={[TRAILER_REAR_DOOR.width, TRAILER_REAR_DOOR.height, TRAILER_REAR_DOOR.depth]}
+                castShadow
+                receiveShadow
+              />
+              {/* 3.5 cm rods and hinges standing on a leaf that already casts. */}
+              <mesh
+                name={`trailer-door-hardware-${leaf}`}
+                geometry={DOOR_HARDWARE_GEOMETRY[leaf]}
+                material={frameMaterial}
+                receiveShadow
+              />
+            </group>
+          );
+        })}
+        {/* REAR LAMP CLUSTER - inside `trailerRef`, not beside it.
+            These meshes used to sit at the root, so they did not take
+            `trailerAngle`. The trailer yaws up to 0.176 rad and the cluster is
+            11.4 m behind the pivot, which threw the lamps up to 2 m clear of
+            the trailer every time the combination turned in. */}
+        {TRAILER_REAR_LAMPS.map(({ lamp, position, scale }, index) => (
+          <mesh
+            key={index}
+            geometry={UNIT_BOX}
+            material={
+              lamp === 'brake'
+                ? brakeMaterial
+                : lamp === 'reverse'
+                  ? reverseMaterial
+                  : lamp === 'left-signal'
+                    ? leftSignalMaterial
+                    : rightSignalMaterial
+            }
+            position={position}
+            scale={scale}
+            receiveShadow
+          />
+        ))}
+        <TruckIdentityDecals company={company} plateNumber={plateNumber} colour={colour} />
+      </group>
 
       <instancedMesh
         ref={wheelsRef}
@@ -2554,12 +2433,6 @@ export function OptimizedTruckVisual({
 // doors and lamps, conspicuity tape, tandem wheels - with nothing animated.
 // Every repeated part across every parked trailer is one instanced draw.
 // ---------------------------------------------------------------------------
-
-/** What each haulier's doors open on (art entry D5): flour going out, supplies coming in. */
-const HOLLOW_CARGO: Readonly<Record<string, 'flour' | 'supplies'>> = {
-  flourExpress: 'flour',
-  grainCo: 'supplies',
-};
 
 export interface ParkedTrailerPlacement {
   /** Coupling point (the trailer-local origin), world metres. */
@@ -2675,7 +2548,7 @@ function writeParkedWheels(
   for (const trailer of placements) {
     placement.makeRotationY(trailer.rotation).setPosition(...trailer.position);
     for (const [x, y, z] of PARKED_WHEELS) {
-      object.position.set(x, y - TYRE_STANDS.drop, z);
+      object.position.set(x, y, z);
       object.rotation.set(0, 0, Math.PI / 2, 'YXZ');
       object.scale.set(1, 1, 1);
       object.updateMatrix();
@@ -2688,27 +2561,8 @@ function writeParkedWheels(
   mesh.computeBoundingSphere();
 }
 
-/** The wheels a parked hollow trailer stands on, for `HollowParkedTrailers` (art entry D5). */
-export const PARKED_TRAILER_KIT: ParkedTrailerKit = {
-  tyre: WHEEL,
-  tyreMaterial: MATERIALS.tyre,
-  rim: HUB,
-  rimMaterial: MATERIALS.hub,
-  wheels: PARKED_WHEELS.map(([x, y, z]) => [x, y - TYRE_STANDS.drop, z] as const),
-};
-
-/** Dropped trailers on their landing gear: hollow ones under art entry D5, else the solid boxes. */
-export function ParkedTrailers(props: { readonly placements: readonly ParkedTrailerPlacement[] }) {
-  return useArtSwitch('D5') ? (
-    <HollowParkedTrailers {...props} kit={PARKED_TRAILER_KIT} />
-  ) : (
-    <SolidParkedTrailers {...props} />
-  );
-}
-
-// ART D5: goes when D5 is on for good, with the PARKED_ parts above that only it reads.
 /** Dropped trailers standing on their landing gear, all parts instanced. */
-function SolidParkedTrailers({
+export function ParkedTrailers({
   placements,
 }: {
   readonly placements: readonly ParkedTrailerPlacement[];
@@ -2740,8 +2594,7 @@ function SolidParkedTrailers({
       tape.current,
       placements,
       CONSPICUITY_TAPE.map((strip) => strip.instance),
-      (_trailer, index) =>
-        artOn('D4') ? TAPE_YELLOW : CONSPICUITY_TAPE[index].red ? TAPE_RED : TAPE_WHITE
+      (_trailer, index) => (CONSPICUITY_TAPE[index].red ? TAPE_RED : TAPE_WHITE)
     );
     writeParkedInstances(red.current, placements, RED_MARKERS);
     writeParkedInstances(amber.current, placements, AMBER_MARKERS);

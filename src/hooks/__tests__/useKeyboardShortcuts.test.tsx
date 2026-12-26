@@ -219,18 +219,6 @@ describe('keyboard control ownership', () => {
     expect(config.setProductionSpeed).not.toHaveBeenCalled();
   });
 
-  // Both are pauses the player asked for ahead of time, so P ends them as it
-  // ends its own; a pause with no way out on the keyboard would strand play.
-  it.each(['question', 'shiftEnd'] as const)('P ends a %s pause at the pace before it', (hold) => {
-    const setQualityNotification = vi.fn();
-    useGameSimulationStore.setState({ gameSpeed: 60, clockHolds: [] });
-    useGameSimulationStore.getState().holdClock(hold);
-    renderHook(() => useKeyboardShortcuts({ ...config, setQualityNotification }));
-    fireEvent.keyDown(window, { key: 'p' });
-    expect(useGameSimulationStore.getState()).toMatchObject({ gameSpeed: 60, clockHolds: [] });
-    expect(setQualityNotification).toHaveBeenCalledTimes(1);
-  });
-
   it('leaves first-person before flying to a camera preset', () => {
     useUIStore.setState({ fpsMode: true });
     renderHook(() => useKeyboardShortcuts(config));

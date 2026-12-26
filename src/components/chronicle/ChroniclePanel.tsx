@@ -163,17 +163,17 @@ export function ChroniclePanel() {
           >
             {t(entry.label)}
             {entry.id === 'notes' && unread > 0 && (
-              <span className="absolute -right-1 -top-1 rounded-full bg-cyan-500 px-1.5 text-[0.6875rem] tabular-nums text-slate-950">
+              <span className="absolute -right-1 -top-1 rounded-full bg-cyan-500 px-1.5 text-[10px] tabular-nums text-slate-950">
                 {unread}
               </span>
             )}
             {entry.id === 'policy' && attention > 0 && (
-              <span className="absolute -right-1 -top-1 rounded-full bg-amber-400 px-1.5 text-[0.6875rem] tabular-nums text-slate-950">
+              <span className="absolute -right-1 -top-1 rounded-full bg-amber-400 px-1.5 text-[10px] tabular-nums text-slate-950">
                 {attention}
               </span>
             )}
             {entry.id === 'overview' && awaiting > 0 && (
-              <span className="absolute -right-1 -top-1 rounded-full bg-amber-400 px-1.5 text-[0.6875rem] tabular-nums text-slate-950">
+              <span className="absolute -right-1 -top-1 rounded-full bg-amber-400 px-1.5 text-[10px] tabular-nums text-slate-950">
                 {awaiting}
               </span>
             )}

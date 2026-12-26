@@ -37,8 +37,6 @@
  */
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../constants/siteLayout';
-import { artOn } from '../runtime/artSwitches';
-import { sunReachPars } from './sunReach';
 
 export const CONTACT_BAKE = {
   /** World x of the region's west edge (the village sits at x -190). */
@@ -93,14 +91,6 @@ export const OCCUPANCY = {
   overhangLift: [1.5, 5.0],
   /** Body thickness over which an overhang counts: rails and wires are not roofs. */
   overhangBody: [0.1, 0.6],
-  /**
-   * endNight: what hangs low over the floor (a belt, a bench, a table) covers it like something
-   * standing there. The broad blur alone spread a belt a metre wide so thin that the floor right
-   * under it lost a seventh of its light, where a lit ceiling leaves about half. Share of the tight
-   * blur it takes, and the lift over which that goes.
-   */
-  lowCover: artOn('endNight') ? 0.85 : 0,
-  lowLift: [0.95, 1.7],
   /** A top within this of the nearby ground is a clipped surface, not a thing. */
   surfaceEps: 0.15,
   /**
@@ -198,12 +188,7 @@ export function contactOccupancy(
   const overhang =
     (1 - smooth(OCCUPANCY.overhangLift, lift)) * smooth(OCCUPANCY.overhangBody, body);
   return {
-    contact:
-      grounded * smooth(OCCUPANCY.contactRise, height) +
-      (1 - grounded) *
-        OCCUPANCY.lowCover *
-        (1 - smooth(OCCUPANCY.lowLift, lift)) *
-        smooth(OCCUPANCY.overhangBody, body),
+    contact: grounded * smooth(OCCUPANCY.contactRise, height),
     wide: grounded * smooth(OCCUPANCY.wideRise, height) + (1 - grounded) * overhang,
   };
 }
@@ -293,7 +278,7 @@ float shdContactOcclusion( vec3 shdWorld, vec3 shdWorldNormal ) {
 	float shdBaked = shdMap.r * ( 1.0 - smoothstep( ${f(CONTACT_BAKE.gateNear)}, ${f(CONTACT_BAKE.gateFar)}, abs( shdWorld.y - shdMap.g ) ) );
 	return ( 1.0 - ( 1.0 - shdBaked ) * ( 1.0 - shdSiloFoot( shdWorld ) ) ) * shdUp;
 }
-${sunReachPars(CONTACT_BAKE)}#endif
+#endif
 `;
 
 const RECEIVER_APPLY = /* glsl */ `
@@ -434,11 +419,7 @@ void main() {
 	float grounded = 1.0 - smoothstep( ${edge(OCCUPANCY.groundedLift)}, lift );
 	float body = solid ? h : t.r - u.r;
 	float overhang = ( 1.0 - smoothstep( ${edge(OCCUPANCY.overhangLift)}, lift ) ) * smoothstep( ${edge(OCCUPANCY.overhangBody)}, body );
-	float contact = grounded * smoothstep( ${edge(OCCUPANCY.contactRise)}, h )${
-    OCCUPANCY.lowCover > 0
-      ? ` + ( 1.0 - grounded ) * ${f(OCCUPANCY.lowCover)} * ( 1.0 - smoothstep( ${edge(OCCUPANCY.lowLift)}, lift ) ) * smoothstep( ${edge(OCCUPANCY.overhangBody)}, body )`
-      : ''
-  };
+	float contact = grounded * smoothstep( ${edge(OCCUPANCY.contactRise)}, h );
 	float wide = grounded * smoothstep( ${edge(OCCUPANCY.wideRise)}, h ) + ( 1.0 - grounded ) * overhang;
 	gl_FragColor = vec4( contact, wide, 0.0, 1.0 );
 }

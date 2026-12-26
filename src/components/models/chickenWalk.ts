@@ -2,36 +2,25 @@ import * as THREE from 'three';
 
 /** Model metres, fitted to the delivered hen's 9.5cm leg chain. */
 export const CHICKEN_WALK = { cycle: 0.09, speed: 0.24, lift: 0.021, settle: 0.008 } as const;
-/** A hen's scuttle: longer, higher steps with less of each on the ground. */
-export const CHICKEN_RUN = { cycle: 0.2, speed: 0.95, lift: 0.032, settle: 0.02 } as const;
 const STANCE = 0.6;
-const RUN_STANCE = 0.4;
-export const chickenCycle = (run: number) =>
-  CHICKEN_WALK.cycle + (CHICKEN_RUN.cycle - CHICKEN_WALK.cycle) * run;
 export interface ChickenStep {
   forward: number;
   lift: number;
 }
 
 /** One full cycle consumes exactly cycle metres; the other foot is half a cycle apart. */
-export function sampleChickenStep(
-  phase: number,
-  leg: number,
-  out: ChickenStep,
-  run = 0
-): ChickenStep {
+export function sampleChickenStep(phase: number, leg: number, out: ChickenStep): ChickenStep {
   const p = ((((Number.isFinite(phase) ? phase : 0) / (Math.PI * 2) + leg * 0.5) % 1) + 1) % 1;
-  const cycle = run === 0 ? CHICKEN_WALK.cycle : chickenCycle(run);
-  const stance = run === 0 ? STANCE : STANCE + (RUN_STANCE - STANCE) * run;
-  const half = (cycle * stance) / 2;
-  out.forward = half - cycle * p;
+  const half = (CHICKEN_WALK.cycle * STANCE) / 2;
+  out.forward = half - CHICKEN_WALK.cycle * p;
   out.lift = 0;
-  if (p > stance) {
-    const u = (p - stance) / (1 - stance);
+  if (p > STANCE) {
+    const u = (p - STANCE) / (1 - STANCE);
     out.forward =
-      -half + 2 * half * u * u * (3 - 2 * u) - cycle * (1 - stance) * u * (1 - u) * (1 - 2 * u);
-    const lift = CHICKEN_WALK.lift + (CHICKEN_RUN.lift - CHICKEN_WALK.lift) * run;
-    out.lift = lift * Math.sin(Math.PI * u) ** 2;
+      -half +
+      2 * half * u * u * (3 - 2 * u) -
+      CHICKEN_WALK.cycle * (1 - STANCE) * u * (1 - u) * (1 - 2 * u);
+    out.lift = CHICKEN_WALK.lift * Math.sin(Math.PI * u) ** 2;
   }
   return out;
 }
@@ -87,7 +76,7 @@ export function createChickenWalk(model: THREE.Group) {
     bone.updateWorldMatrix(false, true);
   };
   return {
-    apply(phase: number, amount: number, run = 0) {
+    apply(phase: number, amount: number) {
       const blend = THREE.MathUtils.clamp(Number.isFinite(amount) ? amount : 0, 0, 1);
       model.position.copy(restPosition);
       for (const leg of legs)
@@ -96,14 +85,14 @@ export function createChickenWalk(model: THREE.Group) {
           rest.bone.quaternion.copy(rest.quaternion);
         }
       if (blend === 0) return;
-      const drop = (CHICKEN_WALK.settle + (CHICKEN_RUN.settle - CHICKEN_WALK.settle) * run) * blend;
+      const drop = CHICKEN_WALK.settle * blend;
       model.position.y -= drop;
       model.updateWorldMatrix(true, true);
       model.getWorldQuaternion(modelQ);
       for (let i = 0; i < legs.length; i++) {
         const leg = legs[i]!;
         const { saved, hip, ankle, upper, lower, a, b } = leg;
-        sampleChickenStep(phase, i, step, run);
+        sampleChickenStep(phase, i, step);
         target.copy(ankle);
         target.y += drop + step.lift * blend;
         target.z += step.forward * blend;

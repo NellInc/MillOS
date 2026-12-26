@@ -23,7 +23,6 @@ import {
   Vote,
   Flower2,
   Sparkles,
-  GraduationCap,
   User,
   Sliders,
   BarChart3,
@@ -57,18 +56,13 @@ import {
   getKnowledgeEntries,
 } from '../../stores/knowledgeStore';
 import { useChronicleStore } from '../../stores/chronicleStore';
-import { HISTORY_NOTES } from '../../chronicle/history';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT, useLocale } from '../../i18n';
-import { MillSchool, type PracticeBookmark } from './MillSchool';
+import { MillSchool } from './MillSchool';
 import { schoolCopy } from './MillSchool.messages';
 import { datalinksMessages } from './Datalinks.messages';
 import { MILLING_FIELD_CHECK_IDS } from './millingFieldChecks';
-import { isSchoolCase, type Case, type SchoolCase } from './caseList';
-import { returnToCasePlace } from './caseReturn';
-import { searchTexts } from './datalinksSearch';
-import { caseOfResult, datalinksTexts } from './datalinksTexts';
 
 // Icon mapping from KnowledgeIcon to Lucide component
 const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
@@ -101,13 +95,13 @@ const ICON_MAP: Record<KnowledgeIcon, LucideIcon> = {
 
 import { KnowledgeEntryCard } from './KnowledgeEntryCard';
 
-/** The case a `school:` link asks for. "quality" is the receipts' own name for the bakers' case. */
-function requestedCase(requested: string): Case | null {
-  if (!requested.startsWith('school:')) return null;
-  const id = requested.slice('school:'.length);
-  if (id === 'quality') return 'bakers';
-  return id === 'dispatch' || isSchoolCase(id) ? id : null;
-}
+// Case- and accent-insensitive: "manutencao" finds "manutenção". Lower-cased
+// in the interface language, so case folding follows its rules.
+const searchable = (text: string, locale: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase(locale);
 
 // Render a Lucide icon from its identifier
 function KnowledgeIconComponent({ icon, className }: { icon: KnowledgeIcon; className?: string }) {
@@ -133,8 +127,7 @@ export function Datalinks({
 }: DatalinksProps) {
   const t = useT(datalinksMessages);
   const schoolT = useT(schoolCopy);
-  const [school, setSchool] = useState<boolean | Case>(false);
-  const [bookmark, setBookmark] = useState<PracticeBookmark | null>(null);
+  const [school, setSchool] = useState(false);
   const locale = useLocale();
   const reducedMotion = useReducedMotion();
   const [audience, setAudience] = useState<'player' | 'developer'>('player');
@@ -164,31 +157,20 @@ export function Datalinks({
   // Keep Tab inside the dialog and restore focus on close. Called before the
   // search-focus effect below so that effect runs last and wins initial focus.
   useFocusTrap(dialogRef as RefObject<HTMLElement>, isOpen, onClose);
-  // After the trap has handed focus back: a case opened from an alarm or a
-  // record returns to that row even when its button was drawn again meanwhile.
-  useEffect(() => {
-    if (!isOpen) returnToCasePlace();
-  }, [isOpen]);
 
   // Move focus into the dialog when it OPENS. Keyed on isOpen ONLY — keying on
   // onClose (an unmemoized inline arrow from the parent) would re-run this on
   // every parent re-render and steal focus back to the search box mid-interaction.
   useEffect(() => {
     if (!isOpen || requestedEntryId) {
-      if (!isOpen || !requestedEntryId?.startsWith('school:')) setSchool(false);
+      setSchool(false);
       return;
     }
-    if (!school) searchInputRef.current?.focus();
-  }, [isOpen, requestedEntryId, school]);
+    searchInputRef.current?.focus();
+  }, [isOpen, requestedEntryId]);
 
   useEffect(() => {
     if (!isOpen || !requestedEntryId) return;
-    const requested = requestedCase(requestedEntryId);
-    if (requested) {
-      setSchool(requested);
-      onRequestedEntryHandled?.();
-      return;
-    }
     const entry = KNOWLEDGE_ENTRIES.find((candidate) => candidate.id === requestedEntryId);
     const allowed =
       entry &&
@@ -216,8 +198,6 @@ export function Datalinks({
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229) {
-        // Marked handled, or the phone sheet underneath would close as well.
-        e.preventDefault();
         onClose();
       }
     };
@@ -237,29 +217,27 @@ export function Datalinks({
     [audience, unlockedEntries]
   );
 
-  const filteredEntries = useMemo(
-    () =>
-      visibleEntries.filter(
-        (entry) => selectedCategory === 'all' || entry.category === selectedCategory
-      ),
-    [visibleEntries, selectedCategory]
-  );
+  // Filter entries based on search and category
+  const filteredEntries = useMemo(() => {
+    return visibleEntries.filter((entry) => {
+      // Category filter
+      if (selectedCategory !== 'all' && entry.category !== selectedCategory) {
+        return false;
+      }
 
-  // Best first, across categories. Only what the list may show is searched, so
-  // a locked note is neither found nor counted. Mill School's cases belong to
-  // the operating guide and to no category.
-  const searching = searchQuery.trim() !== '';
-  const results = useMemo(() => {
-    if (!searching) return [];
-    const entries = new Map(filteredEntries.map((entry) => [entry.id, entry]));
-    const withCases = audience === 'player' && selectedCategory === 'all';
-    return searchTexts(
-      datalinksTexts(locale),
-      searchQuery,
-      locale,
-      (id) => entries.has(id) || (withCases && caseOfResult(id) !== null)
-    ).map((id): KnowledgeEntry | SchoolCase => entries.get(id) ?? caseOfResult(id)!);
-  }, [searching, searchQuery, filteredEntries, audience, selectedCategory, locale]);
+      // Search filter
+      if (searchQuery.trim()) {
+        const query = searchable(searchQuery.trim(), locale);
+        return (
+          searchable(entry.title, locale).includes(query) ||
+          searchable(entry.tooltip, locale).includes(query) ||
+          searchable(entry.brief, locale).includes(query)
+        );
+      }
+
+      return true;
+    });
+  }, [visibleEntries, searchQuery, selectedCategory, locale]);
 
   // Group entries by category
   const entriesByCategory = useMemo(() => {
@@ -336,66 +314,6 @@ export function Datalinks({
     'systems',
     'case-studies',
   ];
-  const openNotes = HISTORY_NOTES.filter((note) => unlockedEntries.has(note.id)).length;
-
-  const entryRow = (entry: KnowledgeEntry) => {
-    const isNewEntry = isNew(entry.id);
-    const isReadEntry = readEntries.has(entry.id);
-    const isSelected = selectedEntry?.id === entry.id;
-
-    return (
-      <button
-        type="button"
-        key={entry.id}
-        data-entry-id={entry.id}
-        onClick={() => handleEntryClick(entry)}
-        aria-current={isSelected ? 'true' : undefined}
-        className={`w-full min-h-11 flex items-center gap-3 px-6 py-2.5 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
-          isSelected
-            ? 'bg-cyan-400/14 border-l-2 border-cyan-300'
-            : 'hover:bg-white/[0.05] border-l-2 border-transparent'
-        }`}
-      >
-        <KnowledgeIconComponent icon={entry.icon} className="w-4 h-4 text-slate-400" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            {/* Wraps: truncated, the Portuguese "O que um padeiro precisa da
-                farinha" lost its end. */}
-            <span className="min-w-0 break-words text-sm text-slate-200">{entry.title}</span>
-            {isNewEntry && (
-              <span className="px-1.5 py-0.5 text-[0.6875rem] font-semibold bg-white/20 text-white rounded">
-                {t('newBadge')}
-              </span>
-            )}
-            {!isNewEntry && isReadEntry && (
-              <CheckCircle2
-                className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-400"
-                aria-hidden="true"
-              />
-            )}
-          </div>
-        </div>
-      </button>
-    );
-  };
-
-  const caseRow = (id: SchoolCase) => (
-    <button
-      type="button"
-      key={id}
-      data-case-id={id}
-      aria-label={`${schoolT('school')}: ${schoolT(id)}`}
-      onClick={() => setSchool(id)}
-      className="w-full min-h-11 flex items-center gap-3 border-l-2 border-transparent px-6 py-2.5 text-left transition-colors hover:bg-white/[0.05] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
-    >
-      <GraduationCap className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
-      <span className="min-w-0 flex-1 break-words text-sm text-slate-200">{schoolT(id)}</span>
-      {completedChecks.has('school:' + id) && (
-        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
-      )}
-    </button>
-  );
-
   const audienceEntryCount = visibleEntries.length;
   const readCount = visibleEntries.filter((entry) => readEntries.has(entry.id)).length;
   const totalCutaways = 6;
@@ -408,7 +326,7 @@ export function Datalinks({
       {isOpen && (
         <motion.div
           key="datalinks-backdrop"
-          initial={reducedMotion ? false : { opacity: 0 }}
+          initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reducedMotion ? 0 : 0.15 }}
@@ -519,7 +437,7 @@ export function Datalinks({
               ))}
               <button
                 type="button"
-                aria-pressed={Boolean(school)}
+                aria-pressed={school}
                 onClick={() => setSchool(true)}
                 className="min-h-11 rounded-xl px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/10 focus-visible:ring-2 focus-visible:ring-cyan-400 aria-pressed:bg-cyan-400/20"
               >
@@ -528,11 +446,6 @@ export function Datalinks({
             </div>
             {school && (
               <MillSchool
-                key={String(school)}
-                initialCase={school === true ? undefined : school}
-                bookmark={bookmark}
-                onBookmark={setBookmark}
-                onReturn={onClose}
                 openNote={(id) => {
                   const entry = KNOWLEDGE_ENTRIES.find(
                     (e) => e.id === id && e.unlockCondition.type === 'always'
@@ -608,24 +521,7 @@ export function Datalinks({
 
                 {/* Entry List */}
                 <div className="flex-1 overflow-y-auto overscroll-contain [@media(max-height:480px)]:flex-none [@media(max-height:480px)]:overflow-visible">
-                  {searching && results.length > 0 && (
-                    <p role="status" className="sr-only">
-                      {t('results', { count: formatFixed(results.length, 0), n: results.length })}
-                    </p>
-                  )}
-                  {results.map((hit) => (typeof hit === 'string' ? caseRow(hit) : entryRow(hit)))}
-                  {!searching && audience === 'player' && (
-                    <p
-                      data-testid="datalinks-chronicle-notes"
-                      className="border-b border-cyan-200/10 px-4 py-2 text-xs tabular-nums text-slate-300"
-                    >
-                      {t('chronicleNotes', {
-                        open: formatFixed(openNotes, 0),
-                        total: formatFixed(HISTORY_NOTES.length, 0),
-                      })}
-                    </p>
-                  )}
-                  {(searching ? [] : categories).map((category) => {
+                  {categories.map((category) => {
                     const entries = entriesByCategory[category];
                     if (entries.length === 0) return null;
 
@@ -656,23 +552,71 @@ export function Datalinks({
                           </span>
                         </button>
 
-                        {isExpanded && <div>{entries.map(entryRow)}</div>}
+                        {isExpanded && (
+                          <div>
+                            {entries.map((entry) => {
+                              const isNewEntry = isNew(entry.id);
+                              const isReadEntry = readEntries.has(entry.id);
+                              const isSelected = selectedEntry?.id === entry.id;
+
+                              return (
+                                <button
+                                  type="button"
+                                  key={entry.id}
+                                  data-entry-id={entry.id}
+                                  onClick={() => handleEntryClick(entry)}
+                                  aria-current={isSelected ? 'true' : undefined}
+                                  className={`w-full min-h-11 flex items-center gap-3 px-6 py-2.5 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 ${
+                                    isSelected
+                                      ? 'bg-cyan-400/14 border-l-2 border-cyan-300'
+                                      : 'hover:bg-white/[0.05] border-l-2 border-transparent'
+                                  }`}
+                                >
+                                  <KnowledgeIconComponent
+                                    icon={entry.icon}
+                                    className="w-4 h-4 text-slate-400"
+                                  />
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      {/* Wraps: truncated, the Portuguese "O que um
+                                          padeiro precisa da farinha" lost its end. */}
+                                      <span className="min-w-0 break-words text-sm text-slate-200">
+                                        {entry.title}
+                                      </span>
+                                      {isNewEntry && (
+                                        <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-white/20 text-white rounded">
+                                          {t('newBadge')}
+                                        </span>
+                                      )}
+                                      {!isNewEntry && isReadEntry && (
+                                        <CheckCircle2
+                                          className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-400"
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
 
-                  {(searching ? results : filteredEntries).length === 0 && (
+                  {filteredEntries.length === 0 && (
                     <div
                       role="status"
                       className="flex flex-col items-center justify-center text-center px-6 py-12"
                     >
                       <Search className="w-10 h-10 text-slate-700 mb-4" aria-hidden="true" />
                       <p className="text-sm text-slate-300 mb-1">
-                        {searching
+                        {searchQuery
                           ? t('noMatch', { query: searchQuery })
                           : t('noEntriesInCategory')}
                       </p>
-                      {searching && (
+                      {searchQuery && (
                         <button
                           type="button"
                           onClick={() => {

@@ -199,7 +199,7 @@ it('lets the player turn the two rolls without answering, and resets the model b
   expect(dial).toHaveAttribute('aria-valuetext', 'Turns. Front: 1.00. Back: 0.40.');
   act(() => setLocale('pt-BR'));
   expect(dial).toHaveAccessibleName('Girar o modelo');
-  expect(dial).toHaveAttribute('aria-valuetext', 'Voltas. Da frente: 1,00. De trás: 0,40.');
+  expect(dial).toHaveAttribute('aria-valuetext', 'Voltas. Dianteiro: 1,00. Traseiro: 0,40.');
   fireEvent.click(button('Avançar'));
   expect(lessons.getState().modelProgress).toBeNull();
   fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } });

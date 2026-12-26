@@ -296,11 +296,10 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
       {
         id: 'blacklist',
         label: 'Change supplier now',
-        // Their price was the best in the district: the new supplier's is not.
-        cost: { fund: 20 },
         effect: {
           marks: ['sacks-blacklisted'],
           standing: -15,
+          modifier: { label: 'New sack supplier', production: 0.98, shifts: 2 },
           result:
             'The supplier is dropped on suspicion. The county notes the mill acted without a count.',
         },
@@ -370,7 +369,7 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
   {
     id: 'evt-debt-pasta',
     title: 'The polenta kitchen asks what was promised',
-    text: 'Community Polenta Kitchen writes to ask for the storage it was promised when the old granary went to the village bakery. The east bin would do. The kitchen’s buyer copies the federation in.',
+    text: 'Community Polenta Kitchen writes to ask for the storage it was promised when the old granary went to the village bakery. The east bin would do. Its buyer copies the federation.',
     polarity: 'negative',
     weight: 1,
     routine: false,
@@ -610,11 +609,6 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
         because: 'Because the standby cover was placed away from the intake',
         text: 'The growers ask about the storm season. The intake has no standby cover, and they want to know who will be there when the bins flood.',
       },
-      {
-        when: { marks: { any: ['hill-farms-first'] } },
-        because: 'Because the hill farms went first at the weighbridge',
-        text: 'The hill growers have come down early and taken the front row. The valley farms sit behind them and ask whose mill this is.',
-      },
     ],
     choices: [
       {
@@ -624,7 +618,7 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
           anyOf: [
             { party: { id: 'growers', tier: 'warm' } },
             { party: { id: 'village', tier: 'warm' } },
-            { marks: { any: ['cover-intake', 'lot-rapid-tested'] } },
+            { marks: { any: ['cover-intake'] } },
           ],
         },
         effect: {
@@ -741,10 +735,11 @@ export const STEWARD_DECK: ChronicleEventDefinition[] = [
       {
         id: 'reclean',
         label: 'Re-clean the floor and log it now',
-        cost: { fund: 70 },
+        cost: { fund: 60 },
         effect: {
           marks: ['log-recleaned'],
           standing: 5,
+          modifier: { label: 'Re-cleaning the sifting floor', production: 0.97, shifts: 2 },
           result: 'The sifting floor is cleaned again and the log is complete from today.',
         },
       },

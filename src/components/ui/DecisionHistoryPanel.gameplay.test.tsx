@@ -4,17 +4,17 @@ import { DecisionHistoryPanel } from './DecisionHistoryPanel';
 import { useProductionStore } from '../../stores/productionStore';
 import type { AIDecision } from '../../types';
 
-describe('decision history and a stored confidence', () => {
+describe('decision history confidence', () => {
   const previous = useProductionStore.getState().aiDecisions;
   afterEach(() => {
     cleanup();
     useProductionStore.setState({ aiDecisions: previous });
   });
 
-  it('shows the card without the figure, whatever an old save holds', () => {
-    // Re-pinned for LS5: the figure was a constant per kind of card and is shown
-    // nowhere. Cards keep it in the record, and builds that adjusted it by
-    // accept/reject outcomes saved fractions such as 78.33....
+  it('shows a fractional confidence as a whole percent', () => {
+    // The engine now files fixed, whole confidences. Builds that adjusted them
+    // by accept/reject outcomes saved fractions such as 78.33..., and a card
+    // kept from one of those must still read as a whole percent.
     const confidence = 78 + (2 / 3 - 0.65) * 20;
     expect(Number.isInteger(confidence)).toBe(false);
     const decision: AIDecision = {
@@ -30,7 +30,6 @@ describe('decision history and a stored confidence', () => {
     };
     useProductionStore.setState({ aiDecisions: [decision] });
     render(<DecisionHistoryPanel />);
-    expect(screen.getByText('Coordinate RM-101 flow')).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/78|confidence/i);
+    expect(screen.getByText('78%')).toBeInTheDocument();
   });
 });

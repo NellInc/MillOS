@@ -21,12 +21,8 @@ import {
   walkingBlocks,
 } from './stepFreeNavigation';
 import { isWithinWalkingDomain } from './castleNavigation';
-import { HILL_TURNS, HILL_WALK } from '../constants/stepFreePaths';
-import { inCanalWater } from '../constants/canalLockLayout';
+import { HILL_WALK } from '../constants/stepFreePaths';
 import { walkingObstacleBlocks } from './walkingObstacles';
-import { dockEdgeBlocks } from '../components/truckbay/dockEdge';
-import { hallWalkingSolidAt } from '../constants/hallWalkingSolids';
-import { artOn } from '../runtime/artSwitches';
 import {
   createConveyorObstacles,
   createMachineObstacles,
@@ -47,18 +43,12 @@ const COLLISION_BOXES = [
   ...DOCK_PLATFORM_OBSTACLES,
 ];
 
-const HALL_IS_SOLID = artOn('A24');
-
 /** True when a player standing at (x, z) would overlap the world edge or an obstacle. */
 export const walkingCollides = (x: number, z: number): boolean => {
   // Valley boundary plus the shared, bounded castle approach.
   if (!isWithinWalkingDomain(x, z, FIRST_PERSON_RADIUS)) return true;
   // Cottages, garden walls, the perimeter fence and the station shop.
   if (walkingObstacleBlocks(x, z, FIRST_PERSON_RADIUS)) return true;
-  // Art entries B14 and A15dock: the truck doorways and the dock mirrors' posts.
-  if (dockEdgeBlocks(x, z, FIRST_PERSON_RADIUS)) return true;
-  // The hall's barriers, desks, stacks and racks.
-  if (HALL_IS_SOLID && hallWalkingSolidAt(x, z, FIRST_PERSON_RADIUS)) return true;
   for (const box of COLLISION_BOXES) {
     if (
       x + FIRST_PERSON_RADIUS > box.minX &&
@@ -72,12 +62,11 @@ export const walkingCollides = (x: number, z: number): boolean => {
   return false;
 };
 
-/** True when a player may stand at (x, z): clear of obstacles, on dry ground, out of the canal. */
+/** True when a player may stand at (x, z): clear of obstacles, on dry ground. */
 export const canStandAt = (x: number, z: number, segments: number): boolean =>
   !walkingCollides(x, z) &&
   isDryWalkingGround(x, z, segments) &&
-  !walkingBlocks(x, z, sampleWalkingGroundHeight(x, z, segments)) &&
-  !inCanalWater(x, z, sampleWalkingGroundHeight(x, z, segments));
+  !walkingBlocks(x, z, sampleWalkingGroundHeight(x, z, segments));
 
 /**
  * The flood's stride. Coarse on purpose: the check runs once, as first person
@@ -107,8 +96,6 @@ const top = HILL_WALK[HILL_WALK.length - 1];
 // Extend the top landing's centreline through the gate to the open court.
 const courtX = top.X + 10 * top.u;
 const courtZ = top.Z + 10 * top.v;
-// The turn that ends the long straight of the ramp.
-const [bendX, bendZ] = HILL_TURNS[HILL_TURNS.length - 1];
 
 // The narrow ridge ramp runs between compass bearings. A metre lattice
 // cannot follow its bend reliably. Try the actual alignment, checking every
@@ -136,8 +123,8 @@ function canRollAlongRidge(x: number, z: number, segments: number, distance: num
     return Math.hypot(_walker.x - x, _walker.z - z) >= distance;
   };
   if (x > top.X && (to(courtX, courtZ) || to(top.X, top.Z))) return true;
-  for (const [a, b] of HILL_TURNS) if (x > a && to(a, b)) return true;
-  return x > (bendX + foot.x) / 2 ? to(foot.x, foot.z) : to(bendX, bendZ);
+  if (x > top.x && to(top.x, top.z)) return true;
+  return x > (top.x + foot.x) / 2 ? to(foot.x, foot.z) : to(top.x, top.z);
 }
 
 /** One move of the real walker from (x, z); the result is left in `_walker`. */
@@ -275,7 +262,7 @@ export function findFreeWalkingSpawn(
   if (good(x, z)) return [x, z];
   // An orbit camera over a tower or the walled rear yard belongs at the
   // accessible gate, not the fallback mill door on the other side of the valley.
-  if (chair && x >= bendX && z <= bendZ && good(courtX, courtZ)) return [courtX, courtZ];
+  if (chair && x >= top.x && z <= top.z && good(courtX, courtZ)) return [courtX, courtZ];
   for (let r = 1; r <= 64; r++) {
     for (let i = 0; i < 16; i++) {
       if (search.probes >= MAX_PROBES) return [37, 48];

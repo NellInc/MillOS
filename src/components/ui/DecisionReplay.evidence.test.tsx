@@ -77,40 +77,6 @@ describe('DecisionReplay evidence values', () => {
     // The pt-BR label itself reads in English now (DecisionReplay.languageSwitch).
     expect(screen.getByRole('row', { name: /R\.M\. 101 status/ })).toHaveTextContent('running');
   });
-
-  it('never presents a legacy plan’s admission readings as model evidence', () => {
-    render(
-      <DecisionReplay decision={{ ...decision, id: 'strategic-old' }} onClose={() => undefined} />
-    );
-    expect(screen.getByText('Original readings unavailable.')).toBeInTheDocument();
-    expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.queryByText('completed')).toBeNull();
-  });
-
-  it('distinguishes the plant clock at the request from the response', () => {
-    const card: AIDecision = {
-      ...decision,
-      id: 'strategic-plan',
-      gameClock: { day: 0, hour: 10.5 },
-      advisory: {
-        state: 'recorded',
-        execution: 'not-applicable',
-        input: {
-          asOf: { day: 0, hour: 10 },
-          capturedAt: 0,
-          metrics: { throughput: 1240, efficiency: 87.5, uptime: 90, quality: 85 },
-          telemetry: [],
-        },
-      },
-    };
-    render(<DecisionReplay decision={card} onClose={() => undefined} />);
-    expect(screen.getByText('Advice received').closest('div')!.parentElement).toHaveTextContent(
-      '10:30'
-    );
-    expect(screen.getByText('Readings sent to the model').parentElement).toHaveTextContent('10:00');
-    expect(screen.getByRole('row', { name: /Vazão|throughput/ })).toHaveTextContent('1240 bags/h');
-    expect(screen.queryByText('Affected systems')).toBeNull();
-  });
 });
 
 // The provenance block names equipment by designation; the Affected Machine

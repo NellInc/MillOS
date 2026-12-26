@@ -34,15 +34,16 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useSafetyStore } from '../../stores/safetyStore';
 import { useMobileControlStore } from '../../stores/mobileControlStore';
 import { useMobileDetection } from '../../hooks/useMobileDetection';
-import { ChronicleEnding } from './ChronicleEnding';
 import { OPEN_EVENT } from './ChronicleOverview';
-import { PLAYER_OWNED_FOCUS } from './dialogFocus';
 import { BUTTON, BUTTON_PRIMARY, CostTag } from './shared';
-import { useValleyInvitation } from './valleyPage';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 type Prompt = { kind: 'event'; instanceId: string } | { kind: 'fire' } | { kind: 'shortfall' };
+
+/** Where the player's focus is their own: a field they type in, or a modal they opened. */
+const PLAYER_OWNED_FOCUS =
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"][aria-modal="true"]';
 
 /**
  * Predynastic Egypt's event dialog: the price and effect on every button,
@@ -62,7 +63,6 @@ export function ChronicleEventHost({
   const { isCompactLayout } = useMobileDetection();
   const sheetOpen = useMobileControlStore((s) => s.mobilePanelVisible) && isCompactLayout;
   const hidden = hiddenByHost || sheetOpen;
-  useValleyInvitation(hidden);
   const state = useChronicleStore((s) => s.chronicle);
   const choose = useChronicleStore((s) => s.choose);
   const suppress = useChronicleStore((s) => s.suppress);
@@ -230,8 +230,7 @@ export function ChronicleEventHost({
     return () => document.removeEventListener('keydown', onKey, true);
   }, [deferKey]);
 
-  // A chronicle that has ended asks nothing more: the ending takes this place.
-  if (!prompt || !deferKey) return <ChronicleEnding hidden={hidden} />;
+  if (!prompt || !deferKey) return null;
   const defer = () => {
     setDeferred((current) => new Set(current).add(deferKey));
     setRequested(null);
@@ -388,13 +387,9 @@ export function ChronicleEventHost({
   // left a 166 px box with every choice below the fold; a short screen
   // instead gets nearly the whole height, a wider box and two columns.
   // During an emergency stop both short arms start below the banner.
-  // Above the dock it stands 11rem up, over the season's line at the left, and
-  // 8rem where it is clear of that line sideways (77rem wide, at any text
-  // size): higher up, a spoken line's caption lay over a long one's title.
   return (
     <div
-      data-chronicle-card=""
-      className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-3 [@media(min-width:640px)_and_(min-height:501px)]:top-auto [@media(min-width:640px)_and_(min-height:501px)]:bottom-[clamp(8rem,11rem_-_(50vw_-_38.5rem)_*_99,11rem)] ${stopped ? 'top-20 [@media(max-height:500px)]:top-16' : 'top-14 [@media(max-height:500px)]:top-2'}`}
+      className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-3 [@media(min-width:640px)_and_(min-height:501px)]:top-auto [@media(min-width:640px)_and_(min-height:501px)]:bottom-44 ${stopped ? 'top-20 [@media(max-height:500px)]:top-16' : 'top-14 [@media(max-height:500px)]:top-2'}`}
     >
       <div
         ref={dialogRef}

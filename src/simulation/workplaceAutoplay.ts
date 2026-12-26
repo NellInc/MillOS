@@ -7,7 +7,6 @@ import {
 } from './workplaceParticipation';
 import { peekSCADAService } from '../scada/SCADAService';
 import {
-  defaultSeasonMayArrive,
   firstDeliveryFulfilled,
   useWorkplaceStore,
   workplaceReasonText,
@@ -19,8 +18,6 @@ import {
   useGameSimulationStore,
 } from '../stores/gameSimulationStore';
 import { useUIStore } from '../stores/uiStore';
-import { FIRST_ORDER_ID, useOperationsCampaignStore } from '../stores/operationsCampaignStore';
-import { openQuestions, usePartnerProposalStore } from '../stores/partnerProposalStore';
 import { isWorkplaceReplayActive } from './workplaceReplayRuntime';
 import {
   WORKPLACE_CHECKS,
@@ -102,37 +99,6 @@ const safetyStopActive = () => {
   const safety = useGameSimulationStore.getState();
   return safety.emergencyActive || safety.emergencyDrillMode || selectRestartPending(safety);
 };
-
-/** Whether a shift has closed since the first delivery went out (or was given up). */
-function shiftTurnedSinceFirstDelivery(): boolean {
-  const { orders, reports, shiftStartedAtMinute } = useOperationsCampaignStore.getState();
-  // The book keeps its last orders: one that has dropped off is long delivered.
-  const first = orders.find((order) => order.id === FIRST_ORDER_ID);
-  if (!first) return true;
-  const closedAt = first.completedAtMinute ?? first.forfeitedAtMinute ?? null;
-  // A save from before the minute was kept: any closed shift will do.
-  return closedAt === null ? reports.length > 0 : shiftStartedAtMinute >= closedAt;
-}
-
-/**
- * Whether the default season may start itself now: at the first shift boundary
- * after the first delivery, or at the next calm moment after it. Calm is the
- * plant running, the player not on foot, and no question from the partner
- * open. It reads the mill's own clock, never the frame rate, so a slow machine
- * starts it at the same minute as a fast one.
- * Working if it never starts mid-walk, over a pause or beside an open question.
- */
-export function defaultSeasonMayStart(): boolean {
-  if (!defaultSeasonMayArrive() || !shiftTurnedSinceFirstDelivery()) return false;
-  const clock = useGameSimulationStore.getState();
-  return (
-    clock.gameSpeed > 0 &&
-    selectClockHolder(clock) === null &&
-    !safetyStopActive() &&
-    !useUIStore.getState().fpsMode &&
-    openQuestions(usePartnerProposalStore.getState().proposals).length === 0
-  );
-}
 
 /** Explicit synthetic solo demonstration, using the supported game actions.
  * Working if facilitated turns, replay and pilot preparation never receive
@@ -441,7 +407,7 @@ export const useWorkplaceAutoplay = create<{
       storage: safeJSONStorage,
       // The runner itself never survives a reload; the season it was running
       // does. Working if a reload mid-season resumes autonomous decisions with
-      // the same profile once the game is open, and a taken-over season stays
+      // the same profile once startup is ready, and a taken-over season stays
       // the player's.
       partialize: (state) => ({ manual: state.manual, resumeProfile: state.resumeProfile }),
       merge: (saved, current) => {

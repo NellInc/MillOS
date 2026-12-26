@@ -102,10 +102,6 @@ function holdPalette(skin: THREE.Skeleton): () => void {
  */
 export function holdPose(motion: WorkerMotionState, root: THREE.Object3D): void {
   if (held.has(motion)) return;
-  // A body that has only just come (a change of clothes) may not have been drawn yet: its
-  // bones would be held at the world's origin, and whoever drew them stretched to it.
-  root.updateWorldMatrix(true, false);
-  root.updateMatrixWorld(true);
   const nodes: THREE.Object3D[] = [];
   const selfPlaced: THREE.Object3D[] = [];
   const releaseSkins: (() => void)[] = [];

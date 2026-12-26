@@ -90,34 +90,24 @@ export interface ShippingTruckView {
   nextArrivalMinutes: number;
 }
 
-const loadCapacityKg = (load: OrderExecutionState['dispatchLoad']) =>
-  Number.isFinite(load.capacityKg) && load.capacityKg > 0 ? load.capacityKg : 5000;
-
 /** Minimum capacity-sized loads still needed, including any undeparted load.
  * Partial departures cannot establish a trip ordinal from shipped mass alone.
  * Working if remaining-load guidance follows the same tolerance as fulfillment.
  */
-export function loadsStillNeeded(
-  order: Pick<CustomerOrder, 'requiredKg' | 'shippedKg'>,
-  load: OrderExecutionState['dispatchLoad']
-): number {
-  const leftKg = order.requiredKg - order.shippedKg;
-  if (!Number.isFinite(leftKg) || leftKg <= CAMPAIGN_MASS_EPSILON_KG) return 0;
-  return Math.ceil((leftKg - CAMPAIGN_MASS_EPSILON_KG) / loadCapacityKg(load));
-}
-
 function deriveTripStatus(
   order: CustomerOrder,
   load: OrderExecutionState['dispatchLoad'],
   truck: ShippingTruckView | undefined
 ): string {
-  const loads = loadsStillNeeded(order, load);
-  if (!loads) return '';
-  const leftKg = order.requiredKg - order.shippedKg;
+  const capacity = Number.isFinite(load.capacityKg) && load.capacityKg > 0 ? load.capacityKg : 5000;
+  const rawLeft = order.requiredKg - order.shippedKg;
+  const leftKg = Number.isFinite(rawLeft) ? Math.max(0, rawLeft) : 0;
+  if (leftKg <= CAMPAIGN_MASS_EPSILON_KG) return '';
+  const loads = Math.ceil((leftKg - CAMPAIGN_MASS_EPSILON_KG) / capacity);
   const trip = translate(m, 'tripStatus', {
     loads,
     loadsText: formatFixed(loads, 0),
-    capacity: formatGrouped(Math.round(loadCapacityKg(load))),
+    capacity: formatGrouped(Math.round(capacity)),
     // At least 1: the order is open, so something is still to ship.
     left: formatGrouped(Math.max(1, Math.round(leftKg))),
   });

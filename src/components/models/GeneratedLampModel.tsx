@@ -1,12 +1,10 @@
 /** Generated lantern lenses follow the existing dusk and weather lighting driver. */
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { EXTERIOR_LAMP_LENS_MATERIAL, EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
+import { EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
 import { useDracoGLTF } from '../../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS } from '../../utils/modelLoader';
 import { civicUnderlyingHooks } from '../../shaders/civicLampShadows';
-import { artOn } from '../../runtime/artSwitches';
-import { FORECOURT_FINISH, LAMP_GLASS_BY_DAY } from '../exterior/forecourtFinish';
 
 export type LampStyle = 'modern' | 'victorian';
 
@@ -46,7 +44,6 @@ export function applyLampLens(material: THREE.MeshStandardMaterial, style: LampS
       return EXTERIOR_LAMP_LENS_MATERIAL.emissiveIntensity;
     },
   };
-  const byDay = FORECOURT_FINISH.lanterns;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lampLensStrength = strength;
     shader.uniforms.lampLensHeights = { value: new THREE.Vector2(...LAMP_LENS_HEIGHTS[style]) };
@@ -62,16 +59,10 @@ export function applyLampLens(material: THREE.MeshStandardMaterial, style: LampS
        float lens = step(lampLensHeights.x, vLampRestHeight)
          * (1.0 - step(lampLensHeights.y, vLampRestHeight))
          * smoothstep(0.12, 0.30, min(diffuseColor.r, diffuseColor.g));
-       totalEmissiveRadiance += lampLensColor * lampLensStrength * lens;${byDay ? LAMP_GLASS_BY_DAY : ''}`
+       totalEmissiveRadiance += lampLensColor * lampLensStrength * lens;`
       );
-    if (byDay) {
-      shader.uniforms.lampLensLevel = EXTERIOR_LAMP_LEVEL;
-      shader.fragmentShader = `uniform float lampLensLevel;\n${shader.fragmentShader}`;
-    }
   };
-  material.customProgramCacheKey = byDay
-    ? () => 'millos-generated-lamp-lens-v3'
-    : () => 'millos-generated-lamp-lens-v2';
+  material.customProgramCacheKey = () => 'millos-generated-lamp-lens-v2';
   lampHooks.set(material, {
     style,
     before: material.onBeforeCompile,
@@ -91,7 +82,6 @@ export function GeneratedLampModel({ style }: { style: LampStyle }) {
         throw new Error('Generated lamp requires a standard material');
       const material = object.material.clone();
       applyLampLens(material, style);
-      if (artOn('E11')) material.userData.lampGlass = true;
       object.material = material;
       object.castShadow = true;
       object.receiveShadow = true;
@@ -100,13 +90,5 @@ export function GeneratedLampModel({ style }: { style: LampStyle }) {
     return { model, materials };
   }, [scene, style]);
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
-  if (!artOn('E11')) return <primitive object={model} />;
-  // The lit band is part of the post's own mesh, so its burner is marked for the lamp field.
-  const [low, high] = LAMP_LENS_HEIGHTS[style];
-  return (
-    <>
-      <primitive object={model} />
-      <object3D position={[0, (low + high) / 2, 0]} userData={{ lampBurner: 0.17 }} />
-    </>
-  );
+  return <primitive object={model} />;
 }

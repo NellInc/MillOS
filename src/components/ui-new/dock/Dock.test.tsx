@@ -8,11 +8,6 @@ import { useKnowledgeStore } from '../../../stores/knowledgeStore';
 import { useChronicleStore } from '../../../stores/chronicleStore';
 import { createInitialState, signCharter } from '../../../chronicle/engine';
 import { DEFAULT_CHARTER } from '../../../chronicle/charter';
-import { setLocale, translate } from '../../../i18n';
-import { registerSceneCapture } from '../../../utils/sceneCapture';
-import { usePictureNotice } from '../../../utils/takePicture';
-import { cueMillShot, useMillTour } from '../../millTourPath';
-import { settingsPanelMessages } from '../panels/SettingsPanel.messages';
 
 const layout = vi.hoisted(() => ({ compact: false, openPanel: vi.fn() }));
 vi.mock('../../../hooks/useMobileDetection', () => ({
@@ -26,8 +21,6 @@ vi.mock('../../../stores/mobileControlStore', () => ({
 
 // Mock Lucide icons to avoid rendering issues in tests
 vi.mock('lucide-react', () => ({
-  Camera: () => <span data-testid="icon-camera" />,
-  Clapperboard: () => <span data-testid="icon-tour" />,
   ChartColumn: () => <span data-testid="icon-production" />,
   Factory: () => <span data-testid="icon-factory" />,
   Home: () => <span data-testid="icon-home" />,
@@ -58,7 +51,7 @@ describe('Dock Component', () => {
     expect(screen.getByRole('navigation')).toHaveAttribute('data-dock-layout', 'wide');
     for (const [label, name, mode] of [
       ['Overview', 'Mill Overview', 'overview'],
-      ['AI Partner', 'AI Partner', 'ai'],
+      ['SCADA', 'Simulated SCADA', 'scada'],
       ['Autonomy', 'Autonomy', 'management'],
       ['Chronicle', 'Mill Chronicle', 'chronicle'],
       ['Safety', 'Safety & Emergency', 'safety'],
@@ -92,10 +85,8 @@ describe('Dock Component', () => {
     expect(screen.getByLabelText('Mill Overview')).toBeInTheDocument();
     // One entry for the one panel: Production opened Overview (report 09 F7).
     expect(screen.queryByLabelText('Production')).not.toBeInTheDocument();
-    // The partner has the slot SCADA had, so the dock is no wider (FH4).
-    expect(screen.getByLabelText('AI Partner')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Simulated SCADA')).not.toBeInTheDocument();
-    expect(document.querySelectorAll('nav > [data-dock-mode]')).toHaveLength(6);
+    expect(screen.queryByLabelText('AI Partner')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Simulated SCADA')).toBeInTheDocument();
     expect(screen.queryByLabelText('Workforce')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Autonomy')).toBeInTheDocument();
     expect(screen.getByLabelText('Safety & Emergency')).toBeInTheDocument();
@@ -125,44 +116,16 @@ describe('Dock Component', () => {
     );
   });
 
-  it('keeps SCADA in More with its key and a stable return target', () => {
-    const change = vi.fn();
-    render(<Dock activeMode="scada" onModeChange={change} />);
-    const more = screen.getByRole('button', { name: 'More workspaces and view controls' });
-    // Its button is behind the menu, so the menu's own trigger is lit.
-    expect(more.className).toContain('text-cyan-300');
-    fireEvent.click(more);
-    const scada = screen.getByRole('menuitem', { name: 'Simulated SCADA O' });
-    expect(scada).toHaveAttribute('aria-current', 'page');
-    fireEvent.click(scada);
-    expect(change).toHaveBeenCalledWith('scada', more);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  });
-
-  it('opens the partner from its own button and never lists it in More as well', () => {
+  it('keeps AI Partner in More with a keyboard shortcut and a stable return target', () => {
     const change = vi.fn();
     render(<Dock activeMode="ai" onModeChange={change} />);
-    const partner = screen.getByRole('button', { name: 'AI Partner' });
-    expect(partner).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(partner);
-    expect(change).toHaveBeenCalledWith('ai', partner);
     const more = screen.getByRole('button', { name: 'More workspaces and view controls' });
-    expect(more.className).not.toContain('text-cyan-300');
     fireEvent.click(more);
-    expect(screen.queryByRole('menuitem', { name: /AI Partner/ })).not.toBeInTheDocument();
-  });
-
-  it('swaps the same two on the walking dock, as icons', () => {
-    useUIStore.setState({ fpsMode: true });
-    try {
-      render(<Dock activeMode="overview" onModeChange={vi.fn()} sidebarVisible={false} />);
-      expect(screen.getByRole('navigation')).toHaveClass('w-[21rem]');
-      expect(screen.getByRole('button', { name: 'AI Partner' })).toHaveClass('min-w-[44px]');
-      expect(screen.queryByRole('button', { name: 'Simulated SCADA' })).not.toBeInTheDocument();
-      expect(document.querySelectorAll('nav > [data-dock-mode]')).toHaveLength(6);
-    } finally {
-      useUIStore.setState({ fpsMode: false });
-    }
+    const partner = screen.getByRole('menuitem', { name: /AI Partner/ });
+    expect(partner).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(partner);
+    expect(change).toHaveBeenCalledWith('ai', more);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('groups secondary workspaces and view controls behind one menu', () => {
@@ -191,35 +154,6 @@ describe('Dock Component', () => {
     const menu = screen.getByRole('menu');
     expect(menu).toHaveClass('max-h-[calc(100dvh-6rem)]');
     expect(menu).toHaveClass('overflow-y-auto');
-  });
-
-  // At 150% interface text a menu hung from the last button ran off the left
-  // edge of a phone held upright, with the start of every name.
-  it('centres the More menu on a compact dock, no wider than the screen', () => {
-    layout.compact = true;
-    render(<Dock activeMode="overview" onModeChange={vi.fn()} />);
-    const dock = screen.getByRole('navigation');
-    fireEvent.click(screen.getByLabelText('More workspaces and view controls'));
-    const menu = screen.getByRole('menu');
-    expect(menu).toHaveClass('left-1/2', '-translate-x-1/2', 'max-w-[calc(100vw-1rem)]');
-    // Its half is counted from the dock, so nothing between them is positioned.
-    expect(menu.parentElement!.parentElement).toBe(dock);
-    expect(menu.parentElement).not.toHaveClass('relative');
-  });
-
-  // A Chronicle decision is z-50 and drawn after the dock, so on a phone it
-  // lay over the upper half of the open menu.
-  it('stands above a waiting Chronicle decision while the menu is open', () => {
-    layout.compact = true;
-    render(<Dock activeMode="overview" onModeChange={vi.fn()} />);
-    const dock = screen.getByRole('navigation');
-    const more = screen.getByLabelText('More workspaces and view controls');
-    expect(dock).toHaveClass('z-50');
-    fireEvent.click(more);
-    expect(dock).toHaveClass('z-[51]');
-    expect(dock).not.toHaveClass('z-50');
-    fireEvent.click(more);
-    expect(dock).toHaveClass('z-50');
   });
 
   it('closes the More menu on Escape without the key reaching other Escape handlers', () => {
@@ -271,122 +205,12 @@ describe('Dock Component', () => {
     window.removeEventListener('millos:open-layout-planner', open);
   });
 
-  describe('the tour and the picture in More', () => {
-    const openMore = () => {
-      const more = screen.getByRole('button', { name: /^More workspaces|^Mais espaços/ });
-      fireEvent.click(more);
-      return more;
-    };
-    afterEach(() => {
-      setLocale('en');
-      cueMillShot(-1, false);
-      registerSceneCapture(null);
-      usePictureNotice.setState({ notice: null });
-      useUIStore.setState({ fpsMode: false });
-    });
-
-    it.each(['en', 'pt-BR'] as const)(
-      'starts the tour in one press, in the words Settings uses (%s)',
-      (locale) => {
-        setLocale(locale);
-        layout.compact = locale === 'pt-BR';
-        render(<Dock activeMode="overview" onModeChange={() => {}} />);
-        const more = openMore();
-        fireEvent.click(
-          screen.getByRole('menuitem', {
-            name: translate(settingsPanelMessages, 'startMillTour'),
-          })
-        );
-        expect(useMillTour.getState().shot).toBe(0);
-        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-        expect(more).toHaveFocus();
-      }
-    );
-
-    it('says on foot that the tour cannot start, still in the arrow keys’ round', () => {
-      useUIStore.setState({ fpsMode: true });
-      render(<Dock activeMode="overview" onModeChange={() => {}} />);
-      openMore();
-      const tour = screen.getByRole('menuitem', { name: 'Leave first person to start the tour' });
-      expect(tour).toHaveAttribute('aria-disabled', 'true');
-      fireEvent.click(tour);
-      expect(useMillTour.getState().shot).toBe(-1);
-      screen.getByRole('menuitem', { name: 'Logistics planning' }).focus();
-      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
-      expect(tour).toHaveFocus();
-      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
-      expect(screen.getByRole('menuitem', { name: 'Save picture 9' })).toHaveFocus();
-    });
-
-    it('takes a picture in one press, on foot too, and hands the focus back', async () => {
-      const saved: string[] = [];
-      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-        this: HTMLAnchorElement
-      ) {
-        saved.push(this.download);
-      });
-      registerSceneCapture(() => 'data:image/png;base64,AAAA');
-      useUIStore.setState({ fpsMode: true });
-      render(<Dock activeMode="overview" onModeChange={() => {}} />);
-      const more = openMore();
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Save picture 9' }));
-      await vi.waitFor(() => expect(usePictureNotice.getState().notice).toEqual({ saved: true }));
-      expect(saved).toEqual([expect.stringMatching(/^millos-.*\.png$/)]);
-      expect(useUIStore.getState().fpsMode).toBe(true);
-      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-      expect(more).toHaveFocus();
-      click.mockRestore();
-    });
-  });
-
   describe('live attention badges', () => {
     afterEach(() => {
       useUIStore.setState({ alerts: [] });
       usePartnerProposalStore.setState({ proposals: [] });
       useKnowledgeStore.setState({ newEntries: new Set() });
       useChronicleStore.setState({ chronicle: createInitialState() });
-    });
-
-    // Two questions for the player, and a booked intake the partner already has.
-    const askQuestions = () => {
-      const question = {
-        id: 'prop-dock-1',
-        kind: 'commitment',
-        status: 'open',
-        createdAtMinute: 0,
-        windowMinutes: 15,
-        defaultOptionId: 'accept',
-        reason: {
-          kind: 'commitment',
-          programmeNumber: 2,
-          tonnes: 18,
-          orders: 3,
-          earlyBonus: 120,
-        },
-        options: [{ id: 'accept', price: {} }],
-      };
-      usePartnerProposalStore.setState({
-        proposals: [
-          question,
-          { ...question, id: 'prop-dock-2' },
-          { ...question, id: 'prop-dock-3', bookedIntake: true },
-          { ...question, id: 'prop-dock-4', status: 'settled' },
-        ] as never,
-      });
-    };
-
-    it('counts the open questions on Overview on a phone, whose sheet leads with them', () => {
-      layout.compact = true;
-      askQuestions();
-      render(<Dock activeMode="overview" onModeChange={() => {}} />);
-      const overview = screen.getByRole('button', { name: 'Mill Overview' });
-      expect(overview.querySelector('[data-dock-badge="overview"]')).toHaveTextContent('2');
-      expect(overview).toHaveAttribute('aria-description', '2 questions for you');
-      const more = screen.getByRole('button', { name: 'More workspaces and view controls' });
-      expect(more.querySelector('[data-dock-badge="more"]')).toBeNull();
-      // The slots are as they were: SCADA keeps its own on a phone.
-      expect(screen.getByRole('button', { name: 'Simulated SCADA' })).toBeInTheDocument();
-      expect(document.querySelectorAll('nav > [data-dock-mode]')).toHaveLength(4);
     });
 
     it('badges Chronicle, Safety, More, AI Partner and Datalinks without changing accessible names', () => {
@@ -411,7 +235,26 @@ describe('Dock Component', () => {
           },
         ],
       });
-      askQuestions();
+      usePartnerProposalStore.setState({
+        proposals: [
+          {
+            id: 'prop-dock-1',
+            kind: 'commitment',
+            status: 'open',
+            createdAtMinute: 0,
+            windowMinutes: 15,
+            defaultOptionId: 'accept',
+            reason: {
+              kind: 'commitment',
+              programmeNumber: 2,
+              tonnes: 18,
+              orders: 3,
+              earlyBonus: 120,
+            },
+            options: [{ id: 'accept', price: {} }],
+          } as never,
+        ],
+      });
       useKnowledgeStore.setState({ newEntries: new Set(['history-windmills']) });
 
       render(<Dock activeMode="overview" onModeChange={() => {}} onDatalinksOpen={() => {}} />);
@@ -424,17 +267,11 @@ describe('Dock Component', () => {
       expect(safetyBtn.querySelector('[data-dock-badge="safety"]')).toHaveTextContent('1');
 
       const moreBtn = screen.getByRole('button', { name: 'More workspaces and view controls' });
-      // The partner's own button counts the questions with More closed, and
-      // More counts only what is inside it.
-      const partnerBtn = screen.getByRole('button', { name: 'AI Partner' });
-      expect(partnerBtn.querySelector('[data-dock-badge="ai"]')).toHaveTextContent('2');
-      expect(partnerBtn).toHaveAttribute('aria-description', '2 questions for you');
-      expect(moreBtn.querySelector('[data-dock-badge="more"]')).toHaveTextContent('1');
-      expect(
-        screen.getByRole('button', { name: 'Mill Overview' }).querySelector('[data-dock-badge]')
-      ).toBeNull();
+      expect(moreBtn.querySelector('[data-dock-badge="more"]')).toHaveTextContent('2');
       fireEvent.click(moreBtn);
 
+      const aiItem = screen.getByRole('menuitem', { name: /AI Partner/ });
+      expect(aiItem.querySelector('[data-dock-badge="ai"]')).toHaveTextContent('1');
       const datalinksItem = screen.getByRole('menuitem', { name: /Datalinks/ });
       expect(datalinksItem.querySelector('[data-dock-badge="datalinks"]')).toHaveTextContent('1');
     });

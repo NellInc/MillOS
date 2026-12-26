@@ -71,8 +71,8 @@ describe('who the waiting work waits for', () => {
   });
 
   it.each([
-    ['en', 'Service waits for Maintenance · back Day 3, 08:06'],
-    ['pt-BR', 'Manutenção à espera da equipe · volta no Dia 3, 08:06'],
+    ['en', 'Service waits for Maintenance · back at Day 3, 08:06'],
+    ['pt-BR', 'Manutenção à espera da equipe · volta em Dia 3, 08:06'],
   ] as const)('the Inspector names a service waiting for Maintenance (%s)', (locale, text) => {
     setLocale(locale);
     away('maintenance');
@@ -82,8 +82,8 @@ describe('who the waiting work waits for', () => {
   });
 
   it.each([
-    ['en', 'Service paused · Maintenance away, back Day 3, 08:06'],
-    ['pt-BR', 'Manutenção pausada · a equipe de Manutenção volta no Dia 3, 08:06'],
+    ['en', 'Service paused · Maintenance away, back at Day 3, 08:06'],
+    ['pt-BR', 'Manutenção pausada · a equipe de Manutenção volta em Dia 3, 08:06'],
   ] as const)('the Inspector names a paused service (%s)', (locale, text) => {
     setLocale(locale);
     expect(beginUnitService('rm-101').started).toBe(true);
@@ -93,8 +93,8 @@ describe('who the waiting work waits for', () => {
   });
 
   it.each([
-    ['en', 'Awaiting test · Quality away, back Day 3, 08:06'],
-    ['pt-BR', 'Aguardando teste · a equipe de Qualidade volta no Dia 3, 08:06'],
+    ['en', 'Awaiting test · Quality away, back at Day 3, 08:06'],
+    ['pt-BR', 'Aguardando teste · Qualidade ausente, volta em Dia 3, 08:06'],
   ] as const)('the lab names a test waiting for Quality (%s)', (locale, text) => {
     setLocale(locale);
     useMaterialFlowStore.setState({ productionBatches: [awaiting] });

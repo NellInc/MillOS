@@ -1,7 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { shownHour, shownPace, skySeconds } from '../../runtime/openingHour';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { isPostProcessingActive, useGraphicsStore } from '../../stores/graphicsStore';
 import { RENDER_ORDER, SHADOW_CONFIG } from '../../constants/renderLayers';
@@ -35,16 +34,8 @@ import {
 } from '../../shaders/atmosphericFog';
 import { neutraliseDaylightFill } from './SceneEnvironmentIBL';
 import { RIDGE_LIGHT_GLSL, ridgeUniforms, updateRidgeSun } from '../../shaders/ridgeLight';
-import { KEY_LIGHT_START, keyAmberHour, keyGoldenBoost, keyLightColour } from './keyLight';
+import { KEY_LIGHT_START, keyGoldenBoost, keyLightColour } from './keyLight';
 import { ALPINE_HORIZON_DIRECTIONS, buildAlpineRange, type AlpineRangeSpec } from './alpineRange';
-import { MOOR_AIR_GLSL, MOOR_RANGE, MOOR_RANGE_SPEC } from './moorRange';
-import {
-  FAR_FIELDS_AIR,
-  FAR_FIELDS_CLEAR,
-  FAR_FIELDS_COLOUR,
-  FAR_FIELDS_PARS,
-  farFieldsUniforms,
-} from './farFields';
 import {
   createHillCountryMaterial,
   hillCanopyAt,
@@ -53,31 +44,6 @@ import {
   hillReliefAt,
 } from './hillCountry';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
-import { artOn, artTerm } from '../../runtime/artSwitches';
-import { TENT_MAX_RADIUS } from '../../shaders/sunShadowChunks';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { createNightSkyUniforms, NIGHT_SKY_KEY, updateNightSky, withNightSky } from './nightSky';
-import {
-  createDayTurn,
-  DAY_TURN,
-  DAY_TURN_KEY,
-  dawnKeyColour,
-  withDayTurn,
-  type LowSunTones,
-} from './dayTurn';
-import { WEATHER_FRONT, WEATHER_FRONT_KEY, withWeatherFront } from '../../shaders/weatherFront';
-import { FAIR_DRIFT, FAIR_SKY_KEY, withFairSky } from '../../shaders/fairSky';
-import { END_SKY_KEY, withEndSky } from '../../shaders/endSky';
-import { eveningHazeShare, settleEveningAir } from './eveningAir';
-import { setWetLookRain } from '../../shaders/wetGround';
-
-/** How much of the new night sky is drawn (E11). */
-const NIGHT_SKY = artTerm('E11');
-/** Photographed cloud in banks and a sun that shines, both in the dome (finSky). */
-const FAIR_SKY = artTerm('finSky');
-/** A little more moonlight on the river and the roads (E11): the moon's key, not its fill. */
-const MOON_KEY_LIFT = 0.4;
 
 /** Shared sunset tint for the sky and its mountain/terrain inscatter. */
 export function getSkyTwilightWeight(solarElevation: number, twilight: number): number {
@@ -204,21 +170,6 @@ export function getRidgeClearAir(cloudCoverage: number): number {
  */
 export function overcastShadowRadius(cloudCoverage: number): number {
   return 1 + 3 * getOvercastWeight(cloudCoverage);
-}
-
-/**
- * E14: a low sun widens the edge only as far as the smooth filter reaches. Past
- * `TENT_MAX_RADIUS` the dotted one takes over, which is meant for a closed sky.
- */
-export function sunShadowRadius(cloudCoverage: number, lowSunShare: number): number {
-  const sky = overcastShadowRadius(cloudCoverage);
-  const wide = sky + lowSunShare;
-  // endShadow: rain and storm stay on the smooth filter too. The dotted one turned every
-  // edge outdoors into a fixed pattern of dots; `edgeUnderCloud` keeps the smooth one soft.
-  // ART endShadow: the line below it goes when the entry is on for good.
-  if (artOn('endShadow')) return Math.min(TENT_MAX_RADIUS, wide);
-  // ART E14: `wide` alone goes when E14 is on for good.
-  return artOn('E14') ? Math.max(sky, Math.min(TENT_MAX_RADIUS, wide)) : wide;
 }
 
 /** Overcast daytime palette (sRGB display hexes), one per sky band. */
@@ -2077,14 +2028,6 @@ export const FAR_RIDGE_CREST = {
   peakShare: 0.825,
 } as const;
 
-/** 1 on the side of the hills where the town stands (`TOWN_STREETS`), 0 well beside it. */
-const underTown = (angle: number) => {
-  const a = angle > Math.PI ? angle - Math.PI * 2 : angle;
-  return (
-    THREE.MathUtils.smoothstep(a, -0.72, -0.6) * (1 - THREE.MathUtils.smoothstep(a, 0.15, 0.27))
-  );
-};
-
 /**
  * A deterministic inward-facing mountain slope preserves the authored horizon
  * in one compact draw per depth layer. Seventeen radial terraces create real depth
@@ -2251,11 +2194,7 @@ export function createMountainRidgeGeometry({
             slopeDepth *
             Math.sin(heightRatio * Math.PI) *
             0.12;
-      // endTown: no gullies under the streets. One came every 22 m and cut up to 1.9 m deep, so
-      // the terraces, whose floors keep to the ground, rode up and down over them in a wave.
-      const gully =
-        Math.pow(1 - Math.abs(Math.sin(angle * 47 + seed + heightRatio * 0.8)), 5) *
-        (rollingHills && moundDrop === 0 && artOn('endTown') ? 1 - underTown(angle) : 1);
+      const gully = Math.pow(1 - Math.abs(Math.sin(angle * 47 + seed + heightRatio * 0.8)), 5);
       const localRadius = baseRadius + slopeDepth * (radialRatio + descent * 0.72) + shoulderRipple;
       // Sub-metre canopy undulation breaks a mathematically smooth wooded
       // crest. It tapers off before the foot, preserving the terrain join,
@@ -2452,7 +2391,8 @@ export const FAR_MOUNTAIN_SPEC: MountainRidgeSpec = {
   // runtime now, so the geometry carries rock and snow and nothing else.
   colors: ['#42574c', '#717a76', '#e9eff2'],
 };
-const MID_MOUNTAIN_SPEC: MountainRidgeSpec = {
+const farMountainGeometry = createMountainRidgeGeometry(FAR_MOUNTAIN_SPEC);
+const midMountainGeometry = createMountainRidgeGeometry({
   radius: SITE_LAYOUT.world.radius + 67,
   baseY: -3,
   minHeight: 3,
@@ -2466,8 +2406,8 @@ const MID_MOUNTAIN_SPEC: MountainRidgeSpec = {
   rows: HILL_RIDGE_ROWS,
   seed: 1.83,
   colors: ['#465d40', '#647451', '#c5cdbc'],
-};
-const NEAR_HILL_SPEC: MountainRidgeSpec = {
+});
+const nearHillGeometry = createMountainRidgeGeometry({
   // Real broad foothills begin beyond the playable perimeter. Their fixed
   // origin keeps them behind the groves while supplying natural parallax.
   radius: SITE_LAYOUT.world.radius + 16,
@@ -2483,12 +2423,12 @@ const NEAR_HILL_SPEC: MountainRidgeSpec = {
   rows: HILL_RIDGE_ROWS,
   seed: 3.41,
   colors: ['#435536', '#62704d', '#93a08f'],
-};
+});
 
 /**
  * The far range as drawn: a deep alpine heightfield (`alpineRange.ts`) from
  * the old ring's foot out to 848 m, in place of the 55 m wall above. That wall
- * (`legacyFarRidge`) stays built as the `atmRange` paired control only.
+ * (`farMountainGeometry`) stays built as the `atmRange` paired control only.
  * 736 x 40 cells is about 59k triangles. It was 1024 x 54 (111k) with rows
  * crowded toward the foot, which the near hills hide from every site camera
  * once the crest was set back; measured, the range was the third
@@ -2516,8 +2456,6 @@ export const FAR_RANGE_SPEC: AlpineRangeSpec = {
   // 5.4 degrees. The ring is camera-locked, so these hold on every camera.
   peakMetres: 80,
   seed: FAR_MOUNTAIN_SPEC.seed,
-  // finHills: English upland on the same ring. The alpine numbers go when it is on for good.
-  ...(MOOR_RANGE ? MOOR_RANGE_SPEC : {}),
 };
 
 export function createAlpineRangeGeometry(spec: AlpineRangeSpec): THREE.BufferGeometry {
@@ -2536,23 +2474,14 @@ export function createAlpineRangeGeometry(spec: AlpineRangeSpec): THREE.BufferGe
   return geometry;
 }
 
-let ridges: readonly [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry] | null =
-  null;
-/**
- * The backdrop as drawn: the far range, the middle ring and the near hills, one set
- * for everybody (the ground other things stand on is read from it).
- *
- * Built when first asked for, not when this file loads. This file loads with the
- * game's first one, before a worker can answer, and the woods on the rings need the
- * hills' maps (`hillMaps.ts`): asked for there they were painted on the main thread,
- * 1.5 s on a slow computer in which nothing else could start.
- */
-export const mountainRidges = () =>
-  (ridges ??= [
-    createAlpineRangeGeometry(FAR_RANGE_SPEC),
-    createMountainRidgeGeometry(MID_MOUNTAIN_SPEC),
-    createMountainRidgeGeometry(NEAR_HILL_SPEC),
-  ]);
+const farAlpineGeometry = createAlpineRangeGeometry(FAR_RANGE_SPEC);
+
+/** Actual backdrop meshes, shared with the site-visibility regression check. */
+export const MOUNTAIN_RIDGE_GEOMETRIES = [
+  farAlpineGeometry,
+  midMountainGeometry,
+  nearHillGeometry,
+] as const;
 
 /**
  * Farmsteads' lamps on the hills after dark (term `atmFarmLights`): at night
@@ -2565,8 +2494,7 @@ export function createFarmLightGeometry(): THREE.BufferGeometry {
   const colours: number[] = [];
   const warm = new THREE.Color('#ffc67a'),
     cool = new THREE.Color('#e8e4d6');
-  const [, mid, near] = mountainRidges();
-  [near, mid].forEach((geometry, ring) => {
+  [nearHillGeometry, midMountainGeometry].forEach((geometry, ring) => {
     const p = geometry.getAttribute('position');
     const rows = p.count / (MOUNTAIN_RIDGE_SEGMENTS + 1);
     for (let column = 0; column < MOUNTAIN_RIDGE_SEGMENTS; column++) {
@@ -2587,8 +2515,7 @@ export function createFarmLightGeometry(): THREE.BufferGeometry {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   return geometry;
 }
-let farmLights: THREE.BufferGeometry | null = null;
-const farmLightGeometry = () => (farmLights ??= createFarmLightGeometry());
+const farmLightGeometry = createFarmLightGeometry();
 const farmLightMaterial = new THREE.PointsMaterial({
   vertexColors: true,
   size: 3.2,
@@ -2599,11 +2526,6 @@ const farmLightMaterial = new THREE.PointsMaterial({
   fog: false,
   toneMapped: false,
 });
-/** Sets how much of a clear layer shows. Too faint for any display, it is not drawn at all. */
-export function showLayer(material: THREE.Material, opacity: number): void {
-  material.opacity = opacity;
-  material.visible = opacity > 1e-4;
-}
 const ATM_FARM_LIGHTS = visualTerm('atmFarmLights');
 // Authored off: three blind readers saw hard squares on open fields with no
 // glow and no building under them (night village, forecourt). They come back
@@ -2613,9 +2535,8 @@ ATM_FARM_LIGHTS.value = 0;
 /** Paired control for the fog chunk's per-channel extinction. */
 const ATM_AERIAL = visualTerm('atmAerial');
 
-let legacyWall: THREE.BufferGeometry | null = null;
 /** The superseded far wall, drawn only while `atmRange` is 0. */
-export const legacyFarRidge = () => (legacyWall ??= createMountainRidgeGeometry(FAR_MOUNTAIN_SPEC));
+export const LEGACY_FAR_RIDGE_GEOMETRY = farMountainGeometry;
 
 /**
  * Per-frame weights over the eight baked horizon directions for a sun
@@ -2720,21 +2641,9 @@ const targetSunHaloScratch = new THREE.Color();
 const ridgeSunScratch = new THREE.Color();
 const ridgeShadowScratch = new THREE.Color();
 const inscatterScratch = new THREE.Color();
-const showerAirScratch = new THREE.Color();
-const SHOWER_AIR = new THREE.Color(0.97, 0.91, 0.86);
-const END_TOWN_AIR = artOn('endTown');
 const pearlAir = new THREE.Color('#b1d2ef');
 const sunwardAir = new THREE.Color('#ffcb95');
 const duskAir = new THREE.Color('#8796cb');
-/** The low sun's warm colours; E12 gives the morning its own (dayTurn.ts). */
-const DUSK_TONES: LowSunTones = {
-  horizon: dawnHorizon,
-  core: sunCoreGolden,
-  halo: sunHaloGolden,
-  sunwardAir,
-  awayAir: duskAir,
-  ridge: ridgeSunGolden,
-};
 const sunDirectionScratch = new THREE.Vector3();
 const moonDirectionScratch = new THREE.Vector3();
 const keyDirectionScratch = new THREE.Vector3();
@@ -2926,7 +2835,7 @@ float atmNoise(vec2 p) {
   return mix(mix(atmHash(cell), atmHash(cell + vec2(1.0, 0.0)), f.x),
     mix(atmHash(cell + vec2(0.0, 1.0)), atmHash(cell + vec2(1.0)), f.x), f.y);
 }
-${FAR_FIELDS_PARS}
+
 void main() {
   #include <logdepthbuf_fragment>
   vec3 p = vAtmPosition;
@@ -2952,7 +2861,6 @@ void main() {
   vec3 albedo = vAtmAlbedo * (0.9 + 0.12 * streak * steep + 0.16 * blot);
   albedo = mix(albedo, vec3(0.66, 0.68, 0.71) * (0.95 + 0.07 * blot), snow);
   albedo = mix(vAtmAlbedo, albedo, uDetailStrength);
-${FAR_FIELDS_COLOUR}
   // Relief in METRES (perturbNormalArb units): ~0.35 m over a 6 m streak and
   // ~1.2 m over a 20 m blot keep every slope under 0.12.
   float relief = (streak * 0.35 * steep + blot * 1.2) * (1.0 - snow * 0.65) * uDetailStrength;
@@ -2998,14 +2906,13 @@ ${FAR_FIELDS_COLOUR}
   vec3 atmFogRgb = atmFogScaled * ${glslVec3(FOG_SPECTRAL_WEIGHTS)};
   vec3 atmAerial = max(aerial * vec3(0.85, 1.0, 1.12),
     (1.0 - exp(-atmFogRgb * atmFogRgb)) * uAtmRangeAir);
-${FAR_FIELDS_AIR}${MOOR_AIR_GLSL}
   lit = mix(lit, haze, clamp(atmAerial, 0.0, 1.0));
   float valley = (1.0 - smoothstep(0.06, 0.42, vAtmValley)) * aerial * ${ALPINE_RANGE_PROFILE.valleyHaze.toFixed(2)};
-  lit = mix(lit, haze, valley * ${FAR_FIELDS_CLEAR});
+  lit = mix(lit, haze, valley);
   // Valley mist where the range meets the hills: the thickest air lies in
   // the lowest metres, and it hides the join with the site's foothills.
   float mist = (1.0 - smoothstep(${ALPINE_RANGE_PROFILE.mist[0].toFixed(1)}, ${ALPINE_RANGE_PROFILE.mist[1].toFixed(1)}, p.y)) * ${ALPINE_RANGE_PROFILE.mist[2].toFixed(2)} * uClearAir;
-  lit = mix(lit, haze * 1.05, mist * sunUp * ${FAR_FIELDS_CLEAR});
+  lit = mix(lit, haze * 1.05, mist * sunUp);
   // Forward scatter: toward a low sun the air between here and the range
   // glows, so a backlit range stands in warm haze rather than grey shade.
   float forward = pow(max(dot(normalize(vAtmView), uSunDirection), 0.0), 3.0);
@@ -3055,11 +2962,10 @@ export function createAlpineRangeMaterial(aerial: number): THREE.ShaderMaterial 
       // The scene fog's density, written each frame (uAtmRangeAir).
       uFogDensity: { value: 0.002 },
       uAtmRangeAir: visualTerm('atmRangeAir'),
-      ...farFieldsUniforms(),
     },
   });
   material.userData.clearAerial = aerial;
-  material.customProgramCacheKey = () => `millos-alpine-range-v7${MOOR_RANGE ? '-moor1' : ''}`;
+  material.customProgramCacheKey = () => 'millos-alpine-range-v7';
   return material;
 }
 
@@ -3107,28 +3013,11 @@ export function OptimizedSkySystem() {
   const cloudClock = useMemo(() => new CloudClock(), []);
   const celestialStateRef = useRef(createCelestialState());
 
-  // E11: round stars behind the clouds and a moon with a face, in the dome itself (nightSky.ts).
-  const nightSky = useMemo(() => (artOn('E11') ? createNightSkyUniforms() : null), []);
-  const dayTurn = useMemo(() => createDayTurn(DUSK_TONES), []);
-  const still = useReducedMotion();
   const skyMaterial = useMemo(() => {
-    // E10: a front that comes over, its rain and its rainbow (weatherFront.ts).
-    const fronts = artOn('E10');
-    // E12: a dawn that is not dusk backwards, and gold before sunset (dayTurn.ts).
-    const turned = artOn('E12');
-    const hours = turned
-      ? withDayTurn(OPTIMIZED_SKY_FRAGMENT_SHADER)
-      : OPTIMIZED_SKY_FRAGMENT_SHADER;
-    const fair = artOn('finSky');
-    const open = fair ? withFairSky(hours) : hours;
-    const fronted = fronts ? withWeatherFront(open) : open;
-    // endView: evening cloud with cool shade, uneven rows, a paler bow (endSky.ts).
-    const ended = fronts && turned && fair && nightSky !== null && artOn('endView');
-    const dome = nightSky ? withNightSky(fronted) : fronted;
     const material = new THREE.ShaderMaterial({
       name: 'MillOS Optimized Analytic Sky',
       vertexShader: optimizedSkyVertexShader,
-      fragmentShader: ended ? withEndSky(dome) : dome,
+      fragmentShader: OPTIMIZED_SKY_FRAGMENT_SHADER,
       side: THREE.BackSide,
       depthTest: false,
       depthWrite: false,
@@ -3177,20 +3066,11 @@ export function OptimizedSkySystem() {
         uAtmNightSky: visualTerm('atmNightSky'),
         daylight: { value: 1 },
         sunDirection: { value: new THREE.Vector3(0.5, 0.75, -0.4).normalize() },
-        ...nightSky,
-        ...(fronts && WEATHER_FRONT),
-        ...(turned && DAY_TURN),
       },
     });
-    const key =
-      (nightSky ? NIGHT_SKY_KEY : 'millos-optimized-sky-v16') +
-      (fronts ? WEATHER_FRONT_KEY : '') +
-      (turned ? DAY_TURN_KEY : '') +
-      (fair ? FAIR_SKY_KEY : '') +
-      (ended ? END_SKY_KEY : '');
-    material.customProgramCacheKey = () => key;
+    material.customProgramCacheKey = () => 'millos-optimized-sky-v16';
     return material;
-  }, [nightSky]);
+  }, []);
 
   const ridgeMaterials = useMemo(() => {
     // Clear-air separation leaves the slope lighting visible. Overcast and
@@ -3209,7 +3089,6 @@ export function OptimizedSkySystem() {
 
   // `atmRange`: 1 draws the alpine heightfield, 0 the former far wall, in the
   // same page and frame (the paired control for the geometry swap).
-  const [farRange, midRing, nearRing] = mountainRidges();
   const alpineRangeRef = useRef<THREE.Mesh>(null);
   const legacyFarRef = useRef<THREE.Mesh>(null);
   useEffect(
@@ -3221,7 +3100,6 @@ export function OptimizedSkySystem() {
     []
   );
 
-  const hillsMeetLawn = useArtSwitch('E1');
   // `atmCountry`: 1 lights the two site rings as farmed country with the
   // site's own light and fog (hillCountry.ts), 0 draws them with the ridge
   // shader, on the same geometry and page.
@@ -3314,7 +3192,7 @@ export function OptimizedSkySystem() {
     };
   }, [scene]);
 
-  useFrame((state, frameSeconds) => {
+  useFrame((state, delta) => {
     if (skyGroupRef.current) {
       skyGroupRef.current.position.x = state.camera.position.x;
       skyGroupRef.current.position.y = state.camera.position.y;
@@ -3332,13 +3210,8 @@ export function OptimizedSkySystem() {
     const { isTabVisible, gameDay, gameTime, gameSpeed, weather, timeOfDayHeld } =
       useGameSimulationStore.getState();
     if (!isTabVisible) return;
-    const delta = skySeconds(frameSeconds);
     // A held clock (capture mode) is not extrapolated ahead of the store.
-    const smoothedGameTime = getSmoothedGameTime(
-      shownHour(gameTime),
-      delta,
-      timeOfDayHeld ? 0 : shownPace(gameSpeed)
-    );
+    const smoothedGameTime = getSmoothedGameTime(gameTime, delta, timeOfDayHeld ? 0 : gameSpeed);
     const atmosphere = sampleAtmosphere(
       gameDay,
       smoothedGameTime,
@@ -3346,8 +3219,6 @@ export function OptimizedSkySystem() {
       atmosphereStateRef.current
     );
     const celestial = sampleCelestial(atmosphere, celestialStateRef.current);
-    const { tones } = dayTurn;
-    dayTurn.update(atmosphere, skyMaterial.uniforms.uAfterglowColor.value, !still);
     const debug = useGraphicsStore.getState().graphics.perfDebug;
     const referenceDepth = debug.disableDepthPolish;
     const depthChanged = lastDepthMode.current !== referenceDepth;
@@ -3360,7 +3231,6 @@ export function OptimizedSkySystem() {
     const visualDaylight = atmosphere.daylight * atmosphere.lightMultiplier;
     const response = 3.2;
     SURFACE_WETNESS.value = dampSurfaceWetness(SURFACE_WETNESS.value, atmosphere.wetness, delta);
-    setWetLookRain(atmosphere.precipitation);
 
     // Cloud scroll, wrapped to one texture period on the CPU. `simulationMinutes`
     // grows without bound (day * 1440), so feeding it straight into a texture
@@ -3369,9 +3239,8 @@ export function OptimizedSkySystem() {
     // Keep a continuous field through weather changes. Multiplying the entire
     // age of the mill by today's wind used to teleport the cloud bank.
     const cloudTime =
-      (cloudClock.sample(atmosphere.simulationMinutes, atmosphere.wind) +
-        (debug.advanceCloudDrift ? 120 : 0)) *
-      (FAIR_SKY.value > 0 ? FAIR_DRIFT : 1);
+      cloudClock.sample(atmosphere.simulationMinutes, atmosphere.wind) +
+      (debug.advanceCloudDrift ? 120 : 0);
     const cloudDrift = skyMaterial.uniforms.uCloudDrift.value as THREE.Vector2;
     const cirrusDrift = skyMaterial.uniforms.uCirrusDrift.value as THREE.Vector2;
     cloudDrift.set((cloudTime * 0.00042) % 1, (cloudTime * 0.00017) % 1);
@@ -3407,7 +3276,7 @@ export function OptimizedSkySystem() {
       .copy(nightHorizon)
       .lerp(dayHorizon, visualDaylight)
       .lerp(blueHourHorizon, blueHour)
-      .lerp(tones.horizon, getSkyWarmHorizonWeight(atmosphere.solarElevation, atmosphere.twilight));
+      .lerp(dawnHorizon, getSkyWarmHorizonWeight(atmosphere.solarElevation, atmosphere.twilight));
     targetGroundScratch.copy(nightGround).lerp(dayGround, visualDaylight);
     targetCloudScratch
       .copy(nightCloud)
@@ -3487,11 +3356,11 @@ export function OptimizedSkySystem() {
     );
     targetSunCoreScratch
       .copy(sunCoreNoon)
-      .lerp(tones.core, celestial.goldenHour)
+      .lerp(sunCoreGolden, celestial.goldenHour)
       .multiplyScalar(
         THREE.MathUtils.lerp(SUN_CORE_RADIANCE.noon, SUN_CORE_RADIANCE.golden, celestial.goldenHour)
       );
-    targetSunHaloScratch.copy(sunHaloNoon).lerp(tones.halo, celestial.goldenHour);
+    targetSunHaloScratch.copy(sunHaloNoon).lerp(sunHaloGolden, celestial.goldenHour);
     sunCoreMaterial.color.lerp(targetSunCoreScratch, colourAlpha);
     sunGlowMaterial.color.lerp(targetSunHaloScratch, colourAlpha);
     sunHaloMaterial.color.lerp(targetSunHaloScratch, colourAlpha);
@@ -3504,8 +3373,7 @@ export function OptimizedSkySystem() {
     );
     if (sunRef.current) {
       sunRef.current.position.set(sunX, sunY, sunZ);
-      // ART finSky: the sun's three meshes go when finSky is on for good.
-      sunRef.current.visible = FAIR_SKY.value <= 0 && sunCoreMaterial.opacity > 0.005;
+      sunRef.current.visible = sunCoreMaterial.opacity > 0.005;
     }
     moonMaterial.uniforms.opacity.value = THREE.MathUtils.damp(
       moonMaterial.uniforms.opacity.value,
@@ -3533,8 +3401,8 @@ export function OptimizedSkySystem() {
         celestial.goldenHour,
         getOvercastWeight(atmosphere.cloudCoverage)
       );
-      const moonKey = celestial.moonLightIntensity * (1 + MOON_KEY_LIFT * NIGHT_SKY.value);
-      const totalKey = celestial.sunLightIntensity * clearGoldenBoost + moonKey;
+      const totalKey =
+        celestial.sunLightIntensity * clearGoldenBoost + celestial.moonLightIntensity;
       celestialKeyDirection(
         keyDirectionScratch,
         celestial.sunDirection,
@@ -3557,20 +3425,16 @@ export function OptimizedSkySystem() {
         keyLightColour(
           colorScratch,
           celestial.goldenHour,
-          moonKey / Math.max(0.00001, totalKey),
-          keyAmberHour(celestial.goldenHour, atmosphere.solarElevation, atmosphere.cloudCoverage)
+          celestial.moonLightIntensity / Math.max(0.00001, totalKey)
         )
       );
-      dawnKeyColour(sunLightRef.current.color, atmosphere.solarElevation);
       // An overcast deck is a broad source: widen the penumbra with the same
       // weight that moves the key into fill. A uniform, never a recompile.
       // Grazing light softens across the long axis of a cast shadow. Reuse
       // the existing PCF kernel; no extra depth pass or shadow samples.
-      sunLightRef.current.shadow.radius = sunShadowRadius(
-        atmosphere.cloudCoverage,
-        referenceDepth ? 0 : 0.09 * clear * atmosphere.daylight + 0.78 * lowSun
-      );
-      sunLightRef.current.userData.overcast = getOvercastWeight(atmosphere.cloudCoverage);
+      sunLightRef.current.shadow.radius =
+        overcastShadowRadius(atmosphere.cloudCoverage) +
+        (referenceDepth ? 0 : 0.09 * clear * atmosphere.daylight + 0.78 * lowSun);
     }
     if (ambientLightRef.current) {
       ambientLightRef.current.intensity = THREE.MathUtils.damp(
@@ -3588,43 +3452,20 @@ export function OptimizedSkySystem() {
       );
     }
     if (starsMaterialRef.current) {
-      showLayer(
-        starsMaterialRef.current,
-        THREE.MathUtils.damp(
-          starsMaterialRef.current.opacity,
-          celestial.faintStarOpacity * 0.94,
-          response,
-          delta
-        )
+      starsMaterialRef.current.opacity = THREE.MathUtils.damp(
+        starsMaterialRef.current.opacity,
+        celestial.faintStarOpacity * 0.94,
+        response,
+        delta
       );
     }
     if (brightStarsMaterialRef.current) {
-      showLayer(
-        brightStarsMaterialRef.current,
-        THREE.MathUtils.damp(
-          brightStarsMaterialRef.current.opacity,
-          celestial.starOpacity,
-          response,
-          delta
-        )
+      brightStarsMaterialRef.current.opacity = THREE.MathUtils.damp(
+        brightStarsMaterialRef.current.opacity,
+        celestial.starOpacity,
+        response,
+        delta
       );
-    }
-    if (nightSky && starsMaterialRef.current && brightStarsMaterialRef.current) {
-      const on = NIGHT_SKY.value;
-      updateNightSky(
-        nightSky,
-        atmosphere,
-        moonDirectionScratch,
-        brightStarsMaterialRef.current.opacity * on,
-        starsMaterialRef.current.opacity * on,
-        moonMaterial.uniforms.opacity.value * on,
-        state.clock.elapsedTime
-      );
-      // ART E11: the two star clouds and the moon's group go when E11 is on for good.
-      if (on > 0) {
-        starsMaterialRef.current.visible = brightStarsMaterialRef.current.visible = false;
-        if (moonRef.current) moonRef.current.visible = false;
-      }
     }
     // SUN-DIRECTION INSCATTER. The single strongest missing depth cue: with a
     // flat fog colour, looking into the sun and looking away from it produced
@@ -3647,9 +3488,8 @@ export function OptimizedSkySystem() {
     const grazing = referenceDepth ? 0 : lowSun;
     inscatterScratch
       .lerp(pearlAir, air * (1 - sunAlignment) * 0.45)
-      .lerp(tones.awayAir, grazing * (1 - sunAlignment) * 0.34)
-      .lerp(tones.sunwardAir, grazing * (0.14 + sunAlignment * 0.42));
-    settleEveningAir(inscatterScratch, grazing, sunAlignment);
+      .lerp(duskAir, grazing * (1 - sunAlignment) * 0.34)
+      .lerp(sunwardAir, grazing * (0.14 + sunAlignment * 0.42));
 
     const ridgeOvercastDeck = getOvercastDeck(atmosphere.cloudCoverage);
     const ridgeOvercastWeight = getOvercastWeight(atmosphere.cloudCoverage);
@@ -3663,7 +3503,7 @@ export function OptimizedSkySystem() {
     ridgeSunScratch
       .copy(ridgeSunNight)
       .lerp(ridgeSunDay, visualDaylight)
-      .lerp(tones.ridge, mountainTwilight);
+      .lerp(ridgeSunGolden, mountainTwilight);
     ridgeShadowScratch
       .copy(ridgeShadowNight)
       .lerp(ridgeShadowDay, visualDaylight)
@@ -3672,10 +3512,8 @@ export function OptimizedSkySystem() {
       _overcastRidgeScratch.copy(ridgeShadowScratch).multiplyScalar(1.18);
       ridgeSunScratch.lerp(_overcastRidgeScratch, ridgeOvercastDeck * 0.72);
     }
-    showLayer(
-      farmLightMaterial,
-      (1 - THREE.MathUtils.smoothstep(atmosphere.daylight, 0.06, 0.3)) * ATM_FARM_LIGHTS.value
-    );
+    farmLightMaterial.opacity =
+      (1 - THREE.MathUtils.smoothstep(atmosphere.daylight, 0.06, 0.3)) * ATM_FARM_LIGHTS.value;
     const fieldDaylight = getRidgeFieldDaylight(atmosphere.daylight);
     const fieldTone = getRidgeFieldTone(atmosphere.daylight);
     const clearAir = getRidgeClearAir(atmosphere.cloudCoverage);
@@ -3712,20 +3550,13 @@ export function OptimizedSkySystem() {
 
     const fog = state.scene.fog;
     if (fog instanceof THREE.FogExp2) {
-      // endTown: drops scatter every colour alike. The chunk gives blue to the air first,
-      // so under a closed sky the hill town and the castle stood as pale blue ghosts.
-      if (END_TOWN_AIR && ridgeOvercastDeck > 0)
-        inscatterScratch.lerp(
-          showerAirScratch.copy(inscatterScratch).multiply(SHOWER_AIR),
-          ridgeOvercastDeck
-        );
       fog.color.lerp(inscatterScratch, depthBlend);
       const targetFogDensity =
         atmosphere.fogDensity *
         (1 +
-          0.46 * atmosphere.twilight * (1 - ridgeOvercastDeck) * eveningHazeShare(grazing) +
+          0.46 * atmosphere.twilight * (1 - ridgeOvercastDeck) +
           0.14 * air +
-          (0.27 + 0.14 * sunAlignment) * grazing * eveningHazeShare(grazing));
+          (0.27 + 0.14 * sunAlignment) * grazing);
       // The sign carries the `atmAerial` control into the fog chunk, which
       // has no uniform of its own (FOG_SPECTRAL_WEIGHTS); the magnitude damps.
       const density = THREE.MathUtils.damp(
@@ -3831,7 +3662,7 @@ export function OptimizedSkySystem() {
         <mesh
           ref={alpineRangeRef}
           name="far-mountain-ring"
-          geometry={farRange}
+          geometry={farAlpineGeometry}
           material={ridgeMaterials.alpine}
           renderOrder={RENDER_ORDER.mountains - 20}
           frustumCulled={false}
@@ -3839,7 +3670,7 @@ export function OptimizedSkySystem() {
         <mesh
           ref={legacyFarRef}
           name="far-mountain-ring-legacy"
-          geometry={legacyFarRidge()}
+          geometry={LEGACY_FAR_RIDGE_GEOMETRY}
           material={ridgeMaterials.far}
           renderOrder={RENDER_ORDER.mountains - 20}
           frustumCulled={false}
@@ -3850,7 +3681,7 @@ export function OptimizedSkySystem() {
         <mesh
           ref={midHillRef}
           name="mid-mountain-ring"
-          geometry={midRing}
+          geometry={midMountainGeometry}
           material={country.mid}
           renderOrder={RENDER_ORDER.mountains - 10}
           frustumCulled={false}
@@ -3858,16 +3689,14 @@ export function OptimizedSkySystem() {
         <mesh
           ref={nearHillRef}
           name="near-hill-ring"
-          geometry={nearRing}
+          geometry={nearHillGeometry}
           material={country.near}
-          // E1: a tree's shadow crosses from the lawn onto the hill.
-          receiveShadow={hillsMeetLawn}
           renderOrder={RENDER_ORDER.mountains}
           frustumCulled={false}
         />
         <points
           name="hill-farm-lights"
-          geometry={farmLightGeometry()}
+          geometry={farmLightGeometry}
           material={farmLightMaterial}
           renderOrder={RENDER_ORDER.mountains + 1}
           frustumCulled={false}

@@ -45,18 +45,6 @@ import {
 import { ROAD_TUNNEL_HILL, RAIL_TUNNEL_TREES } from '../scenery/Tunnel';
 import { floraTreeFields } from './floraPlanting';
 import { GroundCover } from './GroundCover';
-import { CanalPlanting } from '../scenery/valleyTrees/CanalPlanting';
-import { ValleyTrees } from '../scenery/valleyTrees/ValleyTrees';
-import { Seasons } from '../seasons/Seasons';
-import { GardenPlants } from '../garden/GardenPlants';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import {
-  fromRoads,
-  PLOT_HEDGE,
-  PLOT_HEDGES,
-  STREETS_PAVED,
-  VILLAGE_ROADS,
-} from '../../constants/villageStreets';
 import { onVisualTerm } from '../../runtime/visualTerms';
 
 let floraFields: TreeInstance[][] | null = null;
@@ -71,8 +59,6 @@ export function getFloraTreeFields(): TreeInstance[][] {
 import { HEDGE_CROWN_GEOMETRY, hedgeCrownTransforms } from './HedgeFoliage';
 import { treeSeed } from '../scenery/treeForms';
 import { applyWorldSurface } from '../../utils/worldSurface';
-import { WideWheat } from '../wheat/WideWheat';
-import { FARM_HEDGES, onCornGround } from '../../constants/farmFields';
 import { ProcFloraDressing } from './ProcFloraDressing';
 
 type Point = readonly [number, number];
@@ -124,11 +110,6 @@ for (const [x, z] of COTTAGE_GARDENS) {
   ] as const)
     gardens.push({ start: world(start), end: world(end), height: 0.85, width: 0.95 });
 }
-const villageLine = ([x, z]: Point): Point => {
-  const [wx, , wz] = landmarkLocalToWorld(SITE_LAYOUT.landmarks.village, [x, 0, z]);
-  return [wx, wz];
-};
-const villageRoads = VILLAGE_ROADS.map((road) => road.map(villageLine));
 const rural = (start: Point, end: Point, height = 1.15, width = 1.5): LandscapeHedge => ({
   start,
   end,
@@ -137,14 +118,14 @@ const rural = (start: Point, end: Point, height = 1.15, width = 1.5): LandscapeH
 });
 export const LANDSCAPE_HEDGES: readonly LandscapeHedge[] = [
   ...gardens,
-  // ART finStreets: hedges round the village plots that had none.
-  ...PLOT_HEDGES.map(([start, end]) => ({
-    start: villageLine(start),
-    end: villageLine(end),
-    ...PLOT_HEDGE,
-  })),
-  // Round the corn and, with finFields, the pasture behind the barn.
-  ...FARM_HEDGES,
+  // Crop field: the actual corn occupies x57..93, z148..176. Keep a broad
+  // opening to the barn at the north, and a 9 m service gate to the south.
+  rural([53, 144], [51, 161]),
+  rural([51, 161], [53, 180]),
+  rural([53, 180], [70.5, 181]),
+  rural([79.5, 181], [98, 180]),
+  rural([98, 180], [99, 163]),
+  rural([99, 163], [97, 145]),
   // Village meadow boundaries bend and stop at walking gaps.
   rural([-234, -77], [-239, -35], 1.3, 1.8),
   rural([-239, -26], [-241, 14], 1.3, 1.8),
@@ -432,9 +413,6 @@ export function landscapeGrassSpec(segments: number, density: number): ClutterSp
     accepts: (x, z) =>
       meadowSiteClear(x, z, 0.6) &&
       publicRealmHardstandClear(x, z, 0.65) &&
-      !onCornGround(x, z) &&
-      // finStreets: the grass at a hedge's foot stays off the road and its flags.
-      (!STREETS_PAVED || fromRoads(x, z, villageRoads) > 3.3) &&
       ((x - LAKE_BASIN.x) / lakeRx) ** 2 + ((z - LAKE_BASIN.z) / lakeRz) ** 2 >= 1 &&
       sampleLakeBasinHeight(x, z) === undefined &&
       sampleLakeBankHeight(x, z) === undefined &&
@@ -506,10 +484,6 @@ const MEADOW_STONE_MATERIAL = applyWorldSurface(
 export function LandscapeDressing() {
   const quality = useGraphicsStore((state) => state.graphics.quality);
   const density = useVegetationDensity();
-  const branching = useArtSwitch('E2');
-  const wideWheat = useArtSwitch('E7');
-  const seasons = useArtSwitch('E17');
-  const gardens = useArtSwitch('E3');
   const grass = useMemo(
     () => landscapeGrassSpec(getTerrainGridSegments(quality), density),
     [quality, density]
@@ -588,11 +562,6 @@ export function LandscapeDressing() {
         receiveShadow
       />
       <ProcFloraDressing />
-      {wideWheat && <WideWheat />}
-      {branching && <ValleyTrees />}
-      {branching && <CanalPlanting />}
-      {gardens && <GardenPlants />}
-      {seasons && <Seasons onGrass={publicRealmHardstandClear} />}
     </>
   );
 }

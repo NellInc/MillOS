@@ -1,53 +1,31 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Map, Truck, X } from 'lucide-react';
-import {
-  clockIn,
-  pauseWalkShift,
-  shiftGoal,
-  useWalkShift,
-  watchWalkShift,
-} from '../../stores/walkShift';
-import { useBoarded } from '../scenery/riverside/boarding';
-import { isNavigationBlockedTarget } from '../../utils/cameraNavigation';
+import { useWalkShift, watchWalkShift, shiftGoals, endWalkShift } from '../../stores/walkShift';
 import { useRoutePrompt } from '../../stores/route42Ride';
 import { useUIStore } from '../../stores/uiStore';
 import { useProductionStore } from '../../stores/productionStore';
 import { positionRegistry, type EntityPosition } from '../../utils/positionRegistry';
-import { FACTORY_ZONE_Z, SITE_LAYOUT, type Vec3Tuple } from '../../constants/siteLayout';
+import { FACTORY_ZONE_Z, SITE_LAYOUT } from '../../constants/siteLayout';
 import { SERVICE_EGRESS_POINTS } from '../../stores/gameSimulationStore';
 import { firstPersonPose } from '../../utils/firstPersonPose';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { formatFixed, useT } from '../../i18n';
 import { miniMapMessages } from './MiniMap.messages';
 import { RouteSheet, WalkGuide, type ChoosePlace } from './WalkGuide';
-import { PalletJob } from './PalletJob';
-import { useFollowedJob } from './followedPallet';
-import { jobActive } from './palletGuide';
-import { usePalletJob } from '../../stores/palletJob';
-import { useMaterialFlowStore } from '../../stores/materialFlowStore';
-import { forkliftCargoStation } from '../../stores/forkliftCargoStore';
-import { FORKLIFT_FLEET_TAGS } from '../../stores/forkliftDriveStore';
-import { forkliftWorkMessages } from '../../stores/forkliftDriveStore.messages';
 import { LoafPrompt } from './LoafPrompt';
-import type { WalkGoal } from './walkDirections';
-import { useWalkableIncident } from './incidentWalk';
+import type { Destination } from './walkDirections';
 import { focusDockItem } from '../ui-new/dock/focusDockItem';
-import { dispatchFocusMachine, MILLOS_NAV_EVENTS } from '../../utils/millosNavigation';
-import { isWorkGoal } from '../../chronicle/workSites';
-import { useWorkGoals } from '../../stores/finishedWorks';
+import { dispatchFocusMachine } from '../../utils/millosNavigation';
 
 // True top-down view matching the overview camera: +x right, -z (the far side
 // of the site) up. The tick is a bar hanging down from the dot, so rotate()
 // must carry screen (0, 1) onto the heading (dirX, dirZ).
-const { packers, sifters, rollerMills } = SITE_LAYOUT.machines;
-const westmost = (row: ReadonlyArray<{ readonly position: Vec3Tuple }>) =>
-  Math.min(...row.map(({ position }) => position[0]));
 // Labels are message keys, resolved at render so a language change reaches them.
 const ZONE_LABELS = [
-  { id: 'packing', labelKey: 'zonePacking', x: westmost(packers), z: FACTORY_ZONE_Z.packing },
-  { id: 'sifting', labelKey: 'zoneSifters', x: westmost(sifters), z: FACTORY_ZONE_Z.sifting },
-  { id: 'milling', labelKey: 'zoneMills', x: westmost(rollerMills), z: FACTORY_ZONE_Z.milling },
+  { id: 'packing', labelKey: 'zonePacking', z: FACTORY_ZONE_Z.packing },
+  { id: 'sifting', labelKey: 'zoneSifters', z: FACTORY_ZONE_Z.sifting },
+  { id: 'milling', labelKey: 'zoneMills', z: FACTORY_ZONE_Z.milling },
 ] as const;
 
 /**
@@ -103,9 +81,8 @@ export const MiniMap: React.FC<{ compact?: boolean }> = ({ compact = false }) =>
 function WalkSession({ open, compact }: { open: boolean; compact: boolean }) {
   // An explicit destination (including End directions) always takes
   // precedence over the usual walk to the mill floor after the 42.
-  const [chosen, choose] = useState<WalkGoal | null>();
+  const [chosen, choose] = useState<Destination | null>();
   const [inbound, setInbound] = useState(false);
-  const [fleet, setFleet] = useState(false);
   useEffect(
     () =>
       useRoutePrompt.subscribe(({ arrival, label }) => {
@@ -114,74 +91,18 @@ function WalkSession({ open, compact }: { open: boolean; compact: boolean }) {
     []
   );
   const stage = useWalkShift((s) => s.stage);
-  const shift = useWalkShift(shiftGoal);
-  useEffect(() => watchWalkShift(true), []);
-  // Directions to an incident end with it.
-  const incident = useWalkableIncident();
-  useEffect(() => {
-    if (chosen === 'incident' && !incident) choose(null);
-  }, [chosen, incident]);
-  // Directions to a finished work end with the charter.
-  const works = useWorkGoals();
-  useEffect(() => {
-    if (chosen && isWorkGoal(chosen) && !works.includes(chosen)) choose(null);
-  }, [chosen, works]);
-  // The map opens on the way about; the comma key opens it on the forklifts.
-  useEffect(() => {
-    if (!open) setFleet(false);
-  }, [open]);
-  // A captured mouse reaches no button, so both of these have a key. Whichever
-  // map is up, or none, J at the gate clocks in and does nothing else.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const comma = e.key === ',' || e.key === '<';
-      if (
-        (!comma && e.code !== 'KeyJ') ||
-        e.defaultPrevented ||
-        e.repeat ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        e.isComposing ||
-        useBoarded.getState() ||
-        isNavigationBlockedTarget(e.target, e.code)
-      )
-        return;
-      if (!comma) {
-        if (clockIn()) e.preventDefault();
-        return;
-      }
-      e.preventDefault();
-      setFleet(!open || !fleet);
-      if (!open) useUIStore.getState().setShowMiniMap(true);
-    };
-    window.addEventListener('keydown', key, true);
-    return () => window.removeEventListener('keydown', key, true);
-  }, [open, fleet]);
-  // Following a forklift's pallet leads to it, until something else is chosen.
-  // A shift being walked keeps its own way, and takes the job's line on its map.
-  const job = useFollowedJob();
-  const following = jobActive(job);
-  useEffect(() => {
-    if (following) choose('pallet');
-  }, [following]);
-  useEffect(() => {
-    if (chosen === 'pallet' && !job) choose(null);
-  }, [chosen, job]);
-  const goal = shift ?? (chosen === undefined ? (inbound ? 'hall' : null) : chosen);
+  useEffect(watchWalkShift, []);
+  const goal = stage
+    ? shiftGoals[stage]
+    : chosen === undefined
+      ? inbound
+        ? 'hall'
+        : null
+      : chosen;
   const select: ChoosePlace = (place) => {
-    if (stage) pauseWalkShift();
+    if (stage) endWalkShift();
     choose(place);
   };
-  // A press on the HUD's line about a finished work.
-  useEffect(() => {
-    const walkTo = (e: Event) => {
-      const place = works.find((work) => work === (e as CustomEvent<string>).detail);
-      if (place) select(place);
-    };
-    window.addEventListener(MILLOS_NAV_EVENTS.walkTo, walkTo);
-    return () => window.removeEventListener(MILLOS_NAV_EVENTS.walkTo, walkTo);
-  });
   if (!open)
     return (
       <>
@@ -189,37 +110,23 @@ function WalkSession({ open, compact }: { open: boolean; compact: boolean }) {
         <LoafPrompt compact={compact} />
       </>
     );
-  return (
-    <MapPanel
-      fpsMode
-      compact={compact}
-      route={{ goal, choose: select }}
-      fleet={fleet}
-      setFleet={setFleet}
-    />
-  );
+  return <MapPanel fpsMode compact={compact} route={{ goal, choose: select }} />;
 }
 
 function MapPanel({
   fpsMode,
   compact,
   route,
-  fleet = false,
-  setFleet,
 }: {
   fpsMode: boolean;
   compact: boolean;
-  route?: { goal: WalkGoal | null; choose: ChoosePlace };
-  fleet?: boolean;
-  setFleet?: (fleet: boolean) => void;
+  route?: { goal: Destination | null; choose: ChoosePlace };
 }) {
   const t = useT(miniMapMessages);
-  const work = useT(forkliftWorkMessages);
-  const session = useMaterialFlowStore((s) => s.sessionId);
-  const followed = usePalletJob((s) => (s.job?.session === session ? s.job.forklift : undefined));
   const reducedMotion = useReducedMotion();
   const setShowMiniMap = useUIStore((state) => state.setShowMiniMap);
-  const walking = fpsMode && !fleet;
+  const [fleet, setFleet] = useState(false);
+  const walking = fpsMode && (compact || !fleet);
   const machines = useProductionStore((state) => (walking ? null : state.machines)) ?? [];
   const [positions, setPositions] = useState<MapPositions>(EMPTY);
 
@@ -303,27 +210,13 @@ function MapPanel({
   // emergency and PA overlays (z-[60]). It stays draggable.
   const title = t(walking ? 'stepFree' : 'title');
   const switchTo = t(walking ? 'title' : 'stepFree');
-  // Held sideways it stands beside the movement pad, which starts clear of a
-  // notch and is 144px wide, between the clock's row and the dock, and scrolls:
-  // at 60dvh its last list ended under the dock, out of reach. Working if the
-  // pad's right button stays free and Destination scrolls clear of the dock.
   if (walking && compact)
     return (
       <section
         aria-label={title}
-        // src/index.css keeps the column under the clock and bell clear of it.
-        data-map-on-foot=""
-        className="pointer-events-auto max-h-[60dvh] overflow-y-auto fixed left-3 top-[max(4.75rem,env(safe-area-inset-top))] z-30 w-[clamp(8rem,min(54vw,50dvh-7rem,100dvh-24rem),17rem)] rounded-xl border border-cyan-200/25 shadow-xl landscape:top-[3.75rem] landscape:max-h-[calc(100dvh-8.875rem-max(0.5rem,env(safe-area-inset-bottom)))] landscape:left-[calc(168px+max(16px,env(safe-area-inset-left)))] landscape:w-[clamp(5.5rem,min(50vw-180px-max(16px,env(safe-area-inset-left)),100dvh-14rem),17rem)]"
+        className="pointer-events-none fixed left-3 top-[max(4.75rem,env(safe-area-inset-top))] z-30 w-[clamp(8rem,min(54vw,50dvh-7rem,100dvh-24rem),17rem)] overflow-hidden rounded-xl border border-cyan-200/25 shadow-xl landscape:left-[11.5rem] landscape:w-[clamp(5.5rem,min(50vw-12.25rem,100dvh-14rem),17rem)]"
       >
         {route && <RouteSheet {...route} compact />}
-        <button
-          type="button"
-          className="min-h-11 w-full bg-slate-950 text-cyan-100 text-xs"
-          aria-keyshortcuts=","
-          onClick={() => setFleet?.(true)}
-        >
-          {switchTo}
-        </button>
         {/* Touch has the map toggle by the walk control. Keyboard users
             can close with G or Tab to this button without losing the D-pad. */}
         <button
@@ -348,15 +241,15 @@ function MapPanel({
       dragElastic={0}
       className={`fixed z-30 pointer-events-auto ${
         !fpsMode
-          ? 'bottom-[min(17.5rem,30dvh)] left-4 cursor-move max-h-[65dvh] overflow-y-auto'
+          ? 'bottom-[17.5rem] left-4 cursor-move'
           : walking
             ? 'left-4 bottom-24 w-[clamp(11rem,100dvh-17rem,min(18rem,38vw))]'
-            : 'left-4 bottom-24 max-h-[70dvh] overflow-y-auto'
+            : 'left-4 bottom-24'
       }`}
     >
       <div className="millos-glass rounded-2xl border-cyan-300/25 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-cyan-200/12 bg-gradient-to-b from-cyan-400/[0.08] to-transparent">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-cyan-200/12 bg-gradient-to-b from-cyan-400/[0.08] to-transparent">
           <div className="flex items-center gap-2 min-w-0">
             {!fpsMode && <Map className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />}
             <span className="text-xs font-medium text-white truncate">{title}</span>
@@ -367,7 +260,7 @@ function MapPanel({
                 onPointerDownCapture={(e) => e.stopPropagation()}
                 onClick={() => focusMachineOnFloor(topAlertMachine.id)}
                 aria-label={t('focusAlertMachine', { name: topAlertMachine.name })}
-                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-semibold tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   topAlertMachine.status === 'critical'
                     ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 hover:bg-rose-500/35'
                     : 'bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/30'
@@ -385,23 +278,14 @@ function MapPanel({
           {fpsMode && (
             <button
               type="button"
-              onClick={() => setFleet?.(!fleet)}
+              onClick={() => setFleet(!fleet)}
               aria-label={switchTo}
-              aria-keyshortcuts=","
-              className="ml-auto -my-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded text-slate-200 hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="ml-auto -my-2 grid size-11 shrink-0 place-items-center rounded text-slate-200 hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               {walking ? (
                 <Truck size={17} aria-hidden="true" />
               ) : (
                 <Map size={17} aria-hidden="true" />
-              )}
-              {!compact && (
-                <kbd
-                  aria-hidden="true"
-                  className="rounded border border-slate-500 px-1.5 text-xs leading-4"
-                >
-                  ,
-                </kbd>
               )}
             </button>
           )}
@@ -421,14 +305,14 @@ function MapPanel({
     </motion.div>
   );
   if (walking && route) return frame(<RouteSheet {...route} compact={false} />);
-  // A long title, or larger text, can make the frame wider than the map: the
-  // map stands in the middle of its own ground, and only it and the title
-  // decide the width (the legend and the pallet's row take what there is).
   return frame(
-    <>
-      <div className="flex justify-center bg-[#040e17] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]">
+    <div style={{ width: mapWidth }}>
+      <>
         {/* Map area */}
-        <div className="relative shrink-0" style={{ width: mapWidth, height: mapHeight }}>
+        <div
+          className="relative bg-[#040e17] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]"
+          style={{ width: mapWidth, height: mapHeight }}
+        >
           {/* Grid lines */}
           <div className="absolute inset-0 opacity-30">
             {[0, 1, 2, 3].map((i) => (
@@ -457,20 +341,19 @@ function MapPanel({
             }}
           />
 
-          {/* Each zone's name, at its real z, ends short of its row's first machine
-              dot; the map's own colour behind it keeps the hall's edge out of the letters. */}
-          {ZONE_LABELS.map(({ id, labelKey, x, z }) => (
+          {/* Zone indicators, placed at each zone's real z, inside the hall. */}
+          {ZONE_LABELS.map(({ id, labelKey, z }) => (
             <div
               key={id}
-              className="absolute -translate-y-1/2 whitespace-nowrap bg-[#040e17] text-[0.6875rem] leading-none text-slate-300 pointer-events-none"
-              style={{ right: mapWidth - toMap(x, z).left + 7, top: toMap(x, z).top }}
+              className="absolute -translate-y-1/2 text-[10px] text-slate-300 pointer-events-none"
+              style={{ left: hallTopLeft.left + 2, top: toMap(0, z).top }}
             >
               {t(labelKey)}
             </div>
           ))}
           <div
-            className="absolute -translate-x-1/2 -translate-y-full text-[0.6875rem] leading-none text-slate-300 pointer-events-none"
-            style={{ left: silosTopAnchor.left, top: silosTopAnchor.top - 6 }}
+            className="absolute -translate-x-1/2 text-[10px] text-slate-300 pointer-events-none"
+            style={{ left: silosTopAnchor.left, top: Math.max(2, silosTopAnchor.top - 14) }}
           >
             {t('zoneSilos')}
           </div>
@@ -533,23 +416,6 @@ function MapPanel({
             );
           })}
 
-          {followed &&
-            (['pickup', 'dropoff'] as const).map((action) => {
-              const at = forkliftCargoStation(followed, action)?.pose;
-              if (!at) return null;
-              return (
-                <div
-                  key={action}
-                  role="img"
-                  aria-label={work(action)}
-                  title={work(action)}
-                  className="absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan-200 bg-slate-950 text-center text-xs leading-none text-white"
-                  style={toMap(at.x, at.z)}
-                >
-                  {action === 'pickup' ? 1 : 2}
-                </div>
-              );
-            })}
           {/* Forklifts */}
           {positions.forklifts.map((forklift) => {
             const at = toMap(forklift.x, forklift.z);
@@ -570,11 +436,6 @@ function MapPanel({
                 }}
               >
                 <div className="w-3 h-3 bg-amber-500 rounded-sm border border-amber-300" />
-                {forklift.id === followed && (
-                  <span className="absolute bottom-full left-1/2 -translate-x-1/2 bg-slate-950 px-1 text-xs font-semibold text-amber-100">
-                    {FORKLIFT_FLEET_TAGS[followed]}
-                  </span>
-                )}
                 {/* Direction indicator */}
                 {hasDirection && (
                   <div
@@ -615,34 +476,31 @@ function MapPanel({
             </div>
           )}
         </div>
-      </div>
 
-      <div className="w-0 min-w-full">
         {/* Legend */}
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1.5 border-t border-cyan-200/12 bg-[#05121d]/75">
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 bg-teal-400 rounded-full" aria-hidden="true" />
-            <span className="text-[0.6875rem] text-slate-300">{t('machines')}</span>
+            <span className="text-[10px] text-slate-300">{t('machines')}</span>
           </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 bg-amber-500 rounded-sm" aria-hidden="true" />
-            <span className="text-[0.6875rem] text-slate-300">{t('forklifts')}</span>
+            <span className="text-[10px] text-slate-300">{t('forklifts')}</span>
           </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 bg-sky-500 rounded-sm" aria-hidden="true" />
-            <span className="text-[0.6875rem] text-slate-300">{t('trucks')}</span>
+            <span className="text-[10px] text-slate-300">{t('trucks')}</span>
           </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 bg-emerald-400 rounded-sm" aria-hidden="true" />
-            <span className="text-[0.6875rem] text-slate-300">{t('exits')}</span>
+            <span className="text-[10px] text-slate-300">{t('exits')}</span>
           </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 bg-cyan-400 rounded-full" aria-hidden="true" />
-            <span className="text-[0.6875rem] text-slate-300">{t('you')}</span>
+            <span className="text-[10px] text-slate-300">{t('you')}</span>
           </div>
         </div>
-        <PalletJob />
-      </div>
-    </>
+      </>
+    </div>
   );
 }

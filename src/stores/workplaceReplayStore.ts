@@ -33,7 +33,7 @@ import { useSafetyStore } from './safetyStore';
 import { useAchievementsStore } from './achievementsStore';
 import { useAnnouncementsStore } from './announcementsStore';
 import { useUIStore } from './uiStore';
-import { firstDeliveryFulfilled, useWorkplaceStore } from './workplaceStore';
+import { useWorkplaceStore } from './workplaceStore';
 import { captureSavedLogisticsLayout, useLogisticsLayoutStore } from './logisticsLayoutStore';
 import type { WorkplaceProfile, WorkplaceTransitionResult } from '../types/workplace';
 import type { WorkplaceCheckpointInfo, WorkplaceReplayRun } from '../types/workplaceReplay';
@@ -121,16 +121,6 @@ let saved: {
   epoch: number;
 } | null = null;
 let sequence = 0;
-/**
- * A replay's shift ends on the workplace hold (UnifiedGameTick), and its own ways on
- * go with the replay. Kept past it, the hold refused every pace with nothing left to
- * finish. A pause the player made stays theirs.
- */
-const releaseReplayHold = () => {
-  while (useGameSimulationStore.getState().releaseClock('workplace')) {
-    /* every acquisition by the replay */
-  }
-};
 const result = (reason: string | null = null): WorkplaceTransitionResult => ({
   changed: reason === null,
   reason,
@@ -363,14 +353,6 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
         state.finance.wagesPaid !== 0
       )
         return refuse('finishCurrentShift');
-      // A run starts a season, and none starts before the first delivery (D4), so
-      // a situation captured before it can never be replayed and is let go.
-      // Working if a replay asked for too early names the delivery it waits for.
-      if (!firstDeliveryFulfilled(raw.plant.operations.orders)) {
-        saved = null;
-        set({ checkpoint: null, guided: false });
-        return refuse('firstDeliveryFirst');
-      }
       const rollback = capturePlant();
       const rollbackParticipants = captureReplayParticipants();
       beginReplayClock(checkpoint.seed, raw.epoch);
@@ -418,7 +400,6 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
       // the checkpoint stays for further charters (begin restarts the clock).
       // Working if a reload after retaining returns to the retained review.
       endReplayClock();
-      releaseReplayHold();
       useWorkplaceStore.setState({});
       notifyReplayRecordChanged();
       return recorded;
@@ -432,7 +413,6 @@ export const useWorkplaceReplayStore = create<WorkplaceReplayStore>((set, get) =
         return refuse('finishAgreement');
       saved = null;
       endReplayClock();
-      releaseReplayHold();
       // The replay's plant now stays (the physical session saves again), so the
       // workplace it left is written too; nothing was written while it ran.
       useWorkplaceStore.setState({});

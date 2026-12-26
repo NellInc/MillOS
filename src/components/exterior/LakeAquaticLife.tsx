@@ -3,14 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WATER_VISUAL_TIME } from '../../utils/waterAppearance';
-import { artOn } from '../../runtime/artSwitches';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { LAKE_BASIN } from '../terrain/lakeBasin';
 
 export const LAKE_FISH_COUNT = 8;
 export const LAKE_FISH_CULL_RADIUS = 12;
-/** A quarter of a metre under the water, wherever that stands. */
-const FISH_Y = -0.115 + (LAKE_BASIN.waterLevel - 0.15);
 const TAU = Math.PI * 2;
 
 function tint(g: THREE.BufferGeometry, hex: string) {
@@ -29,12 +26,9 @@ export function createLakeFishGeometry() {
     colors: number[] = [],
     uvs: number[] = [],
     indices: number[] = [];
-  // ART G6: the pale colours, here and on the fins, go when G6 is on for good. Under the
-  // water only the fins showed, as loose squares beside a body the colour of the lake.
-  const dark = artOn('G6');
-  const back = new THREE.Color(dark ? '#333a26' : '#6d7953'),
-    side = new THREE.Color(dark ? '#75693f' : '#c8b575'),
-    belly = new THREE.Color(dark ? '#b3ab88' : '#e0dcc0'),
+  const back = new THREE.Color('#6d7953'),
+    side = new THREE.Color('#c8b575'),
+    belly = new THREE.Color('#e0dcc0'),
     c = new THREE.Color();
   for (let ring = 0; ring <= 16; ring++) {
     const t = ring / 16,
@@ -79,7 +73,7 @@ export function createLakeFishGeometry() {
       [0.01, 0.1],
       [0.1, 0.05],
     ],
-    dark ? '#3c4129' : '#9f9767'
+    '#9f9767'
   );
   const left = fin(
     [
@@ -88,23 +82,19 @@ export function createLakeFishGeometry() {
       [-0.06, 0.095],
       [0.01, 0],
     ],
-    dark ? '#434429' : '#bba46c'
+    '#bba46c'
   )
     .rotateX(Math.PI / 2)
     .translate(0, -0.015, 0.018);
   const right = left.clone().scale(1, 1, -1);
-  // ART G6: they stood a hair clear of the head.
   const eyes = [-1, 1].map((sign) =>
-    tint(
-      new THREE.SphereGeometry(0.009, 8, 5).translate(0.25, 0.012, sign * (dark ? 0.019 : 0.032)),
-      '#182a22'
-    )
+    tint(new THREE.SphereGeometry(0.009, 8, 5).translate(0.25, 0.012, sign * 0.032), '#182a22')
   );
   const gill = tint(
     new THREE.TorusGeometry(0.039, 0.003, 3, 16, Math.PI * 1.4)
       .rotateY(Math.PI / 2)
       .translate(0.19, 0, 0),
-    dark ? '#4a4d33' : '#797c57'
+    '#797c57'
   );
   const parts = [body, dorsal, left, right, ...eyes, gill];
   const normalized = parts.map((g) => (g.index ? g.toNonIndexed() : g));
@@ -122,7 +112,7 @@ export function createLakeFishGeometry() {
       [-0.2, -0.105],
       [0, -0.02],
     ],
-    dark ? '#46452b' : '#b99a5d'
+    '#b99a5d'
   );
   tail.name = 'lake-fish-forked-tail';
   tail.computeBoundingBox();
@@ -146,14 +136,9 @@ export function writeLakeFishPose(index: number, time: number, target: THREE.Obj
   const z = (school ? -2.1 : 1.9) + Math.sin(a) * rz + Math.cos(a * 3 + school) * 0.13;
   const dx = -Math.sin(a) * rx + Math.cos(a * 2 + school) * 0.44;
   const dz = Math.cos(a) * rz - Math.sin(a * 3 + school) * 0.39;
-  target.position.set(x, FISH_Y + Math.sin(a * 1.3 + phase) * 0.012, z);
+  target.position.set(x, -0.115 + Math.sin(a * 1.3 + phase) * 0.012, z);
   target.rotation.set(0, Math.atan2(-dz, dx), Math.sin(a * 2 + phase) * 0.035);
   target.scale.setScalar(0.88 + (index % 4) * 0.09);
-  // ART G6: the second shoal stays by the end of the pier, a hand under the surface.
-  if (school && artOn('G6')) {
-    target.position.set((x + 3.4) * 0.62 - 8.4, FISH_Y + 0.09, (z + 2.1) * 0.62 - 3.4);
-    target.scale.multiplyScalar(0.9);
-  }
   target.updateMatrix();
 }
 
@@ -181,8 +166,7 @@ export const LakeAquaticLife = memo(function LakeAquaticLife() {
       new THREE.MeshStandardMaterial({
         name: 'MillOS lake fish',
         vertexColors: true,
-        // ART G6: 0.42 goes when G6 is on for good. Its flat fins shone like glass in the water.
-        roughness: artOn('G6') ? 0.95 : 0.42,
+        roughness: 0.42,
         metalness: 0.03,
         side: THREE.DoubleSide,
       }),

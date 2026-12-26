@@ -4,7 +4,7 @@ import { charterTitle } from '../../../simulation/workplaceCampaign.messages';
 const PT_DELIVERY: Record<string, string> = {
   met: 'cumprida',
   blocked: 'bloqueada',
-  shortfall: 'abaixo da meta',
+  shortfall: 'abaixo do compromisso',
   pending: 'pendente',
 };
 const PT_AGREEMENT: Record<string, string> = {
@@ -20,8 +20,8 @@ const EN_EVIDENCE: Record<string, string> = {
   missing: 'the order was cancelled or is no longer on the books',
 };
 const PT_EVIDENCE: Record<string, string> = {
-  'quality-failed': 'uma carga ficou abaixo do limite de qualidade',
-  stale: 'o registro de expedição não confere mais com o moinho, por exemplo após um reinício',
+  'quality-failed': 'uma carga não atingiu o limite de qualidade',
+  stale: 'o registro de expedição não confere mais com a fábrica, por exemplo após um reinício',
   missing: 'o pedido foi cancelado ou não consta mais da carteira',
 };
 
@@ -72,29 +72,28 @@ export const workplaceCampaignArchiveMessages = defineMessages({
     leftSummary: 'Left early at shift {shift} of 3, seed {seed}',
     followOnStopped: (p: { customer: string; evidence: string }) =>
       `Credit from ${p.customer} has stopped: ${EN_EVIDENCE[p.evidence] ?? EN_EVIDENCE.missing}.`,
-    followOnReplacement:
-      'From the next shift, dispatch to {customer} earns the credit in its place.',
+    followOnReplacement: 'The next shift credits dispatch to {customer} in its place.',
     followOnNoReplacement:
       'No other open order can take its place yet. The next shift links one if the mill has one open by then; until then, further dispatch earns the cooperative nothing.',
     followOnLastShift: 'This is the season’s last shift, so nothing replaces it.',
   },
   'pt-BR': {
     reviewSummary: (p: ReviewSummaryParams) =>
-      `${charterTitle('pt-BR', p.profile)}, cenário nº ${p.seed}: entrega ${
+      `${charterTitle('pt-BR', p.profile)}, semente ${p.seed}: entrega ${
         PT_DELIVERY[p.delivery] ?? p.delivery
       }, acordo ${PT_AGREEMENT[p.agreement] ?? p.agreement}`,
     dispatched: 'Expedido: {delivered} / {target} kg. Compromisso total restante: {remaining} kg.',
     accounts:
-      'Créditos: caixa final {cash}; remuneração paga {wages}; pagamento da cobertura {compensation}.',
+      'Créditos: caixa de fechamento {cash}; remuneração paga {wages}; compensação paga {compensation}.',
     memberLine:
-      '{role}: trabalho extra {extra} min; descanso {rest} min; tempo de recuperação concedido {recovery} min; devido {owed} min.',
+      '{role}: serviço extra {extra} min; descanso {rest} min; recuperação concedida {recovery} min; recuperação devida {owed} min.',
     download: 'Baixar esta revisão com dados ocultados',
     regionLabel: 'Campanhas de trabalho concluídas',
     freshHeading: 'Guarde a revisão, experimente outro estatuto',
-    archiveButton: 'Arquivar a revisão e abrir uma nova rodada',
+    archiveButton: 'Arquivar a revisão e abrir um novo exercício',
     blockedReplay: 'Primeiro conclua ou descarte a reprodução pareada.',
     blockedPaused:
-      'Uma recarga da página pausou o turno final antes do fim. Retome-o em Revisão e depois conclua-o ou encerre-o antes de arquivar.',
+      'Uma recarga pausou o turno final antes do fim. Retome-o em Revisão e depois conclua-o ou encerre-o antes de arquivar.',
     blockedPausedSafety:
       'Uma parada de emergência ou um simulado pausou o turno final antes do fim. Retome-o em Revisão e depois conclua-o ou encerre-o antes de arquivar.',
     blockedPausedObjection:
@@ -104,18 +103,17 @@ export const workplaceCampaignArchiveMessages = defineMessages({
     retainedReviews: 'Revisões de campanha guardadas ({count})',
     leaveButton: 'Sair desta temporada',
     leaveKept: (p: LeaveKeptParams) =>
-      `Sair mantém o que já foi ganho: ${p.kg} kg entregues a ${p.customer}, ${p.pay} créditos de remuneração e cobertura e ${p.recovery} ${isOne(p.recovery) ? 'minuto' : 'minutos'} de recuperação concedida.`,
+      `Sair mantém o que foi conquistado: ${p.kg} kg entregues a ${p.customer}, ${p.pay} créditos de remuneração e cobertura e ${p.recovery} ${isOne(p.recovery) ? 'minuto' : 'minutos'} de recuperação concedida.`,
     leaveWaitActive:
       'Para sair, espere este turno ser parado ou terminar, para que a remuneração seja acertada antes.',
-    leaveWaitObligations: 'Para sair, não pode haver nada pendente. {reasons}',
+    leaveWaitObligations: 'Para sair, nada pode estar devido. {reasons}',
     leftSeasons: 'Temporadas encerradas antes do fim ({count})',
-    leftSummary: 'Encerrada antes do fim no turno {shift} de 3, cenário nº {seed}',
+    leftSummary: 'Encerrada antes do fim no turno {shift} de 3, semente {seed}',
     followOnStopped: (p: { customer: string; evidence: string }) =>
-      `O pedido de ${p.customer} parou de render créditos: ${PT_EVIDENCE[p.evidence] ?? PT_EVIDENCE.missing}.`,
-    followOnReplacement:
-      'No próximo turno, a expedição para {customer} rende créditos no lugar dele.',
+      `O crédito de ${p.customer} foi interrompido: ${PT_EVIDENCE[p.evidence] ?? PT_EVIDENCE.missing}.`,
+    followOnReplacement: 'O próximo turno credita a expedição para {customer} no lugar dele.',
     followOnNoReplacement:
-      'Ainda não há outro pedido aberto para substituí-lo. O próximo turno vincula um se o moinho tiver algum aberto até lá; enquanto isso, a expedição adicional não rende nada à cooperativa.',
-    followOnLastShift: 'Este é o último turno da temporada, então o pedido não será substituído.',
+      'Ainda não há outro pedido aberto para substituí-lo. O próximo turno vincula um se o moinho tiver algum aberto até lá; até então, a expedição adicional não rende nada à cooperativa.',
+    followOnLastShift: 'Este é o último turno da temporada, então nada o substitui.',
   },
 });

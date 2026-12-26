@@ -13,8 +13,6 @@ import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { InspectionLens } from '../machines/InspectionLens';
 import { EXTERIOR_LAMP_LEVEL, EXTERIOR_LAMP_LENS_MATERIAL } from '../exterior/ExteriorLighting';
-import { artOn } from '../../runtime/artSwitches';
-import { weatherHenhouse } from '../exterior/waysideThings';
 import { GeneratedBody, GeneratedBoundary } from './GeneratedModel';
 import { CreatureBody, type CreatureRigHandle } from './RiggedCreatureModel';
 import { taskLitMaterial, type WindmillTaskLight } from './WindmillInterior';
@@ -180,7 +178,6 @@ function HenhouseInterior({
 
 function LoadedHenhouse({ fallback }: { fallback: ReactNode }) {
   const { scene } = useDracoGLTF(GENERATED_ASSET_PATHS.coop);
-  useMemo(() => artOn('E16') && weatherHenhouse(scene), [scene]);
   const root = useRef<THREE.Group>(null);
   const open = useProcessInspectionStore((state) => state.active?.id === 'henhouse');
   const fromWalk = useProcessInspectionStore((state) => state.fromWalk);

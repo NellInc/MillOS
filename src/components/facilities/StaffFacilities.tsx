@@ -4,14 +4,6 @@ import * as THREE from 'three';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { resolveFactoryInteriorDetailVisibility } from '../performance/distantFactoryInteriorLod';
 import { SceneText } from '../shared/SceneText';
-import { FLOUR_LAB_ON } from '../../constants/flourLab';
-import { TEA_BREAK_ON } from '../../constants/teaBreak';
-import { StaffTeaMugs } from './StaffTeaMugs';
-import { TeaBreakThings } from './TeaBreakThings';
-import { ClockHands } from '../clocks/ClockHands';
-import { ROOM_CLOCKS } from './roomClocks';
-import { artOn } from '../../runtime/artSwitches';
-import { MillPhotographs } from '../memory/MillPhotographs';
 import {
   FACILITY_SIGNS,
   FACILITY_SIGN_FACE_Z,
@@ -20,8 +12,6 @@ import {
   type FacilityMaterialKey,
 } from './facilityGeometry';
 import { getFacilityAtlas, getFacilityFinish, getFacilityRug } from './facilityTextures';
-import { ROOM_LIGHT_CACHE_KEY, injectRoomLight, readRoomDay, setFloorShade } from './roomLight';
-import { createMirrorMaterial } from './roomMirror';
 
 /**
  * The staff facilities: the welfare block (toilets, accessible WC, lockers and
@@ -45,28 +35,20 @@ type MaterialSpec = {
   readonly metalness?: number;
   readonly envMapIntensity?: number;
   readonly map?: () => THREE.Texture;
-  /** One tile of it, along and up, in metres: each catches the light a little differently. */
-  readonly tile?: readonly [number, number];
 };
-
-/** Lamps that light the rooms, real mirrors and leaves, and a staff room Low also lives in. */
-const LIVED_IN = artOn('finRooms');
 
 const LIT: Partial<Record<FacilityMaterialKey, MaterialSpec>> = {
   paint: { roughness: 0.85 },
   satin: { roughness: 0.38 },
   metal: { roughness: 0.24, metalness: 0.85, envMapIntensity: 1.12 },
-  fabric: {
-    roughness: 0.95,
-    ...(artOn('endHall') && { map: () => getFacilityFinish('cloth') }),
-  },
-  foliage: { roughness: LIVED_IN ? 0.55 : 0.84 },
+  fabric: { roughness: 0.95 },
+  foliage: { roughness: 0.84 },
   blockwork: { roughness: 0.88, map: () => getFacilityFinish('blockwork') },
   oakBoards: { roughness: 0.56, map: () => getFacilityFinish('oakBoards') },
   oak: { roughness: 0.52, map: () => getFacilityFinish('oakVeneer') },
-  tile: { roughness: 0.28, tile: [0.15, 0.15], map: () => getFacilityFinish('floorTile') },
+  tile: { roughness: 0.28, map: () => getFacilityFinish('floorTile') },
   vinyl: { roughness: 0.58, map: () => getFacilityFinish('safetyVinyl') },
-  metro: { roughness: 0.16, tile: [0.15, 0.075], map: () => getFacilityFinish('metroTile') },
+  metro: { roughness: 0.16, map: () => getFacilityFinish('metroTile') },
   carpet: { roughness: 1, map: () => getFacilityFinish('carpet') },
   ceilingGrid: { roughness: 0.95, map: () => getFacilityFinish('ceilingGrid') },
   stipple: { roughness: 0.9, map: () => getFacilityFinish('paint') },
@@ -89,18 +71,7 @@ const LIT: Partial<Record<FacilityMaterialKey, MaterialSpec>> = {
 export const FACILITY_ROOM_GLOW = { value: new THREE.Color('#ffe6c2').multiplyScalar(0.17) };
 const ROOM_GLOW_CACHE_KEY = 'facility-room-glow-v1';
 
-/** Also the furnished quiet room's (B19), which shares the compiled shader. */
-export function withRoomGlow(
-  material: THREE.MeshStandardMaterial,
-  tile?: readonly [number, number]
-): THREE.MeshStandardMaterial {
-  // ART finRooms: the even glow below goes when finRooms is on for good.
-  if (LIVED_IN) {
-    const size = new THREE.Vector2(...(tile ?? [0, 0]));
-    material.onBeforeCompile = (shader) => injectRoomLight(shader, FACILITY_ROOM_GLOW, size);
-    material.customProgramCacheKey = () => ROOM_LIGHT_CACHE_KEY;
-    return material;
-  }
+function withRoomGlow(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uFacilityRoomGlow = FACILITY_ROOM_GLOW;
     shader.vertexShader = shader.vertexShader
@@ -141,17 +112,9 @@ function getFacilityMaterials(): Map<FacilityMaterialKey, THREE.Material> {
           metalness: spec.metalness ?? 0,
           envMapIntensity: spec.envMapIntensity ?? 1,
           map: spec.map?.() ?? null,
-          // A leaf is one face thick (`roomLeaves.ts`).
-          side: LIVED_IN && key === 'foliage' ? THREE.DoubleSide : THREE.FrontSide,
-        }),
-        spec.tile
+        })
       )
     );
-  }
-  if (LIVED_IN) {
-    const { merged } = getFacilityGeometry();
-    setFloorShade(merged);
-    m.set('mirror', createMirrorMaterial(merged));
   }
   // Light sources are unlit (CLAUDE.md, "Painted surfaces are lit; light sources are not").
   m.set(
@@ -171,13 +134,12 @@ function getFacilityMaterials(): Map<FacilityMaterialKey, THREE.Material> {
     new THREE.MeshStandardMaterial({
       name: 'facility-glass',
       vertexColors: true,
-      // Clean glass: milky, it took the colour out of the hall and of the hoses across the way.
-      color: artOn('endHall') ? '#7f9599' : '#dfeaec',
+      color: '#dfeaec',
       roughness: 0.06,
       metalness: 0,
       envMapIntensity: 1.35,
       transparent: true,
-      opacity: artOn('endHall') ? 0.13 : 0.2,
+      opacity: 0.2,
       depthWrite: false,
     })
   );
@@ -228,9 +190,7 @@ const FacilityLayerMeshes: React.FC<{ layer: FacilityLayer }> = React.memo(({ la
           geometry={geometry}
           material={material}
           castShadow={layer === 'shell' && !TRANSPARENT.has(key) && key !== 'lamp'}
-          receiveShadow={
-            !TRANSPARENT.has(key) && key !== 'lamp' && key !== 'screen' && key !== 'mirror'
-          }
+          receiveShadow={!TRANSPARENT.has(key) && key !== 'lamp' && key !== 'screen'}
           renderOrder={TRANSPARENT.has(key) ? 2 : 0}
         />
       ))}
@@ -277,7 +237,6 @@ export const StaffFacilities: React.FC = () => {
     const s = state.current;
     s.frame = (s.frame + 1) % SAMPLE_EVERY_FRAMES;
     if (s.frame !== 0) return;
-    if (LIVED_IN) readRoomDay();
     const root = resolveFactoryInteriorDetailVisibility(
       s.root,
       camera.position.x,
@@ -297,38 +256,10 @@ export const StaffFacilities: React.FC = () => {
     <group ref={rootRef} name="staff-facilities">
       <FacilityLayerMeshes layer="shell" />
       <FacilityLayerMeshes layer="fittings" />
-      {/* Outside the dressing, which Low leaves out: a saved game shows its past on any computer. */}
-      {artOn('B25') && <MillPhotographs finish={withRoomGlow} />}
-      {TEA_BREAK_ON && <TeaBreakThings material={getFacilityMaterials().get('satin')!} />}
       {!isLowGraphics && (
         <group ref={dressingRef} name="staff-facilities-dressing">
           <FacilityLayerMeshes layer="dressing" />
           <FacilitySigns />
-          {/* ART C4: goes when C4 is on for good. */}
-          {FLOUR_LAB_ON && !TEA_BREAK_ON && (
-            <StaffTeaMugs material={getFacilityMaterials().get('satin')!} />
-          )}
-          {artOn('A18') && (
-            <ClockHands
-              name="staff-clock-hands"
-              dials={ROOM_CLOCKS}
-              material={getFacilityMaterials().get('satin')!}
-              glow
-            />
-          )}
-        </group>
-      )}
-      {LIVED_IN && isLowGraphics && (
-        <group ref={dressingRef} name="staff-facilities-homely">
-          <FacilityLayerMeshes layer="homely" />
-          {artOn('A18') && (
-            <ClockHands
-              name="staff-clock-hands"
-              dials={ROOM_CLOCKS.filter(({ id }) => id === 'staff-room')}
-              material={getFacilityMaterials().get('satin')!}
-              glow
-            />
-          )}
         </group>
       )}
     </group>

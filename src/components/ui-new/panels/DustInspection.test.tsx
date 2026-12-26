@@ -31,6 +31,6 @@ it('projects the equipment on the plant plan and changes the exercise with the s
     expect(screen.getByText(response)).toBeVisible();
   }
   act(() => setLocale('pt-BR'));
-  expect(screen.getByRole('button', { name: 'Ensaque', pressed: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Ensacamento', pressed: true })).toBeVisible();
   expect(screen.getByText(/Escapa farinha/)).toBeVisible();
 });

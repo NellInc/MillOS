@@ -54,11 +54,6 @@ const DeferredLoadingQuote = lazy(() =>
 
 interface LoadingScreenProps {
   webglUnavailable?: boolean;
-  /**
-   * A second way on when loading could not finish: for a saved game that breaks
-   * the scene on every load. Handed in, as on ErrorBoundary.
-   */
-  wayBack?: React.ReactNode;
   minimumLoadTimeMs?: number;
   recoveryDelayMs?: number;
   /** How long a complete world must stay slow before Low is offered early. */
@@ -107,7 +102,6 @@ function startVisibleTimer(delayMs: number, onElapsed: () => void): () => void {
 
 export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   webglUnavailable = false,
-  wayBack,
   minimumLoadTimeMs = 700,
   recoveryDelayMs = 30000,
   slowWorldDelayMs = 5000,
@@ -193,11 +187,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
     const revision = startup.revision;
     return startVisibleTimer(slowWorldDelayMs, () => setSlowWorldRevision(revision));
   }, [startup.prepared, startup.ready, startup.revision, slowWorldDelayMs]);
-  // The renderer already observed at least three seconds of completed draws
-  // with five consecutive misses. Avoid repeating both grace periods in that case.
-  const sustainedSlow = startup.prepared && startup.sustainedSlow;
-  const slowWorldConfirmed =
-    !startup.ready && (sustainedSlow || slowWorldRevision === startup.revision);
+  const slowWorldConfirmed = !startup.ready && slowWorldRevision === startup.revision;
 
   // A device that never holds 30 FPS kept the cover up for good: everything had
   // loaded, but the only way in was "Open loaded scene", often below the fold.
@@ -222,21 +212,12 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
       if (openPreparedStartup()) return;
       retry = window.setTimeout(attempt, AUTO_OPEN_RETRY_MS);
     };
-    const delay = sustainedSlow ? Math.min(500, autoOpenDelayMs) : autoOpenDelayMs;
-    const cancel = startVisibleTimer(retryClick ? AUTO_OPEN_RETRY_MS : delay, attempt);
+    const cancel = startVisibleTimer(retryClick ? AUTO_OPEN_RETRY_MS : autoOpenDelayMs, attempt);
     return () => {
       cancel();
       window.clearTimeout(retry);
     };
-  }, [
-    sustainedSlow,
-    slowWorldConfirmed,
-    loadErrors,
-    coverDone,
-    autoOpenDelayMs,
-    retryClick,
-    startup.revision,
-  ]);
+  }, [slowWorldConfirmed, loadErrors, coverDone, autoOpenDelayMs, retryClick, startup.revision]);
 
   // A stall, not a slow device: neither progress nor any resource has moved for
   // STALL_MS (an asset fetch with no timeout can hang). A slow device keeps no
@@ -438,7 +419,6 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                     {t('reload')}
                   </button>
                 )}
-                {hasStartupError && wayBack}
                 {/* Lower graphics cannot clear an error, so it is offered only
                   for a slow load. A visitor's click is their choice and is kept,
                   so a slow device is not slowed again on its next visit. */}

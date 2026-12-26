@@ -103,7 +103,7 @@ describe('the AI partner keeps to its grant', () => {
     try {
       setLocale('pt-BR');
       expect(localizedNotice(notice).body).toBe(
-        `Liberação do intertravamento em cerca de ${minutes} minutos.`
+        `Intertravamento liberado em cerca de ${minutes} minutos.`
       );
       expect(
         localizedNotice({ ...notice, body: `Restart in about ${minutes} minutes.` }).body
@@ -124,7 +124,7 @@ describe('the AI partner keeps to its grant', () => {
     const previous = getLocale();
     try {
       setLocale('pt-BR');
-      const body = 'O duto de aspiração está limpo e o intertravamento foi liberado.';
+      const body = 'O duto de extração está limpo e o intertravamento foi liberado.';
       expect(localizedNotice(notice).body).toBe(body);
       expect(localizedNotice({ ...notice, body: notice.body + ' Production restarts.' }).body).toBe(
         body + ' A produção recomeça.'

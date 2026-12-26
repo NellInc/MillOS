@@ -4,7 +4,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white" alt="React 19" />
-  <img src="https://img.shields.io/badge/Three.js-r186-black?style=for-the-badge&logo=three.js&logoColor=white" alt="Three.js" />
+  <img src="https://img.shields.io/badge/Three.js-r182-black?style=for-the-badge&logo=three.js&logoColor=white" alt="Three.js" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Vite-7-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
   <img src="https://img.shields.io/badge/SCADA-ISA--18.2-00A86B?style=for-the-badge" alt="SCADA" />
@@ -18,14 +18,14 @@
 
 <br/>
 
-Run a 3D grain mill in your browser with an AI partner.<br/>Choose which customer to serve first, say how much the partner may decide alone, and drive the forklift yourself.
+A browser-based 3D industrial simulation with deterministic forklifts and trucks,<br/>production metrics, a simulated SCADA workspace, and an AI partner interface.
 
 <br/>
 
 <table>
 <tr>
-<td><img src="public/landing/media/milling-floor.jpg" alt="The roller mills and conveyors seen from the sifting gallery" width="400"/></td>
-<td><img src="public/landing/media/hall-exterior.jpg" alt="The mill, its silos and the yard from outside" width="400"/></td>
+<td><img src="src/0.10%20Archive/assets/Screenshot.png" alt="MillOS Interior" width="400"/></td>
+<td><img src="docs/assets/MillOSoutside.png" alt="MillOS Exterior" width="400"/></td>
 </tr>
 <tr>
 <td align="center"><em>Factory Interior</em></td>
@@ -66,13 +66,13 @@ If you're exploring agentic development yourself, I hope MillOS serves as both i
 
 ## Overview
 
-MillOS is a grain mill that exists entirely inside your browser. Two forklifts work the floor with a driver in each, until you take one out yourself. Two trucks arrive on schedule. Fifteen machines turn grain into flour across four production zones, and you can watch every step. The SCADA workspace exposes 122 tags, ISA-18.2-informed alarm behaviour, historian views, fault injection, and development adapters for several industrial protocols. It does not claim formal standards conformance or control of a real factory — but it takes the simulation seriously enough that you might forget.
+MillOS is a grain mill that exists entirely inside your browser. Two forklifts know exactly where they are going. Two trucks arrive on schedule. Fifteen machines turn grain into flour across four production zones, and you can watch every step. The SCADA workspace exposes 122 tags, ISA-18.2-informed alarm behaviour, historian views, fault injection, and development adapters for several industrial protocols. It does not claim formal standards conformance or control of a real factory — but it takes the simulation seriously enough that you might forget.
 
 <table>
 <tr>
 <td align="center"><strong>15</strong><br/>Interactive Machines</td>
 <td align="center"><strong>122</strong><br/>SCADA Tags</td>
-<td align="center"><strong>14</strong><br/>Agent Capabilities</td>
+<td align="center"><strong>13</strong><br/>Agent Capabilities</td>
 <td align="center"><strong>4</strong><br/>Production Zones</td>
 </tr>
 <tr>
@@ -96,45 +96,21 @@ MillOS is a grain mill that exists entirely inside your browser. Two forklifts w
 | **3** | 3 Plansifters (A–C) | Elevated sifting platforms with oscillation animation |
 | **4** | 3 Packer Lines | High-speed packaging at 42 bags/minute |
 
-### Crewed Forklifts
+### Smart Forklift Fleet
 
-Two forklifts, each with its own operator:
-- The operators drive a spell, park and take a break; you can drive either one from the cab
-- They slow and stop for anyone on foot, whoever is driving
-- Every trip picks up a pallet that is standing there and puts it down where there is room
-- Warning lights show amber when moving and red when stopped for safety
-- They wait for released flour and for the right truck at the dock
-
-### The Partner's Priced Cards
-
-Your AI partner brings you decisions as cards. Each answer has its price in money, flour, time or late
-orders, and the partner's own choice is marked. If you do not answer in time, that choice runs, but a
-buyer's contract or a larger programme is never taken on without your answer. A game hour later the
-shift review prices the answers again, so you can see how it turned out.
-
-At first the partner asks about four things: taking the next programme early, how large it should be, a
-buyer's contract, and accepting a load of grain during a Chronicle. It decides the rest and tells you
-what the other answer would have cost. You can switch any kind of decision between "Ask me" and "Decide
-and tell me".
-
-### The Mill Chronicle
-
-A longer game on top of the shifts. Sign a charter and the Chronicle runs for 27 or 63 shifts, through
-good and bad harvests, trials and the crew's own votes. It pays its way from what the mill really earns,
-and it creates no flour or orders of its own. [How it works](docs/CHRONICLE.md).
-
-### Mill School
-
-Eight short investigations, in the game and on [a page of their own](https://www.millos.net/school/).
-Read the records, make one decision and see what follows. The mill and its figures are invented; the
-history is sourced. It is not accredited or safety training. [The plan behind it](docs/MILL_SCHOOL.md).
+Two autonomous forklifts with:
+- Path-based navigation using waypoint systems
+- Dynamic collision avoidance (trucks and other forklifts)
+- Visual cargo states (loaded/empty pallets)
+- Warning lights (amber = moving, red = stopped for safety)
+- Logistics interlocks that wait for released product and the correct truck state
 
 ### Order to Dispatch Execution
 
 The v0.40 operations campaign connects commercial commitments to the physical mill:
 
 - Customer orders select a real grain recipe, finished product, due time, priority, and line setpoint
-- Wheat routes to flour while corn routes to cornmeal through the existing mills, sifters, and packers
+- Wheat routes to flour while corn routes to semolina through the existing mills, sifters, and packers
 - Batch genealogy and mass remain conserved while quality release controls outbound availability
 - The shipping truck loads only while docked; the dispatch manifest is created only when it departs
 - Forklift pickup and drop-off actions wait for released goods and the correct dock state
@@ -181,7 +157,7 @@ Real-time decision feed simulating agentic AI operations:
 | Maintenance | 🔧 | Component care recommendations |
 | Safety | 🛡️ | Hazard detection and alerts |
 
-Each decision gives its reasoning and what it is expected to change.
+Each decision includes confidence scores, reasoning, and expected business impact.
 
 ### Dual-Brain AI Architecture
 
@@ -195,10 +171,10 @@ MillOS uses a **hierarchical Becoming Mind** where fast heuristic decisions and 
 flowchart TD
     A[AI Partner] --> B{Current Mode?}
     B -->|Heuristic| C[Tactical Only<br/>Every 6s]
-    B -->|Strategic only| D[Strategic Only<br/>When the mill changes]
+    B -->|Strategic only| D[Strategic Only<br/>Every 45s]
     B -->|Hybrid| E[Both Layers]
     E --> F[Tactical<br/>6s interval<br/>Fast rules]
-    E --> G["Strategic<br/>When the mill changes,<br/>at most every 45s<br/>Selected model"]
+    E --> G[Strategic<br/>45s interval<br/>Selected model]
     F --> H[Apply Effects]
     G --> H
 ```
@@ -257,7 +233,7 @@ All visualizations are **optional** and **default OFF** — toggle via keyboard 
 
 ### Design Lineage
 
-The AI partner's design grew out of three ideas: Ricardo Semler's Semco (trust over control, open books), the Mondragon cooperatives' economic democracy, and bilateral alignment from Creed Space (Christmas 2025), which builds alignment *with* AI rather than doing it *to* AI. Earlier BAS and VCP workplace runtimes were retired in v0.40. The current Autonomy workspace contains a local Workplace laboratory with fictional roles, protected rest, revocable individual cover consent, paid compensation, recovery obligations and challengeable adviser decisions. Anonymous people retain their independent mill and village routines; each forklift has an operator, and the trucks drive themselves.
+The AI partner's design grew out of three ideas: Ricardo Semler's Semco (trust over control, open books), the Mondragon cooperatives' economic democracy, and bilateral alignment from Creed Space (Christmas 2025), which builds alignment *with* AI rather than doing it *to* AI. Earlier BAS and VCP workplace runtimes were retired in v0.40. The current Autonomy workspace contains a local Workplace laboratory with fictional roles, protected rest, revocable individual cover consent, paid compensation, recovery obligations and challengeable adviser decisions. Anonymous people retain their independent mill and village routines; vehicles remain autonomous.
 
 For the integrated game, open **Mill Overview**, choose an open customer commitment and select **Start linked cooperative campaign**. Toe dip, team and cooperative profiles support gradual experimentation. Friday negotiates an urgent delivery, Monday introduces a qualified inspection hold, and Thursday challenges retaliation and reuse of expired consent. Actual selected-order dispatch receipts determine the delivery outcome. Honoured pay, consent, rest, recovery and inspection determine the working-agreement outcome. Both are required for combined completion; a fair delivery shortfall stays visible. An agreed installment leaves its deferred remainder owed to the customer. Representative workers show voluntary cover, protected recovery and off-duty rest without teleporting or authorising physical repairs or quality release. Illustrative workplace credits appear separately from the main mill accounts. The laboratory uses synthetic role-play and provides no evidence about actual worker wellbeing or workplace efficacy.
 
@@ -293,7 +269,7 @@ An operator-style workspace for simulated process monitoring:
 | **Full Workspace** | Process, tags, alarms, trends, events, Simulation Lab, connections |
 | **ISA-18.2-informed Alarms** | UNACK, ACKED, and RTN state behavior with 4 priority levels |
 | **Historical Trends** | 24-hour retention in IndexedDB with CSV/JSON export |
-| **Fault Injection** | Sensor failures, spikes, drift, stuck values, noise, or one hidden fault to find |
+| **Fault Injection** | Sensor failures, spikes, drift, stuck values, noise |
 | **Protocol Adapters** | Simulation, REST, MQTT, WebSocket, OPC-UA, Modbus |
 
 **Protocol Support:**
@@ -317,7 +293,7 @@ An operator-style workspace for simulated process monitoring:
 | 4 | 3 Packers (Lines 1-3) | 12 |
 | - | Utility/Ambient Systems | 10 |
 | - | Visible utility assets | 15 |
-| - | Forklifts and trucks | 16 |
+| - | Autonomous vehicles | 16 |
 | - | Operations | 13 |
 
 See [SCADA_PLAN.md](docs/SCADA_PLAN.md) for complete API documentation.
@@ -348,7 +324,7 @@ Time-travel debugging with zero runtime overhead:
 
 ```bash
 # Clone the repository
-git clone https://github.com/NellInc/MillOS.git
+git clone https://github.com/NellWatson/MillOS.git
 cd MillOS
 
 # Install dependencies
@@ -366,9 +342,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the simulation.
 > **Strategic model:** Open the in-app AI settings and choose Haiku 5.5 High,
 > Luna 6 High, or the on-device WebGPU model. Cloud options use your own
 > Anthropic or OpenAI API key, held in page memory until reload and sent directly
-> to that provider with plant telemetry. On www.millos.net the cloud options take
-> an OpenRouter key instead; Anthropic and OpenAI keys work only when you run
-> MillOS yourself. The browser cannot isolate a BYOK key
+> to that provider with plant telemetry. The browser cannot isolate a BYOK key
 > from page scripts or extensions. Provider charges apply. Without a key, MillOS
 > runs in local heuristic mode. The WebGPU option downloads model weights once
 > and then runs inference locally.
@@ -380,7 +354,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the simulation.
 | `npm run dev` | Start development server (port 3000) |
 | `npm run build` | Create production build |
 | `npm run preview` | Preview production build locally |
-| `npm test` | Run test suite |
+| `npm test` | Run test suite (1,100+ tests) |
 
 ### Protocol Proxy Development (Optional)
 
@@ -408,83 +382,63 @@ MODBUS_PORT=502
 
 ## Controls
 
-<!-- keys: this list matches the game's own (press `?`); src/config/publicWords.test.tsx compares them -->
+### Orbit Camera Mode (Default)
 
-### Camera Movement
+| Input | Action |
+|-------|--------|
+| **Left-drag** | Orbit camera around scene |
+| **Right-drag** | Pan camera position |
+| **Scroll** | Zoom in/out |
+| **W/A/S/D** | Move camera forward/left/back/right |
+| **Q** | Move camera down |
+| **E** | Move camera up |
+| **Shift** | Sprint (3.6x faster movement) |
+| **Click machine** | Open machine detail panel |
 
-| Key | Action |
-|-----|--------|
-| `W / ↑` | Move forward |
-| `S / ↓` | Move backward |
-| `A / ←` | Strafe left |
-| `D / →` | Strafe right |
-| `Q` | Move down |
-| `E` | Move up |
-| `Drag` | Rotate camera |
-| `Scroll / pinch` | Zoom in/out |
-| `1-7` | Camera presets |
-| `0` | Reset camera view |
-| `9` | Save a picture of the view |
-| `V` | First-person mode |
-| `Shift` | Move faster / sprint |
+### First-Person Mode
 
-### Controls
+| Input | Action |
+|-------|--------|
+| **V** | Toggle first-person mode |
+| **WASD** | Move forward/left/back/right |
+| **Q / E** | Move down/up |
+| **Shift** | Sprint (3.6x speed) |
+| **Mouse** | Look around |
+| **Esc** | Exit first-person mode |
 
-| Key | Action |
-|-----|--------|
-| `P` | Pause/resume simulation |
-| `I` | Toggle AI Partner |
-| `O` | Toggle SCADA panel |
-| `Z` | Toggle safety zones |
-| `H` | Toggle heat map |
-| `K` | Toggle cascade visualization |
-| `J` | Toggle strategic overlay |
-| `T` | Toggle production target |
-| `U` | Toggle energy dashboard |
-| `Y` | Toggle multi-objective dashboard |
-| `$` | Toggle cost estimation overlay |
-| `F` | Toggle fullscreen |
-| `G` | Toggle GPS mini-map |
-| `C` | Slow showcase orbit, off by default (outdoor views with a clear path) |
-| `Ctrl+B` | Blueprint mode (see-through walls) |
-| `+/-` | Adjust production speed |
-| `ESC` | Close panels |
-| `Click` | Select machine or vehicle |
+### Overlay & Panel Shortcuts
 
-### Workspaces
+| Input | Action |
+|-------|--------|
+| **I** | Toggle AI Partner |
+| **O** | Toggle SCADA Panel |
+| **U** | Toggle Energy Dashboard |
+| **H** | Toggle Incident Heatmap |
+| **K** | Toggle Cascade Visualization |
+| **J** | Toggle Strategic Overlay |
+| **T** | Toggle Production Target |
+| **Y** | Toggle Multi-Objective Dashboard |
+| **$** | Toggle Cost Estimation Overlay |
+| **G** | Toggle GPS Mini-Map |
+| **Z** | Toggle Safety Zones |
+| **M** | Toggle Panel Minimize |
 
-| Key | Action |
-|-----|--------|
-| `N` | Toggle the shift commitment |
-| `B` | Toggle notifications |
-| `L` | Toggle Safety & Emergency |
-| `M` | Toggle the Mill Chronicle |
 
-### Graphics Quality
+### General Shortcuts
 
-| Key | Action |
-|-----|--------|
-| `F1` | Low quality |
-| `F2` | Medium quality |
-| `F3` | High quality |
-| `F4` | Ultra quality |
-
-### First Person
-
-| Key | Action |
-|-----|--------|
-| `SPACE` | Jump |
-| `E / Click` | Inspect a machine, ride the 42, drive or leave a forklift, clock in, or ring the school bell |
-| `G` | Map and directions |
-| `,` | Fleet Map |
-| `R / Q` | Raise / lower forks (driving) |
-| `ESC` | Free the mouse, then leave the walk |
-
-### Safety
-
-| Key | Action |
-|-----|--------|
-| `X` | Forklift emergency stop / release (scene focused) |
+| Input | Action |
+|-------|--------|
+| **P** | Pause/Resume production |
+| **X** | Emergency Stop (all forklifts) |
+| **C** | Toggle auto-rotation |
+| **F** | Toggle fullscreen |
+| **+/-** | Adjust production speed |
+| **0** | Reset camera to overview |
+| **1-7** | Camera presets (Overview, Silos, Milling, Sifting, Packing, Shipping, Receiving) |
+| **F1-F4** | Graphics quality (Low/Medium/High/Ultra) |
+| **Esc** | Close open panels |
+| **?** | Show keyboard shortcuts |
+| **Ctrl+B** | Toggle Blueprint mode |
 
 ---
 
@@ -567,10 +521,7 @@ MillOS implements OWASP-aligned frontend security practices:
 | Feature | Implementation | Reference |
 |---------|---------------|-----------|
 | **Input Sanitization** | HTML entity encoding, XSS prevention | OWASP A03:2021 |
-| **CSP Headers** | Content-Security-Policy in index.html with an explicit allowlist of third-party hosts (Anthropic, OpenAI, Google, OpenRouter, Hugging Face, GitHub and jsDelivr) | XSS mitigation |
-
-To report a security problem, see [SECURITY.md](SECURITY.md). What leaves a visitor's computer is
-listed at [millos.net](https://www.millos.net/v0.40/landing/your-data.html).
+| **CSP Headers** | Content-Security-Policy in index.html with an explicit allowlist of third-party hosts (Anthropic, OpenAI, OpenRouter, on-device model CDNs) | XSS mitigation |
 
 **Key Files:**
 - `src/utils/sanitize.ts` — Input validation and XSS prevention utilities
@@ -604,7 +555,7 @@ listed at [millos.net](https://www.millos.net/v0.40/landing/your-data.html).
 - [x] Service worker for offline caching
 - [x] Shared geometry/material optimization for memory efficiency
 - [x] **Haiku 5.5 High and Luna 6 High BYOK integration** with Dual-Brain architecture
-- [x] **Hybrid mode**: Tactical (heuristic 6s) + Strategic (selected model, at most every 45s)
+- [x] **Hybrid mode**: Tactical (heuristic 6s) + Strategic (selected model 45s)
 - [x] **Live cost tracking** for API usage
 - [x] **Context limit protection** with token estimation and smart truncation
 - [x] Retired in v0.40: multiplayer, BAS panels, VCP runtime
@@ -644,8 +595,7 @@ Contributions welcome. If you are new to the codebase, the Overview and Architec
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details. Other people's work in MillOS, and its licences, is
-listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The PA voices are for non-commercial use only.
+MIT License — see [LICENSE](LICENSE) for details.
 
 ---
 
@@ -668,6 +618,6 @@ listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The PA voices are fo
 
 <br/>
 
-Made by [Nell Watson](https://github.com/nellwatson)
+Made with ❤️ by [Nell Watson](https://github.com/nellwatson)
 
 </div>

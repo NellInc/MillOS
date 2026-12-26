@@ -78,8 +78,6 @@ export interface PersistedUIState {
   legendPosition?: { x: number; y: number };
   showMiniMap?: boolean;
   showFPSCounter?: boolean;
-  /** Phones: play with the device upright; absent before, and in most saves. */
-  playUpright?: boolean;
 }
 
 export function sanitizeUIState(value: unknown): PersistedUIState {
@@ -97,7 +95,6 @@ export function sanitizeUIState(value: unknown): PersistedUIState {
     // First-person and blueprint views are never restored, so an older
     // record's fpsMode and blueprintMode are dropped here, not parsed.
     'showFPSCounter',
-    'playUpright',
   ] as const;
   booleanKeys.forEach((key) => {
     const candidate = booleanValue(source[key]);

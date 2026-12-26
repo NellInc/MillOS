@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PredictiveMaintenancePanel } from '../PredictiveMaintenancePanel';
 import { useBreakdownStore } from '../../../stores/breakdownStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
-import { useProductionStore } from '../../../stores/productionStore';
-import { MachineType } from '../../../types';
 
 const metrics = { vibration: 5, temperature: 60, load: 70 };
 
@@ -35,10 +33,10 @@ describe('PredictiveMaintenancePanel estimated window on the plant clock', () =>
   it('counts the window down as the plant clock runs, and says when it has passed', () => {
     useBreakdownStore.getState().addPredictiveAlert('mill', 'Mill', metrics, 60);
     render(<PredictiveMaintenancePanel />);
-    expect(screen.getByText('Estimated window: 60 min of game time left')).toBeVisible();
+    expect(screen.getByText('Estimated window: 60 min game time left')).toBeVisible();
 
     act(() => useGameSimulationStore.setState({ gameTime: 10.5 }));
-    expect(screen.getByText('Estimated window: 30 min of game time left')).toBeVisible();
+    expect(screen.getByText('Estimated window: 30 min game time left')).toBeVisible();
 
     // Across midnight: day 3, 00:15 is 14 h 15 min after day 2, 10:00.
     act(() => useGameSimulationStore.setState({ gameDay: 3, gameTime: 0.25 }));
@@ -46,38 +44,14 @@ describe('PredictiveMaintenancePanel estimated window on the plant clock', () =>
     expect(screen.queryByText(/-\d/)).not.toBeInTheDocument();
   });
 
-  // Schedule booked an hour inside the window that nothing ever read. It now
-  // books the next quiet spell, which the tick acts on, and the window runs on.
-  it('books the next quiet spell, and keeps counting the window until the service begins', () => {
-    const { machines } = useProductionStore.getState();
-    useProductionStore.setState({
-      machines: [
-        {
-          id: 'mill',
-          name: 'Mill',
-          type: MachineType.ROLLER_MILL,
-          position: [0, 0, 0],
-          size: [1, 1, 1],
-          rotation: 0,
-          status: 'warning',
-          metrics: { rpm: 1, temperature: 45, vibration: 1, load: 60, wear: 70, efficiency: 80 },
-          lastMaintenance: '',
-          nextMaintenance: '',
-        },
-      ],
-    });
+  it('books the service inside the window that is left, not the one first shown', () => {
     useBreakdownStore.getState().addPredictiveAlert('mill', 'Mill', metrics, 60);
     render(<PredictiveMaintenancePanel />);
+    // 40 of the 60 minutes have gone: half of what is left is 10 minutes.
+    act(() => useGameSimulationStore.setState({ gameTime: 10 + 40 / 60 }));
     fireEvent.click(screen.getByRole('button', { name: 'Schedule maintenance for Mill' }));
-    expect(useBreakdownStore.getState().maintenanceSchedule[0]).toMatchObject({
-      machineId: 'mill',
-      startWhen: 'quiet',
-      completed: false,
-    });
-    expect(screen.getByText('Service at the next quiet spell')).toBeVisible();
-    act(() => useGameSimulationStore.setState({ gameTime: 10.5 }));
-    expect(screen.getByText('Estimated window: 30 min of game time left')).toBeVisible();
-    act(() => useProductionStore.setState({ machines }));
+    const task = useBreakdownStore.getState().maintenanceSchedule[0];
+    expect(task.scheduledTime).toBeCloseTo(10 + 50 / 60, 6);
   });
 
   it('keeps an older prediction without a stamp readable at its first window', () => {
@@ -98,6 +72,6 @@ describe('PredictiveMaintenancePanel estimated window on the plant clock', () =>
     });
     render(<PredictiveMaintenancePanel />);
     act(() => useGameSimulationStore.setState({ gameTime: 12 }));
-    expect(screen.getByText('Estimated window: 2.5 h of game time left')).toBeVisible();
+    expect(screen.getByText('Estimated window: 2.5 h game time left')).toBeVisible();
   });
 });

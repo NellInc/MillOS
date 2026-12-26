@@ -15,7 +15,7 @@ import {
 } from '../constants/accessibilityLayout';
 import { FORGE_HEAT_LEVEL } from './models/GeneratedOfficeModel';
 import { VillagePublicRealm } from './scenery/WorldPublicRealm';
-import React, { useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import { shouldRunThisFrame } from '../utils/frameThrottle';
@@ -25,38 +25,15 @@ import { SceneText as Text } from './shared/SceneText';
 import { BusinessBrandMark } from './scenery/HeritageSignage';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GardenPlot as PlotGeometry } from './garden/gardenPlot';
-import { PlotGeometry as LoosePlot } from '../utils/authoredPlotGeometry';
-import { PlantedBeds } from './garden/PlantedBeds';
+import { PlotGeometry } from '../utils/authoredPlotGeometry';
 import { applyWaterRipples, applyFountainFoam } from '../utils/waterAppearance';
 import { applyWorldSurface } from '../utils/worldSurface';
 import { SURFACE_WETNESS, WET_GROUND } from '../shaders/surfaceWetness';
-import { WET_CLOSED_SKY_GLSL, WET_FIELD_GLSL } from '../shaders/wetGround';
-import { drySettsCrown, drySettsKey, drySettsRoughness } from '../shaders/drySetts';
-import {
-  villageStreetsCommon,
-  villageStreetsEdge,
-  villageStreetsKey,
-  villageStreetsLay,
-  villageStreetsLie,
-} from '../shaders/villageStreets';
-import {
-  ALLOTMENT_STONES,
-  PILLAR_BOX,
-  STREETS_FURNITURE,
-  STREETS_CHURCHYARD,
-  STREETS_LAMPS,
-  STREETS_PAVED,
-  LANE_WEST,
-  streetPaving,
-} from '../constants/villageStreets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useDracoGLTF } from '../utils/dracoLoader';
 import { GENERATED_ASSET_PATHS } from '../utils/modelLoader';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 import Fireflies from './effects/Fireflies';
-import { FountainSparrows } from './smallWings/FountainSparrows';
-import { WingsOr } from './smallWings/WingsOr';
 import { Cat } from './scenery/Cat';
 import {
   AuthoredPropTrim,
@@ -72,42 +49,14 @@ import {
   type TreeInstance,
   type ClutterSpec,
 } from './scenery/InstancedFoliage';
-import { BedBirch, bedBirchParts } from './scenery/valleyTrees/BedBirch';
 import { WindDriver, WIND_UNIFORMS } from './scenery/WindDriver';
 import { HeartParticle } from './effects/HeartParticle';
 import { playCritterSound } from '../utils/critterAudio';
 import { audioManager } from '../utils/audioManager';
 import { PROCEDURAL_TEXTURES } from '../utils/sharedMaterials';
 import { InstancedLamps } from './village/InstancedVillageComponents';
-import { clearStreetLamps } from './village/streetLampClear';
-import {
-  BeforeJoinedFronts,
-  SquareJoinedFronts,
-  TownHallAshlar,
-  TownHallBoard,
-} from './village/square/SquareFronts';
-import { openDoorway } from './village/doors/doorCuts';
-import { ValleyDoors } from './village/doors/ValleyDoors';
-import { RestingSacks } from './village/RestingSacks';
-import { END_SQUARE } from './village/square/endSquare';
-import { TOWN_HALL_BOARD } from './village/square/hallAshlar';
-import { squareStock } from './village/square/marketStock';
-import { NearAndFar, OutByDay, SellersGoods, type MarketShown } from './village/square/OutByDay';
-import { basketLoaf, basketOfLoaves, BASKETS_HOLD_BREAD } from './village/basketLoaves';
-import { SQUARE_PAVING, SQUARE_SWEPT } from './village/square/squarePlan';
-import { SQUARE_WALL_PAVING, SQUARE_WALL_SWEPT } from './village/square/squareWallsPlan';
 import { CivicSquareLighting } from './scenery/CivicSquareLighting';
-import { ChimneyMouth } from './scenery/VillageChimneySmoke';
 import { SchoolBell } from './scenery/SchoolBell';
-import { ParishChurchyard } from './village/church/ParishChurch';
-import { LOAF_ON } from '../constants/loafPlaces';
-import { artOn } from '../runtime/artSwitches';
-import { benchEnd } from './village/benchIron';
-import { flagBloom, lilyBloom, lilyLeaf } from './riverLife/waterFlowers';
-import { PARISH_FLAG } from './scenery/clothFlag';
-import { ClothFlags } from './scenery/ClothFlags';
-import { climbingRose } from './scenery/climbingRose';
-import { useArtSwitch } from '../runtime/useArtSwitch';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../constants/renderLayers';
 import {
   GeneratedBody,
@@ -124,14 +73,6 @@ import {
   CivicEntryLighting,
 } from './scenery/VillageSignage';
 import { NaturalDuckPond } from './scenery/NaturalDuckPond';
-import { INN_STACK_RISE, pubOn } from '../constants/pubFinish';
-import { lakeEdgeRow } from './exterior/lakeEdgePlants';
-import { brokenJet } from './village/mend/fountainBasin';
-import { hungHorseshoe } from './village/mend/hungHorseshoe';
-import { TakenIn, TakenInEach } from './wetDay/TakenIn';
-import { LOOSE_IN_SQUARE } from './wetDay/marketTarps';
-import { WET_DAY } from './wetDay/wetDayPlan';
-import { VILLAGE_X } from '../constants/marketLayout';
 import { PondLilies } from './scenery/PondLilies';
 import {
   VillageHome,
@@ -675,22 +616,7 @@ const SMOKE_PEAK_OPACITY = 0.5;
  */
 const SMOKE_DAY_LIFT = 0.45;
 
-const warmForge = (level: number) => void (FORGE_HEAT_LEVEL.value = level);
-type ChimneySmokeProps = {
-  position: [number, number, number];
-  offset?: number;
-  kind?: 'home' | 'pub' | 'forge';
-};
-/** One draw for the whole village (`VillageChimneySmoke`) with D10 on, three a chimney without. */
-const ChimneySmoke: React.FC<ChimneySmokeProps> = (props) =>
-  useArtSwitch('D10') ? (
-    <ChimneyMouth {...props} onLevel={props.kind === 'forge' ? warmForge : undefined} />
-  ) : (
-    <ThreePuffSmoke {...props} />
-  );
-
 /**
- * ART D10: goes when D10 is on for good, with SM.smoke and smokePuffGeometry.
  * Three rising puffs per chimney.
  *
  * The animation used to be commented out for a perf test, which left three
@@ -698,7 +624,11 @@ const ChimneySmoke: React.FC<ChimneySmokeProps> = (props) =>
  * smoke at all. Re-enabled behind the shared 1-in-3 frame throttle: at ~20 Hz
  * a drifting puff is indistinguishable from a 60 Hz one.
  */
-const ThreePuffSmoke: React.FC<ChimneySmokeProps> = ({ position, offset = 0, kind = 'home' }) => {
+const ChimneySmoke: React.FC<{
+  position: [number, number, number];
+  offset?: number;
+  kind?: 'home' | 'pub' | 'forge';
+}> = ({ position, offset = 0, kind = 'home' }) => {
   const groupRef = useRef<THREE.Group>(null);
   const smokeRefs = useRef<(THREE.Mesh | null)[]>([]);
   // The world wind direction expressed in this chimney's local frame. Each
@@ -906,11 +836,6 @@ const ShopBuildingPrimitiveBody = React.memo<{
   );
 });
 ShopBuildingPrimitiveBody.displayName = 'ShopBuildingPrimitiveBody';
-
-/** The village benches' ends as open castings. ART endStreet: the solid slabs go when it is on for good. */
-const IRON_ENDS = artOn('endStreet');
-const benchIron = (width: number, height: number, depth: number): THREE.BufferGeometry =>
-  IRON_ENDS ? benchEnd(width, height, depth) : new THREE.BoxGeometry(width, height, depth);
 
 /**
  * Concept-art-faithful civic street bench (`03-park-furniture.png`) replacing
@@ -1756,8 +1681,7 @@ const ALLOTMENT_NOTICES_GEOMETRY = new THREE.PlaneGeometry(1.04, 0.52);
 
 const VILLAGE_PARISH_NOTICEBOARD_GEOMETRY = createParishNoticeboardGeometry();
 
-// ART F2: goes when F2 is on for good, with ShopBuildingPrimitiveBody and the shop GLBs.
-const OldShopBuilding = React.memo<{
+const ShopBuilding = React.memo<{
   position: [number, number, number];
   rotation?: number;
   wallColor?: keyof typeof SM;
@@ -1810,34 +1734,6 @@ const OldShopBuilding = React.memo<{
     </group>
   </group>
 ));
-OldShopBuilding.displayName = 'OldShopBuilding';
-
-const ShopBuilding = React.memo<React.ComponentProps<typeof OldShopBuilding>>((props) => {
-  const { position, rotation = 0, signText } = props;
-  // F2: the front, the walls and the roof are in `SquareJoinedFronts`; the sign and the lamp stay.
-  return useArtSwitch('F2') ? (
-    <group
-      position={position}
-      rotation={[0, rotation + instanceYaw(position), 0]}
-      scale={instanceScale(position)}
-    >
-      <VillageShopSign trade={signText} />
-      <mesh
-        name="shop-door-lantern-lens"
-        position={[-2.36, 2.11, 2.59]}
-        material={EXTERIOR_LAMP_LENS_MATERIAL}
-        userData={{ noStaticBatch: true }}
-        geometry={VILLAGE_SHARED_GEOS.cylinder}
-        dispose={null}
-      />
-      <group position={[-2.15, 0.03, 2.85]}>
-        <ExteriorLampPool radius={3.2} />
-      </group>
-    </group>
-  ) : (
-    <OldShopBuilding {...props} />
-  );
-});
 ShopBuilding.displayName = 'ShopBuilding';
 
 // ===== CHURCH =====
@@ -2017,7 +1913,7 @@ function createChurchyardCraftGeometry(): {
   const lens = new PlotGeometry();
   const limestone = '#b6b09f';
   const limestoneDark = '#8e8878';
-  const mossStone = STREETS_CHURCHYARD ? '#8f8d79' : '#646e5a';
+  const mossStone = '#646e5a';
   const soil = '#3b2c22';
   const boxwood = '#29532e';
   const boxwoodHi = '#3c6e3d';
@@ -2096,9 +1992,7 @@ function createChurchyardCraftGeometry(): {
     { x: -0.65, z: -9.26, yaw: Math.PI / 2 - 0.05, h: 0.86, style: 'round' },
     { x: 1.1, z: -9.18, yaw: Math.PI / 2 + 0.03, h: 1.0, style: 'shouldered' },
   ];
-  // ART finStreets: the list and this loop go when it is on for good, and 6c's graves with
-  // them (`village/church/yardStones.ts` has the graves).
-  for (const hs of STREETS_CHURCHYARD ? [] : headstones) {
+  for (const hs of headstones) {
     g.box([0.28, 0.12, 0.78], [hs.x, 0.06, hs.z], mossStone, hs.yaw);
     g.box([0.14, hs.h, 0.56], [hs.x, 0.12 + hs.h / 2, hs.z], limestone, hs.yaw);
     const topY = 0.12 + hs.h;
@@ -2279,20 +2173,6 @@ function createChurchyardCraftGeometry(): {
     for (let s = 0; s < stem2Pts.length - 1; s += 1) {
       g.beam(stem2Pts[s], stem2Pts[s + 1], 0.02, vineWood);
     }
-    if (artOn('F4')) {
-      climbingRose(g, {
-        foot: [tx, 0.38, 6.32],
-        width: 1.06,
-        height: 3.3,
-        leaves: 230,
-        seed: tx > 0 ? 3 : 8,
-        greens: [yewDark, boxwood, boxwoodHi],
-        blooms: [rosePink, blossom],
-        wood: vineWood,
-      });
-      continue;
-    }
-    // ART F4: goes when F4 is on for good (a dozen green balls).
     // Dense basal foliage cushion emerging from the limestone trough soil
     for (const bx of [-0.3, 0, 0.3] as const) {
       g.add(
@@ -2346,12 +2226,11 @@ function createChurchyardCraftGeometry(): {
   );
 
   // 6c. Additional Weathered East-Churchyard Gothic Headstones & Stone Memorial Bed
-  const eastGraves = [
+  for (const [hx, hz, hyaw, hh] of [
     [6.62, -0.55, -0.04, 0.96],
     [6.58, -6.25, 0.05, 0.9],
     [8.05, -3.55, -0.06, 0.84],
-  ] as const;
-  for (const [hx, hz, hyaw, hh] of STREETS_CHURCHYARD ? [] : eastGraves) {
+  ] as const) {
     g.box([0.28, 0.12, 0.78], [hx, 0.06, hz], mossStone, hyaw);
     g.box([0.14, hh, 0.56], [hx, 0.12 + hh / 2, hz], limestone, hyaw);
     g.add(
@@ -2427,11 +2306,9 @@ function createChurchyardCraftGeometry(): {
   // 7b. Woven coir church threshold doormat & carved Cotswold-stone memorial flower urns at headstones
   g.box([1.36, 0.022, 0.54], [0, 0.011, 6.72], coirEdge);
   g.box([1.18, 0.028, 0.4], [0, 0.014, 6.72], coir);
-  // With finStreets the graves face the street, and the flowers stand before them.
-  const before = STREETS_CHURCHYARD ? 0.86 : 0;
   for (const [vx, vz] of [
-    [6.18 + before, -0.55],
-    [7.62 + before, -3.55],
+    [6.18, -0.55],
+    [7.62, -3.55],
   ] as const) {
     g.box([0.28, 0.08, 0.28], [vx, 0.04, vz], mossStone);
     g.add(new THREE.CylinderGeometry(0.11, 0.09, 0.22, 10).translate(vx, 0.19, vz), limestone);
@@ -2632,7 +2509,7 @@ function createChurchyardCraftGeometry(): {
   addBenchPart(new THREE.BoxGeometry(1.62, 0.04, 0.84).translate(0, 0.02, 0), mossStone);
   addBenchPart(new THREE.BoxGeometry(1.48, 0.044, 0.72).translate(0, 0.022, 0), limestoneDark);
   for (const dx of [-0.54, 0.54] as const) {
-    addBenchPart(benchIron(0.072, 0.42, 0.44).translate(dx, 0.24, 0), iron);
+    addBenchPart(new THREE.BoxGeometry(0.072, 0.42, 0.44).translate(dx, 0.24, 0), iron);
     addBenchPart(new THREE.BoxGeometry(0.062, 0.45, 0.062).translate(dx, 0.66, -0.18), iron);
     addBenchPart(new THREE.BoxGeometry(0.05, 0.05, 0.42).translate(dx, 0.6, -0.01), iron);
   }
@@ -2995,24 +2872,20 @@ function createChurchyardCraftGeometry(): {
 
   // 9d. Weathered-oak Parish Rest Bench on the outer east verge ([+10.65, 0, -0.35],
   // facing -X toward the three Gothic lancet windows, cleanly between the two outer beds).
-  // With endStreet it faces the street from the churchyard wall, its slab in the grass behind the kerb.
-  const obx = IRON_ENDS ? 10.1 : 10.65; // ART endStreet: the old places go when it is on for good
+  const obx = 10.65;
   const obz = -0.35;
-  const obYaw = IRON_ENDS ? Math.PI / 2 : -Math.PI / 2;
-  const obSink = IRON_ENDS ? 0.028 : 0;
+  const obYaw = -Math.PI / 2;
   const addOuterBenchPart = (geom: THREE.BufferGeometry, col: string) => {
     geom.rotateY(obYaw);
-    geom.translate(obx, -obSink, obz);
+    geom.translate(obx, 0, obz);
     g.add(geom, col);
   };
   addOuterBenchPart(new THREE.BoxGeometry(1.66, 0.04, 0.84).translate(0, 0.02, 0), mossStone);
   addOuterBenchPart(new THREE.BoxGeometry(1.52, 0.044, 0.72).translate(0, 0.022, 0), limestoneDark);
   for (const dx of [-0.56, 0.56] as const) {
-    addOuterBenchPart(benchIron(0.072, 0.42, 0.44).translate(dx, 0.24, 0), iron);
+    addOuterBenchPart(new THREE.BoxGeometry(0.072, 0.42, 0.44).translate(dx, 0.24, 0), iron);
     addOuterBenchPart(new THREE.BoxGeometry(0.062, 0.45, 0.062).translate(dx, 0.66, -0.18), iron);
     addOuterBenchPart(new THREE.BoxGeometry(0.05, 0.05, 0.42).translate(dx, 0.6, -0.01), iron);
-    if (IRON_ENDS)
-      addOuterBenchPart(new THREE.BoxGeometry(0.036, 0.16, 0.036).translate(dx, 0.525, 0.17), iron);
   }
   addOuterBenchPart(new THREE.BoxGeometry(1.1, 0.036, 0.036).translate(0, 0.17, 0), iron);
   for (const [dz, tone] of [
@@ -3414,7 +3287,7 @@ function createChurchyardCraftGeometry(): {
   return { body, lens: lensGeometry };
 }
 
-export const CHURCHYARD_CRAFT = createChurchyardCraftGeometry();
+const CHURCHYARD_CRAFT = createChurchyardCraftGeometry();
 const CHURCHYARD_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -3425,8 +3298,7 @@ const CHURCHYARD_CRAFT_MATERIAL = applyWorldSurface(
   { lichen: 0, weatherWet: true }
 );
 
-// ART F4: goes when F4 is on for good, with ChurchBuildingPrimitiveBody and church.glb.
-const OldChurchBuilding = React.memo<{
+const ChurchBuilding = React.memo<{
   position: [number, number, number];
   rotation?: number;
   isNight?: boolean;
@@ -3521,21 +3393,6 @@ const OldChurchBuilding = React.memo<{
     </group>
   </group>
 ));
-OldChurchBuilding.displayName = 'OldChurchBuilding';
-
-const ChurchBuilding = React.memo<React.ComponentProps<typeof OldChurchBuilding>>((props) =>
-  useArtSwitch('F4') ? (
-    <group position={props.position} rotation={[0, props.rotation ?? 0, 0]}>
-      <ParishChurchyard
-        craft={CHURCHYARD_CRAFT}
-        material={CHURCHYARD_CRAFT_MATERIAL}
-        lensMaterial={EXTERIOR_LAMP_LENS_MATERIAL}
-      />
-    </group>
-  ) : (
-    <OldChurchBuilding {...props} />
-  )
-);
 ChurchBuilding.displayName = 'ChurchBuilding';
 
 /**
@@ -3826,8 +3683,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
   g.add(new THREE.CylinderGeometry(0.088, 0.088, 0.09, 10).translate(fx, 1.55, fz), brass);
   g.add(new THREE.SphereGeometry(0.12, 12, 8).translate(fx, 8.85, fz), brass);
   // Sculpted rippling teal-and-gold Millbrook Parish banner flying gracefully toward +X
-  // ART E6: goes when E6 is on for good; the cloth is <ClothFlags spec={PARISH_FLAG} />.
-  for (let seg = 0; seg < (artOn('E6') ? 0 : 6); seg += 1) {
+  for (let seg = 0; seg < 6; seg += 1) {
     const sx = fx + 0.14 + seg * 0.26;
     const sz = fz + Math.sin(seg * 0.9) * 0.08;
     const yaw = -Math.cos(seg * 0.9) * 0.22;
@@ -3972,8 +3828,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
   const rbx = 4.55;
   const rbz = -6.15;
   for (const dx of [-0.72, 0.72] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.07, 0.44, 0.44).translate(rbx + dx, 0.22, rbz), iron);
-    else g.box([0.07, 0.44, 0.44], [rbx + dx, 0.22, rbz], iron);
+    g.box([0.07, 0.44, 0.44], [rbx + dx, 0.22, rbz], iron);
     g.box([0.07, 0.44, 0.07], [rbx + dx, 0.64, rbz + 0.18], iron);
   }
   for (const dz of [-0.14, 0, 0.14] as const) {
@@ -4344,8 +4199,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
     for (const dz of [-0.19, 0.19] as const) {
       g.box([0.11, 0.026, 0.11], [gbX + dx, 0.053, gbZ + dz], iron);
     }
-    if (IRON_ENDS) g.add(benchEnd(0.064, 0.42, 0.44).translate(gbX + dx, 0.26, gbZ), iron);
-    else g.box([0.064, 0.42, 0.44], [gbX + dx, 0.26, gbZ], iron);
+    g.box([0.064, 0.42, 0.44], [gbX + dx, 0.26, gbZ], iron);
     g.box([0.058, 0.46, 0.062], [gbX + dx, 0.69, gbZ - 0.2], iron);
     // Cast-iron armrests with inlaid weathered-oak pads
     g.box([0.055, 0.2, 0.048], [gbX + dx, 0.56, gbZ + 0.18], iron);
@@ -4672,7 +4526,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
       for (const dz of [-0.19, 0.19] as const) {
         addLawnBenchPart(new THREE.BoxGeometry(0.11, 0.026, 0.11).translate(dx, 0.056, dz), iron);
       }
-      addLawnBenchPart(benchIron(0.064, 0.42, 0.44).translate(dx, 0.265, 0), iron);
+      addLawnBenchPart(new THREE.BoxGeometry(0.064, 0.42, 0.44).translate(dx, 0.265, 0), iron);
       addLawnBenchPart(new THREE.BoxGeometry(0.058, 0.46, 0.062).translate(dx, 0.695, -0.2), iron);
       addLawnBenchPart(new THREE.BoxGeometry(0.055, 0.2, 0.048).translate(dx, 0.565, 0.18), iron);
       addLawnBenchPart(
@@ -4774,10 +4628,7 @@ function createTownHallCivicCraftGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-const TOWNHALL_CIVIC_CRAFT_GEOMETRY = openDoorway(
-  'townhall-craft',
-  createTownHallCivicCraftGeometry()
-);
+const TOWNHALL_CIVIC_CRAFT_GEOMETRY = createTownHallCivicCraftGeometry();
 const TOWNHALL_REAR_LENS_GEOMETRY = (() => {
   const lens = new PlotGeometry();
   for (const lx of [-1.78, 1.78] as const) {
@@ -4888,19 +4739,18 @@ export const TownHall = React.memo<{ position: [number, number, number]; rotatio
           </group>
         ))}
       </GeneratedBoundary>
-      <TownHallBoard>
+      <group position={[0, 6.03, 5.19]}>
         <VillageNameboard
           title="TOWN HALL"
           brand="townHall"
           brandFace="fascia"
-          width={TOWN_HALL_BOARD.width}
-          height={TOWN_HALL_BOARD.height}
+          width={4.9}
+          height={0.66}
           colour="#354f59"
         />
-      </TownHallBoard>
+      </group>
       <TownHallLanterns />
       <TownHallPrivet />
-      {artOn('E6') && <ClothFlags spec={PARISH_FLAG} />}
       <mesh
         name="townhall-civic-craft"
         geometry={TOWNHALL_CIVIC_CRAFT_GEOMETRY}
@@ -4909,7 +4759,6 @@ export const TownHall = React.memo<{ position: [number, number, number]; rotatio
         receiveShadow
         dispose={null}
       />
-      <TownHallAshlar />
       <Text
         position={[4.55, 1.62, 6.222]}
         fontSize={0.072}
@@ -6676,7 +6525,7 @@ const Pub = React.memo<{
     ))}
     <FlourAndBarrelSign />
     <PubSignLighting />
-    <ChimneySmoke position={[3, 8.23 + INN_STACK_RISE, 0]} offset={5} kind="pub" />
+    <ChimneySmoke position={[3, 8.23, 0]} offset={5} kind="pub" />
   </group>
 ));
 Pub.displayName = 'Pub';
@@ -6760,33 +6609,6 @@ SchoolPrimitiveBody.displayName = 'SchoolPrimitiveBody';
  * cast-iron schoolyard bench (`[-3.35, 0, +4.55]`), and a Victorian cast-iron children's
  * bicycle stand with two parked kids' bicycles (`[-4.45, 0, +5.45]`).
  */
-/**
- * One leaf of the school's low iron gate, hung on its pier at (x, z) and folded back into the
- * yard, a little past square: the way between the piers stays 2.9 m wide.
- */
-function schoolGateLeaf(g: PlotGeometry, side: number, x: number, z: number, iron: string) {
-  const long = 1.2;
-  const turn = side * 0.24;
-  const bar = (w: number, h: number, l: number, y: number, along: number) =>
-    g.add(
-      new THREE.BoxGeometry(w, h, l).translate(0, y, -along).rotateY(-turn).translate(x, 0, z),
-      iron
-    );
-  for (const y of [0.17, 0.79]) bar(0.03, 0.036, long, y, long / 2 + 0.02);
-  for (const along of [0.03, long]) bar(0.036, 0.94, 0.036, 0.53, along);
-  for (let i = 0; i < 6; i += 1) bar(0.017, 0.76, 0.017, 0.5, 0.03 + ((long - 0.03) * (i + 1)) / 7);
-  // The hinges reach the pier's face.
-  for (const y of [0.24, 0.72]) g.box([0.09, 0.03, 0.03], [x + side * 0.03, y, z - 0.02], iron);
-  for (const along of [0.03, long])
-    g.add(
-      new THREE.SphereGeometry(0.03, 6, 5)
-        .translate(0, 1.02, -along)
-        .rotateY(-turn)
-        .translate(x, 0, z),
-      iron
-    );
-}
-
 function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   const g = new PlotGeometry();
   const stone = '#c7c1b0';
@@ -6900,8 +6722,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   const bx = -3.35;
   const bz = 4.55;
   for (const dx of [-0.74, 0.74] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.07, 0.44, 0.44).translate(bx + dx, 0.22, bz), iron);
-    else g.box([0.07, 0.44, 0.44], [bx + dx, 0.22, bz], iron);
+    g.box([0.07, 0.44, 0.44], [bx + dx, 0.22, bz], iron);
     g.box([0.07, 0.46, 0.07], [bx + dx, 0.66, bz - 0.19], iron);
   }
   for (const dz of [-0.14, 0, 0.14] as const) {
@@ -7225,14 +7046,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   const sbx = 5.9;
   const sbz = -0.7;
   for (const dz of [-0.72, 0.72] as const) {
-    if (IRON_ENDS)
-      g.add(
-        benchEnd(0.07, 0.44, 0.44)
-          .rotateY(Math.PI / 2)
-          .translate(sbx, 0.22, sbz + dz),
-        iron
-      );
-    else g.box([0.44, 0.44, 0.07], [sbx, 0.22, sbz + dz], iron);
+    g.box([0.44, 0.44, 0.07], [sbx, 0.22, sbz + dz], iron);
     g.box([0.07, 0.44, 0.07], [sbx + 0.18, 0.64, sbz + dz], iron);
   }
   for (const dx of [-0.14, 0, 0.14] as const) {
@@ -7341,8 +7155,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   g.box([0.92, 0.045, 0.36], [wbx, 0.42, wbz], oak);
   g.box([0.86, 0.035, 0.3], [wbx, 0.12, wbz], oakDark);
   for (const dx of [-0.41, 0.41] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.055, 0.42, 0.34).translate(wbx + dx, 0.21, wbz), iron);
-    else g.box([0.055, 0.42, 0.34], [wbx + dx, 0.21, wbz], iron);
+    g.box([0.055, 0.42, 0.34], [wbx + dx, 0.21, wbz], iron);
   }
   // Three pairs of colourful children's rain wellies tucked on the lower rack
   for (const [ox, col] of [
@@ -7400,18 +7213,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   }
   g.add(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 12).translate(brX, 0.77, brZ), oakDark);
   // Galvanized downspout descending cleanly between window 1 and corner quoins into barrel lid
-  if (artOn('F8')) {
-    // Down from a hopper under the eaves, with a swan neck in from the gutter and three clips.
-    const [pipeX, pipeZ] = [-4.48, -3.62];
-    g.add(new THREE.CylinderGeometry(0.045, 0.045, 4.72, 8).translate(pipeX, 3.12, pipeZ), zinc);
-    g.box([0.2, 0.2, 0.17], [pipeX, 5.56, pipeZ - 0.02], zinc);
-    g.box([0.25, 0.04, 0.22], [pipeX, 5.67, pipeZ - 0.04], zinc);
-    g.beam([pipeX, 5.66, pipeZ - 0.02], [pipeX, 5.98, -4.12], 0.075, zinc);
-    for (const y of [1.5, 3.1, 4.7]) g.box([0.15, 0.035, 0.12], [pipeX, y, pipeZ + 0.03], iron);
-    g.beam([pipeX, 0.8, pipeZ], [pipeX, 0.88, -3.72], 0.05, zinc);
-  }
-  // ART F8: goes when F8 is on for good (a pipe that began in the air).
-  else g.add(new THREE.CylinderGeometry(0.038, 0.038, 3.85, 8).translate(-4.48, 2.7, -3.72), zinc);
+  g.add(new THREE.CylinderGeometry(0.038, 0.038, 3.85, 8).translate(-4.48, 2.7, -3.72), zinc);
   g.beam([-4.48, 0.88, -3.72], [brX, 0.76, brZ], 0.036, zinc);
 
   // 12. Front (+Z) & South-Gable (+X) Window Flowerboxes, Woven Coir Welcome Doormat,
@@ -7775,11 +7577,6 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
     g.box([0.54, 0.09, 0.54], [px, 1.065, pz], stone);
     g.add(new THREE.CylinderGeometry(0.12, 0.14, 0.06, 10).translate(px, 1.14, pz), stoneShade);
     g.add(new THREE.DodecahedronGeometry(0.145, 1).translate(px, 1.28, pz), stone);
-    // ART F8: the wing rails below, which join nothing, go when it is on for good.
-    if (artOn('F8')) {
-      schoolGateLeaf(g, side, px - side * 0.23, pz - 0.19, iron);
-      continue;
-    }
     // Scrolled wrought-iron cheek wing rails linking pillars outward toward the flanking beds
     const wx = px + side * 0.34;
     g.box([0.28, 0.032, 0.032], [wx, 0.86, pz], iron);
@@ -7980,20 +7777,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   for (let s = 0; s < ivyPath.length - 1; s += 1) {
     g.beam(ivyPath[s], ivyPath[s + 1], 0.018, vineWood);
   }
-  const tended = artOn('F8');
-  if (tended)
-    climbingRose(g, {
-      foot: [itx, 0.3, itz],
-      width: 0.62,
-      height: 2.5,
-      leaves: 130,
-      seed: 5,
-      greens: [sageLeaf, boxwood, boxwoodHi],
-      blooms: [primrose, creamPaper],
-      wood: vineWood,
-    });
-  // ART F8: goes when F8 is on for good (a dozen green balls).
-  for (let v = tended ? 12 : 0; v < 12; v += 1) {
+  for (let v = 0; v < 12; v += 1) {
     const t = v / 11;
     const vy = 0.44 + t * 2.26;
     const vx2 = itx + Math.sin(v * 1.25 + 0.3) * (vy > 2.48 ? 0.14 : 0.21);
@@ -8313,8 +8097,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
     }
     // Bolted cast-iron bench standards, scrolled armrests & weathered-oak seat/backrest slats
     for (const dx of [-0.74, 0.74] as const) {
-      if (IRON_ENDS) g.add(benchEnd(0.072, 0.44, 0.46).translate(obX + dx, 0.26, obZ), iron);
-      else g.box([0.072, 0.44, 0.46], [obX + dx, 0.26, obZ], iron);
+      g.box([0.072, 0.44, 0.46], [obX + dx, 0.26, obZ], iron);
       g.box([0.072, 0.48, 0.072], [obX + dx, 0.68, obZ + 0.2], iron);
       g.box([0.06, 0.045, 0.42], [obX + dx, 0.62, obZ], iron);
       g.box([0.055, 0.2, 0.055], [obX + dx, 0.52, obZ - 0.19], iron);
@@ -8403,7 +8186,7 @@ function createSchoolyardCraftGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-export const SCHOOLYARD_CRAFT_GEOMETRY = createSchoolyardCraftGeometry();
+const SCHOOLYARD_CRAFT_GEOMETRY = createSchoolyardCraftGeometry();
 const SCHOOLYARD_CRAFT_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -10449,8 +10232,7 @@ function createAllotmentEntranceCraftGeometry(): {
   const bx = -23.4;
   const bz = 15.75;
   for (const dx of [-0.74, 0.74] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.07, 0.44, 0.44).translate(bx + dx, 0.22, bz), iron);
-    else g.box([0.07, 0.44, 0.44], [bx + dx, 0.22, bz], iron);
+    g.box([0.07, 0.44, 0.44], [bx + dx, 0.22, bz], iron);
     g.box([0.07, 0.46, 0.07], [bx + dx, 0.66, bz + 0.19], iron);
   }
   for (const dz of [-0.14, 0, 0.14] as const) {
@@ -10513,16 +10295,7 @@ function createAllotmentEntranceCraftGeometry(): {
   // 4. Weathered Moss-Stone Stepping Path, Climbing-Bean Welcome Pergola, Pollinator & Sunflower Bed,
   // Bee Hotel, Glazed Cold-Frame, Rainwater Butt & Forged Dusk Bollards (strictly outside fence x>-18.1 or z>14.8):
   // 4a. Ten weathered moss-stone flagstones linking the east cobbled lane to noticeboard, bench & wheelbarrow
-  // ART finStreets: the list below goes when it is on for good, with its loop.
-  if (STREETS_FURNITURE)
-    ALLOTMENT_STONES.forEach(([sx, sz, alongX], i) =>
-      g.box(
-        alongX ? [0.76, 0.032, 0.6] : [0.6, 0.032, 0.76],
-        [sx, -0.014, sz],
-        i % 3 === 1 ? mossStone : mossStoneDark
-      )
-    );
-  const strewnStones = [
+  for (const [fx2, fz2, yaw] of [
     [-17.25, 10.85, 0.04],
     [-17.35, 12.15, -0.05],
     [-17.55, 13.45, 0.05],
@@ -10533,8 +10306,7 @@ function createAllotmentEntranceCraftGeometry(): {
     [-23.1, 16.55, 0.06],
     [-24.7, 16.65, -0.08],
     [-26.25, 16.85, 0.1],
-  ] as const;
-  for (const [fx2, fz2, yaw] of STREETS_FURNITURE ? [] : strewnStones) {
+  ] as const) {
     g.box(
       [0.74, 0.032, 0.58],
       [fx2, 0.016, fz2],
@@ -11761,8 +11533,7 @@ function createDuckPondCraftGeometry(): {
     }
     for (const sx of [-0.72, 0.72] as const) {
       const [lx, lz] = rot(sx, 0);
-      if (IRON_ENDS) g.add(benchEnd(0.075, 0.44, 0.46).rotateY(yaw).translate(lx, 0.24, lz), iron);
-      else g.box([0.075, 0.44, 0.46], [lx, 0.24, lz], iron, yaw);
+      g.box([0.075, 0.44, 0.46], [lx, 0.24, lz], iron, yaw);
       const [bx2, bz2] = rot(sx, -0.19);
       g.box([0.075, 0.44, 0.075], [bx2, 0.66, bz2], iron, yaw);
     }
@@ -11920,13 +11691,20 @@ function createDuckPondCraftGeometry(): {
     [2.15, 2.85, 0.32],
     [-2.85, 2.15, 0.31],
   ] as const) {
-    g.add(lilyLeaf(r, 0.022, 12, wx).translate(wx, waterY + 0.012, wz), leafMid);
+    g.add(new THREE.CylinderGeometry(r, r, 0.022, 12).translate(wx, waterY + 0.012, wz), leafMid);
     g.add(
-      lilyLeaf(r * 0.72, 0.022, 10, wz).translate(wx + 0.32, waterY + 0.012, wz + 0.18),
+      new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.022, 10).translate(
+        wx + 0.32,
+        waterY + 0.012,
+        wz + 0.18
+      ),
       leafDark
     );
-    g.add(lilyBloom(0.072).translate(wx, waterY + 0.06, wz), lotus);
-    g.add(lilyBloom(0.056).translate(wx + 0.32, waterY + 0.055, wz + 0.18), cream);
+    g.add(new THREE.DodecahedronGeometry(0.072, 0).translate(wx, waterY + 0.06, wz), lotus);
+    g.add(
+      new THREE.DodecahedronGeometry(0.056, 0).translate(wx + 0.32, waterY + 0.055, wz + 0.18),
+      cream
+    );
   }
 
   // 8. Six Waterside Mossy Cotswold Boulder, Sedge, Cattail & Yellow-Flag Iris Clusters
@@ -11946,26 +11724,6 @@ function createDuckPondCraftGeometry(): {
     [-2.85, -3.45, 4],
     [3.25, -2.95, 5],
   ];
-  // ART finPub: the posts, tubes and cones below go when it is on for good. The lake's own
-  // flags and bulrushes stand between the stones, and at four more places along the wall.
-  const planted = pubOn('basin');
-  if (planted) {
-    const beds = [
-      ...rimClusters.map(([x, z]) => [x, z, 0.52]),
-      [3.965, -1.58, 0.2],
-      [-1.3, -4.05, 0.24],
-    ];
-    beds.push([-3.64, -2.23, 0.2], [0.85, 4.2, 0.22]);
-    beds.forEach(([x, z, apart], k) => {
-      const far = Math.hypot(x, z);
-      const at = (along: number, r: number): [number, number, number] => [
-        (x / far) * r + (z / far) * along,
-        waterY - 0.05,
-        (z / far) * r - (x / far) * along,
-      ];
-      g.parts.push(...lakeEdgeRow([at(-apart, 4.36), at(apart * 0.9, 4.27)], k * 3 + 1, 0.86));
-    });
-  }
   for (const [rcx, rcz, seed] of rimClusters) {
     const radialYaw = Math.atan2(rcx, rcz);
     const cosR = Math.cos(radialYaw);
@@ -11989,7 +11747,6 @@ function createDuckPondCraftGeometry(): {
         col
       );
     }
-    if (planted) continue;
     // Six arching sedge & flag-iris reed blades rising from the shallows
     for (let b = 0; b < 6; b += 1) {
       const ang = radialYaw + (b - 2.5) * 0.48 + (seed % 2) * 0.14;
@@ -12037,7 +11794,10 @@ function createDuckPondCraftGeometry(): {
         reedBright
       );
       g.add(new THREE.ConeGeometry(0.036, 0.14, 5).translate(ix, waterY + h + 0.02, iz), col);
-      g.add(flagBloom(0.048).translate(ix, waterY + h - 0.02, iz), col === iris ? iris : flagGold);
+      g.add(
+        new THREE.DodecahedronGeometry(0.048, 0).translate(ix, waterY + h - 0.02, iz),
+        col === iris ? iris : flagGold
+      );
     }
   }
 
@@ -12230,7 +11990,7 @@ function createDuckPondCraftGeometry(): {
     addEastBench(new THREE.BoxGeometry(0.96, 0.036, 1.24).translate(0.51, 0.018, 0.04), stoneDark);
     // Cast-iron bench end frames with sloped armrest loops & center tie strap
     for (const sx of [-0.74, 0.74] as const) {
-      addEastBench(benchIron(0.075, 0.44, 0.48).translate(sx, 0.256, 0), iron);
+      addEastBench(new THREE.BoxGeometry(0.075, 0.44, 0.48).translate(sx, 0.256, 0), iron);
       addEastBench(new THREE.BoxGeometry(0.075, 0.46, 0.075).translate(sx, 0.686, -0.2), iron);
       addEastBench(new THREE.BoxGeometry(0.055, 0.045, 0.46).translate(sx, 0.66, 0.01), iron);
       addEastBench(new THREE.BoxGeometry(0.055, 0.2, 0.055).translate(sx, 0.56, 0.2), iron);
@@ -12310,7 +12070,7 @@ function createDuckPondCraftGeometry(): {
             reedBright
           );
           g.add(new THREE.ConeGeometry(0.038, 0.14, 5).translate(ix, 0.8, iz), flagYellow);
-          g.add(flagBloom(0.052).translate(ix, 0.76, iz), flagGold);
+          g.add(new THREE.DodecahedronGeometry(0.052, 0).translate(ix, 0.76, iz), flagGold);
           const [bx3, by3, bz3] = toSeg(localX + 0.06, 0.5, -0.18);
           g.add(
             new THREE.BoxGeometry(0.028, 0.36, 0.014)
@@ -12648,19 +12408,14 @@ const DuckPond = React.memo<{ position: [number, number, number] }>(({ position 
       >
         {'DUCK POND\nSEED ONLY'}
       </Text>
-      {/* Ducks - floating on water surface.
-          ART G5: these and `Duck` go when G5 is on for good (exterior/fowl/Fowl.tsx). */}
+      {/* Ducks - floating on water surface */}
       <group>
-        {(artOn('G5')
-          ? []
-          : [
-              [2, 0.35, 1],
-              [-1, 0.35, -2],
-              // ART G7: two of them clear of the lily pads they sat on.
-              artOn('G7') ? [0.45, 0.35, 1.6] : [0, 0.35, 2],
-              artOn('G7') ? [2, 0.35, -0.75] : [1.5, 0.35, -1.5],
-            ]
-        ).map(([x, y, z], i) => (
+        {[
+          [2, 0.35, 1],
+          [-1, 0.35, -2],
+          [0, 0.35, 2],
+          [1.5, 0.35, -1.5],
+        ].map(([x, y, z], i) => (
           <Duck
             key={i}
             position={[x as number, y as number, z as number]}
@@ -13397,7 +13152,6 @@ export const FOUNTAIN_BIRD_MATERIAL = new THREE.MeshStandardMaterial({
 
 export const FountainBird = React.memo<{ position: [number, number, number] }>(({ position }) => {
   const reducedMotion = useReducedMotion();
-  const casts = useArtSwitch('G8');
   const clock = useRef(0);
   const head = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
@@ -13451,7 +13205,6 @@ export const FountainBird = React.memo<{ position: [number, number, number] }>((
       <group name="fountain-bird-motion" ref={body}>
         <mesh
           name="fountain-bird-plumage"
-          castShadow={casts}
           geometry={FOUNTAIN_BIRD_GEOMETRIES.body}
           material={FOUNTAIN_BIRD_MATERIAL}
           dispose={null}
@@ -13459,7 +13212,6 @@ export const FountainBird = React.memo<{ position: [number, number, number] }>((
         <group name="fountain-bird-head" ref={head} position={[0, 0.23, 0.07]}>
           <mesh
             name="fountain-bird-face"
-            castShadow={casts}
             geometry={FOUNTAIN_BIRD_GEOMETRIES.head}
             material={FOUNTAIN_BIRD_MATERIAL}
             dispose={null}
@@ -13498,15 +13250,14 @@ export const GENERATED_FOUNTAIN_STREAM_PATHS = Array.from({ length: 4 }, (_, i) 
     point(1.11, 1.262)
   );
 });
-// ART finPub: the four glassy rods go when it is on for good.
-const streamParts = GENERATED_FOUNTAIN_STREAM_PATHS.map((curve, i) =>
-  pubOn('basin') ? brokenJet(curve, 0.019, i) : new THREE.TubeGeometry(curve, 24, 0.019, 6, false)
+const streamParts = GENERATED_FOUNTAIN_STREAM_PATHS.map(
+  (curve) => new THREE.TubeGeometry(curve, 24, 0.019, 6, false)
 );
 export const GENERATED_FOUNTAIN_STREAM_GEOMETRY = mergeGeometries(streamParts)!;
 streamParts.forEach((geometry) => geometry.dispose());
 const landingParts = GENERATED_FOUNTAIN_STREAM_PATHS.map((curve) => {
   const point = curve.getPoint(1);
-  return new THREE.CircleGeometry(pubOn('basin') ? 0.105 : 0.14, 24)
+  return new THREE.CircleGeometry(0.14, 24)
     .rotateX(-Math.PI / 2)
     .translate(point.x, 1.269, point.z);
 });
@@ -13525,8 +13276,7 @@ export const GENERATED_FOUNTAIN_STREAM_MATERIAL = new THREE.MeshStandardMaterial
 export const GENERATED_FOUNTAIN_LANDING_MATERIAL = new THREE.MeshStandardMaterial({
   color: '#c4dce5',
   transparent: true,
-  // ART finPub: over the dark water that much froth lies like lace.
-  opacity: pubOn('basin') ? 0.4 : 0.82,
+  opacity: 0.82,
   roughness: 0.65,
   depthWrite: false,
 });
@@ -13537,17 +13287,15 @@ applyFountainFoam(fallbackFountainFoamMaterial, fountainWaterTime);
 
 // A normal-only water finish over the measured water annulus. The existing
 // 8 mm clearance stays fixed; there is no displacement into the baked pool.
-// ART finPub: with it this is all the water there is (`mendFountain`): green-grey, a hand and
-// a half deep over the stone floor. White at 0.3 over the painted ring goes when it is on for good.
 const generatedFountainWaterMaterial = new THREE.MeshStandardMaterial({
   depthWrite: false,
-  color: pubOn('basin') ? '#4d6359' : '#ffffff',
+  color: '#ffffff',
   map: fountainWaterTexture,
   normalMap: FOUNTAIN_WATER_TEXTURES.normal,
-  normalScale: new THREE.Vector2(0.8, 0.8).multiplyScalar(pubOn('basin') ? 1.6 : 1),
+  normalScale: new THREE.Vector2(0.8, 0.8),
   transparent: true,
-  opacity: pubOn('basin') ? 0.52 : 0.3,
-  roughness: pubOn('basin') ? 0.07 : 0.15,
+  opacity: 0.3,
+  roughness: 0.15,
   metalness: 0,
 });
 applyWaterRipples(generatedFountainWaterMaterial, fountainWaterTime, 'fountain');
@@ -13672,17 +13420,7 @@ GeneratedFountainWater.displayName = 'GeneratedFountainWater';
  * Generated water uses this asset's measured datums and four authored scuppers.
  * The primitive cone belongs to a different basin and is never reused here.
  * Working if streams originate inside the GLB mouths and land in its annulus.
- *
- * ART finPub: as made the rim stood 1.39 m high, over a child's head. The basin goes
- * down into the square until its rim is a seat, 53 cm up, with its water and its bird.
  */
-const FOUNTAIN_SINK = pubOn('basin') ? 0.855 : 0;
-/** ART G9: six sparrows that bathe. The one bird on the rim goes when G9 is on for good. */
-const FountainBirds = () => (
-  <WingsOr kind="sparrows" wings={<FountainSparrows ground={FOUNTAIN_SINK} />}>
-    <FountainBird position={FOUNTAIN_BIRD_PERCH} />
-  </WingsOr>
-);
 export const Fountain = React.memo<{ position: [number, number, number] }>(({ position }) => (
   <group position={position}>
     <GeneratedBoundary
@@ -13693,24 +13431,10 @@ export const Fountain = React.memo<{ position: [number, number, number] }>(({ po
         </>
       }
     >
-      {FOUNTAIN_SINK ? (
-        <>
-          <group position={[0, -FOUNTAIN_SINK, 0]}>
-            <GeneratedModel asset="fountain" />
-            <GeneratedFountainWater />
-            <FountainBirds />
-          </group>
-          <AuthoredPropTrim kind="fountain" />
-        </>
-      ) : (
-        // ART finPub: goes when finPub is on for good.
-        <>
-          <GeneratedModel asset="fountain" />
-          <AuthoredPropTrim kind="fountain" />
-          <GeneratedFountainWater />
-          <FountainBirds />
-        </>
-      )}
+      <GeneratedModel asset="fountain" />
+      <AuthoredPropTrim kind="fountain" />
+      <GeneratedFountainWater />
+      <FountainBird position={FOUNTAIN_BIRD_PERCH} />
     </GeneratedBoundary>
   </group>
 ));
@@ -13960,8 +13684,6 @@ export const BlacksmithHorse = React.memo<{
   rotation?: number;
 }>(({ position, rotation = 0 }) => {
   const reducedMotion = useReducedMotion();
-  // ART G7: hair that hangs, a head collar and eyes that blink, as the farm's horse has.
-  const groomed = useArtSwitch('G7');
   const rig = useRef<CreatureRigHandle>(null);
   const clock = useRef(0),
     pet = useRef(0),
@@ -14019,13 +13741,7 @@ export const BlacksmithHorse = React.memo<{
       onPointerOver={setPointerCursor}
       onPointerOut={resetCursor}
     >
-      <CreatureBody
-        creature="horse"
-        lively={groomed}
-        strain={groomed ? 'bay' : undefined}
-        ref={rig}
-        fallback={<HorsePrimitiveBody />}
-      />
+      <CreatureBody creature="horse" ref={rig} fallback={<HorsePrimitiveBody />} />
       {hearts.map((h) => (
         <HeartParticle
           key={h.id}
@@ -14413,20 +14129,14 @@ function createForgeCraftGeometry(): {
 
   // 8e. Projecting Wrought-Iron Hanging Horseshoe Sign & Dusk Coach Lantern seated solidly into front-right post
   g.box([1.22, 0.045, 0.045], [2.36, 2.48, 3.18], iron);
-  if (pubOn('fire')) {
-    g.beam([1.78, 2.08, 3.18], [2.24, 2.48, 3.18], 0.034, iron);
-    for (const part of hungHorseshoe(2.47, 2.457, 3.18)) g.add(part, '#4b4f52');
-  } else {
-    // ART finPub: goes when finPub is on for good.
-    g.beam([1.78, 2.08, 3.18], [2.56, 2.48, 3.18], 0.034, iron);
-    // Hanging forged giant horseshoe trade emblem
-    g.add(
-      new THREE.TorusGeometry(0.22, 0.036, 8, 16, Math.PI * 1.38)
-        .rotateZ(-Math.PI * 0.19)
-        .translate(2.44, 2.16, 3.18),
-      iron
-    );
-  }
+  g.beam([1.78, 2.08, 3.18], [2.56, 2.48, 3.18], 0.034, iron);
+  // Hanging forged giant horseshoe trade emblem
+  g.add(
+    new THREE.TorusGeometry(0.22, 0.036, 8, 16, Math.PI * 1.38)
+      .rotateZ(-Math.PI * 0.19)
+      .translate(2.44, 2.16, 3.18),
+    iron
+  );
   // Suspended wrought-iron coach lantern at bracket tip ([+2.88, 2.18, +3.18])
   g.box([0.025, 0.14, 0.025], [2.88, 2.4, 3.18], iron);
   g.add(
@@ -15718,19 +15428,9 @@ export const VILLAGE_BUILDING_FOOTPRINTS = [
 export const VILLAGE_BENCH_POSITIONS = [
   [-5.4, 11.9],
   [5.4, 11.9],
-  // ART endStreet: the two that stood in the roadway go when it is on for good.
-  ...(IRON_ENDS
-    ? ([
-        [-10, -25],
-        [12.9, 35],
-      ] as const)
-    : ([
-        [-12, -25],
-        [12, 35],
-      ] as const)),
+  [-12, -25],
+  [12, 35],
 ] as const;
-/** The two by the streets face the road they stand beside. */
-const STREET_BENCH_TURN = IRON_ENDS ? -Math.PI / 2 : Math.PI / 2;
 
 /** Through streets stay clear of the buildings, well and pond. */
 export const VILLAGE_STREET_CORRIDORS = [
@@ -15781,13 +15481,12 @@ export const VILLAGE_TOWN_HALL_RAMP_FOOT_PAVING = (() => {
  * Working if the square and entrances remain connected, with clear streets
  * and grass between the plots instead of a single 70 by 130 metre apron.
  */
-export const VILLAGE_PAVED_AREAS = streetPaving([
+export const VILLAGE_PAVED_AREAS = [
   { x: 0, z: 8, halfX: 16, halfZ: 20 },
   { x: 0, z: -40, halfX: 12, halfZ: 12 },
   ...VILLAGE_STREET_CORRIDORS,
   { x: -17.1, z: 9, halfX: 3.2, halfZ: 1.05 }, // allotment gate to the square
   VILLAGE_TOWN_HALL_RAMP_FOOT_PAVING,
-  ...(artOn('F2') ? [...SQUARE_PAVING, ...SQUARE_WALL_PAVING] : []), // up to the joined fronts' doors, and through the arch
   ...VILLAGE_BUILDING_FOOTPRINTS.filter((building) => Math.abs(building.x) > 10).map(
     ({ x, z, halfX }) => {
       const side = Math.sign(x);
@@ -15801,7 +15500,7 @@ export const VILLAGE_PAVED_AREAS = streetPaving([
       };
     }
   ),
-]);
+] as const;
 
 export const VILLAGE_COBBLE_TILE_METRES = 6;
 
@@ -15859,19 +15558,16 @@ VILLAGE_GROUND_MATERIAL.onBeforeCompile = (shader) => {
     ),
   };
   shader.uniforms.uSurfaceWetness = SURFACE_WETNESS;
-  shader.uniforms.uWetLook = SURFACE_WETNESS.look;
   shader.vertexShader = shader.vertexShader.replace(
     '#include <common>',
     `#include <common>
     uniform mat4 uVillageWorldToLocal;
-    varying vec2 vVillageWetXZ;
     varying vec2 vLocalPos;`
   );
   shader.vertexShader = shader.vertexShader.replace(
     '#include <worldpos_vertex>',
     `#include <worldpos_vertex>
     vec4 millosVillageWorldPosition = modelMatrix * vec4(transformed, 1.0);
-    vVillageWetXZ = millosVillageWorldPosition.xz;
     vLocalPos = (uVillageWorldToLocal * millosVillageWorldPosition).xz;`
   );
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -15879,32 +15575,15 @@ VILLAGE_GROUND_MATERIAL.onBeforeCompile = (shader) => {
     `#include <common>
     varying vec2 vLocalPos;
     uniform vec4 uVillagePavingRegions[${VILLAGE_PAVED_AREAS.length}];
-    varying vec2 vVillageWetXZ;
-    uniform float uSurfaceWetness;
-    ${WET_FIELD_GLSL}${villageStreetsCommon()}`
+    uniform float uSurfaceWetness;`
   );
-  if (STREETS_PAVED)
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_maps>',
-      `#include <normal_fragment_maps>${villageStreetsLie()}`
-    );
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <roughnessmap_fragment>',
-    `#include <roughnessmap_fragment>${villageStreetsLay(VILLAGE_PAVED_AREAS.length)}
+    `#include <roughnessmap_fragment>
     float villageWet = uSurfaceWetness * 0.78;
     diffuseColor.rgb *= 1.0 - ${(1 - WET_GROUND.albedo).toFixed(3)} * villageWet;
     roughnessFactor *= 1.0 - ${(1 - WET_GROUND.roughness).toFixed(3)} * villageWet;
-    roughnessFactor = mix(roughnessFactor, 0.14, clamp(uSurfaceWetness * 0.65, 0.0, 0.65));${drySettsRoughness()}
-    // A8: soaked setts lose a third of their light, as the slabs beside them do, and
-    // keep a puddle where a few have sunk.
-    vec2 villageWetFw = fwidth(vVillageWetXZ);
-    float villagePool = 0.0;
-    if (uWetLook > 0.5) {
-      diffuseColor.rgb *= 1.0 - 0.10 * uSurfaceWetness;
-      vec2 villagePools = millosWetPools(vVillageWetXZ, max(villageWetFw.x, villageWetFw.y), uSurfaceWetness, 0.88, 0.0);
-      villagePool = villagePools.x;
-      diffuseColor.rgb *= 1.0 - WET_BED_SHADE * villagePool;
-    }`
+    roughnessFactor = mix(roughnessFactor, 0.14, clamp(uSurfaceWetness * 0.65, 0.0, 0.65));`
   );
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <lights_fragment_end>',
@@ -15913,36 +15592,10 @@ VILLAGE_GROUND_MATERIAL.onBeforeCompile = (shader) => {
     float cobbleFresnel = pow(1.0 - cobbleNdotV, 3.6);
     // Satin-worn granite sett crowns catch warm dusk lantern glints even dry;
     // rain boosts both lantern specular and moody sky Fresnel reflection.
-    float cobbleCrown = 1.0 - smoothstep(0.30, 0.72, roughnessFactor);${drySettsCrown()}
+    float cobbleCrown = 1.0 - smoothstep(0.30, 0.72, roughnessFactor);
     reflectedLight.directSpecular *= 1.0 + cobbleCrown * (0.48 + 1.38 * cobbleFresnel)
       + uSurfaceWetness * (0.85 + 2.15 * cobbleFresnel);
-    if (uWetLook > 0.5) {${WET_CLOSED_SKY_GLSL && `\n      ${WET_CLOSED_SKY_GLSL}`}
-      // By day the sky is already in the environment's own reflection, and the
-      // fog painted on top of it turned the square milky: only the crowns of the
-      // setts turn to the sky, so they hold part of it back. After dark the
-      // square keeps its sheen, and the lamps' streaks above are untouched.
-      #ifdef USE_FOG
-        vec3 cobbleSky = max(fogColor, vec3(0.028, 0.042, 0.066));
-      #else
-        vec3 cobbleSky = vec3(0.032, 0.048, 0.072);
-      #endif
-      float cobbleDay = smoothstep(0.06, 0.24, dot(cobbleSky, vec3(0.2126, 0.7152, 0.0722)));
-      // Nor does a clouded sun strike a white spark from every sett.
-      reflectedLight.directSpecular *= 1.0 - 0.85 * uSurfaceWetness * cobbleDay;
-      reflectedLight.indirectSpecular *= 1.0 - uSurfaceWetness * cobbleDay * (0.40 - 0.30 * cobbleFresnel);
-      reflectedLight.indirectSpecular += cobbleSky * uSurfaceWetness * (1.0 - cobbleDay)
-        * (0.04 + 0.48 * cobbleFresnel);
-      if (villagePool > 0.0) {
-        // Flat water: the sky overhead, and below it the houses that ring the square.
-        vec3 poolView = normalize(geometryViewDir * mat3(viewMatrix));
-        float poolGrazing = 1.0 - clamp(poolView.y, 0.0, 1.0);
-        float poolGrazing2 = poolGrazing * poolGrazing;
-        vec3 poolSky = cobbleSky * mix(0.42, 1.0, smoothstep(0.06, 0.34, poolView.y));
-        reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular,
-          poolSky * (0.04 + 0.96 * poolGrazing2 * poolGrazing2), villagePool);
-      }
-    } else if (uSurfaceWetness > 0.0) {
-      // ART A8: this branch goes when A8 is on for good.
+    if (uSurfaceWetness > 0.0) {
       #ifdef USE_FOG
         vec3 cobbleSky = max(fogColor, vec3(0.028, 0.042, 0.066));
       #else
@@ -15957,24 +15610,19 @@ VILLAGE_GROUND_MATERIAL.onBeforeCompile = (shader) => {
     vec2 q = abs(vLocalPos) - vec2(23.0, 53.0);
     float d = 12.0 - min(max(q.x, q.y), 0.0) - length(max(q, 0.0));
     float feather = clamp(d * 0.16667, 0.0, 1.0);
-    ${
-      STREETS_PAVED
-        ? villageStreetsEdge()
-        : `float pavedDistance = 1000.0;
+    float pavedDistance = 1000.0;
     for (int i = 0; i < ${VILLAGE_PAVED_AREAS.length}; i++) {
       vec4 region = uVillagePavingRegions[i];
       vec2 pavingEdge = abs(vLocalPos - region.xy) - region.zw;
       pavedDistance = min(pavedDistance, max(pavingEdge.x, pavingEdge.y));
     }
     gl_FragColor.a *= feather * (1.0 - smoothstep(-0.25, 0.35, pavedDistance));`
-    }`
   );
 };
 // Stable cache key so the feathering-injected variant gets its own compiled
 // program and never shares a cache slot with a plain MeshStandardMaterial of
 // identical params (which would render without the edge feathering).
-VILLAGE_GROUND_MATERIAL.customProgramCacheKey = () =>
-  `villageCobble_feather_v4${drySettsKey()}${villageStreetsKey()}${LANE_WEST ? '_lane1' : ''}${WET_CLOSED_SKY_GLSL && '_closed2'}`;
+VILLAGE_GROUND_MATERIAL.customProgramCacheKey = () => 'villageCobble_feather_v4';
 
 // ============================================================
 // VEGETATION LAYOUT (village-local coordinates)
@@ -16009,7 +15657,6 @@ const VILLAGE_DECAL_Y = EXTERIOR_LAYERS.groundOverlay / SITE_LAYOUT.landmarks.vi
 const VILLAGE_BLOCKERS = [
   ...VILLAGE_REALM_PATCHES,
   ...VILLAGE_BUILDING_FOOTPRINTS,
-  ...(artOn('F2') ? [...SQUARE_SWEPT, ...SQUARE_WALL_SWEPT] : []),
   ...VILLAGE_GARDEN_FOOTPRINTS,
   VILLAGE_ALLOTMENT,
   { x: -24.5, z: 15.8, halfX: 6.2, halfZ: 1.4 }, // allotment entrance noticeboard, bench, compost & wheelbarrow
@@ -16063,9 +15710,7 @@ const VILLAGE_BLOCKERS = [
   { x: -27.65, z: 53.15, halfX: 0.94, halfZ: 0.48 }, // brick-and-sage south meadow west hollyhock, foxglove & lavender border bed
   { x: 1.75, z: -51.45, halfX: 1.85, halfZ: 0.54 }, // north churchyard outer NE verge hollyhock & lavender border bed
   { x: -2.65, z: -51.45, halfX: 1.8, halfZ: 0.54 }, // north churchyard outer NW verge hollyhock & lavender border bed
-  // ART F4: goes when F4 is on for good; the longer strip stays.
   { x: 10.35, z: -40.25, halfX: 0.85, halfZ: 4.65 }, // east churchyard outer verge hollyhock beds, parish bench & bollard
-  ...(artOn('F4') ? [{ x: 10.35, z: -40.1, halfX: 0.9, halfZ: 7.1 }] : []), // the same, and the lychgate way
   { x: -10.05, z: -31.65, halfX: 0.42, halfZ: 2.05 }, // west churchyard outer SW dusk lantern post, boxwood topiary pot & St. Mary's 1784 plinth
   { x: -7.65, z: -28.32, halfX: 0.42, halfZ: 0.42 }, // south churchyard outer SW boxwood topiary plinth pot
   { x: -0.25, z: 30.0, halfX: 2.95, halfZ: 2.05 }, // town hall rear civic memorial garden patio, sundial, bench & hollyhock beds
@@ -16235,11 +15880,7 @@ const VILLAGE_VERGE: ClutterSpec = {
   accepts: villageRealmClear,
   count: 620,
   bounds: { minX: -34, maxX: 34, minZ: -64, maxZ: 64 },
-  exclude: [
-    ...VILLAGE_BLOCKERS,
-    ...VILLAGE_PAVED_AREAS,
-    ...(LANE_WEST ? [{ x: -26, z: -25, halfX: 9, halfZ: 1.25 }] : []), // endStreet: the lane's earth
-  ],
+  exclude: [...VILLAGE_BLOCKERS, ...VILLAGE_PAVED_AREAS],
   // The terrace terrain is on the -0.02 ground datum; sink the blade roots 5 mm.
   y: (EXTERIOR_LAYERS.ground - 0.005) / SITE_LAYOUT.landmarks.village.scale,
   cullDistance: 130,
@@ -16332,14 +15973,7 @@ function createVillageSouthCrossroadsCraftGeometry(): THREE.BufferGeometry {
   const bz = 45.0;
   g.box([1.15, 0.05, 2.25], [bx, 0.025, bz], stoneDark);
   for (const dz of [-0.78, 0.78] as const) {
-    if (IRON_ENDS)
-      g.add(
-        benchEnd(0.07, 0.44, 0.56)
-          .rotateY(Math.PI / 2)
-          .translate(bx, 0.24, bz + dz),
-        iron
-      );
-    else g.box([0.56, 0.44, 0.07], [bx, 0.24, bz + dz], iron);
+    g.box([0.56, 0.44, 0.07], [bx, 0.24, bz + dz], iron);
     g.box([0.07, 0.48, 0.06], [bx - 0.24, 0.66, bz + dz], iron);
   }
   for (const dx of [-0.16, 0, 0.16] as const) {
@@ -17148,8 +16782,7 @@ function createVillageEastShopPassageCraftGeometry(): {
   const bnx = 24.6;
   const bnz = -4.65;
   for (const dx of [-0.66, 0.66] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.07, 0.44, 0.44).translate(bnx + dx, 0.22, bnz), iron);
-    else g.box([0.07, 0.44, 0.44], [bnx + dx, 0.22, bnz], iron);
+    g.box([0.07, 0.44, 0.44], [bnx + dx, 0.22, bnz], iron);
     g.box([0.07, 0.44, 0.07], [bnx + dx, 0.64, bnz - 0.18], iron);
   }
   for (const dz of [-0.14, 0, 0.14] as const) {
@@ -17217,8 +16850,7 @@ function createVillageEastShopPassageCraftGeometry(): {
   const sbX = 21.2;
   const sbZ = 1.18;
   for (const dx of [-0.66, 0.66] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.07, 0.44, 0.44).translate(sbX + dx, 0.22, sbZ), iron);
-    else g.box([0.07, 0.44, 0.44], [sbX + dx, 0.22, sbZ], iron);
+    g.box([0.07, 0.44, 0.44], [sbX + dx, 0.22, sbZ], iron);
     g.box([0.07, 0.44, 0.07], [sbX + dx, 0.64, sbZ + 0.18], iron);
   }
   for (const dz of [-0.14, 0, 0.14] as const) {
@@ -18142,7 +17774,6 @@ function createVillageEastShopPassageCraftGeometry(): {
   // `z <= 4.12`, chalkboard `[15.1, +3.2]`, produce bench `z >= 5.07` & sidewalk `x <= 16.0`)
   const dbX = 16.68;
   const dbZ = 4.65;
-  const beforeDuckboard = g.parts.length;
   // Low slatted oak duckboard pallet (0.68 x 0.065 x 0.76 m) seated flush at y = 0
   for (const dx of [-0.24, 0.24] as const) {
     g.box([0.075, 0.036, 0.74], [dbX + dx, 0.018, dbZ], oakDark);
@@ -18154,7 +17785,6 @@ function createVillageEastShopPassageCraftGeometry(): {
       s % 2 === 0 ? oak : oakLight
     );
   }
-  const beforeSacks = g.parts.length;
   // Tied MillOS cream burlap flour sacks stacked on the right-rear (+Z/+X) side of duckboard
   // Lower horizontal plump sack
   const fsX = dbX + 0.06;
@@ -18194,8 +17824,6 @@ function createVillageEastShopPassageCraftGeometry(): {
     new THREE.ConeGeometry(0.085, 0.1, 7).rotateZ(Math.PI + 0.08).translate(usX - 0.03, 0.72, usZ),
     flourDust
   );
-  // ART finShops: the two round sacks go when finShops is on for good (`RestingSacks`).
-  if (artOn('finShops')) g.parts.length = beforeSacks;
   // Stacked woven-willow bread baskets on front-left (-Z) side of duckboard overflowing with loaves
   const wbX = dbX - 0.08;
   const wbZ = dbZ - 0.18;
@@ -18220,9 +17848,6 @@ function createVillageEastShopPassageCraftGeometry(): {
       .translate(wbX - 0.025, 0.455, wbZ),
     wickerDark
   );
-  if (BASKETS_HOLD_BREAD) basketOfLoaves(g, wbX - 0.02, 0.455, wbZ, 0.18, 2);
-  // ART finShops: the three cut stones go when finShops is on for good.
-  const loavesFrom = g.parts.length;
   for (const [lx3, ly3, lz3, sx3, sy3, sz3, rotY3] of [
     [-0.04, 0.47, -0.05, 1.15, 0.74, 0.95, 0.2],
     [0.05, 0.49, 0.05, 1.05, 0.72, 1.12, -0.4],
@@ -18237,10 +17862,6 @@ function createVillageEastShopPassageCraftGeometry(): {
     );
     g.box([0.07, 0.014, 0.024], [wbX + lx3, ly3 + 0.044, wbZ + lz3], loafScore, rotY3);
   }
-  if (BASKETS_HOLD_BREAD) g.parts.length = loavesFrom;
-  // With C13 flour lies by this door only after a delivery, and it lies here.
-  // ART C13: the whole duckboard goes when C13 is on for good.
-  if (LOAF_ON) g.parts.length = beforeDuckboard;
 
   // 9e. Two low forged wrought-iron Passage-Mouth Dusk Lantern Bollards welcoming walkers from
   // High Street into the central pergola passage (`[16.36, 0, -3.62]` & `[16.36, 0, -1.38]`,
@@ -18272,7 +17893,7 @@ function createVillageEastShopPassageCraftGeometry(): {
   return { body, lens: lensGeometry };
 }
 
-export const VILLAGE_EAST_SHOP_PASSAGE_CRAFT = createVillageEastShopPassageCraftGeometry();
+const VILLAGE_EAST_SHOP_PASSAGE_CRAFT = createVillageEastShopPassageCraftGeometry();
 const VILLAGE_EAST_SHOP_PASSAGE_MATERIAL = applyWorldSurface(
   new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -18285,21 +17906,19 @@ const VILLAGE_EAST_SHOP_PASSAGE_MATERIAL = applyWorldSurface(
 
 const VillageEastShopPassageCraft: React.FC = React.memo(() => (
   <group name="village-east-shop-passage-craft">
-    <BeforeJoinedFronts>
-      <mesh
-        geometry={VILLAGE_EAST_SHOP_PASSAGE_CRAFT.body}
-        material={VILLAGE_EAST_SHOP_PASSAGE_MATERIAL}
-        castShadow
-        receiveShadow
-        dispose={null}
-      />
-      <mesh
-        geometry={VILLAGE_EAST_SHOP_PASSAGE_CRAFT.lens}
-        material={EXTERIOR_LAMP_LENS_MATERIAL}
-        userData={{ noStaticBatch: true }}
-        dispose={null}
-      />
-    </BeforeJoinedFronts>
+    <mesh
+      geometry={VILLAGE_EAST_SHOP_PASSAGE_CRAFT.body}
+      material={VILLAGE_EAST_SHOP_PASSAGE_MATERIAL}
+      castShadow
+      receiveShadow
+      dispose={null}
+    />
+    <mesh
+      geometry={VILLAGE_EAST_SHOP_PASSAGE_CRAFT.lens}
+      material={EXTERIOR_LAMP_LENS_MATERIAL}
+      userData={{ noStaticBatch: true }}
+      dispose={null}
+    />
     <Text
       position={[26.283, 2.04, -5.04]}
       rotation={[0, Math.PI / 2, 0]}
@@ -18339,14 +17958,12 @@ const VillageEastShopPassageCraft: React.FC = React.memo(() => (
     <group position={[24.25, 0.03, -0.55]}>
       <ExteriorLampPool radius={3.6} />
     </group>
-    <BeforeJoinedFronts>
-      <group position={[18.15, 0.03, -5.65]}>
-        <ExteriorLampPool radius={3.4} />
-      </group>
-      <group position={[18.15, 0.03, 0.65]}>
-        <ExteriorLampPool radius={3.4} />
-      </group>
-    </BeforeJoinedFronts>
+    <group position={[18.15, 0.03, -5.65]}>
+      <ExteriorLampPool radius={3.4} />
+    </group>
+    <group position={[18.15, 0.03, 0.65]}>
+      <ExteriorLampPool radius={3.4} />
+    </group>
     <group position={[16.36, 0.04, -3.62]}>
       <ExteriorLampPool radius={3.6} />
     </group>
@@ -18375,11 +17992,8 @@ VillageEastShopPassageCraft.displayName = 'VillageEastShopPassageCraft';
 function createCanalsideProvisionsYardCraftGeometry(): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
-  boards?: THREE.BufferGeometry;
 } {
   const g = new PlotGeometry();
-  // C11: the specials board is apart, so that it can be taken in out of the rain.
-  const chalked = WET_DAY ? new PlotGeometry() : g;
   const lens = new PlotGeometry();
   const stone = '#9c9586';
   const stoneDark = '#7d7769';
@@ -18524,8 +18138,7 @@ function createCanalsideProvisionsYardCraftGeometry(): {
   const bnx = 2.45;
   const bnz = -5.65;
   for (const dx of [-0.68, 0.68] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.07, 0.44, 0.44).translate(bnx + dx, 0.22, bnz), iron);
-    else g.box([0.07, 0.44, 0.44], [bnx + dx, 0.22, bnz], iron);
+    g.box([0.07, 0.44, 0.44], [bnx + dx, 0.22, bnz], iron);
     g.box([0.07, 0.44, 0.07], [bnx + dx, 0.64, bnz - 0.18], iron);
   }
   for (const dz of [-0.14, 0, 0.14] as const) {
@@ -18685,7 +18298,7 @@ function createCanalsideProvisionsYardCraftGeometry(): {
   const addAFramePart = (geom: THREE.BufferGeometry, colour: string) => {
     geom.rotateY(afYaw);
     geom.translate(afx, 0, afz);
-    chalked.add(geom, colour);
+    g.add(geom, colour);
   };
   for (const s of [-1, 1] as const) {
     addAFramePart(
@@ -19003,14 +18616,7 @@ function createCanalsideProvisionsYardCraftGeometry(): {
   const sbx2 = 1.66;
   const sbz2 = 6.35;
   for (const dz of [-0.66, 0.66] as const) {
-    if (IRON_ENDS)
-      g.add(
-        benchEnd(0.07, 0.44, 0.44)
-          .rotateY(Math.PI / 2)
-          .translate(sbx2, 0.24, sbz2 + dz),
-        iron
-      );
-    else g.box([0.44, 0.44, 0.07], [sbx2, 0.24, sbz2 + dz], iron);
+    g.box([0.44, 0.44, 0.07], [sbx2, 0.24, sbz2 + dz], iron);
     g.box([0.07, 0.44, 0.07], [sbx2 - 0.18, 0.66, sbz2 + dz], iron);
     g.box([0.4, 0.04, 0.055], [sbx2, 0.62, sbz2 + dz], iron);
   }
@@ -19120,26 +18726,10 @@ function createCanalsideProvisionsYardCraftGeometry(): {
   body.name = 'canalside-provisions-yard-craft';
   const lensGeometry = lens.finish();
   lensGeometry.name = 'canalside-provisions-yard-lens';
-  return { body, lens: lensGeometry, ...(chalked !== g && { boards: chalked.finish() }) };
+  return { body, lens: lensGeometry };
 }
 
 const CANALSIDE_PROVISIONS_YARD_CRAFT = createCanalsideProvisionsYardCraftGeometry();
-const SpecialsLettering = () => (
-  <group position={[3.65, 0, -2.85]} rotation={[0, Math.PI / 2 - 0.26, 0]}>
-    <Text
-      position={[0, 0.565, 0.094]}
-      rotation={[-0.19, 0, 0]}
-      fontSize={0.05}
-      color="#f0e8d4"
-      anchorX="center"
-      anchorY="middle"
-      textAlign="center"
-      surface="painted"
-    >
-      {'DAILY SPECIALS\nFRESH APPLES\n& MILL FLOUR'}
-    </Text>
-  </group>
-);
 const CanalsideProvisionsYardCraft: React.FC = React.memo(() => (
   <group name="canalside-provisions-yard-craft" position={[-20, 0, 30]}>
     <mesh
@@ -19164,22 +18754,20 @@ const CanalsideProvisionsYardCraft: React.FC = React.memo(() => (
     <group position={[2.68, 0.04, 5.65]}>
       <ExteriorLampPool radius={3.6} />
     </group>
-    {/* ART C11: the bare lettering goes when C11 is on for good. */}
-    {CANALSIDE_PROVISIONS_YARD_CRAFT.boards ? (
-      <TakenIn at={[VILLAGE_X - 20 + 3.65, 0, 30 - 2.85]}>
-        <mesh
-          name="provisions-specials-board"
-          geometry={CANALSIDE_PROVISIONS_YARD_CRAFT.boards}
-          material={VILLAGE_EAST_SHOP_PASSAGE_MATERIAL}
-          castShadow
-          receiveShadow
-          dispose={null}
-        />
-        <SpecialsLettering />
-      </TakenIn>
-    ) : (
-      <SpecialsLettering />
-    )}
+    <group position={[3.65, 0, -2.85]} rotation={[0, Math.PI / 2 - 0.26, 0]}>
+      <Text
+        position={[0, 0.565, 0.094]}
+        rotation={[-0.19, 0, 0]}
+        fontSize={0.05}
+        color="#f0e8d4"
+        anchorX="center"
+        anchorY="middle"
+        textAlign="center"
+        surface="painted"
+      >
+        {'DAILY SPECIALS\nFRESH APPLES\n& MILL FLOUR'}
+      </Text>
+    </group>
   </group>
 ));
 CanalsideProvisionsYardCraft.displayName = 'CanalsideProvisionsYardCraft';
@@ -19195,16 +18783,8 @@ CanalsideProvisionsYardCraft.displayName = 'CanalsideProvisionsYardCraft';
 function createMarketSquareCraftGeometry(): {
   body: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
-  boards?: THREE.BufferGeometry;
-  near?: MarketShown;
-  far?: MarketShown;
 } {
   const g = new PlotGeometry();
-  // C11: the chalk boards, and what stands loose by the stalls, are apart, so that they can be
-  // taken in out of the rain.
-  const chalked = WET_DAY ? new PlotGeometry() : g;
-  // endSquare: what the sellers put down round their stalls, and do not leave there overnight.
-  const goods = END_SQUARE ? new LoosePlot() : g;
   const lens = new PlotGeometry();
   const oak = '#7e5936';
   const oakDark = '#4e351e';
@@ -19288,7 +18868,7 @@ function createMarketSquareCraftGeometry(): {
       g.add(geom, col);
     };
     for (const dx of [-0.74, 0.74] as const) {
-      addB(benchIron(0.075, 0.44, 0.48).translate(dx, 0.22, 0), iron);
+      addB(new THREE.BoxGeometry(0.075, 0.44, 0.48).translate(dx, 0.22, 0), iron);
       addB(new THREE.BoxGeometry(0.075, 0.46, 0.075).translate(dx, 0.65, -0.2), iron);
       addB(new THREE.BoxGeometry(0.055, 0.055, 0.4).translate(dx, 0.58, -0.02), iron);
     }
@@ -19327,24 +18907,24 @@ function createMarketSquareCraftGeometry(): {
         .rotateX(tilt)
         .rotateY(abYaw)
         .translate(...aPt(0, 0.47, s * 0.11));
-      chalked.add(panel, oakDark);
+      g.add(panel, oakDark);
       const face = new THREE.BoxGeometry(0.58, 0.78, 0.056)
         .rotateX(tilt)
         .rotateY(abYaw)
         .translate(...aPt(0, 0.48, s * 0.116));
-      chalked.add(face, slateBoard);
+      g.add(face, slateBoard);
       const chalk = new THREE.BoxGeometry(0.44, 0.065, 0.062)
         .rotateX(tilt)
         .rotateY(abYaw)
         .translate(...aPt(0, 0.68, s * 0.078));
-      chalked.add(chalk, cream);
+      g.add(chalk, cream);
       const chalkSub = new THREE.BoxGeometry(0.34, 0.04, 0.062)
         .rotateX(tilt)
         .rotateY(abYaw)
         .translate(...aPt(0, 0.56, s * 0.1));
-      chalked.add(chalkSub, marigold);
+      g.add(chalkSub, marigold);
     }
-    chalked.box([0.68, 0.055, 0.075], aPt(0, 0.93, 0), oak, abYaw);
+    g.box([0.68, 0.055, 0.075], aPt(0, 0.93, 0), oak, abYaw);
   }
 
   // 3. Market-day produce crates, wicker apple/pear baskets & burlap flour sacks beside all four stalls
@@ -19356,24 +18936,23 @@ function createMarketSquareCraftGeometry(): {
   ];
   for (let i = 0; i < stallProps.length; i += 1) {
     const [sx, sz, yaw] = stallProps[i];
-    if (END_SQUARE) continue;
-    goods.box([0.58, 0.34, 0.42], [sx, 0.17, sz], oak, yaw);
-    goods.box([0.5, 0.06, 0.34], [sx, 0.32, sz], oakDark, yaw);
+    g.box([0.58, 0.34, 0.42], [sx, 0.17, sz], oak, yaw);
+    g.box([0.5, 0.06, 0.34], [sx, 0.32, sz], oakDark, yaw);
     for (let f = -1; f <= 1; f += 1) {
-      goods.add(
+      g.add(
         new THREE.SphereGeometry(0.075, 7, 6).translate(sx + f * 0.14, 0.38, sz),
         i % 2 === 0 ? appleRed : pearGreen
       );
     }
-    chalked.add(
+    g.add(
       new THREE.CylinderGeometry(0.22, 0.17, 0.28, 10).translate(sx + 0.48, 0.14, sz + 0.18),
       wicker
     );
-    chalked.add(
+    g.add(
       new THREE.CylinderGeometry(0.16, 0.21, 0.46, 10).translate(sx - 0.46, 0.23, sz - 0.18),
       burlap
     );
-    chalked.add(
+    g.add(
       new THREE.CylinderGeometry(0.1, 0.15, 0.07, 10).translate(sx - 0.46, 0.48, sz - 0.18),
       oakDark
     );
@@ -19462,38 +19041,30 @@ function createMarketSquareCraftGeometry(): {
     g.box([0.9, 0.28, 0.042], mPt(0, 0.7, sz), oak, mcYaw);
   }
   // Cargo: crimson apple crate, tied Millbrook flour sack & twin ribbed autumn pumpkins
-  // ART endSquare: the blocks and balls go when it is on for good.
-  if (!END_SQUARE) {
-    goods.box([0.52, 0.26, 0.42], mPt(-0.16, 0.7, -0.34), oak, mcYaw);
-    for (const fx of [-0.28, -0.16, -0.04] as const) {
-      goods.add(
-        new THREE.DodecahedronGeometry(0.068, 0).translate(...mPt(fx, 0.86, -0.34)),
-        appleRed
-      );
-    }
-    goods.add(
-      new THREE.DodecahedronGeometry(0.22, 1)
-        .scale(1.12, 0.78, 0.92)
-        .translate(...mPt(0.18, 0.72, -0.18)),
-      burlap
+  g.box([0.52, 0.26, 0.42], mPt(-0.16, 0.7, -0.34), oak, mcYaw);
+  for (const fx of [-0.28, -0.16, -0.04] as const) {
+    g.add(new THREE.DodecahedronGeometry(0.068, 0).translate(...mPt(fx, 0.86, -0.34)), appleRed);
+  }
+  g.add(
+    new THREE.DodecahedronGeometry(0.22, 1)
+      .scale(1.12, 0.78, 0.92)
+      .translate(...mPt(0.18, 0.72, -0.18)),
+    burlap
+  );
+  for (const [px2, py2, pz2, pr] of [
+    [-0.14, 0.72, 0.34, 0.145],
+    [0.2, 0.7, 0.38, 0.125],
+  ] as const) {
+    g.add(
+      new THREE.DodecahedronGeometry(pr, 1)
+        .scale(1.14, 0.82, 1.14)
+        .translate(...mPt(px2, py2, pz2)),
+      pumpkinM
     );
-    for (const [px2, py2, pz2, pr] of [
-      [-0.14, 0.72, 0.34, 0.145],
-      [0.2, 0.7, 0.38, 0.125],
-    ] as const) {
-      goods.add(
-        new THREE.DodecahedronGeometry(pr, 1)
-          .scale(1.14, 0.82, 1.14)
-          .translate(...mPt(px2, py2, pz2)),
-        pumpkinM
-      );
-      goods.add(
-        new THREE.CylinderGeometry(0.014, 0.02, 0.08, 6).translate(
-          ...mPt(px2, py2 + pr * 0.95, pz2)
-        ),
-        boxwood
-      );
-    }
+    g.add(
+      new THREE.CylinderGeometry(0.014, 0.02, 0.08, 6).translate(...mPt(px2, py2 + pr * 0.95, pz2)),
+      boxwood
+    );
   }
 
   // 5b. Twin Cotswold-Limestone Civic Floral Troughs framing the foreground cobble plaza (`[+1.55, 0, -2.75]` & `[-2.85, 0, -2.45]`)
@@ -19690,19 +19261,18 @@ function createMarketSquareCraftGeometry(): {
   // 2 tied cream burlap MillOS flour sacks leaning beside the foreground stall leg,
   // and vintage antique-brass beam-balance market scales on the foreground stall counter:
   const addBreadBasket = (bx: number, by: number, bz: number, rad: number, height: number) => {
-    if (END_SQUARE) return;
-    goods.add(
+    g.add(
       new THREE.CylinderGeometry(rad, rad * 0.78, height, 12).translate(bx, by + height / 2, bz),
       wicker
     );
-    goods.add(
+    g.add(
       new THREE.TorusGeometry(rad, 0.018, 6, 14)
         .rotateX(Math.PI / 2)
         .translate(bx, by + height, bz),
       wickerDark
     );
     for (const s of [-1, 1] as const) {
-      goods.add(
+      g.add(
         new THREE.TorusGeometry(0.05, 0.012, 5, 10, Math.PI).translate(
           bx + s * (rad + 0.01),
           by + height - 0.01,
@@ -19711,22 +19281,19 @@ function createMarketSquareCraftGeometry(): {
         wickerDark
       );
     }
-    if (BASKETS_HOLD_BREAD)
-      return basketOfLoaves(goods, bx, by + height, bz, rad, Math.round(bx * 9));
-    // ART finShops: goes when finShops is on for good.
     // Golden crusty MillOS hearth loaves heaped proudly inside the willow basket
     for (const [ox, oy, oz, sx, sz] of [
       [-0.07, height + 0.03, -0.05, 1.25, 0.85],
       [0.08, height + 0.04, 0.04, 1.15, 0.92],
       [0.0, height + 0.09, -0.01, 1.1, 0.82],
     ] as const) {
-      goods.add(
+      g.add(
         new THREE.DodecahedronGeometry(rad * 0.36, 0)
           .scale(sx, 0.74, sz)
           .translate(bx + ox, by + oy, bz + oz),
         ox < 0 ? crustWarm : crustGold
       );
-      goods.add(
+      g.add(
         new THREE.BoxGeometry(rad * 0.38, 0.014, 0.024).translate(
           bx + ox,
           by + oy + rad * 0.25,
@@ -19737,40 +19304,37 @@ function createMarketSquareCraftGeometry(): {
     }
   };
   // Low slatted oak display stand & stacked twin willow bread baskets between stall & hand-cart
-  goods.box([0.74, 0.22, 0.48], [7.85, 0.11, 0.25], oakDark, -0.28);
-  goods.box([0.78, 0.04, 0.52], [7.85, 0.23, 0.25], oak, -0.28);
+  g.box([0.74, 0.22, 0.48], [7.85, 0.11, 0.25], oakDark, -0.28);
+  g.box([0.78, 0.04, 0.52], [7.85, 0.23, 0.25], oak, -0.28);
   addBreadBasket(7.68, 0.25, 0.29, 0.21, 0.2);
   addBreadBasket(8.05, 0.25, 0.19, 0.19, 0.18);
   // Third brimming willow bread basket resting on the cobbles beside the hand-cart approach
   addBreadBasket(6.85, 0, 0.45, 0.24, 0.24);
 
   // Two plump tied cream burlap MillOS flour sacks leaning beside the foreground stall's front-left leg
-  // ART finShops: goes when finShops is on for good (`RestingSacks` stands them there).
-  for (const [sx2, sz2, sh, lean] of artOn('finShops')
-    ? []
-    : ([
-        [8.82, 2.86, 0.62, -0.08],
-        [8.88, 3.24, 0.54, 0.1],
-      ] as const)) {
+  for (const [sx2, sz2, sh, lean] of [
+    [8.82, 2.86, 0.62, -0.08],
+    [8.88, 3.24, 0.54, 0.1],
+  ] as const) {
     const sack = new THREE.DodecahedronGeometry(0.21, 1);
     sack.scale(0.96, sh / 0.42, 0.92);
     sack.rotateZ(lean);
     sack.translate(sx2, sh * 0.46, sz2);
-    chalked.add(sack, flourCream);
+    g.add(sack, flourCream);
     // Forest-green MillOS flour band & cinched dark twine tie neck with ruffled sack top
-    chalked.add(
+    g.add(
       new THREE.CylinderGeometry(0.195, 0.205, 0.08, 10)
         .rotateZ(lean)
         .translate(sx2, sh * 0.48, sz2),
       plaqueGreen
     );
-    chalked.add(
+    g.add(
       new THREE.TorusGeometry(0.088, 0.016, 6, 12)
         .rotateX(Math.PI / 2)
         .translate(sx2 - lean * 0.25, sh * 0.88, sz2),
       oakDark
     );
-    chalked.add(
+    g.add(
       new THREE.CylinderGeometry(0.11, 0.075, 0.09, 8).translate(sx2 - lean * 0.26, sh * 0.96, sz2),
       flourCream
     );
@@ -19786,7 +19350,7 @@ function createMarketSquareCraftGeometry(): {
     geom.scale(stSc, stSc, stSc);
     geom.rotateY(stYaw);
     geom.translate(stPos[0], stPos[1], stPos[2]);
-    goods.add(geom, col);
+    g.add(geom, col);
   };
   addScalePart(new THREE.BoxGeometry(0.22, 0.04, 0.14).translate(0, 0.02, 0), oakDark);
   addScalePart(new THREE.CylinderGeometry(0.042, 0.058, 0.04, 10).translate(0, 0.06, 0), brassM);
@@ -19949,7 +19513,7 @@ function createMarketSquareCraftGeometry(): {
   const addBakery = (geom: THREE.BufferGeometry, col: string) => {
     geom.rotateY(bkYaw);
     geom.translate(bkx, 0, bkz);
-    goods.add(geom, col);
+    g.add(geom, col);
   };
   // Slatted oak baker's display crate with corner cleats & recessed dark interior
   addBakery(new THREE.BoxGeometry(0.76, 0.34, 0.46).translate(0, 0.17, 0), oakDark);
@@ -19968,27 +19532,13 @@ function createMarketSquareCraftGeometry(): {
   }
   addBakery(new THREE.BoxGeometry(0.7, 0.035, 0.4).translate(0, 0.345, 0), linenBonnet);
   // Five stacked golden crusty scored hearth loaves heaped proudly atop the crate linen
-  // ART finShops: the cut stones go when finShops is on for good.
-  if (BASKETS_HOLD_BREAD && !END_SQUARE)
-    for (const [i, [lx, ly, lz, long]] of (
-      [
-        [-0.23, 0.41, -0.05, 0.2],
-        [0.0, 0.415, 0.06, 0.29],
-        [0.24, 0.41, -0.02, 0.21],
-        [-0.11, 0.51, 0.0, 0.27],
-        [0.13, 0.505, 0.01, 0.2],
-      ] as const
-    ).entries())
-      basketLoaf({ add: addBakery }, [lx, ly, lz], long, long > 0.25 ? 0.16 : 0.2, i * 1.3, 0, i);
-  for (const [lx, ly, lz, sx, sz, col] of BASKETS_HOLD_BREAD || END_SQUARE
-    ? []
-    : ([
-        [-0.22, 0.415, -0.06, 1.32, 0.84, crustWarm],
-        [0.02, 0.415, 0.07, 1.24, 0.92, crustGold],
-        [0.24, 0.415, -0.04, 1.28, 0.86, crustWarm],
-        [-0.1, 0.51, 0.01, 1.18, 0.82, crustGold],
-        [0.14, 0.505, 0.02, 1.16, 0.86, crustWarm],
-      ] as const)) {
+  for (const [lx, ly, lz, sx, sz, col] of [
+    [-0.22, 0.415, -0.06, 1.32, 0.84, crustWarm],
+    [0.02, 0.415, 0.07, 1.24, 0.92, crustGold],
+    [0.24, 0.415, -0.04, 1.28, 0.86, crustWarm],
+    [-0.1, 0.51, 0.01, 1.18, 0.82, crustGold],
+    [0.14, 0.505, 0.02, 1.16, 0.86, crustWarm],
+  ] as const) {
     addBakery(
       new THREE.DodecahedronGeometry(0.105, 0).scale(sx, 0.68, sz).translate(lx, ly, lz),
       col
@@ -19998,47 +19548,45 @@ function createMarketSquareCraftGeometry(): {
   // Tall woven wicker baguette basket (`[-8.32, 0, -0.05]`) brimming with 5 golden crusty baguettes
   const bgx = -8.32;
   const bgz = -0.05;
-  if (!END_SQUARE) {
-    chalked.add(new THREE.CylinderGeometry(0.2, 0.16, 0.44, 12).translate(bgx, 0.22, bgz), wicker);
-    chalked.add(
-      new THREE.TorusGeometry(0.202, 0.018, 6, 14).rotateX(Math.PI / 2).translate(bgx, 0.435, bgz),
-      wickerDark
+  g.add(new THREE.CylinderGeometry(0.2, 0.16, 0.44, 12).translate(bgx, 0.22, bgz), wicker);
+  g.add(
+    new THREE.TorusGeometry(0.202, 0.018, 6, 14).rotateX(Math.PI / 2).translate(bgx, 0.435, bgz),
+    wickerDark
+  );
+  g.add(
+    new THREE.TorusGeometry(0.175, 0.014, 6, 14).rotateX(Math.PI / 2).translate(bgx, 0.21, bgz),
+    wickerDark
+  );
+  for (const [ox, oz, tx, tz, col] of [
+    [-0.07, -0.04, 0.16, 0.2, crustGold],
+    [0.07, -0.05, -0.14, -0.18, crustWarm],
+    [-0.05, 0.07, -0.18, 0.14, crustWarm],
+    [0.06, 0.06, 0.15, -0.16, crustGold],
+    [0.0, 0.0, 0.05, 0.08, crustGold],
+  ] as const) {
+    const bag = new THREE.CylinderGeometry(0.036, 0.038, 0.42, 7)
+      .rotateX(tx)
+      .rotateZ(tz)
+      .translate(bgx + ox, 0.5, bgz + oz);
+    g.add(bag, col);
+    g.add(
+      new THREE.DodecahedronGeometry(0.038, 0).translate(
+        bgx + ox - Math.sin(tz) * 0.21,
+        0.7,
+        bgz + oz + Math.sin(tx) * 0.21
+      ),
+      col
     );
-    chalked.add(
-      new THREE.TorusGeometry(0.175, 0.014, 6, 14).rotateX(Math.PI / 2).translate(bgx, 0.21, bgz),
-      wickerDark
-    );
-    for (const [ox, oz, tx, tz, col] of [
-      [-0.07, -0.04, 0.16, 0.2, crustGold],
-      [0.07, -0.05, -0.14, -0.18, crustWarm],
-      [-0.05, 0.07, -0.18, 0.14, crustWarm],
-      [0.06, 0.06, 0.15, -0.16, crustGold],
-      [0.0, 0.0, 0.05, 0.08, crustGold],
-    ] as const) {
-      const bag = new THREE.CylinderGeometry(0.036, 0.038, 0.42, 7)
-        .rotateX(tx)
-        .rotateZ(tz)
-        .translate(bgx + ox, 0.5, bgz + oz);
-      chalked.add(bag, col);
-      chalked.add(
-        new THREE.DodecahedronGeometry(0.038, 0).translate(
-          bgx + ox - Math.sin(tz) * 0.21,
-          0.7,
-          bgz + oz + Math.sin(tx) * 0.21
-        ),
-        col
-      );
-    }
   }
 
   // Two-tier weathered oak preserve rack stocked with amber honey & crimson berry-jam jars (`[-6.65, 0, +0.48]`)
   const prx = -6.65;
   const prz = 0.48;
   const prYaw = -0.42;
-  const addPreserve = (geom: THREE.BufferGeometry, col: string, into: LoosePlot = g) => {
+  const addPreserve = (geom: THREE.BufferGeometry, col: string) => {
     geom.rotateY(prYaw);
     geom.translate(prx, 0, prz);
-    into.add(geom, col);
+    g.add(geom, col);
   };
   for (const dx of [-0.44, 0.44] as const) {
     addPreserve(new THREE.BoxGeometry(0.052, 0.94, 0.052).translate(dx, 0.47, -0.16), oakDark);
@@ -20057,25 +19605,21 @@ function createMarketSquareCraftGeometry(): {
       const isHoney = (tier + j) % 2 === 0;
       addPreserve(
         new THREE.CylinderGeometry(0.052, 0.054, 0.125, 10).translate(jx, sy + 0.062, 0.02),
-        isHoney ? honeyAmber : jamCrimson,
-        goods
+        isHoney ? honeyAmber : jamCrimson
       );
       addPreserve(
         new THREE.CylinderGeometry(0.058, 0.058, 0.042, 10).translate(jx, sy + 0.062, 0.02),
-        cream,
-        goods
+        cream
       );
       addPreserve(
         new THREE.CylinderGeometry(0.06, 0.046, 0.034, 10).translate(jx, sy + 0.135, 0.02),
-        linenBonnet,
-        goods
+        linenBonnet
       );
       addPreserve(
         new THREE.TorusGeometry(0.045, 0.008, 5, 10)
           .rotateX(Math.PI / 2)
           .translate(jx, sy + 0.118, 0.02),
-        oakDark,
-        goods
+        oakDark
       );
     }
   }
@@ -20093,35 +19637,35 @@ function createMarketSquareCraftGeometry(): {
   ];
   for (const s of [-1, 1] as const) {
     const tilt = -s * 0.19;
-    chalked.add(
+    g.add(
       new THREE.BoxGeometry(0.64, 0.9, 0.046)
         .rotateX(tilt)
         .rotateY(bcbYaw)
         .translate(...bcbPt(0, 0.45, s * 0.105)),
       oakDark
     );
-    chalked.add(
+    g.add(
       new THREE.BoxGeometry(0.54, 0.74, 0.054)
         .rotateX(tilt)
         .rotateY(bcbYaw)
         .translate(...bcbPt(0, 0.46, s * 0.111)),
       slateBoard
     );
-    chalked.add(
+    g.add(
       new THREE.BoxGeometry(0.42, 0.06, 0.062)
         .rotateX(tilt)
         .rotateY(bcbYaw)
         .translate(...bcbPt(0, 0.66, s * 0.074)),
       cream
     );
-    chalked.add(
+    g.add(
       new THREE.BoxGeometry(0.32, 0.038, 0.062)
         .rotateX(tilt)
         .rotateY(bcbYaw)
         .translate(...bcbPt(0, 0.54, s * 0.095)),
       crustGold
     );
-    chalked.add(
+    g.add(
       new THREE.BoxGeometry(0.28, 0.032, 0.062)
         .rotateX(tilt)
         .rotateY(bcbYaw)
@@ -20129,7 +19673,7 @@ function createMarketSquareCraftGeometry(): {
       cream
     );
   }
-  chalked.box([0.64, 0.052, 0.072], bcbPt(0, 0.89, 0), oak, bcbYaw);
+  g.box([0.64, 0.052, 0.072], bcbPt(0, 0.89, 0), oak, bcbYaw);
 
   // 7b. Green Florist & Herb Stall (`[-8, 0, 10]`, canopy GREEN, "Greengrocer"):
   // Four galvanized zinc cut-flower buckets on low oak duckboard plinth (`[-7.75, 0, 7.95]`),
@@ -20308,7 +19852,7 @@ function createMarketSquareCraftGeometry(): {
   const addCheese = (geom: THREE.BufferGeometry, col: string) => {
     geom.rotateY(chYaw);
     geom.translate(chx, 0, chz);
-    goods.add(geom, col);
+    g.add(geom, col);
   };
   addCheese(new THREE.BoxGeometry(0.84, 0.34, 0.48).translate(0, 0.17, 0), oakDark);
   for (const sy of [0.09, 0.24] as const) {
@@ -20388,7 +19932,7 @@ function createMarketSquareCraftGeometry(): {
   const addCrock = (geom: THREE.BufferGeometry, col: string) => {
     geom.rotateY(bcYaw);
     geom.translate(bcx, 0, bcz);
-    goods.add(geom, col);
+    g.add(geom, col);
   };
   addCrock(new THREE.BoxGeometry(0.56, 0.19, 0.34).translate(0, 0.095, 0), oakDark);
   addCrock(new THREE.BoxGeometry(0.6, 0.036, 0.38).translate(0, 0.208, 0), oak);
@@ -20491,73 +20035,51 @@ function createMarketSquareCraftGeometry(): {
   }
 
   // Woven wicker market harvest basket tucked cleanly beside the foreground plaza bench (`[+1.24, 0, 1.26]`)
-  // ART endSquare: goes when it is on for good (`shoppingLeft` in `marketStock.ts`).
-  if (!END_SQUARE) {
-    const hbx = 1.24;
-    const hbz = 1.26;
-    g.add(new THREE.CylinderGeometry(0.24, 0.18, 0.26, 12).translate(hbx, 0.13, hbz), wicker);
-    g.add(
-      new THREE.TorusGeometry(0.242, 0.02, 6, 14).rotateX(Math.PI / 2).translate(hbx, 0.26, hbz),
-      wickerDark
-    );
-    g.add(
-      new THREE.TorusGeometry(0.22, 0.015, 6, 12, Math.PI).rotateY(0.45).translate(hbx, 0.27, hbz),
-      wickerDark
-    );
-    // Market harvest contents: linen cloth edge, crusty hearth loaf, apples, pears & lavender sprig
-    g.add(
-      new THREE.DodecahedronGeometry(0.09, 0)
-        .scale(1.25, 0.75, 0.9)
-        .translate(hbx - 0.06, 0.29, hbz - 0.04),
-      crustGold
-    );
-    for (const [ox, oz, col] of [
-      [0.09, -0.05, appleRed],
-      [0.07, 0.08, pearGreen],
-      [-0.04, 0.09, appleRed],
-      [0.01, 0.01, pearGreen],
-    ] as const) {
-      g.add(new THREE.DodecahedronGeometry(0.056, 0).translate(hbx + ox, 0.3, hbz + oz), col);
-    }
-    g.add(
-      new THREE.DodecahedronGeometry(0.08, 0)
-        .scale(1.1, 0.75, 1.1)
-        .translate(hbx + 0.11, 0.31, hbz + 0.04),
-      herbSage
-    );
-    g.add(
-      new THREE.ConeGeometry(0.024, 0.18, 5).rotateZ(-0.28).translate(hbx + 0.14, 0.4, hbz + 0.05),
-      lavender
-    );
+  const hbx = 1.24;
+  const hbz = 1.26;
+  g.add(new THREE.CylinderGeometry(0.24, 0.18, 0.26, 12).translate(hbx, 0.13, hbz), wicker);
+  g.add(
+    new THREE.TorusGeometry(0.242, 0.02, 6, 14).rotateX(Math.PI / 2).translate(hbx, 0.26, hbz),
+    wickerDark
+  );
+  g.add(
+    new THREE.TorusGeometry(0.22, 0.015, 6, 12, Math.PI).rotateY(0.45).translate(hbx, 0.27, hbz),
+    wickerDark
+  );
+  // Market harvest contents: linen cloth edge, crusty hearth loaf, apples, pears & lavender sprig
+  g.add(
+    new THREE.DodecahedronGeometry(0.09, 0)
+      .scale(1.25, 0.75, 0.9)
+      .translate(hbx - 0.06, 0.29, hbz - 0.04),
+    crustGold
+  );
+  for (const [ox, oz, col] of [
+    [0.09, -0.05, appleRed],
+    [0.07, 0.08, pearGreen],
+    [-0.04, 0.09, appleRed],
+    [0.01, 0.01, pearGreen],
+  ] as const) {
+    g.add(new THREE.DodecahedronGeometry(0.056, 0).translate(hbx + ox, 0.3, hbz + oz), col);
   }
+  g.add(
+    new THREE.DodecahedronGeometry(0.08, 0)
+      .scale(1.1, 0.75, 1.1)
+      .translate(hbx + 0.11, 0.31, hbz + 0.04),
+    herbSage
+  );
+  g.add(
+    new THREE.ConeGeometry(0.024, 0.18, 5).rotateZ(-0.28).translate(hbx + 0.14, 0.4, hbz + 0.05),
+    lavender
+  );
 
   const body = g.finish();
   body.name = 'village-market-square-craft';
   const lensGeometry = lens.finish();
   lensGeometry.name = 'village-market-square-lens';
-  if (goods === g)
-    return { body, lens: lensGeometry, ...(chalked !== g && { boards: chalked.finish() }) };
-  // The stock itself, as it is close to and as it is from across the square.
-  const stocked = (coarse: boolean) => {
-    const [out, loose] = [goods, chalked === g ? null : chalked].map((from) =>
-      Object.assign(new LoosePlot(), { parts: from?.parts.map((part) => part.clone()), coarse })
-    );
-    squareStock(out, chalked === g ? out : loose);
-    return { goods: out.finish(), ...(chalked !== g && { boards: loose.finish() }) };
-  };
-  return { body, lens: lensGeometry, near: stocked(false), far: stocked(true) };
+  return { body, lens: lensGeometry };
 }
 
 const MARKET_SQUARE_CRAFT = createMarketSquareCraftGeometry();
-const MarketBoards = ({ geometry }: { geometry: THREE.BufferGeometry }) => (
-  <TakenInEach
-    name="village-market-square-boards"
-    geometry={geometry}
-    material={VILLAGE_EAST_SHOP_PASSAGE_MATERIAL}
-    places={LOOSE_IN_SQUARE}
-    offset={[VILLAGE_X, 0]}
-  />
-);
 
 const MarketSquareCraft: React.FC = React.memo(() => (
   <group name="village-market-square-craft">
@@ -20576,19 +20098,6 @@ const MarketSquareCraft: React.FC = React.memo(() => (
       userData={{ noStaticBatch: true }}
       dispose={null}
     />
-    {MARKET_SQUARE_CRAFT.boards && <MarketBoards geometry={MARKET_SQUARE_CRAFT.boards} />}
-    {MARKET_SQUARE_CRAFT.near && MARKET_SQUARE_CRAFT.far && (
-      <OutByDay>
-        <NearAndFar>
-          {[MARKET_SQUARE_CRAFT.near, MARKET_SQUARE_CRAFT.far].map(({ goods, boards }, i) => (
-            <group key={i}>
-              <SellersGoods geometry={goods} material={VILLAGE_EAST_SHOP_PASSAGE_MATERIAL} />
-              {boards && <MarketBoards geometry={boards} />}
-            </group>
-          ))}
-        </NearAndFar>
-      </OutByDay>
-    )}
     <group position={[2.35, 0.03, 1.45]}>
       <ExteriorLampPool radius={3.6} />
     </group>
@@ -20883,8 +20392,7 @@ function createEastCottagesCraftGeometry(): {
   const bnx = 20.38;
   const bnz = -38.35;
   for (const dx of [-0.56, 0.56] as const) {
-    if (IRON_ENDS) g.add(benchEnd(0.075, 0.42, 0.44).translate(bnx + dx, 0.23, bnz), iron);
-    else g.box([0.075, 0.42, 0.44], [bnx + dx, 0.23, bnz], iron);
+    g.box([0.075, 0.42, 0.44], [bnx + dx, 0.23, bnz], iron);
     g.box([0.065, 0.44, 0.065], [bnx + dx, 0.65, bnz - 0.18], iron);
     g.box([0.052, 0.052, 0.42], [bnx + dx, 0.59, bnz - 0.01], iron);
   }
@@ -21425,7 +20933,7 @@ function createSouthCottagesCraftGeometry(): {
     addB(new THREE.BoxGeometry(1.76, 0.04, 0.96).translate(0, 0.02, 0), mossStone);
     addB(new THREE.BoxGeometry(1.62, 0.044, 0.82).translate(0, 0.022, 0), stone);
     for (const dx of [-0.56, 0.56] as const) {
-      addB(benchIron(0.075, 0.42, 0.44).translate(dx, 0.24, 0), iron);
+      addB(new THREE.BoxGeometry(0.075, 0.42, 0.44).translate(dx, 0.24, 0), iron);
       addB(new THREE.BoxGeometry(0.065, 0.44, 0.065).translate(dx, 0.66, -0.18), iron);
       addB(new THREE.BoxGeometry(0.052, 0.052, 0.42).translate(dx, 0.6, -0.01), iron);
     }
@@ -22191,7 +21699,7 @@ function createWestCottagesCraftGeometry(): {
     addBench(new THREE.BoxGeometry(0.62, 0.046, 0.78).translate(fx, 0.023, 0), stone);
   }
   for (const dx of [-0.52, 0.52] as const) {
-    addBench(benchIron(0.07, 0.42, 0.42).translate(dx, 0.25, 0), iron);
+    addBench(new THREE.BoxGeometry(0.07, 0.42, 0.42).translate(dx, 0.25, 0), iron);
     addBench(new THREE.BoxGeometry(0.06, 0.44, 0.06).translate(dx, 0.67, -0.17), iron);
     addBench(new THREE.BoxGeometry(0.048, 0.048, 0.4).translate(dx, 0.61, -0.01), iron);
   }
@@ -22876,7 +22384,7 @@ function createWestCottagesCraftGeometry(): {
     addSouthBench(new THREE.BoxGeometry(0.68, 0.048, 0.82).translate(fx, 0.024, 0), stone);
   }
   for (const dx of [-0.54, 0.54] as const) {
-    addSouthBench(benchIron(0.072, 0.42, 0.44).translate(dx, 0.255, 0), iron);
+    addSouthBench(new THREE.BoxGeometry(0.072, 0.42, 0.44).translate(dx, 0.255, 0), iron);
     addSouthBench(new THREE.BoxGeometry(0.062, 0.44, 0.062).translate(dx, 0.675, -0.18), iron);
     addSouthBench(new THREE.BoxGeometry(0.05, 0.05, 0.42).translate(dx, 0.615, -0.01), iron);
   }
@@ -23406,14 +22914,7 @@ function createNorthEastCottagesCraftGeometry(): {
   g.box([1.08, 0.042, 1.94], [bnx, 0.021, bnz], mossStone);
   g.box([0.96, 0.046, 1.82], [bnx, 0.023, bnz], stone);
   for (const dz of [-0.66, 0.66] as const) {
-    if (IRON_ENDS)
-      g.add(
-        benchEnd(0.075, 0.42, 0.46)
-          .rotateY(Math.PI / 2)
-          .translate(bnx, 0.25, bnz + dz),
-        iron
-      );
-    else g.box([0.46, 0.42, 0.075], [bnx, 0.25, bnz + dz], iron);
+    g.box([0.46, 0.42, 0.075], [bnx, 0.25, bnz + dz], iron);
     g.box([0.065, 0.44, 0.065], [bnx + 0.19, 0.67, bnz + dz], iron);
     g.box([0.42, 0.05, 0.052], [bnx + 0.01, 0.61, bnz + dz], iron);
   }
@@ -26301,7 +25802,6 @@ function createVillageNorthWestChurchLaneCraftGeometry(): {
       -a
     );
   }
-  const birch = bedBirchParts('village-green', g, [bX, 0.32, bZ], 5.4);
   // Multi-stemmed papery Silver Birch (3 arching white trunks, charcoal lenticel bands & faceted crown)
   const stems: readonly (readonly [number, number, number, number, number, number])[] = [
     [-0.14, -0.08, -0.68, 3.65, -0.45, 0.095],
@@ -26316,19 +25816,19 @@ function createVillageNorthWestChurchLaneCraftGeometry(): {
     const topX = bX + tx;
     const topZ = bZ + tz;
     // Lower trunk & upper graceful fork
-    birch.beam([bX + bx0, 0.32, bZ + bz0], [midX, midY, midZ], rad * 2, birchBark);
-    birch.beam([midX, midY, midZ], [topX, ty, topZ], rad * 1.35, birchBarkShade);
+    g.beam([bX + bx0, 0.32, bZ + bz0], [midX, midY, midZ], rad * 2, birchBark);
+    g.beam([midX, midY, midZ], [topX, ty, topZ], rad * 1.35, birchBarkShade);
     // Secondary branch splitting outward
     const brX = midX + (tx - bx0) * 0.72 + (s === 0 ? -0.35 : 0.32);
     const brY = ty - 0.42;
     const brZ = midZ + (tz - bz0) * 0.68 + (s === 2 ? 0.3 : -0.28);
-    birch.beam([midX, midY, midZ], [brX, brY, brZ], rad * 0.92, birchBark);
+    g.beam([midX, midY, midZ], [brX, brY, brZ], rad * 0.92, birchBark);
     // Horizontal dark charcoal bark lenticel bands along each trunk
     for (const frac of [0.22, 0.4, 0.62, 0.8] as const) {
       const lx = bX + bx0 + (tx - bx0) * frac;
       const ly = 0.34 + (ty - 0.34) * frac;
       const lz = bZ + bz0 + (tz - bz0) * frac;
-      birch.add(
+      g.add(
         new THREE.CylinderGeometry(
           rad * (1.02 - frac * 0.25),
           rad * (1.04 - frac * 0.25),
@@ -26349,7 +25849,7 @@ function createVillageNorthWestChurchLaneCraftGeometry(): {
     ];
     for (let k = 0; k < crownAnchors.length; k += 1) {
       const [cx, cy, cz, cr] = crownAnchors[k];
-      birch.add(
+      g.add(
         new THREE.DodecahedronGeometry(cr, 0)
           .scale(1.22, 0.78, 1.15)
           .rotateY(k * 1.1 + s * 0.9)
@@ -26464,7 +25964,7 @@ function createVillageNorthWestChurchLaneCraftGeometry(): {
   // Traditional slatted weathered-oak & bolted cast-iron English village bench (centered at lx = -0.18)
   const bOff = -0.18;
   for (const dx of [-0.66, 0.66] as const) {
-    addBench(benchIron(0.072, 0.43, 0.44).translate(bOff + dx, bPadY + 0.215, 0), iron);
+    addBench(new THREE.BoxGeometry(0.072, 0.43, 0.44).translate(bOff + dx, bPadY + 0.215, 0), iron);
     addBench(
       new THREE.BoxGeometry(0.062, 0.46, 0.062).translate(bOff + dx, bPadY + 0.65, -0.18),
       iron
@@ -26715,7 +26215,6 @@ const VillageNorthWestChurchLaneCraft: React.FC = React.memo(() => {
   const VILLAGE_NORTHWEST_CHURCH_LANE_CRAFT = get_VILLAGE_NORTHWEST_CHURCH_LANE_CRAFT();
   return (
     <group name="village-northwest-church-lane-craft">
-      <BedBirch bed="village-green" />
       <mesh
         name="village-northwest-church-lane-body"
         geometry={VILLAGE_NORTHWEST_CHURCH_LANE_CRAFT.body}
@@ -27072,7 +26571,10 @@ function createVillageSouthGreenForegroundCraftGeometry(): {
         iron
       );
     }
-    addSb(benchIron(0.068, 0.43, 0.44).translate(benchOff + dx, sbPadY + 0.22, 0), iron);
+    addSb(
+      new THREE.BoxGeometry(0.068, 0.43, 0.44).translate(benchOff + dx, sbPadY + 0.22, 0),
+      iron
+    );
     addSb(
       new THREE.BoxGeometry(0.06, 0.48, 0.06).translate(benchOff + dx, sbPadY + 0.66, -0.19),
       iron
@@ -28126,15 +27628,8 @@ export const VillageArea: React.FC = () => {
   const weedSpec = useMemo<ClutterSpec>(() => ({ ...VILLAGE_WEEDS, density }), [density]);
   const vergeSpec = useMemo<ClutterSpec>(() => ({ ...VILLAGE_VERGE, density }), [density]);
 
-  // Before the first frame, and before anything above batches these meshes.
-  const site = useRef<THREE.Group>(null);
-  useLayoutEffect(() => {
-    if (STREETS_LAMPS && site.current) clearStreetLamps(site.current);
-  }, []);
-
   return (
     <group
-      ref={site}
       name="authored-village-site"
       position={SITE_LAYOUT.landmarks.village.position}
       rotation={SITE_LAYOUT.landmarks.village.rotation}
@@ -28269,21 +27764,9 @@ export const VillageArea: React.FC = () => {
       <CivicSquareLighting />
 
       {/* === POSTBOX === */}
-      <Postbox position={[PILLAR_BOX.x, 0, PILLAR_BOX.z]} rotation={-Math.PI / 2} />
+      <Postbox position={[12, 0, 25]} rotation={-Math.PI / 2} />
       {SHOW_EXTENDED_VILLAGE_WAYSIDES && <VillageSouthCrossroadsCraft />}
       <VillageEastShopPassageCraft />
-      <SquareJoinedFronts
-        passage={VILLAGE_EAST_SHOP_PASSAGE_CRAFT}
-        passageFinish={VILLAGE_EAST_SHOP_PASSAGE_MATERIAL}
-      />
-      <ValleyDoors set="village" />
-      {WET_DAY ? (
-        <TakenIn at={[VILLAGE_X + 12.9, 0, 4]} reach={5}>
-          <RestingSacks />
-        </TakenIn>
-      ) : (
-        <RestingSacks />
-      )}
       {SHOW_EXTENDED_VILLAGE_WAYSIDES && <EastShopsCanalVergeCraft />}
       <CanalsideProvisionsYardCraft />
       {SHOW_EXTENDED_VILLAGE_WAYSIDES && (
@@ -28301,7 +27784,7 @@ export const VillageArea: React.FC = () => {
           key={i}
           name={`village-civic-bench-${i}`}
           position={[x, 0, z]}
-          rotation={[0, i > 1 ? STREET_BENCH_TURN : 0, 0]}
+          rotation={[0, i > 1 ? Math.PI / 2 : 0, 0]}
           geometry={VILLAGE_CIVIC_BENCH_GEOMETRY}
           material={VILLAGE_CRAFT_MATERIAL}
           castShadow
@@ -28322,15 +27805,12 @@ export const VillageArea: React.FC = () => {
           farm mounting its own driver does not double the wind speed. */}
       <WindDriver />
 
-      {/* ART G9: goes when G9 is on for good (the fireflies are by the water then). */}
-      <WingsOr kind="fireflies">
-        <Fireflies
-          count={50}
-          bounds={{ minX: -40, maxX: 40, minY: 0.5, maxY: 6, minZ: -70, maxZ: 70 }}
-          color="#ffeb3b"
-        />
-      </WingsOr>
-      <PlantedBeds />
+      {/* Magical Nighttime Fireflies for Village */}
+      <Fireflies
+        count={50}
+        bounds={{ minX: -40, maxX: 40, minY: 0.5, maxY: 6, minZ: -70, maxZ: 70 }}
+        color="#ffeb3b"
+      />
     </group>
   );
 };

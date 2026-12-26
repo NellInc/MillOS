@@ -14,7 +14,6 @@ import {
   FARMHOUSE_NORTH_WALK,
   LAKE_APPROACH_PATH,
 } from '../../constants/publicRealmLayout';
-import { FIELD_GATE_CROSSING } from '../../constants/branLayout';
 import { RAILWAY_STATION } from '../../constants/railwayLayout';
 import { landmarkLocalToWorld, SITE_LAYOUT } from '../../constants/siteLayout';
 import { LANDSCAPE_HEDGE_ROWS, WALKING_OBSTACLES } from '../../utils/walkingObstacles';
@@ -141,11 +140,8 @@ describe('railway road layout (D-047)', () => {
     // The terrain band under the road does not read as paving to the kerb builder.
     const runs = buildPerimeterKerbRuns();
     const south = runs.filter((run) => run.side === 'south' && run.line === maxZ);
-    // South runs stop 1.08 m short of each corner by construction, and open once, for the
-    // farm's way in through its field gate (B24).
-    const gate = FIELD_GATE_CROSSING.start[0];
-    expect(south.some((run) => run.from <= 40 && run.to >= gate - 4)).toBe(true);
-    expect(south.some((run) => run.from <= gate + 4 && run.to >= 98.9)).toBe(true);
+    // South runs stop 1.08 m short of each corner by construction.
+    expect(south.some((run) => run.from <= 40 && run.to >= 98.9)).toBe(true);
     const east = runs.filter((run) => run.side === 'east' && run.line === maxX);
     // The east kerb breaks only for the lake walk, which leaves the yard at z 85.
     expect(east.some((run) => run.from <= -80 && run.to >= 83.5)).toBe(true);

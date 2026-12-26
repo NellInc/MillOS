@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { onVisualTerm } from '../../runtime/visualTerms';
 import { fitStaticIslands, holdBatchMatrices } from './staticVisibility';
-import { applyFinishStream } from './finishStream';
 import { pageStaticMerge } from './passBatches';
 import * as THREE from 'three';
 import { beginStartupTask, getStartupSnapshot } from '../../utils/startupReadiness';
@@ -154,9 +153,6 @@ export const finishStaticBatch = (token: symbol): void => {
   finishStartupTask();
   publishPendingStaticBatchCount();
 };
-
-const compareCodeUnits = (left: string, right: string): number =>
-  left < right ? -1 : left > right ? 1 : 0;
 
 const rounded = (value: number): number => Math.round(value * 10000) / 10000;
 
@@ -311,7 +307,7 @@ const materialValueSignature = (
         return `object:${signatureObjectIdentity(value)}`;
       }
       return `{${Object.entries(value as Record<string, unknown>)
-        .sort(([left], [right]) => compareCodeUnits(left, right))
+        .sort(([left], [right]) => left.localeCompare(right))
         .map(
           ([nestedKey, nestedValue]) =>
             `${nestedKey}:${materialValueSignature(nestedKey, nestedValue, options, ancestors)}`
@@ -338,7 +334,7 @@ const materialSignatures = (material: THREE.Material, bakeColor: boolean) => {
   const ancestors = new Set<object>();
   const entries = Object.entries(material)
     .filter(([key, value]) => !MATERIAL_IDENTITY_KEYS.has(key) && typeof value !== 'function')
-    .sort(([left], [right]) => compareCodeUnits(left, right));
+    .sort(([left], [right]) => left.localeCompare(right));
   for (const [key, value] of entries) {
     const exact = `${key}:${materialValueSignature(key, value, {}, ancestors)}`;
     const nested =
@@ -528,7 +524,7 @@ const geometryRenderDataFingerprint = (
   };
 
   for (const [name, attribute] of Object.entries(geometry.attributes).sort(([left], [right]) =>
-    compareCodeUnits(left, right)
+    left.localeCompare(right)
   )) {
     updateAttribute(name, attribute);
   }
@@ -763,81 +759,12 @@ const isSupportedMaterial = (material: THREE.Material): boolean => {
   return true;
 };
 
-const geometryVersionStamp = (geometry: THREE.BufferGeometry): string => {
-  const parts: string[] = [
-    String(geometry.index ? geometry.index.version : -1),
-    String(geometry.drawRange.start),
-    String(geometry.drawRange.count),
-    String(geometry.groups.length),
-  ];
-  for (const [name, attr] of Object.entries(geometry.attributes)) {
-    const version =
-      attr instanceof THREE.InterleavedBufferAttribute ? attr.data.version : attr.version;
-    parts.push(`${name}:${version}:${attr.count}`);
-  }
-  return parts.join('|');
-};
-
-const materialVersionStamp = (material: THREE.Material, bakeColor: boolean): string => {
-  const m = material as THREE.Material & {
-    color?: THREE.Color;
-    emissive?: THREE.Color;
-    emissiveIntensity?: number;
-    roughness?: number;
-    metalness?: number;
-    map?: THREE.Texture | null;
-    normalMap?: THREE.Texture | null;
-    roughnessMap?: THREE.Texture | null;
-    metalnessMap?: THREE.Texture | null;
-    emissiveMap?: THREE.Texture | null;
-    aoMap?: THREE.Texture | null;
-    bumpMap?: THREE.Texture | null;
-    alphaMap?: THREE.Texture | null;
-  };
-  const texV = (t: THREE.Texture | null | undefined): string =>
-    t
-      ? `${t.uuid}:${t.version}:${t.repeat.x},${t.repeat.y}:${t.offset.x},${t.offset.y}:${t.rotation}`
-      : '-';
-  return [
-    material.version,
-    bakeColor ? 1 : 0,
-    material.opacity,
-    material.transparent ? 1 : 0,
-    material.side,
-    material.alphaTest,
-    material.depthWrite ? 1 : 0,
-    material.depthTest ? 1 : 0,
-    m.color ? `${m.color.r},${m.color.g},${m.color.b}` : '-',
-    m.emissive ? `${m.emissive.r},${m.emissive.g},${m.emissive.b}` : '-',
-    m.emissiveIntensity ?? '-',
-    m.roughness ?? '-',
-    m.metalness ?? '-',
-    texV(m.map),
-    texV(m.normalMap),
-    texV(m.roughnessMap),
-    texV(m.metalnessMap),
-    texV(m.emissiveMap),
-    texV(m.aoMap),
-    texV(m.bumpMap),
-    texV(m.alphaMap),
-    lampLensStyle(material) ?? '-',
-    pinnedSurfaceProfile(material) ?? '-',
-  ].join('|');
-};
-
-type CachedGeometryKeys = {
-  stamp: string;
-  keys: Pick<BatchCandidate, 'geometrySignature' | 'geometryAttributeSignature'>;
-};
-
-type CachedMaterialSignatures = {
-  stamp: string;
-  signatures: ReturnType<typeof materialSignatures>;
-};
-
 type CandidateCollection = {
-  geometryKeys: WeakMap<THREE.BufferGeometry, CachedGeometryKeys>;
-  signatures: WeakMap<THREE.Material, CachedMaterialSignatures>;
+  geometryKeys: WeakMap<
+    THREE.BufferGeometry,
+    Pick<BatchCandidate, 'geometrySignature' | 'geometryAttributeSignature'>
+  >;
+  signatures: WeakMap<THREE.Material, ReturnType<typeof materialSignatures>>;
   candidates: BatchCandidate[];
   exclusions: Record<string, number>;
   materialTypes: Record<string, number>;
@@ -899,27 +826,18 @@ const inspectStaticBatchObject = (
     return exclude('dynamicOrInteractive');
   }
   const instanceColor = getInstanceColor(object.material);
-  const bakeColor = !!instanceColor;
-  const matStamp = materialVersionStamp(object.material, bakeColor);
-  const cachedSignatures = collection.signatures.get(object.material);
-  let signatures: ReturnType<typeof materialSignatures>;
-  if (cachedSignatures && cachedSignatures.stamp === matStamp) {
-    signatures = cachedSignatures.signatures;
-  } else {
-    signatures = materialSignatures(object.material, bakeColor);
-    collection.signatures.set(object.material, { stamp: matStamp, signatures });
+  let signatures = collection.signatures.get(object.material);
+  if (!signatures) {
+    signatures = materialSignatures(object.material, !!instanceColor);
+    collection.signatures.set(object.material, signatures);
   }
-  const geoStamp = geometryVersionStamp(object.geometry);
-  const cachedGeometryKeys = collection.geometryKeys.get(object.geometry);
-  let geometryKeys: Pick<BatchCandidate, 'geometrySignature' | 'geometryAttributeSignature'>;
-  if (cachedGeometryKeys && cachedGeometryKeys.stamp === geoStamp) {
-    geometryKeys = cachedGeometryKeys.keys;
-  } else {
+  let geometryKeys = collection.geometryKeys.get(object.geometry);
+  if (!geometryKeys) {
     geometryKeys = {
       geometrySignature: geometrySignature(object.geometry),
       geometryAttributeSignature: geometryAttributeSignature(object.geometry),
     };
-    collection.geometryKeys.set(object.geometry, { stamp: geoStamp, keys: geometryKeys });
+    collection.geometryKeys.set(object.geometry, geometryKeys);
   }
   collection.candidates.push({
     mesh: object,
@@ -993,7 +911,7 @@ export const orderStaticBatchCandidatesForChunking = (
     };
   });
 
-  keyed.sort((left, right) => compareCodeUnits(left.key, right.key));
+  keyed.sort((left, right) => left.key.localeCompare(right.key));
   return keyed.map(({ candidate }) => candidate);
 };
 
@@ -1023,8 +941,11 @@ const collectStaticBatchCandidatesIncrementally = (
 
   const processSlice = (start: number): void => {
     if (isCancelled()) return;
-    // WeakMap caches stay valid across slices because each entry is checked against
-    // its Three.js .version / render-state stamp in inspectStaticBatchObject().
+    // Both vertex data and materials can change while the scan yields.
+    if (start) {
+      collection.geometryKeys = new WeakMap();
+      collection.signatures = new WeakMap();
+    }
     const end = Math.min(meshes.length, start + MAX_CANDIDATE_SCAN_PER_TASK);
     for (let index = start; index < end; index += 1) {
       const mesh = meshes[index];
@@ -1116,17 +1037,7 @@ export const createStaticMeshBatches = (
   minimumInstances: number,
   surface?: StaticMeshBatchProps['surface']
 ): StaticBatch[] => {
-  // A yielded chunk must see fresh parent transforms, but walking the entire
-  // root for every 512 meshes also revisits unrelated branches and past batches.
-  root.updateWorldMatrix(true, false);
-  const refreshed = new Set<THREE.Object3D>([root]);
-  const refreshPath = (node: THREE.Object3D): void => {
-    if (refreshed.has(node)) return;
-    if (node.parent) refreshPath(node.parent);
-    // Propagate parent movement even through a frozen local matrix.
-    node.updateWorldMatrix(false, false, true);
-    refreshed.add(node);
-  };
+  root.updateWorldMatrix(true, true);
   const inverseRoot = root.matrixWorld.clone().invert();
   const relativeMatrix = new THREE.Matrix4();
   const relativePosition = new THREE.Vector3();
@@ -1161,7 +1072,28 @@ export const createStaticMeshBatches = (
       const applied = surface(target, source) ?? 'untreated';
       surfaceProfileCounts[applied] = (surfaceProfileCounts[applied] ?? 0) + 1;
     }
-    if (streamFinish) applyFinishStream(target);
+    if (streamFinish) {
+      const material = target;
+      // Substitute only the two scalar uniforms. Keep all surface and civic
+      // lighting code downstream, including weathering and edge wear.
+      const before = material.onBeforeCompile;
+      const baseKey = material.customProgramCacheKey;
+      material.onBeforeCompile = function (shader, renderer) {
+        before.call(this, shader, renderer);
+        shader.vertexShader =
+          'attribute vec2 millFinish; flat varying vec2 vMillFinish;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvMillFinish = millFinish;'
+          );
+        shader.fragmentShader =
+          'flat varying vec2 vMillFinish;\n' +
+          shader.fragmentShader
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMillFinish.x;')
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMillFinish.y;');
+      };
+      material.customProgramCacheKey = () => `${baseKey.call(material)}_mill_finish_v1`;
+    }
 
     // Civic must remain outermost so a later scene sweep recognises its own hooks.
     if (CIVIC_SHADOW_ATLAS.value) applyCivicLampShadows(target);
@@ -1169,9 +1101,10 @@ export const createStaticMeshBatches = (
 
   const stableCandidates = candidates.filter((candidate) => {
     const { mesh } = candidate;
-    if (!mesh.parent || !mesh.visible || hasExcludedAncestor(mesh, root)) return false;
-    refreshPath(mesh);
     return Boolean(
+      mesh.parent &&
+      mesh.visible &&
+      !hasExcludedAncestor(mesh, root) &&
       matrixIsStable(candidate.matrixWorld, mesh.matrixWorld) &&
       mesh.geometry === candidate.geometry &&
       mesh.material === candidate.material &&

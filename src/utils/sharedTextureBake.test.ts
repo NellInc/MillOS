@@ -71,11 +71,10 @@ const GOLDEN_D9533672: Record<string, string> = {
   grassColor: '1024x1024:srgb:01a9da7b8cef8504',
   grassRoughness: '1024x1024::337881e9afcc1511',
   // Deliberate (energy contract D-124, 2026-12-09): the road map's mean moved to
-  // worn asphalt, linear ~0.095. The yard keeps the lighter base under
-  // `yardTarmacColor`. Changed again on purpose (D-309, 2026-12-25): the net of
-  // cracks that lay over every paving is out of both.
-  tarmacColor: '512x512:srgb:ee83880f9f435847',
-  yardTarmacColor: '512x512:srgb:c45a53159aadb060',
+  // worn asphalt, linear ~0.095. The yard keeps the old map byte for byte
+  // under `yardTarmacColor`, whose hash is the old tarmac golden.
+  tarmacColor: '512x512:srgb:f4a41269b9acb924',
+  yardTarmacColor: '512x512:srgb:b7eb3ff3bac74a60',
   tarmacRoughness: '512x512::2eafe8b927460e39',
 };
 

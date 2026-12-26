@@ -45,7 +45,6 @@ import {
   createColorDataTexture,
   createLinearDataTexture,
 } from '../../utils/textureGenerator';
-import { artOn } from '../../runtime/artSwitches';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -196,26 +195,11 @@ const smoothRamp = (edge0: number, edge1: number, x: number): number => {
  * Everything is small and scattered on purpose: the tile repeats every 4.5 m,
  * and one large patch of anything would be seen as a row of patches.
  */
-/**
- * endFarm: worn ground is trodden flat, with stones here and there and loose clods in a few
- * places. Even lumps edge to edge, each with its own shadow, read as roof tiles.
- */
-const TRODDEN = artOn('endFarm');
-const stoneAt = (pebble: { dist: number; id: number }) => {
-  const stone = clamp01(1 - pebble.dist * 2.1);
-  if (!TRODDEN) return stone;
-  // One in twelve is a stone, no two of a size, and low domes: more of them, or steeper ones,
-  // looked like holes punched in rows.
-  if (pebble.id < 0.92) return 0;
-  const from = pebble.dist * (2.1 + (pebble.id - 0.92) * 24);
-  return clamp01(1 - from * from);
-};
 const sampleEarthCover = (u: number, v: number) => {
   const wu = u + (tileFbm(u + 0.2, v + 0.6, 10, 2) - 0.5) * 0.035;
   const wv = v + (tileFbm(u + 0.9, v + 0.4, 10, 2) - 0.5) * 0.035;
   const clod = tileVoronoi(wu + 0.31, wv + 0.57, 14);
   const crumb = tileVoronoi(wu + 0.67, wv + 0.13, 37);
-  const loose = TRODDEN ? smoothRamp(0.55, 0.7, tileFbm(u + 0.55, v + 0.35, 6, 2)) : 1;
   const damp = tileFbm(u + 0.41, v + 0.09, 7, 2);
   const tuft = tileFbm(u + 0.7, v + 0.2, 96, 2);
   const moss =
@@ -224,11 +208,9 @@ const sampleEarthCover = (u: number, v: number) => {
     (0.7 + 0.3 * tuft);
   return {
     /** 1 on the crown of a lump, 0 in the hollow between lumps. */
-    lump:
-      0.82 * (1 - loose) +
-      loose * (smoothRamp(0, 0.3, clod.border) * 0.65 + smoothRamp(0, 0.28, crumb.border) * 0.35),
+    lump: smoothRamp(0, 0.3, clod.border) * 0.65 + smoothRamp(0, 0.28, crumb.border) * 0.35,
     /** Each lump's own 0..1 tone. */
-    tone: 0.5 + (clod.id * 0.6 + crumb.id * 0.4 - 0.5) * loose,
+    tone: clod.id * 0.6 + crumb.id * 0.4,
     moss,
     tuft,
     litter: smoothRamp(0.7, 0.78, tileFbm(u + 0.83, v + 0.29, 42, 2)) * (1 - moss),
@@ -395,7 +377,7 @@ const grassBladeLayer = (u: number, v: number, cells: number, salt: number) => {
  * balanced so the mean colour stays within a level of v1.
  * Working if the worker seeds this exact key and neighbouring lawns stay unchanged.
  */
-const generateLongTurf = (size: number): THREE.DataTexture =>
+export const generateTerrainGrass = (size = 1024): THREE.DataTexture =>
   // v3 (2026-12-09): base moved from (0.275, 0.435, 0.215), a green
   // whose red sat 37% under its green, to the handbook's olive. Its mean lands
   // on GRASS_PALETTE.meadow (#566939); lush, dry and mown are the ground
@@ -440,91 +422,6 @@ const generateLongTurf = (size: number): THREE.DataTexture =>
   });
 
 /**
- * Close turf (finFields): a nap of blades 4 to 10 cm long, clover in patches, a few
- * daisies and worm casts. The layers above drew blades of 18 to 41 cm, which at the feet
- * read as a smeared photograph. Its mean is the old picture's, so every lawn keeps its tone.
- */
-const generateFineTurf = (size: number): THREE.DataTexture =>
-  getTexture(`terrain-turf-albedo-v1-${size}`, () => {
-    const data = new Uint8Array(size * size * 4);
-    /** Distance in cells to this cell's one thing, and its own chance. */
-    const spot = (u: number, v: number, cells: number, salt: number) => {
-      const x = u * cells,
-        y = v * cells;
-      const ix = Math.floor(x),
-        iy = Math.floor(y);
-      return {
-        dx: x - ix - 0.25 - 0.5 * tileHash(ix + salt, iy, cells),
-        dy: y - iy - 0.25 - 0.5 * tileHash(ix, iy + salt, cells),
-        chance: tileHash(ix + 3 * salt, iy + 7, cells),
-        size: tileHash(ix + 7, iy + 3 * salt, cells),
-      };
-    };
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const u = (x + 0.5) / size,
-          v = (y + 0.5) / size;
-        const tuft = tileFbm(u, v, 10, 3) - 0.5,
-          fine = tileFbm(u + 0.31, v + 0.17, 40, 3) - 0.5,
-          grain = tileHash(x, y, size) - 0.5;
-        const near = grassBladeLayer(u, v, 80, 7),
-          far = grassBladeLayer(u, v, 118, 13),
-          deep = grassBladeLayer(u, v, 146, 29);
-        const sunlit = Math.max(near.light, far.light * 0.85, deep.light * 0.5),
-          shaded = Math.max(near.dark, far.dark, deep.dark * 0.8) * (1 - sunlit);
-        const light = tuft * 0.13 + fine * 0.1 + grain * 0.035;
-        const blade = sunlit * 0.095 - shaded * 0.085;
-        // Old blades lie bleached among the new, thickest where the sward is thin.
-        const hay = sunlit * clamp01(-6 * (tileFbm(u + 0.4, v + 0.7, 14, 2) - 0.42));
-        let r = 0.3215 + light + blade * 0.82 + hay * 0.07,
-          g = 0.3965 + light + blade + hay * 0.03,
-          b = 0.21 + light * 0.75 + blade * 0.5 + hay * 0.02;
-        // Clover: rounder, cooler leaves with a pale band, in patches of its own.
-        const patch = clamp01((tileFbm(u + 0.83, v + 0.29, 6, 3) - 0.53) * 9);
-        if (patch > 0) {
-          const leaf = spot(u, v, 150, 11);
-          const from = Math.hypot(leaf.dx, leaf.dy) / (0.3 + 0.16 * leaf.size);
-          const on = patch * clamp01((1.1 - from) * 4) * (leaf.chance < 0.7 ? 0.9 : 0);
-          const band = clamp01(1 - Math.abs(from - 0.6) * 5) * 0.035;
-          r += (0.292 + band + (leaf.size - 0.5) * 0.06 - r) * on;
-          g += (0.405 + band + (leaf.size - 0.5) * 0.07 - g) * on;
-          b += (0.206 + band + (leaf.size - 0.5) * 0.04 - b) * on;
-        }
-        const daisy = spot(u, v, 34, 19);
-        if (daisy.chance < 0.03 + 0.05 * patch) {
-          const from = (Math.hypot(daisy.dx, daisy.dy) / 34) * 650;
-          const petal = clamp01(1.25 + 0.4 * daisy.size - from);
-          r += (0.8 - r) * petal;
-          g += (0.79 - g) * petal;
-          b += (0.72 - b) * petal;
-          const eye = clamp01(0.55 - from) * 1.6;
-          r += (0.74 - r) * eye;
-          g += (0.6 - g) * eye;
-          b += (0.16 - b) * eye;
-        }
-        const cast = spot(u, v, 22, 31);
-        if (cast.chance < 0.16) {
-          const from = (Math.hypot(cast.dx, cast.dy) / 22) * 650 + fine * 5 + grain * 1.5;
-          const on = clamp01(1.9 - from) * 0.8;
-          r += (0.33 - r) * on;
-          g += (0.31 - g) * on;
-          b += (0.2 - b) * on;
-        }
-        const i = (y * size + x) * 4;
-        data[i] = Math.round(clamp01(r) * 255);
-        data[i + 1] = Math.round(clamp01(g) * 255);
-        data[i + 2] = Math.round(clamp01(b) * 255);
-        data[i + 3] = 255;
-      }
-    }
-    return createColorDataTexture(data, size, size);
-  });
-
-export const generateTerrainGrass = (size = 1024): THREE.DataTexture =>
-  // ART finFields: the long-bladed picture goes when finFields is on for good.
-  artOn('finFields') ? generateFineTurf(size) : generateLongTurf(size);
-
-/**
  * Grass relief: tussocks and irregular blade clusters.
  *
  * Runtime maps use 512px: tussocks ~51px, clumps ~16px, leaf cells 8px.
@@ -563,27 +460,7 @@ export const generateGrassSurface = (size: number = 256): THREE.DataTexture =>
  * Feature periods at the default 256px: aggregate ~6.4px, binder grit ~4px,
  * crack cells ~36px.
  */
-// ART finPaving: goes when finPaving is on for good, with `cracked` below.
 export const generateTarmacSurface = (size: number = 256): THREE.DataTexture =>
-  artOn('finPaving') ? generateSoundTarmacSurface(size) : generateCrackedTarmacSurface(size);
-
-/**
- * The same ground with no crack in it. A crack in a tile is a net of cells over
- * every bay of the yard, repeated each 3.3 m, which low sun embossed and rain lit
- * as white flecks; the long cracks lie once each, in `groundFineLayout.ts`. The
- * stones stand a third as proud: they are 8 cm across in this tile.
- */
-const generateSoundTarmacSurface = (size: number): THREE.DataTexture =>
-  buildSurfaceTexture(`terrain-tarmac-surface-v4-${size}`, size, 0.13, (u, v) => {
-    const stone = clamp01(1 - tileVoronoi(u, v, 40).dist * 1.9);
-    const binder = tileFbm(u, v, 64, 2);
-    const polish = tileFbm(u + 0.44, v + 0.29, 5, 2);
-    const height = 0.42 + stone * 0.14 + (binder - 0.5) * 0.18;
-    const roughness = 0.9 + stone * 0.05 - Math.max(0, polish - 0.5) * 0.48;
-    return { height, roughness: Math.max(0.66, Math.min(0.95, roughness)) };
-  });
-
-const generateCrackedTarmacSurface = (size: number): THREE.DataTexture =>
   buildSurfaceTexture(`terrain-tarmac-surface-v3-${size}`, size, 0.3, (u, v) => {
     const aggregate = tileVoronoi(u, v, 40);
     const stone = clamp01(1 - aggregate.dist * 1.9);
@@ -615,13 +492,12 @@ const generateCrackedTarmacSurface = (size: number): THREE.DataTexture =>
  */
 export const generateDirtSurface = (size: number = 256): THREE.DataTexture =>
   buildSurfaceTexture(
-    `terrain-dirt-surface-${size > 256 ? 'v4' : 'v3'}-${size}${TRODDEN ? '-trodden2' : ''}`,
+    `terrain-dirt-surface-${size > 256 ? 'v4' : 'v3'}-${size}`,
     size,
-    // Flat ground has little relief to share out: at the full slope its few stones stood like thorns.
-    TRODDEN ? 0.2 : 0.45,
+    0.45,
     (u, v) => {
       const pebble = tileVoronoi(u, v, 46);
-      const stone = stoneAt(pebble) * (TRODDEN ? 0.35 : 1);
+      const stone = clamp01(1 - pebble.dist * 2.1);
       const earth = tileFbm(u, v, 8, 3);
       const rut = tileFbm(u + 0.23, v + 0.87, 5, 2);
       const grit = tileFbm(u + 0.66, v + 0.12, 40, 2);
@@ -647,8 +523,6 @@ export const generateDirtSurface = (size: number = 256): THREE.DataTexture =>
     }
   );
 
-const gravelName = (size: number) =>
-  `terrain-dirt-gravel-${size > 256 ? 'v5' : 'v3'}-${size}${TRODDEN ? '-trodden2' : ''}`;
 /**
  * Dirt / gravel verge albedo. Quiet umber earth with embedded aggregate and
  * damp patches. District controls identified the old pale grain as albedo,
@@ -660,7 +534,7 @@ const gravelName = (size: number) =>
  * makes the GPU decode it, so this must NOT be pre-linearised.
  */
 export const generateDirtGravel = (size: number = 256): THREE.DataTexture =>
-  getTexture(gravelName(size), () => {
+  getTexture(`terrain-dirt-gravel-${size > 256 ? 'v5' : 'v3'}-${size}`, () => {
     const data = new Uint8Array(size * size * 4);
 
     for (let y = 0; y < size; y++) {
@@ -673,7 +547,7 @@ export const generateDirtGravel = (size: number = 256): THREE.DataTexture =>
         const grit = tileFbm(u + 0.66, v + 0.12, 40, 2);
         const damp = tileFbm(u + 0.23, v + 0.87, 5, 2);
         const pebble = tileVoronoi(u, v, 46);
-        const stone = stoneAt(pebble);
+        const stone = clamp01(1 - pebble.dist * 2.1);
 
         const mineral = size > 256 ? tileFbm(u + 0.17, v + 0.43, 128, 1) - 0.5 : 0;
 

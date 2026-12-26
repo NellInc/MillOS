@@ -44,7 +44,7 @@ export const cloudAIClientMessages = defineMessages({
       'O provedor não informou os dados de uso; confira as cobranças na sua conta do provedor.',
     keyRejected:
       'A chave de API ou o acesso ao modelo foi recusado. Verifique sua conta do provedor.',
-    creditLimit: 'O limite de crédito ou de gastos do provedor foi atingido.',
+    creditLimit: 'O crédito ou o limite de gastos do provedor foi atingido.',
     rateLimit: 'O limite de requisições do provedor foi atingido. Tente novamente mais tarde.',
     requestFailed: 'A requisição ao provedor falhou (HTTP {status}).',
     haikuIncomplete: 'O Haiku não concluiu uma resposta em texto. Tente novamente.',

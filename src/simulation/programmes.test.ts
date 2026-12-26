@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildProgramme,
-  largerOrderKg,
   openRush,
-  orderUntouched,
   programmeShift,
   PROGRAMME_RUSH,
   type ProgrammeShift,
@@ -194,36 +192,6 @@ describe('accepting the next programme', () => {
   });
 });
 
-describe('a larger programme', () => {
-  it('asks for each order in half tonnes, never less than it was', () => {
-    expect([2500, 3000, 6000, 8000].map((kg) => largerOrderKg(kg, 1.25))).toEqual([
-      3000, 4000, 7500, 10_000,
-    ]);
-    expect([2500, 3000, 6000, 8000].map((kg) => largerOrderKg(kg, 2))).toEqual([
-      5000, 6000, 12_000, 16_000,
-    ]);
-    expect(largerOrderKg(2750, 1.05)).toBe(3000);
-    expect([1, 0.5, NaN].map((factor) => largerOrderKg(3000, factor))).toEqual([3000, 3000, 3000]);
-    expect(largerOrderKg(NaN, 2)).toBe(0);
-  });
-
-  it('may change only an order nobody has started to load', () => {
-    const [flour] = buildProgramme(templates(), 2, 'morning', 0).filter(
-      (order) => order.recipe.finishedMaterial === 'flour'
-    );
-    const load = { status: 'loading', loadedKg: 400, materialType: 'flour' };
-    expect(orderUntouched(flour, null)).toBe(true);
-    expect(orderUntouched(flour, { ...load, loadedKg: 0 })).toBe(true);
-    expect(orderUntouched(flour, { ...load, materialType: 'semolina' })).toBe(true);
-    for (const status of ['loading', 'ready', 'held'])
-      expect(orderUntouched(flour, { ...load, status }), status).toBe(false);
-    expect(orderUntouched({ ...flour, shippedKg: 1 }, null)).toBe(false);
-    expect(orderUntouched({ ...flour, manifestIds: ['m-1'] }, null)).toBe(false);
-    for (const status of ['fulfilled', 'cancelled'] as const)
-      expect(orderUntouched({ ...flour, status }, null)).toBe(false);
-  });
-});
-
 describe('the programme offer', () => {
   it.each([
     [
@@ -232,7 +200,7 @@ describe('the programme offer', () => {
     ],
     [
       'pt-BR',
-      'Cria três compromissos com clientes, 11.500 kg no total (13.500 kg no turno da noite): um pedido urgente de um caminhão, que paga 30% a mais, mas vence em 2h 5min e custa o dobro da multa usual por atraso, um pedido de 3.000 kg e um pedido grande, de dois caminhões. O cliente do pedido urgente muda a cada programa. O estoque existente continua disponível; nenhum produto ou faturamento é criado.',
+      'Cria três compromissos com clientes, 11.500 kg no total (13.500 kg no turno da noite): um pedido urgente de um caminhão, que paga 30% a mais, mas vence em 2h 5min e custa o dobro da multa usual por atraso, um pedido de 3.000 kg e um pedido a granel de dois caminhões. O cliente urgente muda a cada programa. O estoque existente continua disponível; nenhum produto ou faturamento é criado.',
     ],
   ] as const)('describes the programme it creates (%s)', (locale, copy) => {
     setLocale(locale);

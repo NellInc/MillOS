@@ -15,7 +15,7 @@ export const logisticsLayoutStoreMessages = defineMessages({
   },
   'pt-BR': {
     sessionRestoring: 'Aguarde o turno salvo terminar de ser restaurado.',
-    safetyHold: 'Resolva primeiro a retenção de segurança do moinho.',
+    safetyHold: 'Resolva primeiro a retenção de segurança do local.',
     replayActive: 'Conclua o experimento de reprodução antes de alterar a logística.',
     localControlOnly:
       'Alterações na logística exigem controle local da simulação, nunca SCADA ao vivo ou híbrido.',

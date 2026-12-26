@@ -12,9 +12,6 @@ import {
 import { useUIStore } from '../../../stores/uiStore';
 import { useAnnouncementsStore } from '../../../stores/announcementsStore';
 import { useGameSimulationStore } from '../../../stores/gameSimulationStore';
-import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
-import { reachSeasonStart } from '../../../test/seasonStart';
-import { markStartupReady } from '../../../utils/startupReadiness';
 import { setLocale } from '../../../i18n';
 import { mondayHolds } from '../../../simulation/workplaceCampaign';
 
@@ -37,12 +34,12 @@ beforeEach(() => {
   });
   useOperationsCampaignStore.setState(useOperationsCampaignStore.getInitialState(), true);
   useOperationsCampaignStore.getState().initializeCampaign();
-  usePartnerProposalStore.getState().reset();
   vi.useFakeTimers();
-  markStartupReady();
+  document.documentElement.dataset.millosStartupReady = 'true';
 });
 afterEach(() => {
   act(() => useWorkplaceAutoplay.getState().pause());
+  delete document.documentElement.dataset.millosStartupReady;
   vi.useRealTimers();
 });
 
@@ -79,12 +76,6 @@ it('starts no season before the first delivery is fulfilled, and one after it', 
   // Waiting is not a refusal: the default season is still on offer.
   expect(useWorkplaceAutoplay.getState().manual).toBe(false);
   act(() => fulfilFirstDelivery());
-  // Not mid-shift, a second after the delivery: at the next shift boundary.
-  act(() => {
-    vi.advanceTimersByTime(5000);
-  });
-  expect(useWorkplaceAutoplay.getState().running).toBe(false);
-  act(() => reachSeasonStart());
   act(() => {
     vi.advanceTimersByTime(1500);
   });

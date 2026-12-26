@@ -90,11 +90,11 @@ const COPY = {
     kept: /^Leaving keeps what was earned: .+ minutes of recovery delivered\.$/,
   },
   'pt-BR': {
-    archive: 'Arquivar a revisão e abrir uma nova rodada',
+    archive: 'Arquivar a revisão e abrir um novo exercício',
     accounts:
-      /^Créditos: caixa final [\d.,]+; remuneração paga [\d.,]+; pagamento da cobertura [\d.,]+\.$/,
+      /^Créditos: caixa de fechamento [\d.,]+; remuneração paga [\d.,]+; compensação paga [\d.,]+\.$/,
     leave: 'Sair desta temporada',
-    kept: /^Sair mantém o que já foi ganho: .+ minutos de recuperação concedida\.$/,
+    kept: /^Sair mantém o que foi conquistado: .+ minutos de recuperação concedida\.$/,
   },
 } as const;
 

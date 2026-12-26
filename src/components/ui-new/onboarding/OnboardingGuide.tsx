@@ -54,7 +54,7 @@ export function OnboardingGuide({
   const t = useT(onboardingGuideMessages);
   const isLastStep = stepIndex === stepCount - 1;
   // Touch controls are shown exactly when isMobile is (MobileControlsOverlay).
-  const { isMobile, isTouchDevice, isUpright } = useMobileDetection();
+  const { isMobile, isTouchDevice } = useMobileDetection();
   // A large touch screen with no hovering pointer (an iPad without a trackpad)
   // gets the desktop layout but has neither keys nor the D-pad.
   const keyboardlessTouch = isKeyboardlessTouch(isTouchDevice);
@@ -150,22 +150,24 @@ export function OnboardingGuide({
   return (
     <section
       ref={cardRef}
-      data-shift-guide="tour"
       onScroll={measureOverflow}
       aria-label={t('regionLabel', { step: stepIndex + 1, count: stepCount })}
       className="pointer-events-auto fixed bottom-[11.5rem] left-3 right-3 z-40 max-h-[calc(100dvh-20rem)] [@media(min-width:640px)_and_(min-height:501px)]:max-h-[calc(100dvh-16rem)] overflow-y-auto overscroll-contain millos-glass millos-glass-thick millos-glass-scroll rounded-xl border-cyan-400/40 p-4 sm:left-5 sm:right-auto sm:w-[360px] [@media(min-width:640px)_and_(max-height:500px)]:left-auto [@media(min-width:640px)_and_(max-height:500px)]:right-5 [@media(min-width:640px)_and_(max-height:500px)]:bottom-28 [@media(min-width:640px)_and_(max-height:500px)]:max-h-[calc(100dvh-11rem)] [@media(min-width:800px)_and_(max-height:500px)]:w-[min(30rem,calc(100vw-22rem))]"
     >
       {/* First thing a visitor reads, so the language choice sits above the fold. */}
-      <div data-tour-language="" className="mb-2 flex justify-end">
+      {/* On a short landscape screen wide enough for the wider card (800 px and
+          up) it shares the header line, so the step's text has room above the
+          pinned controls; narrower, the step label needs the line to itself. */}
+      <div className="mb-2 flex justify-end [@media(min-width:800px)_and_(max-height:500px)]:absolute [@media(min-width:800px)_and_(max-height:500px)]:right-12 [@media(min-width:800px)_and_(max-height:500px)]:top-3 [@media(min-width:800px)_and_(max-height:500px)]:mb-0">
         <LanguageSwitcher compact />
       </div>
-      <div data-tour-heading="" className="mb-3 flex items-start gap-3">
+      <div className="mb-3 flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/30 bg-cyan-400/10">
           <StepIcon className="h-5 w-5 text-cyan-300" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between gap-3">
-            <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-cyan-300 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-300 tabular-nums">
               {t('eyebrow', { step: stepIndex + 1, count: stepCount })}
             </p>
             <button
@@ -193,9 +195,9 @@ export function OnboardingGuide({
           {t('cameraControls')}
         </summary>
         <p className="pb-2 leading-5">
-          {isMobile && !isUpright
+          {isMobile
             ? t('cameraHelpTouch')
-            : isMobile || keyboardlessTouch
+            : keyboardlessTouch
               ? t('cameraHelpTablet')
               : t('cameraHelp')}
         </p>
@@ -205,10 +207,7 @@ export function OnboardingGuide({
           Start operating. Working if the row stays visible on step 3 at 1280x657.
           -bottom-4 meets the box's p-4: at bottom-0 it stuck 16 px above the
           edge, and the step's text showed through beneath it. */}
-      <div
-        data-tour-actions=""
-        className="sticky -bottom-4 -mx-4 -mb-4 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950 px-4 py-3"
-      >
+      <div className="sticky -bottom-4 -mx-4 -mb-4 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950 px-4 py-3">
         {moreBelow && (
           <div
             data-testid="onboarding-more-below"
@@ -220,7 +219,10 @@ export function OnboardingGuide({
         )}
         {/* The step label already counts the steps; on a short screen the
             dots would cost the footer a row the step's text needs. */}
-        <div data-tour-dots="" className="flex gap-1.5" aria-hidden="true">
+        <div
+          className="flex gap-1.5 [@media(min-width:640px)_and_(max-height:500px)]:hidden"
+          aria-hidden="true"
+        >
           {Array.from({ length: stepCount }, (_, index) => (
             <span
               key={index}
@@ -244,7 +246,9 @@ export function OnboardingGuide({
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             {/* A short, narrow screen keeps the footer on one row: the word is
                 read, not shown, so the step's title has room above it. */}
-            <span>{t('back')}</span>
+            <span className="[@media(min-width:640px)_and_(max-width:799px)_and_(max-height:500px)]:sr-only">
+              {t('back')}
+            </span>
           </button>
           <button
             type="button"

@@ -155,13 +155,13 @@ export const CostEstimationOverlay: React.FC = () => {
                 className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-slate-500'}`}
                 aria-hidden="true"
               />
-              <span className="text-[0.6875rem] text-slate-300">
+              <span className="text-[10px] text-slate-300">
                 {isConnected ? t('connected') : t('disconnected')}
               </span>
             </div>
             <div className="flex items-center gap-1">
               <Brain className="w-3 h-3 text-amber-400" aria-hidden="true" />
-              <span className={`text-[0.6875rem] text-amber-300 ${capitalizeIn(locale)}`}>
+              <span className={`text-[10px] text-amber-300 ${capitalizeIn(locale)}`}>
                 {t('aiMode', { mode: aiMode })}
               </span>
             </div>
@@ -174,13 +174,13 @@ export const CostEstimationOverlay: React.FC = () => {
             <div className="text-3xl font-bold tabular-nums text-cyan-400">
               {formatCost(sessionCost)}
             </div>
-            <div className="text-[0.6875rem] tabular-nums text-slate-300 mt-0.5">
+            <div className="text-[10px] tabular-nums text-slate-300 mt-0.5">
               {t('sessionCostLabel', { duration: displayDuration })}
             </div>
           </div>
 
           {/* Stats Grid */}
-          <div className="grid grid-cols-2 gap-2 text-[0.6875rem]">
+          <div className="grid grid-cols-2 gap-2 text-[10px]">
             {/* Request Count */}
             <div className="millos-well rounded-lg p-2">
               <div className="flex items-center gap-1 text-slate-300 mb-1">
@@ -206,13 +206,13 @@ export const CostEstimationOverlay: React.FC = () => {
 
           {/* Token Breakdown */}
           <div className="millos-well mt-2 p-2 rounded-lg">
-            <div className="flex justify-between text-[0.6875rem] mb-1">
+            <div className="flex justify-between text-[10px] mb-1">
               <span className="text-slate-300">{t('inputTokens')}</span>
               <span className="text-cyan-300 font-mono tabular-nums">
                 {formatTokens(totalInputTokens)}
               </span>
             </div>
-            <div className="flex justify-between text-[0.6875rem]">
+            <div className="flex justify-between text-[10px]">
               <span className="text-slate-300">{t('outputTokens')}</span>
               <span className="text-amber-300 font-mono tabular-nums">
                 {formatTokens(totalOutputTokens)}
@@ -220,7 +220,7 @@ export const CostEstimationOverlay: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-2 text-[0.6875rem] tabular-nums text-slate-300 text-center">
+          <div className="mt-2 text-[10px] tabular-nums text-slate-300 text-center">
             {spendCapUsd === null || !Number.isFinite(spendCapUsd)
               ? t('noCap')
               : t('cap', { amount: formatFixed(spendCapUsd, 2) })}
@@ -239,7 +239,7 @@ export const CostEstimationOverlay: React.FC = () => {
                   style={{ width: `${capUsedPct}%` }}
                 />
               </div>
-              <div className="mt-0.5 text-right text-[0.6875rem] tabular-nums text-slate-300">
+              <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-300">
                 {t('capUsed', { pct: formatFixed(capUsedPct, 0) })}
               </div>
             </div>
@@ -248,7 +248,7 @@ export const CostEstimationOverlay: React.FC = () => {
 
         {/* Pricing Note & Settings Jump */}
         <div className="px-3 pb-2.5 space-y-2">
-          <div className="text-[0.6875rem] text-slate-300 text-center">
+          <div className="text-[10px] text-slate-300 text-center">
             {llmBackend === 'webgpu'
               ? t('onDevice')
               : llmBackend === 'chatgpt'
@@ -264,7 +264,7 @@ export const CostEstimationOverlay: React.FC = () => {
             data-testid="cost-open-ai"
             onPointerDownCapture={(e) => e.stopPropagation()}
             onClick={() => dispatchOpenWorkspace('ai')}
-            className="w-full min-h-8 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[0.6875rem] font-medium text-cyan-200 hover:bg-cyan-500/20 flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="w-full min-h-8 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <Settings className="w-3 h-3" aria-hidden="true" />
             <span>{t('openAi')}</span>

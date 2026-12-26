@@ -92,7 +92,7 @@ describe('a fault that ends a service returns its part', () => {
         part: 'filters',
       })
     ).toBe(
-      'R.M. 101 falhou durante a manutenção. A peça de reposição (filtros) voltou ao estoque; o reparo substitui a manutenção.'
+      'R.M. 101 falhou durante a manutenção. A peça de reposição (filtros) voltou ao estoque; o reparo assume.'
     );
   });
 

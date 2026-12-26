@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { artOn } from '../../runtime/artSwitches';
 import { PlotGeometry } from '../../utils/authoredPlotGeometry';
 import type { WorkerBodyType } from './workerTypes';
 
@@ -15,8 +14,7 @@ export function consoleHeadset(body: WorkerBodyType) {
     dye = small ? '#ecaf42' : '#47c8c0';
   const y = small ? 90 : 96,
     z = small ? 36 : 38;
-  // C6: hair lies closer to the head, and the band to the hair.
-  const rise = (small ? 151 : 166) - (artOn('C6') ? (small ? 10 : 18) : 0);
+  const rise = small ? 151 : 166;
   const width = small ? 128 : 139;
   const arc = (radius: number, degrees: number, depth: number, colour: string) => {
     const angle = (degrees * Math.PI) / 180;

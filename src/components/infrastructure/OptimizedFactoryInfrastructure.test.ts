@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
-import { artOn } from '../../runtime/artSwitches';
 import { sampleAtmosphere, sampleCelestial } from '../../simulation/atmosphere';
 import { DAYLIGHT_RIBBONS, RoofDaylight } from './roofDaylight';
 import { MachineData, MachineType } from '../../types';
@@ -1281,15 +1280,10 @@ describe('aisle safety barriers', () => {
       uSurfSpan: { value: THREE.Vector4 };
     };
     expect(uniforms.uSurfDetail.value.w).toBeGreaterThanOrEqual(80);
-    // The sections are geometry (the next test). The shader's own must stay off with A13: it
-    // counts from the middle of whatever it is on, which is one section, so it cut every
-    // panel into a pale and a dark half at its middle.
-    if (artOn('A13')) expect(uniforms.uSurfSlab.value.x).toBe(0);
-    else {
-      expect(uniforms.uSurfSlab.value.x).toBeGreaterThanOrEqual(1.5);
-      expect(uniforms.uSurfSlab.value.x).toBeLessThanOrEqual(3.5);
-      expect(uniforms.uSurfSlab.value.z).toBeGreaterThanOrEqual(0.1);
-    }
+    expect(uniforms.uSurfSlab.value.x).toBeGreaterThanOrEqual(1.5);
+    expect(uniforms.uSurfSlab.value.x).toBeLessThanOrEqual(3.5);
+    expect(uniforms.uSurfSlab.value.z).toBeGreaterThanOrEqual(0.1);
+    // Sections count from each run's own centre.
     expect(uniforms.uSurfSpan.value.w).toBe(1);
   });
 
@@ -1583,30 +1577,18 @@ describe('curtain wall lights', () => {
       const axis = along(pane);
       const own = lights.filter(
         (light) =>
-          Math.abs(light.position[1] - pane.position[1]) < pane.scale[1] / 2 &&
+          Math.abs(light.position[1] - pane.position[1]) < 1e-9 &&
           Math.abs(light.position[2 - axis] - pane.position[2 - axis]) < 1e-9 &&
           Math.abs(light.position[axis] - pane.position[axis]) < pane.scale[axis] / 2
       );
       expect(own.length).toBeGreaterThanOrEqual(1);
-      // A pane whose cross bars are not evenly spaced is cut at them, so its lights lie in rows.
-      const rows = new Map<string, typeof own>();
+      const total = own.reduce((sum, light) => sum + light.scale[axis], 0);
+      expect(total).toBeCloseTo(pane.scale[axis], 6);
       for (const light of own) {
-        const row = light.position[1].toFixed(6);
-        rows.set(row, [...(rows.get(row) ?? []), light]);
         expect(light.scale[axis]).toBeLessThanOrEqual(3.3);
+        expect(light.scale[1]).toBe(pane.scale[1]);
         expect(light.scale[2 - axis]).toBe(pane.scale[2 - axis]);
       }
-      let height = 0;
-      for (const row of rows.values()) {
-        expect(row.reduce((sum, light) => sum + light.scale[axis], 0)).toBeCloseTo(
-          pane.scale[axis],
-          6
-        );
-        for (const light of row) expect(light.scale[1]).toBe(row[0].scale[1]);
-        height += row[0].scale[1];
-      }
-      // Two rows stop 3 cm short of their bar's middle, inside its 8 cm.
-      expect(height).toBeCloseTo(pane.scale[1] - (rows.size - 1) * 0.06, 6);
     }
   });
 
@@ -1765,18 +1747,17 @@ describe('rooftop plant and membrane', () => {
   });
 });
 
-it('stands the three mill hands on top of the raised pad, well inside its edge', () => {
+it('keeps milling observation posts on level floor clear of the actual raised process pads', () => {
   const pads = buildProcessPads();
   const people = COMMUNITY_ROSTER.filter((person) => person.machineId?.startsWith('rm-'));
   expect(people).toHaveLength(3);
   for (const person of people) {
     const [x, y, z] = person.stops[0].position;
-    const under = pads.filter(
-      ({ position, scale }) =>
-        Math.abs(x - position[0]) < scale[0] / 2 - 0.5 &&
-        Math.abs(z - position[2]) < scale[2] / 2 - 0.5
-    );
-    expect(under, person.id).toHaveLength(1);
-    expect(y, person.id).toBeCloseTo(under[0].position[1] + under[0].scale[1] / 2, 6);
+    expect(y).toBe(0);
+    for (const pad of pads) {
+      const dx = Math.max(Math.abs(x - pad.position[0]) - pad.scale[0] / 2, 0);
+      const dz = Math.max(Math.abs(z - pad.position[2]) - pad.scale[2] / 2, 0);
+      expect(Math.hypot(dx, dz), person.id).toBeGreaterThanOrEqual(0.5);
+    }
   }
 });

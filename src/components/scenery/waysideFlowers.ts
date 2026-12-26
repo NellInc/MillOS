@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { SEASONS } from '../../shaders/seasonShade';
 import type { PlotGeometry } from '../../utils/authoredPlotGeometry';
-import { keepWaysideBed, MEADOW_FLOWERS } from './waysideSeason';
 
 // One vertex-coloured bed in the existing streetscape batch. A leaf folds
 // around a lighter midrib; flowers face the sky at different angles, rather
@@ -9,15 +7,11 @@ import { keepWaysideBed, MEADOW_FLOWERS } from './waysideSeason';
 export function waysideFlowers() {
   const positions: number[] = [],
     colours: number[] = [],
-    index: number[] = [],
-    roots: number[] = [];
-  // Where the plant now being set comes out of its soil (E17).
-  let root: readonly [number, number, number] = [0, 0, 0];
+    index: number[] = [];
   const colour = new THREE.Color();
   function vertex(x: number, y: number, z: number, tint: string, gain = 1) {
     colour.set(tint).multiplyScalar(gain);
     colours.push(colour.r, colour.g, colour.b);
-    if (SEASONS) roots.push(...root);
     return positions.push(x, y, z) / 3 - 1;
   }
   function leaf(
@@ -107,7 +101,6 @@ export function waysideFlowers() {
     colour: string,
     spire = false
   ) {
-    root = [x, y, z];
     for (let i = 0; i < 10; i++) {
       const a = i * 2.39996 + seed * 1.722;
       leaf(
@@ -142,7 +135,6 @@ export function waysideFlowers() {
   // Descend outside a hanging box. Model the bend over the rim explicitly
   // so that the flowers hang from continuous stems rather than the timber.
   function trail(x: number, y: number, z: number, side: number, seed: number, tint: string) {
-    root = [x, y, z];
     stem(x, y, z + side * 0.078, 0, 0.058, side * 0.133, 0.008);
     let a = x,
       b = y + 0.058,
@@ -159,9 +151,7 @@ export function waysideFlowers() {
       if (i === 1 || i === 4) flower(a, b, c, side * 1.57 + dx * 8, 0.048, tint);
     }
   }
-  /** `at`: where the plot's own frame stands in the scene, for the beds that keep the year (E17). */
-  /** `at` is where the plot stands in the scene. */
-  function finish(plot: PlotGeometry, at: readonly [number, number] | 'meadow') {
+  function finish(plot: PlotGeometry) {
     const g = new THREE.BufferGeometry().setIndex(index);
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -170,13 +160,6 @@ export function waysideFlowers() {
       new THREE.BufferAttribute(new Float32Array((2 * positions.length) / 3), 2)
     );
     g.computeVertexNormals();
-    if (SEASONS) {
-      g.setAttribute('seasonRoot', new THREE.Float32BufferAttribute(roots, 3));
-      if (at === 'meadow') MEADOW_FLOWERS.push(g);
-      else keepWaysideBed(g, at);
-      return;
-    }
-    // ART E17: goes when E17 is on for good, and `plot` with it.
     plot.parts.push(g);
   }
   return { plant, trail, finish };

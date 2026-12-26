@@ -50,7 +50,7 @@ export const playableShiftMessages = defineMessages({
     guidedDelivery: 'Guided delivery',
     grainRoute: 'Follow the grain',
     Silos: 'Separate bins keep wheat and corn apart. Both can feed the same rollers.',
-    Milling: 'The rollers crack the grain. Bran and shorts leave the flour stream as millfeed.',
+    Milling: 'The rollers crack the grain. Bran and middlings leave the flour stream as millfeed.',
     Sifting:
       'The suspended sieves sort particles by size. Only the fine fraction goes to the packers.',
     Packing: 'A full bag can still be on quality hold. Only released stock can go on the truck.',
@@ -61,7 +61,7 @@ export const playableShiftMessages = defineMessages({
     trialMass: '{value} kg',
     trialFlour: 'Flour',
     trialMeal: 'Cornmeal',
-    trialFeed: 'Bran and shorts',
+    trialFeed: 'Bran and middlings',
     trialLoss: 'Sifting loss',
     trialRight: 'Exactly. Of the {ground} from the rollers, {answer} passes the sieves.',
     trialBefore: 'That’s the weight before sifting. The sieves pass {answer} of those {ground}.',
@@ -103,7 +103,7 @@ export const playableShiftMessages = defineMessages({
     showShipping: 'Show shipping bay',
     skipGuide: 'Skip guided delivery',
     handoffAgreement: 'Handoff working agreement',
-    trialReceipts: 'Dispatched this shift: {kg} kg; earned pay kept: {pay} credits.',
+    trialReceipts: 'Current shift receipts: {kg} kg; retained earned pay {pay} credits.',
     trialRemaining: 'Full customer commitment remaining: {kg} kg.',
     linkedAgreement: 'Linked working agreement',
     deliveryOutcome: 'Delivery: {status}, {deliveredKg} / {targetKg} kg for {customer}.',
@@ -112,7 +112,7 @@ export const playableShiftMessages = defineMessages({
     remainingCommitment: 'Remaining full customer commitment: {kg} kg.',
     fullCommitmentDispatched: ' Full customer commitment dispatched.',
     followOnCredit:
-      'The season now works for {customer}: {kg} kg of its dispatch credited to the cooperative.',
+      'The season now works {customer}: {kg} kg of its dispatch credited to the cooperative.',
     agreementOutcome: 'Working agreement: {status}. Combined outcome: {combined}.',
     agreementWhy: 'Why: {reason}',
     agreementPausedByReload:
@@ -137,13 +137,12 @@ export const playableShiftMessages = defineMessages({
     chooseCustomer: 'Choose a customer',
     switchChallengeHint: 'Finish or abandon the challenge before switching customers.',
     switchReviewHint:
-      'The season is measuring the order for {customer} until it is delivered. To switch sooner, choose "Leave this season" between shifts.',
-    switchHandoffHint: 'Finish the handoff shift before switching customers.',
-    switchReplayHint: 'Finish or forget the matched replay before switching customers.',
+      'Finish the linked working agreement season and owed recovery before switching customers.',
+    switchHandoffHint: 'Finish the handoff review and owed recovery before switching customers.',
     rushChoice:
       'Rush: {customer} pays {premium}% more for {kg} kg {product}. {due}. The controller runs it first, so it leaves on the first truck.',
     rushDeferRisk:
-      ' Put a commitment for another product first and the rush waits for a later truck, past its due time, at double the usual late penalty.',
+      ' Put a commitment for another product first and it waits for a later truck, past its due time, at double the usual late penalty.',
     rushChangeover:
       ' It is the only order on {grain}, so running it first changes the line over to it and back.',
     activeOrderProgress: '{customer}: {shippedKg} / {requiredKg} kg dispatched',
@@ -164,8 +163,6 @@ export const playableShiftMessages = defineMessages({
     failureCosts: 'Failure costs',
     purchases: 'Bought this shift',
     proposalsHeading: "The partner's proposals",
-    findingsHeading: 'Found on foot',
-    drillsHeading: 'Egress drills',
     costLate: 'Late delivery: £{rate} per game hour',
     costMaintenance: 'Open work orders: £{rate} per game hour',
     costDemurrage: 'Truck held at the dock: £{rate} per game hour',
@@ -193,19 +190,10 @@ export const playableShiftMessages = defineMessages({
     abandonChallenge: 'Abandon challenge',
     savedReports: 'Saved shift reports',
     shiftDebrief: 'Shift debrief',
-    nextDecision: '{subject} · Partner plans to choose “{answer}” in {left}',
-    bookedDecision: '{subject} · “{answer}” booked in {left}',
-    unansweredDecision: '{subject} · “{answer}” unless you answer in {left}',
-    decisionStake: '{subject} · {answer}. Afterwards, the answers differed by up to £{spread}.',
-    shiftActuals:
-      'Dispatched {kg} kg in {duration}. Repairs, truck delays and late fees cost £{cost}.',
     noReports: (p: { shift: string; time: string }) =>
       `The ${p.shift.charAt(0).toUpperCase()}${p.shift.slice(1)} report is saved when the shift closes at ${p.time}.`,
     readEarlierReports: (p: { count: number; countText: string }) =>
       `Read ${p.countText} earlier ${p.count === 1 ? 'report' : 'reports'}`,
-    returnGrade: 'Last shift: grade {grade}',
-    returnUngraded: 'Last shift: no grade',
-    returnCharter: 'Chronicle: shift {shift} of {total}',
     reportHeading: '{shift}: grade {grade}',
     reportHeadingUngraded: '{shift}: no customer commitments, no grade',
     reportHeadingNothingDue: '{shift}: nothing due yet, no grade',
@@ -226,15 +214,16 @@ export const playableShiftMessages = defineMessages({
     carryForward: 'Carry forward: {risks}',
     acceptNextProgramme: 'Accept next delivery programme',
     acceptNextHint:
-      'Finish current customer commitments and any challenge, handoff shift or matched replay first.',
+      'Finish current customer commitments, any challenge and the linked final review with recovery and objections resolved first.',
   },
   'pt-BR': {
     deliveryDeadline: 'Prazo de entrega',
     shiftPace: 'Ritmo do turno',
     guidedDelivery: 'Entrega guiada',
     grainRoute: 'Siga o grão',
-    Silos: 'Trigo e milho ficam em silos separados. Ambos podem alimentar os mesmos rolos.',
-    Milling: 'Os rolos quebram os grãos. O farelo e o farelinho saem para a alimentação animal.',
+    Silos: 'Trigo e milho ficam em silos separados. Ambos podem alimentar os mesmos cilindros.',
+    Milling:
+      'Os cilindros quebram os grãos. O farelo e o farelinho saem para a alimentação animal.',
     Sifting:
       'As peneiras suspensas separam as partículas por tamanho. Só a fração fina segue para o ensaque.',
     Packing:
@@ -249,12 +238,12 @@ export const playableShiftMessages = defineMessages({
     trialMeal: 'Fubá',
     trialFeed: 'Farelo e farelinho',
     trialLoss: 'Perda no peneiramento',
-    trialRight: 'Isso mesmo. Dos {ground} que saem dos rolos, {answer} passam pelas peneiras.',
+    trialRight: 'Isso mesmo. Dos {ground} que saem dos cilindros, {answer} passam pelas peneiras.',
     trialBefore: 'Esse é o peso antes do peneiramento. Dos {ground}, passam {answer}.',
     trialWhole:
       'Nem toda a tonelada chega às peneiras. Elas recebem {ground} e deixam passar {answer}.',
-    tryWheat: 'Testar com trigo',
-    tryCorn: 'Testar com milho',
+    tryWheat: 'Experimentar trigo',
+    tryCorn: 'Experimentar milho',
     deliveryFulfilled: 'Entrega concluída',
     deliveryForfeited: 'Pedido perdido',
     compactGuide: 'Compactar o guia de entrega',
@@ -278,7 +267,7 @@ export const playableShiftMessages = defineMessages({
     openOverviewQc: 'Abrir Visão geral e CQ',
     inspectMill: 'Inspecionar um moinho de rolos',
     firstDelivery: 'Sua primeira entrega',
-    deliveryFor: 'Entrega para a {customer}',
+    deliveryFor: 'Entrega para {customer}',
     orderLine: '{customer}: {kg} kg de {product}',
     awaitingOrder: 'Aguardando um pedido',
     truckLoad: 'Carga do caminhão de expedição',
@@ -290,20 +279,20 @@ export const playableShiftMessages = defineMessages({
     skipGuide: 'Pular a entrega guiada',
     handoffAgreement: 'Acordo de trabalho da passagem de turno',
     trialReceipts:
-      'Expedido no turno atual: {kg} kg; remuneração já ganha e mantida: {pay} créditos.',
+      'Expedido no turno atual: {kg} kg; remuneração conquistada retida: {pay} créditos.',
     trialRemaining: 'Restante do compromisso total com o cliente: {kg} kg.',
     linkedAgreement: 'Acordo de trabalho vinculado',
-    deliveryOutcome: 'Entrega: {status}, {deliveredKg} / {targetKg} kg para a {customer}.',
+    deliveryOutcome: 'Entrega: {status}, {deliveredKg} / {targetKg} kg para {customer}.',
     deliveryStatus: (p: { status: string }) => pick(PT_DELIVERY_STATUS, p.status),
     agreedDeferral: 'Adiamento acordado: {kg} kg.',
     remainingCommitment: 'Restante do compromisso total com o cliente: {kg} kg.',
-    fullCommitmentDispatched: ' Todo o compromisso com o cliente foi expedido.',
+    fullCommitmentDispatched: ' Compromisso total com o cliente expedido.',
     followOnCredit:
-      'A temporada agora atende a {customer}: {kg} kg da expedição creditados à cooperativa.',
-    agreementOutcome: 'Acordo de trabalho: {status}. Resultado conjunto: {combined}.',
+      'A temporada agora atende {customer}: {kg} kg da expedição creditados à cooperativa.',
+    agreementOutcome: 'Acordo de trabalho: {status}. Resultado combinado: {combined}.',
     agreementWhy: 'Motivo: {reason}',
     agreementPausedByReload:
-      'Pausado por uma recarga da página no minuto {minute}: o turno continua quando todos consentirem de novo, em Autonomia.',
+      'Pausado por uma recarga no minuto {minute}: o turno continua quando todos consentirem de novo, em Autonomia.',
     agreementPausedBySafety:
       'Pausado por uma parada de emergência ou um simulado no minuto {minute}: o turno continua quando todos consentirem de novo, em Autonomia.',
     agreementPausedByObjection:
@@ -317,22 +306,22 @@ export const playableShiftMessages = defineMessages({
     memberCumulative:
       '{role}, acumulado: trabalho extra {extra} min; descanso {rest} min; recuperação devida {owed} min.',
     accounts:
-      'Créditos do local de trabalho: caixa final {cash}; remuneração {wages}; pagamento da cobertura {compensation}; melhorias {improvements}; destinações {allocations}.',
+      'Créditos do local de trabalho: caixa final {cash}; remuneração {wages}; compensação {compensation}; melhorias {improvements}; destinações {allocations}.',
     reviewAgreement: 'Revisar o acordo de trabalho',
     shiftCommitment: 'Seu compromisso do turno',
     activeCommitment: 'Compromisso ativo com o cliente',
     chooseCustomer: 'Escolha um cliente',
     switchChallengeHint: 'Conclua ou abandone o desafio antes de trocar de cliente.',
     switchReviewHint:
-      'A temporada mede o pedido da {customer} até a entrega. Para trocar antes, escolha "Sair desta temporada" entre os turnos.',
-    switchHandoffHint: 'Conclua o turno do experimento antes de trocar de cliente.',
-    switchReplayHint: 'Conclua ou descarte a reprodução pareada antes de trocar de cliente.',
+      'Conclua a temporada do acordo de trabalho vinculado e a recuperação devida antes de trocar de cliente.',
+    switchHandoffHint:
+      'Conclua a revisão da passagem de turno e a recuperação devida antes de trocar de cliente.',
     rushChoice:
-      'Urgente: a {customer} paga {premium}% a mais por {kg} kg de {product}. {due}. O controlador executa este pedido primeiro, então a carga sai no primeiro caminhão.',
+      'Urgente: {customer} paga {premium}% a mais por {kg} kg de {product}. {due}. O controlador o executa primeiro, então ele sai no primeiro caminhão.',
     rushDeferRisk:
-      ' Se um compromisso de outro produto vier antes, o pedido urgente espera um caminhão posterior e passa do prazo, com o dobro da multa usual por atraso.',
+      ' Se um compromisso de outro produto vier antes, ele espera um caminhão seguinte e passa do prazo, com o dobro da multa usual por atraso.',
     rushChangeover:
-      ' Só este pedido usa {grain}, então executá-lo primeiro faz a linha trocar de grão e depois voltar.',
+      ' É o único pedido de {grain}, então executá-lo primeiro troca a linha para ele e de volta.',
     activeOrderProgress: '{customer}: {shippedKg} / {requiredKg} kg expedidos',
     lineSpecPassing: 'Qualidade da linha {stamp} / mínimo {minimum} · Conforme',
     lineSpecShort: 'Qualidade da linha {stamp} / mínimo {minimum} · Abaixo da especificação',
@@ -344,20 +333,18 @@ export const playableShiftMessages = defineMessages({
     orderRushTag: 'Urgente +{premium}%',
     orderActiveBadge: 'Ativo',
     orderRunNext: 'Priorizar',
-    orderRunNextAria: 'Trocar compromisso ativo para a {customer}',
+    orderRunNextAria: 'Trocar compromisso ativo para {customer}',
     programmeCompleteCurrent: 'Programa atual concluído',
     blocked: 'Bloqueado',
     attention: 'Atenção',
     failureCosts: 'Custos das falhas',
     purchases: 'Comprado neste turno',
     proposalsHeading: 'Propostas do parceiro',
-    findingsHeading: 'Constatado na ronda a pé',
-    drillsHeading: 'Simulados das rotas de saída',
     costLate: 'Entrega atrasada: £{rate} por hora de jogo',
     costMaintenance: 'Ordens de serviço abertas: £{rate} por hora de jogo',
     costDemurrage: 'Caminhão retido na doca: £{rate} por hora de jogo',
     costShiftTotal:
-      'Neste turno, até agora: £{total} em multas por atraso e por qualidade, reparos e espera na doca.',
+      'Neste turno, até agora: £{total} em penalidades por atraso e por qualidade, reparos e espera na doca.',
     challengeProgress: 'Progresso do desafio de recuperação',
     challengeProgressLine: (p: ChallengeProgressParams) =>
       `${p.label}: ${p.dispatchedKg} / ${p.targetKg} kg, ${p.count === 1 ? 'falta' : 'faltam'} ${
@@ -379,19 +366,10 @@ export const playableShiftMessages = defineMessages({
     abandonChallenge: 'Abandonar desafio',
     savedReports: 'Relatórios de turno salvos',
     shiftDebrief: 'Balanço do turno',
-    nextDecision: '{subject} · O parceiro pretende escolher “{answer}” em {left}',
-    bookedDecision: '{subject} · “{answer}” agendado para daqui a {left}',
-    unansweredDecision: '{subject} · “{answer}” se você não responder em {left}',
-    decisionStake: '{subject} · {answer}. Depois, as respostas diferiram em até £{spread}.',
-    shiftActuals:
-      '{kg} kg expedidos em {duration}. Reparos, espera de caminhões e multas por atraso custaram £{cost}.',
     noReports: (p: { shift: string; time: string }) =>
       `O relatório do turno ${PT_SHIFT_OF[p.shift] ?? p.shift} é salvo quando o turno fecha às ${p.time}.`,
     readEarlierReports: (p: { count: number; countText: string }) =>
       `Ler ${p.countText} ${p.count === 1 ? 'relatório anterior' : 'relatórios anteriores'}`,
-    returnGrade: 'Último turno: nota {grade}',
-    returnUngraded: 'Último turno: sem nota',
-    returnCharter: 'Crônica: turno {shift} de {total}',
     reportHeading: '{shift}: nota {grade}',
     reportHeadingUngraded: '{shift}: sem compromissos com clientes, sem nota',
     reportHeadingNothingDue: '{shift}: nada venceu ainda, sem nota',
@@ -408,11 +386,11 @@ export const playableShiftMessages = defineMessages({
       'Nenhuma escolha foi registrada neste turno; o moinho funcionou com seus controladores.',
     narrationHeading: 'O que o moinho fez',
     shiftLogHeading: 'Registro do turno',
-    noDecisions: 'Nada foi registrado neste período salvo.',
+    noDecisions: 'Nada foi registrado nesta janela salva.',
     decisionsNotSaved: 'O registro não foi salvo com este relatório.',
     carryForward: 'Levar para o próximo turno: {risks}',
     acceptNextProgramme: 'Aceitar o próximo programa de entregas',
     acceptNextHint:
-      'Primeiro conclua os compromissos atuais com clientes e qualquer desafio, turno do experimento ou reprodução pareada.',
+      'Primeiro conclua os compromissos atuais com clientes, qualquer desafio e a revisão final vinculada, com recuperação e objeções resolvidas.',
   },
 });

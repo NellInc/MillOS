@@ -6,7 +6,6 @@ import {
 } from './scenery/AuthoredPropTrim';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { DeadDinoPylonFace, BusinessBrandMark } from './scenery/HeritageSignage';
-import { StationWallNames } from './scenery/StationWallNames';
 import {
   applyLampGain,
   ExteriorDownlight,
@@ -19,12 +18,6 @@ import {
 import { useFrame } from '@react-three/fiber';
 import { onVisualTerm, visualTerm } from '../runtime/visualTerms';
 import { createLinearDataTexture } from '../utils/textureGenerator';
-import {
-  applyWorldSurface,
-  markWetGround,
-  pinSurfaceProfile,
-  resolveSurfaceProfile,
-} from '../utils/worldSurface';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EXTERIOR_LAYERS, POLYGON_OFFSET } from '../constants/renderLayers';
@@ -40,25 +33,7 @@ import {
 } from './scenery/StationRetailDetails';
 import { StationSouvenirs } from './scenery/StationSouvenirs';
 import { StationTravelStop } from './scenery/StationTravelStop';
-import { GardenPlot as PlotGeometry } from './garden/gardenPlot';
-import { PotPlants } from './garden/potPlants';
-import { BEDDING } from './scenery/stationPlanting';
-import { FORECOURT_FINISH } from './exterior/forecourtFinish';
-import {
-  addGradeFrames,
-  createForecourtStains,
-  createGradePanels,
-  createHungNozzles,
-  forecourtStainMaterial,
-  gradePanelMaterial,
-  PUMP_KIT_MATERIAL,
-} from './exterior/pumpFinish';
-import { addPumpDoor, LABEL_HEIGHTS, PUMPS_SPEAK } from './exterior/pumpLabels';
-import { artOn } from '../runtime/artSwitches';
-import { strokedLetters } from './yardLife/plateLetters';
-import { clearGlassMaterial, stationShopGlass } from './exterior/clearGlass';
-import { addStationRoofs } from './exterior/stationRoofs';
-import { addShopWallGoods, NOTICE_BOARD, NOTICE_SHEETS } from './scenery/shopWallGoods';
+import { PlotGeometry } from '../utils/authoredPlotGeometry';
 
 // ============================================================================
 // Shared surface textures
@@ -74,13 +49,11 @@ const cloneTiled = (source: THREE.Texture, x: number, y: number): THREE.Texture 
   texture.repeat.set(x, y);
   return texture;
 };
-const FORECOURT_MAP = markWetGround(cloneTiled(PROCEDURAL_TEXTURES.tarmacColor, 10, 7), 0.62);
+const FORECOURT_MAP = cloneTiled(PROCEDURAL_TEXTURES.tarmacColor, 10, 7);
 const FORECOURT_ROUGHNESS = cloneTiled(PROCEDURAL_TEXTURES.tarmacRoughness, 10, 7);
 const SHOP_WALL_NORMAL = cloneTiled(PROCEDURAL_TEXTURES.panelNormal, 3, 2);
 const SHOP_WALL_ROUGHNESS = cloneTiled(PROCEDURAL_TEXTURES.concreteRoughness, 3, 2);
-const SHOP_WALL_NORMAL_SCALE = new THREE.Vector2(1, 1).multiplyScalar(0.14);
-/** At 0.1 the moon lies in the shop window as a pale blue disc (ART finForecourt). */
-const SHOP_GLASS_ROUGHNESS = FORECOURT_FINISH.pumps ? 0.95 : 0.1;
+const SHOP_WALL_NORMAL_SCALE = new THREE.Vector2(0.14, 0.14);
 // Rendered blockwork: no albedo map, so the call sites keep their own `color`.
 const SHOP_WALL_SURFACE = {
   roughness: 0.85,
@@ -95,14 +68,6 @@ const STATION_WALL_MATERIAL = new THREE.MeshStandardMaterial({
   color: STATION_POSTER_PALETTE.stone,
   ...SHOP_WALL_SURFACE,
 });
-// On clean render and enamel A12's fine run-off reads as plumb scratches, across the glass too.
-if (artOn('A12')) {
-  // The batch that merges the five walls keeps no more than a profile's name, and gave them
-  // the masonry's run-off again, indoors too: they carry the name of one that has none (F13).
-  if (artOn('F13')) pinSurfaceProfile(STATION_WALL_MATERIAL, 'signage');
-  const wall = resolveSurfaceProfile(STATION_WALL_MATERIAL, true);
-  if (wall) applyWorldSurface(STATION_WALL_MATERIAL, wall, { streak: 0 });
-}
 const STATION_ROOF_MATERIAL = new THREE.MeshStandardMaterial({
   color: STATION_POSTER_PALETTE.terracotta,
   roughness: 0.5,
@@ -409,9 +374,7 @@ function createFuelPumpSideTrimGeometry(): THREE.BufferGeometry {
   const slate = '#4b5563';
   const chrome = '#b8c2c8';
 
-  // ART endCars: the slot and the grille go when endCars is on for good.
-  if (PUMPS_SPEAK) addPumpDoor(([w, h, d], [x, y, z], hex) => addBox(w, h, d, x, y, z, hex), cream);
-  for (const side of PUMPS_SPEAK ? [] : ([-1, 1] as const)) {
+  for (const side of [-1, 1] as const) {
     const zBase = side * 0.253;
     const zOuter = side * 0.259;
 
@@ -427,8 +390,6 @@ function createFuelPumpSideTrimGeometry(): THREE.BufferGeometry {
       addBox(0.22, 0.012, 0.008, 0, 1.195 + i * 0.03, zOuter, slate);
     }
 
-    // ART finForecourt: the door goes when finForecourt is on for good.
-    if (FORECOURT_FINISH.pumps) continue;
     // Lower recessed service-access inspection door with perimeter frame,
     // twin hinge pins, and brushed chrome cam-lock boss
     addBox(0.36, 0.54, 0.01, 0, 0.68, zBase, cream);
@@ -438,8 +399,6 @@ function createFuelPumpSideTrimGeometry(): THREE.BufferGeometry {
       addBox(0.018, 0.048, 0.012, -0.155, hy, zOuter, slate);
     }
   }
-  if (FORECOURT_FINISH.pumps)
-    addGradeFrames(([w, h, d], [x, y, z], hex) => addBox(w, h, d, x, y, z, hex));
 
   const plain = parts.map((p) => (p.index ? p.toNonIndexed() : p));
   const merged = mergeGeometries(plain)!;
@@ -558,10 +517,6 @@ export const STATION_DOOR_GLASS = {
   ],
   size: [0.012, 1.98, 1.05] as [number, number, number],
 };
-/** F11: the shop's front and that leaf in glass you can see through, as one sheet. */
-/** F13: the shop's machines are built with its other goods (`scenery/shopMachines.ts`). */
-const NEW_MACHINES = artOn('F13');
-const SHOP_GLASS = artOn('F11') ? stationShopGlass(STATION_DOOR_GLASS) : null;
 
 /** Station-local trim: two batches, shared cube, no extra lights or lane furniture. */
 export function createStationDetailLayout() {
@@ -748,13 +703,6 @@ export function createStationDetailLayout() {
       for (const y of [0.885, 1.315]) {
         add('pump-bezel', [x, y, faceZ], [0.305, 0.035, 0.06], cream);
       }
-      if (PUMPS_SPEAK) {
-        // What `pumpLabels` paints on: number over keypad over the lit figures.
-        add('pump-pay', [x, LABEL_HEIGHTS.pay, side * 1.213], [0.326, 0.226, 0.05], charcoal);
-        add('pump-number', [x, LABEL_HEIGHTS.number, side * 1.205], [0.322, 0.075, 0.03], cream);
-        continue;
-      }
-      // ART endCars: from here to the end of the digits goes when endCars is on for good.
       add('pump-grade', [x, 1.57, side * 1.205], [0.31, 0.075, 0.03], x < 0 ? '#35935e' : orange);
       add('pump-card-reader', [x, 1.415, side * 1.213], [0.2, 0.085, 0.05], charcoal);
       add('pump-card-slot', [x, 1.415, side * 1.241], [0.13, 0.012, 0.01], cream);
@@ -835,41 +783,36 @@ export function createStationDetailLayout() {
     add('retail-fridge-shelf', [-12, y, -3.98], [3.8, 0.05, 0.66], '#9aa7a8');
   }
   add('retail-fridge-stile', [-12, 1.5, -3.6], [0.055, 2.8, 0.04], '#37474f');
-  // ART F13: goes when F13 is on for good; the new case has its own deck.
-  if (!NEW_MACHINES)
-    add(
-      'retail-slush-ledge',
-      [-10 + STATION_APPLIANCE_SHIFT.slush, 0.95, -2],
-      [0.7, 0.1, 0.5],
-      '#e65100'
-    );
+  add(
+    'retail-slush-ledge',
+    [-10 + STATION_APPLIANCE_SHIFT.slush, 0.95, -2],
+    [0.7, 0.1, 0.5],
+    '#e65100'
+  );
 
   // South wall (outer face z -5.0), the face a player at the caravan door
   // looks at across the yard. It was a blank 8 m panel. A notice board, an ice
   // chest and a vending machine stand against it, from the same cube batch:
   // clear of the rear downpipe and drain (x -15.86) and of the litter bin at
   // the glazed corner (x -7.31). Board backs enter the wall by 3-5 mm.
-  // ART F13: the place behind the old pump goes when F13 is on for good.
-  const board = NEW_MACHINES ? NOTICE_BOARD : { x: -11.2, y: 1.6 };
-  add('south-notice-board', [board.x, board.y, -5.012], [1.2, 0.85, 0.03], '#b99363');
-  for (const side of [-0.625, 0.625]) {
-    add(
-      'south-notice-frame',
-      [board.x + side, board.y, -5.0175],
-      [0.05, 0.95, 0.045],
-      STATION_POSTER_PALETTE.green
-    );
+  add('south-notice-board', [-11.2, 1.6, -5.012], [1.2, 0.85, 0.03], '#b99363');
+  for (const x of [-11.825, -10.575]) {
+    add('south-notice-frame', [x, 1.6, -5.0175], [0.05, 0.95, 0.045], STATION_POSTER_PALETTE.green);
   }
-  for (const side of [-0.45, 0.45]) {
+  for (const y of [1.15, 2.05]) {
     add(
       'south-notice-frame',
-      [board.x, board.y + side, -5.0175],
+      [-11.2, y, -5.0175],
       [1.2, 0.05, 0.045],
       STATION_POSTER_PALETTE.green
     );
   }
-  for (const [dx, dy, w, h] of NOTICE_SHEETS) {
-    add('south-notice-sheet', [board.x + dx, board.y + dy, -5.028], [w, h, 0.006], cream);
+  for (const [x, y, w, h] of [
+    [-11.55, 1.62, 0.3, 0.4],
+    [-11.2, 1.55, 0.28, 0.32],
+    [-10.85, 1.66, 0.3, 0.36],
+  ]) {
+    add('south-notice-sheet', [x, y, -5.028], [w, h, 0.006], cream);
   }
   // Freestanding ice chest, 2 cm off the wall.
   add('south-ice-chest-plinth', [-13.75, 0.04, -5.37], [1.26, 0.08, 0.66], charcoal);
@@ -1191,8 +1134,6 @@ export function writeStationDetailInstances(
 // ============================================================================
 // Instanced Gas Station Component
 // ============================================================================
-/** The ground of the printed name, so that the board and the print are one piece. */
-const NAME_GREEN = '#0f4a3d';
 const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
   const g = new PlotGeometry();
   const cyl = (
@@ -1348,24 +1289,8 @@ const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
   // Horizontal Dead Dino framed fascia band spanning above vending machine & ice chest
   g.box([5.4, 0.56, 0.07], [-11.95, 3.05, wz - 0.035], green);
   g.box([5.24, 0.42, 0.08], [-11.95, 3.05, wz - 0.04], cream);
-  if (NEW_MACHINES) {
-    // F13: the name hangs in the middle (`station-wall-wordmark`), words to both sides.
-    g.box([5.2, 0.38, 0.09], [-11.95, 3.05, wz - 0.045], NAME_GREEN);
-    for (const [text, x] of [
-      ['FUEL', -10.15],
-      ['COFFEE', -13.75],
-    ] as const)
-      g.add(
-        strokedLetters(text, 0.2, 0.9)
-          .rotateY(Math.PI)
-          .translate(x, 3.05, wz - 0.093),
-        cream
-      );
-  } else {
-    // ART F13: goes when F13 is on for good
-    g.box([5.1, 0.08, 0.09], [-11.95, 3.16, wz - 0.045], terracotta);
-    g.box([4.2, 0.055, 0.09], [-11.95, 2.98, wz - 0.045], greenDark);
-  }
+  g.box([5.1, 0.08, 0.09], [-11.95, 3.16, wz - 0.045], terracotta);
+  g.box([4.2, 0.055, 0.09], [-11.95, 2.98, wz - 0.045], greenDark);
   // Twin gooseneck hooded exterior dusk sconces lighting the service wall
   for (const lx of [-10.05, -13.85]) {
     cyl(0.07, 0.07, 0.04, [lx, 3.62, wz - 0.02], greenDark, 10, [Math.PI / 2, 0, 0]);
@@ -1374,8 +1299,6 @@ const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
     cyl(0.07, 0.21, 0.14, [lx, 3.5, wz - 0.42], green, 12);
     cyl(0.16, 0.16, 0.03, [lx, 3.43, wz - 0.42], '#f6ead0', 12);
   }
-  // F13: words on the notices and cans in the drinks machine.
-  if (NEW_MACHINES) addShopWallGoods(g);
   // Exterior galvanized electrical conduit drop & weatherproof isolator on west end of north wall
   cyl(0.022, 0.022, 3.85, [-15.25, ground + 1.925, wz - 0.05], steel, 8);
   g.box([0.34, 0.46, 0.18], [-15.25, 1.56, wz - 0.1], steelDark);
@@ -1404,19 +1327,8 @@ const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
   // Framed retro Dead Dino horizontal upper fascia sign band centered cleanly above south doorway
   g.box([6.4, 0.58, 0.07], [-12.0, 3.12, sz + 0.035], green);
   g.box([6.22, 0.44, 0.08], [-12.0, 3.12, sz + 0.04], cream);
-  if (NEW_MACHINES) {
-    // F13: as on the other wall
-    g.box([6.17, 0.4, 0.09], [-12.0, 3.12, sz + 0.045], NAME_GREEN);
-    for (const [text, x] of [
-      ['FUEL', -14.15],
-      ['PROVISIONS', -9.92],
-    ] as const)
-      g.add(strokedLetters(text, 0.2, 0.9).translate(x, 3.12, sz + 0.093), cream);
-  } else {
-    // ART F13: goes when F13 is on for good
-    g.box([5.98, 0.09, 0.09], [-12.0, 3.24, sz + 0.045], terracotta);
-    g.box([4.85, 0.06, 0.09], [-12.0, 3.04, sz + 0.045], greenDark);
-  }
+  g.box([5.98, 0.09, 0.09], [-12.0, 3.24, sz + 0.045], terracotta);
+  g.box([4.85, 0.06, 0.09], [-12.0, 3.04, sz + 0.045], greenDark);
 
   // Twin emerald-framed clerestory service windows flanking the doorway (clear of welcome plaque at -10.79)
   for (const wx of [-14.45, -9.25] as const) {
@@ -1448,9 +1360,7 @@ const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
   g.box([1.4, 0.09, 0.76], [ix, ground + 0.92, iz], iceBlue);
   // Blue ICE graphic stripe & stainless front latch handle
   g.box([1.22, 0.26, 0.025], [ix, ground + 0.56, iz + 0.365], iceBlue);
-  if (NEW_MACHINES)
-    g.add(strokedLetters('ICE', 0.17, 0.95).translate(ix, ground + 0.56, iz + 0.3795), cream);
-  else g.box([0.84, 0.07, 0.032], [ix, ground + 0.56, iz + 0.372], cream); // ART F13
+  g.box([0.84, 0.07, 0.032], [ix, ground + 0.56, iz + 0.372], cream);
   g.box([0.24, 0.045, 0.05], [ix, ground + 0.85, iz + 0.38], steel);
 
   // Hooded bottle-green forecourt litter & recycling bin tucked against right south wall (clear of Dino plinth)
@@ -1467,14 +1377,6 @@ const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
     const pz = 5.4;
     cyl(0.26, 0.21, 0.44, [px, ground + 0.22, pz], potTerra, 12);
     cyl(0.28, 0.27, 0.06, [px, ground + 0.43, pz], '#8c4228', 12);
-    // ART finForecourt: the balls below go when finForecourt is on for good.
-    if (FORECOURT_FINISH.planting) {
-      const pot = new PotPlants();
-      cyl(0.245, 0.245, 0.02, [px, ground + 0.465, pz], '#3a2c22', 12);
-      pot.bedding([px, ground + 0.48, pz], 0.25, px < -11 ? 2 : 5, BEDDING);
-      g.marks.values.push(...pot.values);
-      continue;
-    }
     g.add(
       new THREE.SphereGeometry(0.26, 8, 6).scale(1.08, 0.82, 1.08).translate(px, ground + 0.62, pz),
       foliageDark
@@ -1755,47 +1657,8 @@ const createForecourtServiceCraftGeometry = (): THREE.BufferGeometry => {
     }
   }
 
-  if (artOn('D11')) addStationRoofs(g);
-
   return g.finish();
 };
-
-const PUMP_FINISH = FORECOURT_FINISH.pumps
-  ? {
-      nozzles: createHungNozzles(),
-      grades: createGradePanels(),
-      stains: createForecourtStains(),
-    }
-  : null;
-/** Nozzles at hand height, grade panels and the oil on the ground. */
-const PumpFinish = React.memo(() =>
-  PUMP_FINISH ? (
-    <>
-      <mesh
-        name="pump-hung-nozzles"
-        geometry={PUMP_FINISH.nozzles}
-        material={PUMP_KIT_MATERIAL}
-        castShadow
-        dispose={null}
-      />
-      <mesh
-        name="pump-grades"
-        geometry={PUMP_FINISH.grades}
-        material={gradePanelMaterial()}
-        receiveShadow
-        dispose={null}
-      />
-      <mesh
-        name="forecourt-stains"
-        geometry={PUMP_FINISH.stains}
-        material={forecourtStainMaterial()}
-        receiveShadow
-        dispose={null}
-      />
-    </>
-  ) : null
-);
-PumpFinish.displayName = 'PumpFinish';
 
 const FORECOURT_SERVICE_CRAFT_GEOMETRY = createForecourtServiceCraftGeometry();
 const FORECOURT_SERVICE_CRAFT_MATERIAL = new THREE.MeshStandardMaterial({
@@ -1803,12 +1666,6 @@ const FORECOURT_SERVICE_CRAFT_MATERIAL = new THREE.MeshStandardMaterial({
   roughness: 0.62,
   metalness: 0,
 });
-// The shop's boards and windows: no scratches (see its wall), and no gloss for the low sun
-// to wipe the words off with.
-if (artOn('A12')) {
-  pinSurfaceProfile(FORECOURT_SERVICE_CRAFT_MATERIAL, 'signage');
-  applyWorldSurface(FORECOURT_SERVICE_CRAFT_MATERIAL, 'signage', { enamel: 0, weatherWet: true });
-}
 
 const FORECOURT_SCONCE_LENS_GEOMETRY = (() => {
   const parts = [
@@ -2105,22 +1962,19 @@ export const GasStation = React.memo<GasStationProps>(
             castShadow
             receiveShadow
           />
-          {/* Front wall - large glass window section (transparent).
-              ART F11: goes, with SHOP_GLASS_ROUGHNESS, when F11 is on for good. */}
-          {!SHOP_GLASS && (
-            <mesh position={[3.9, 2.5, 0]}>
-              <boxGeometry args={[0.2, 5, 10]} />
-              <meshStandardMaterial
-                color="#c6d6d4"
-                transparent
-                opacity={0.14}
-                depthWrite={false}
-                metalness={0}
-                roughness={SHOP_GLASS_ROUGHNESS}
-                side={2}
-              />
-            </mesh>
-          )}
+          {/* Front wall - large glass window section (transparent) */}
+          <mesh position={[3.9, 2.5, 0]}>
+            <boxGeometry args={[0.2, 5, 10]} />
+            <meshStandardMaterial
+              color="#c6d6d4"
+              transparent
+              opacity={0.14}
+              depthWrite={false}
+              metalness={0}
+              roughness={0.1}
+              side={2}
+            />
+          </mesh>
         </group>
 
         {/* Roof pan sits inside the folded red cap; the old 5.55 m top stays exact. */}
@@ -2134,29 +1988,18 @@ export const GasStation = React.memo<GasStationProps>(
 
         {/* Door: clear glass in the open leaf (STATION_DOOR_LEAF); same recipe
             as the frontage glazing. */}
-        {SHOP_GLASS ? (
-          <mesh
-            name="station-shop-glass"
-            geometry={SHOP_GLASS}
-            material={clearGlassMaterial()}
-            userData={{ noStaticBatch: true }}
-            dispose={null}
+        <mesh name="station-door-glass" position={STATION_DOOR_GLASS.position}>
+          <boxGeometry args={STATION_DOOR_GLASS.size} />
+          <meshStandardMaterial
+            color="#c6d6d4"
+            transparent
+            opacity={0.14}
+            depthWrite={false}
+            metalness={0}
+            roughness={0.1}
+            side={2}
           />
-        ) : (
-          // ART F11: goes when F11 is on for good.
-          <mesh name="station-door-glass" position={STATION_DOOR_GLASS.position}>
-            <boxGeometry args={STATION_DOOR_GLASS.size} />
-            <meshStandardMaterial
-              color="#c6d6d4"
-              transparent
-              opacity={0.14}
-              depthWrite={false}
-              metalness={0}
-              roughness={SHOP_GLASS_ROUGHNESS}
-              side={2}
-            />
-          </mesh>
-        )}
+        </mesh>
 
         {/* ========== SHOP INTERIOR (visible through window) ========== */}
         <group position={[-12, 0, 0]}>
@@ -2186,47 +2029,41 @@ export const GasStation = React.memo<GasStationProps>(
             >
               <GeneratedModel asset="stationCounter" receiveShadow={false} />
             </GeneratedBoundary>
-            {!NEW_MACHINES && (
-              // ART F13: goes when F13 is on for good
-              <GeneratedBoundary
-                fallback={
-                  <>
-                    {/* Cash register */}
-                    <mesh position={[0, 1.2, 0]} castShadow>
-                      <boxGeometry args={[0.5, 0.3, 0.4]} />
-                      <meshStandardMaterial color="#212121" roughness={0.5} />
-                    </mesh>
-                  </>
-                }
-              >
-                <group {...STATION_RETAIL.registerBody}>
-                  <GeneratedModel asset="stationRegister" receiveShadow={false} />
-                </group>
-              </GeneratedBoundary>
-            )}
+            <GeneratedBoundary
+              fallback={
+                <>
+                  {/* Cash register */}
+                  <mesh position={[0, 1.2, 0]} castShadow>
+                    <boxGeometry args={[0.5, 0.3, 0.4]} />
+                    <meshStandardMaterial color="#212121" roughness={0.5} />
+                  </mesh>
+                </>
+              }
+            >
+              <group {...STATION_RETAIL.registerBody}>
+                <GeneratedModel asset="stationRegister" receiveShadow={false} />
+              </group>
+            </GeneratedBoundary>
             {/* Register screen */}
             <mesh name="station-register-screen" {...STATION_RETAIL.registerScreen}>
               <planeGeometry args={[0.3, 0.2]} />
               <meshBasicMaterial color="#102a2e" />
             </mesh>
-            {!NEW_MACHINES && (
-              // ART F13: goes when F13 is on for good
-              <GeneratedBoundary
-                fallback={
-                  <>
-                    {/* Card reader */}
-                    <mesh position={[0, 1.1, 0.6]} castShadow>
-                      <boxGeometry args={[0.15, 0.08, 0.2]} />
-                      <meshStandardMaterial color="#37474f" roughness={0.5} />
-                    </mesh>
-                  </>
-                }
-              >
-                <group position={[0, 1.06, 0.6]}>
-                  <GeneratedModel asset="stationCardReader" receiveShadow={false} />
-                </group>
-              </GeneratedBoundary>
-            )}
+            <GeneratedBoundary
+              fallback={
+                <>
+                  {/* Card reader */}
+                  <mesh position={[0, 1.1, 0.6]} castShadow>
+                    <boxGeometry args={[0.15, 0.08, 0.2]} />
+                    <meshStandardMaterial color="#37474f" roughness={0.5} />
+                  </mesh>
+                </>
+              }
+            >
+              <group position={[0, 1.06, 0.6]}>
+                <GeneratedModel asset="stationCardReader" receiveShadow={false} />
+              </group>
+            </GeneratedBoundary>
           </group>
 
           {/* Product shelves - back wall */}
@@ -2306,56 +2143,47 @@ export const GasStation = React.memo<GasStationProps>(
           {/* Slushie machine - Dead Dino branded! */}
           <group position={[2 + STATION_APPLIANCE_SHIFT.slush, 0, -2]}>
             <group name="station-slush-base" scale={STATION_RETAIL.slushBaseScale}>
-              {!NEW_MACHINES && (
-                // ART F13: goes when F13 is on for good
-                <GeneratedBoundary
-                  fallback={
-                    <mesh position={[0, 0.9, 0]} castShadow>
-                      <boxGeometry args={[0.7, 1.8, 0.5]} />
-                      <meshStandardMaterial color="#e65100" roughness={0.4} />
-                    </mesh>
-                  }
-                >
-                  <GeneratedModel asset="stationSlushieMachine" receiveShadow={false} />
-                </GeneratedBoundary>
-              )}
+              <GeneratedBoundary
+                fallback={
+                  <mesh position={[0, 0.9, 0]} castShadow>
+                    <boxGeometry args={[0.7, 1.8, 0.5]} />
+                    <meshStandardMaterial color="#e65100" roughness={0.4} />
+                  </mesh>
+                }
+              >
+                <GeneratedModel asset="stationSlushieMachine" receiveShadow={false} />
+              </GeneratedBoundary>
             </group>
           </group>
 
           {/* Hot dog roller grill */}
           <group position={[2, 0, -0.5]}>
-            {!NEW_MACHINES && (
-              // ART F13: goes when F13 is on for good
-              <GeneratedBoundary
-                fallback={
-                  <mesh position={[0, 0.9, 0]} castShadow>
-                    <boxGeometry args={[0.6, 0.4, 0.5]} />
-                    <meshStandardMaterial color="#9e9e9e" roughness={0.4} metalness={0.5} />
-                  </mesh>
-                }
-              >
-                <group position={[0, 0.7, 0]}>
-                  <GeneratedModel asset="stationGrill" receiveShadow={false} />
-                </group>
-              </GeneratedBoundary>
-            )}
+            <GeneratedBoundary
+              fallback={
+                <mesh position={[0, 0.9, 0]} castShadow>
+                  <boxGeometry args={[0.6, 0.4, 0.5]} />
+                  <meshStandardMaterial color="#9e9e9e" roughness={0.4} metalness={0.5} />
+                </mesh>
+              }
+            >
+              <group position={[0, 0.7, 0]}>
+                <GeneratedModel asset="stationGrill" receiveShadow={false} />
+              </group>
+            </GeneratedBoundary>
           </group>
 
           {/* Magazine/newspaper rack near door */}
           <group position={[1.5, 0, 3]}>
-            {!NEW_MACHINES && (
-              // ART F13: goes when F13 is on for good
-              <GeneratedBoundary
-                fallback={
-                  <mesh position={[0, 0.6, 0]} castShadow>
-                    <boxGeometry args={[0.8, 1.2, 0.4]} />
-                    <meshStandardMaterial color="#5d4037" roughness={0.8} />
-                  </mesh>
-                }
-              >
-                <GeneratedModel asset="stationMagazineRack" receiveShadow={false} />
-              </GeneratedBoundary>
-            )}
+            <GeneratedBoundary
+              fallback={
+                <mesh position={[0, 0.6, 0]} castShadow>
+                  <boxGeometry args={[0.8, 1.2, 0.4]} />
+                  <meshStandardMaterial color="#5d4037" roughness={0.8} />
+                </mesh>
+              }
+            >
+              <GeneratedModel asset="stationMagazineRack" receiveShadow={false} />
+            </GeneratedBoundary>
           </group>
 
           {/* Interior ceiling light */}
@@ -2452,8 +2280,6 @@ export const GasStation = React.memo<GasStationProps>(
           <BusinessBrandMark brand="dino" variant="fascia" width={7.8} height={0.42} />
         </group>
 
-        {NEW_MACHINES && <StationWallNames />}
-
         {/* ========== FUEL PUMPS (back-to-back, line toward shop) ========== */}
         {/* Single island running along X axis toward shop */}
         <mesh position={[0, 0.1, 0]} geometry={GEOMETRIES.pumpIsland} receiveShadow>
@@ -2471,16 +2297,14 @@ export const GasStation = React.memo<GasStationProps>(
                 <planeGeometry args={[0.3, 0.4]} />
                 <meshBasicMaterial color="#000000" />
               </mesh>
-              {/* Nozzle holder. ART finForecourt: goes when finForecourt is on for good */}
-              {!FORECOURT_FINISH.pumps && (
-                <mesh
-                  position={[0.35, 0.6, 0]}
-                  geometry={GEOMETRIES.nozzleHolster}
-                  material={MATERIALS.nozzleHolster}
-                  castShadow
-                  receiveShadow
-                />
-              )}
+              {/* Nozzle holder */}
+              <mesh
+                position={[0.35, 0.6, 0]}
+                geometry={GEOMETRIES.nozzleHolster}
+                material={MATERIALS.nozzleHolster}
+                castShadow
+                receiveShadow
+              />
             </group>
 
             {/* Pump facing -Z (serves vehicles on -Z side) - screen & nozzle face outward */}
@@ -2491,16 +2315,14 @@ export const GasStation = React.memo<GasStationProps>(
                 <planeGeometry args={[0.3, 0.4]} />
                 <meshBasicMaterial color="#000000" />
               </mesh>
-              {/* Nozzle holder. ART finForecourt: goes when finForecourt is on for good */}
-              {!FORECOURT_FINISH.pumps && (
-                <mesh
-                  position={[0.35, 0.6, 0]}
-                  geometry={GEOMETRIES.nozzleHolster}
-                  material={MATERIALS.nozzleHolster}
-                  castShadow
-                  receiveShadow
-                />
-              )}
+              {/* Nozzle holder */}
+              <mesh
+                position={[0.35, 0.6, 0]}
+                geometry={GEOMETRIES.nozzleHolster}
+                material={MATERIALS.nozzleHolster}
+                castShadow
+                receiveShadow
+              />
             </group>
           </group>
         ))}
@@ -2589,40 +2411,33 @@ export const GasStation = React.memo<GasStationProps>(
 
         {/* ========== INSTANCED PUMP HOSES & NOZZLES (4 pumps) ========== */}
 
-        {/* ART finForecourt: the four below go when finForecourt is on for good */}
-        {FORECOURT_FINISH.pumps ? (
-          <PumpFinish />
-        ) : (
-          <>
-            {/* Hose segments */}
-            <instancedMesh
-              ref={hoseSegmentsRef}
-              args={[GEOMETRIES.hoseSegment, MATERIALS.hose, 4]}
-              castShadow
-            />
+        {/* Hose segments */}
+        <instancedMesh
+          ref={hoseSegmentsRef}
+          args={[GEOMETRIES.hoseSegment, MATERIALS.hose, 4]}
+          castShadow
+        />
 
-            {/* Hose connectors (attach to pump) */}
-            <instancedMesh
-              ref={hoseConnectorsRef}
-              args={[GEOMETRIES.hoseConnector, MATERIALS.nozzleMetal, 4]}
-              castShadow
-            />
+        {/* Hose connectors (attach to pump) */}
+        <instancedMesh
+          ref={hoseConnectorsRef}
+          args={[GEOMETRIES.hoseConnector, MATERIALS.nozzleMetal, 4]}
+          castShadow
+        />
 
-            {/* Nozzle handles (grip) */}
-            <instancedMesh
-              ref={nozzleHandlesRef}
-              args={[GEOMETRIES.nozzleHandle, MATERIALS.nozzleGrip, 4]}
-              castShadow
-            />
+        {/* Nozzle handles (grip) */}
+        <instancedMesh
+          ref={nozzleHandlesRef}
+          args={[GEOMETRIES.nozzleHandle, MATERIALS.nozzleGrip, 4]}
+          castShadow
+        />
 
-            {/* Nozzle spouts */}
-            <instancedMesh
-              ref={nozzleSpoutsRef}
-              args={[GEOMETRIES.nozzleSpout, MATERIALS.nozzleMetal, 4]}
-              castShadow
-            />
-          </>
-        )}
+        {/* Nozzle spouts */}
+        <instancedMesh
+          ref={nozzleSpoutsRef}
+          args={[GEOMETRIES.nozzleSpout, MATERIALS.nozzleMetal, 4]}
+          castShadow
+        />
       </group>
     );
   }

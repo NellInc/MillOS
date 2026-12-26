@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { MILLOS_RIVER_CONFIG } from '../terrain/splatMapGenerator';
-import { artOn } from '../../runtime/artSwitches';
-import { createOutletCoping } from './canalCoping';
 
 // The branch footprint remains the shared woodland exclusion. Its western edge
 // meets the main canal's INNER bank; its northern mouth lies inside the river.
@@ -255,8 +253,6 @@ export function createOutletStoneGeometry(
   coping = false,
   ashlar = false
 ) {
-  // ART finWater: the one long slab goes when finWater is on for good.
-  if (coping && artOn('finWater')) return createOutletCoping(width, height, depth);
   const geometry = ashlar
     ? createOutletAshlarGeometry(width, height, depth)
     : coping

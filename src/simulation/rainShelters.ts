@@ -1,6 +1,4 @@
 import { SITE_LAYOUT } from '../constants/siteLayout';
-import { FRONT_DOOR } from '../constants/frontEntrance';
-import { artOn } from '../runtime/artSwitches';
 
 const HALL = SITE_LAYOUT.factory.bounds;
 
@@ -11,8 +9,6 @@ export interface RainShelter {
   readonly minZ: number;
   readonly maxZ: number;
   readonly maxY: number;
-  /** Where its water runs off, metres up. None for a roof with gutters. */
-  readonly edge?: number;
 }
 
 /**
@@ -27,44 +23,6 @@ export const LOADING_DOCK_CANOPY_GLB_EXTENT = {
   roofY: 6.2,
 } as const;
 
-/** Riverside Station's own roof, inside its walls, now that its rooms are open (art F6). */
-export const STATION_ROOF: RainShelter = {
-  minX: 141.1,
-  maxX: 148.9,
-  minZ: 32.2,
-  maxZ: 67.9,
-  maxY: 5.6,
-};
-
-/** Platform 1's canopy and platform 2's shelter (`RailwayStation` CANOPY and SHELTER): dry under them (art E10). */
-export const STATION_CANOPIES: readonly RainShelter[] = [
-  { minX: 148.9, maxX: 154.6, minZ: 33.8, maxZ: 67.7, maxY: 5.3, edge: 5.05 },
-  { minX: 162.2, maxX: 166.2, minZ: 41.15, maxZ: 56.85, maxY: 4.4, edge: 4.3 },
-];
-
-/**
- * The cattle shelter in the farm paddock (`FIELD_SHELTER` with its eaves, art G1). Its roof falls
- * from 2.4 to 1.8 m and sheds its water at the back, so it has no `edge`. `maxY` is low enough to
- * leave the sheets themselves out in the rain.
- */
-export const CATTLE_SHELTER: RainShelter = {
-  minX: 63.95,
-  maxX: 71.25,
-  minZ: 107.1,
-  maxZ: 110.9,
-  maxY: 2.2,
-};
-
-/** The copper canopy over the mill's front door (art B23): dry under it, and it drips along its edge. */
-export const FRONT_DOOR_CANOPY: RainShelter = {
-  minX: FRONT_DOOR.x - FRONT_DOOR.canopy.half,
-  maxX: FRONT_DOOR.x + FRONT_DOOR.canopy.half,
-  minZ: FRONT_DOOR.wallZ + FRONT_DOOR.porch.back,
-  maxZ: FRONT_DOOR.wallZ + FRONT_DOOR.canopy.out,
-  maxY: FRONT_DOOR.canopy.under + 0.1,
-  edge: FRONT_DOOR.canopy.under - 0.1,
-};
-
 /**
  * Every roof the rain must not fall through: the hall, the two yard canopies
  * over the dock approaches (`FactoryExterior` LOADING_DOCK_CANOPIES, at
@@ -75,14 +33,10 @@ export const FRONT_DOOR_CANOPY: RainShelter = {
  */
 export const RAIN_SHELTERS: readonly RainShelter[] = [
   { minX: HALL.minX, maxX: HALL.maxX, minZ: HALL.minZ, maxZ: HALL.maxZ, maxY: HALL.maxY },
-  { minX: -10.25, maxX: 10.25, minZ: 55.5, maxZ: 60.7, maxY: 6.2, edge: 5.9 },
-  { minX: -10.25, maxX: 10.25, minZ: -60.7, maxZ: -55.5, maxY: 6.2, edge: 5.9 },
-  { minX: -6.1, maxX: 6.1, minZ: 50.2, maxZ: 60, maxY: 7.84, edge: 7.46 },
-  { minX: -6.1, maxX: 6.1, minZ: -60, maxZ: -50.2, maxY: 7.84, edge: 7.46 },
-  ...(artOn('F6') ? [STATION_ROOF] : []),
-  ...(artOn('E10') ? STATION_CANOPIES : []),
-  ...(artOn('G1') ? [CATTLE_SHELTER] : []),
-  ...(artOn('B23') ? [FRONT_DOOR_CANOPY] : []),
+  { minX: -10.25, maxX: 10.25, minZ: 55.5, maxZ: 60.7, maxY: 6.2 },
+  { minX: -10.25, maxX: 10.25, minZ: -60.7, maxZ: -55.5, maxY: 6.2 },
+  { minX: -6.1, maxX: 6.1, minZ: 50.2, maxZ: 60, maxY: 7.84 },
+  { minX: -6.1, maxX: 6.1, minZ: -60, maxZ: -50.2, maxY: 7.84 },
 ];
 
 /** Drops are discarded under every shelter. Mirrors `rainSheltered` in the shader. */

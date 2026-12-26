@@ -39,7 +39,7 @@ export const costEstimationOverlayMessages = defineMessages({
   },
   'pt-BR': {
     title: 'Uso da API (BYOK)',
-    close: 'Fechar o painel de uso da API',
+    close: 'Fechar sobreposição de uso da API',
     connected: 'Conectado',
     disconnected: 'Desconectado',
     aiMode: (p: { mode: string }) => upperFirst(PT_AI_MODES[p.mode] ?? p.mode),
@@ -54,7 +54,7 @@ export const costEstimationOverlayMessages = defineMessages({
     noCap: 'Sem limite na sessão',
     cap: 'Limite US$ {amount}',
     capUsed: '{pct}% do limite',
-    openAi: 'Configurações de IA',
+    openAi: 'Ajustes de IA',
     inFlight: ' · US$ {amount} em andamento ou incerto',
     onDevice: 'A inferência no dispositivo não tem cobrança de API.',
     chatgptNote:

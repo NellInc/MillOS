@@ -1,9 +1,3 @@
-import { startupChunks } from './scripts/lib/startupChunks';
-import { fiberEvents, useFiberTimer } from './scripts/lib/fiberTimer';
-import {
-  MACHINE_TEXTURE_FOLDERS,
-  SHIP_MACHINE_TEXTURES,
-} from './src/constants/machineTextureShipping';
 import path from 'path';
 import fs from 'fs';
 import { defineConfig, Plugin, UserConfig } from 'vite';
@@ -21,15 +15,18 @@ const STATIC_RELEASE_VERSIONS = new Set(
     .map((release) => release.version)
 );
 
-/**
- * The MP3s at the root of public/ are the MacLeod tracks that v0.10 and v0.20
- * play; build-pages-staging.mjs copies them from there into those archives.
- * This version's music is all in public/audio (src/audio/millosSoundtrackCatalog.ts),
- * so none of them ship with it. validate-bundle.mjs fails on any that do.
- */
-function isArchiveOnlyMusic(basename: string): boolean {
-  return basename.toLocaleLowerCase().endsWith('.mp3');
-}
+const CURRENT_AUDIO_FILES = new Set([
+  'The Builder.mp3',
+  'Space Jazz.mp3',
+  'Upbeat Forever.mp3',
+  'Fuzzball Parade.mp3',
+  'I Got a Stick Feat James Gavins.mp3',
+  'Boogie Party.mp3',
+  'Voxel Revolution.mp3',
+  'Newer Wave.mp3',
+  'Neon Laser Horizon.mp3',
+  'Cloud Dancer.mp3',
+]);
 
 /**
  * Vite's default public-directory copy duplicates every immutable historical
@@ -59,9 +56,13 @@ function copyCurrentPublicFiles(): Plugin {
           if (/^v\d+\.\d+$/.test(segments[0])) return false;
           const basename = path.basename(source);
           if (basename === '.DS_Store' || basename === 'blocked_commands.log') return false;
-          if (segments.length === 1 && isArchiveOnlyMusic(basename)) return false;
-          if (!SHIP_MACHINE_TEXTURES && MACHINE_TEXTURE_FOLDERS.includes(segments.join('/')))
+          if (
+            segments.length === 1 &&
+            basename.toLocaleLowerCase().endsWith('.mp3') &&
+            !CURRENT_AUDIO_FILES.has(basename)
+          ) {
             return false;
+          }
           return true;
         },
       });
@@ -120,7 +121,11 @@ function finalizeCurrentBuild({
         if (entry.isDirectory() && /^v\d+\.\d+$/.test(entry.name)) {
           fs.rmSync(path.join(outputDirectory, entry.name), { recursive: true, force: true });
         }
-        if (entry.isFile() && isArchiveOnlyMusic(entry.name)) {
+        if (
+          entry.isFile() &&
+          entry.name.toLocaleLowerCase().endsWith('.mp3') &&
+          !CURRENT_AUDIO_FILES.has(entry.name)
+        ) {
           fs.rmSync(path.join(outputDirectory, entry.name), { force: true });
         }
       }
@@ -234,17 +239,9 @@ export default defineConfig((): UserConfig => {
       },
     },
     plugins: [
-      {
-        name: 'fiber-timer',
-        enforce: 'pre',
-        transform(source, id) {
-          if (fiberEvents.test(id)) return useFiberTimer(source);
-        },
-      },
       serveStaticVersions(),
       react(),
       copyCurrentPublicFiles(),
-      startupChunks(__dirname),
       finalizeCurrentBuild({
         buildId,
         cacheVersion,
@@ -305,17 +302,6 @@ export default defineConfig((): UserConfig => {
       // which pre-bundling into .vite/deps would point at files that are not there.
       exclude: ['troika-three-text', '@mlc-ai/web-llm', 'phonon-webgpu'],
       esbuildOptions: {
-        plugins: [
-          {
-            name: 'fiber-timer',
-            setup(build) {
-              build.onLoad({ filter: fiberEvents }, ({ path }) => ({
-                contents: useFiberTimer(fs.readFileSync(path, 'utf8')),
-                loader: 'js',
-              }));
-            },
-          },
-        ],
         target: 'esnext',
         supported: {
           'top-level-await': true,

@@ -4,8 +4,6 @@ import { useFrame } from '@react-three/fiber';
 import { communityBusNotice } from '../../simulation/communityLife';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { artOn } from '../../runtime/artSwitches';
 import { SceneText } from '../shared/SceneText';
 import { BUSINESS_BRANDS, HERITAGE_ART, HERITAGE_PRINT_ART } from '../../constants/worldAssetUrls';
 
@@ -70,10 +68,6 @@ type RasterSignProps = {
   position?: [number, number, number];
   backlit?: boolean;
   surfaceRadius?: number;
-  /** A sheet pasted on a wall: it stands in that wall's shade. */
-  receiveShadow?: boolean;
-  /** Print it on the board's other face too, `deep` metres behind, from `from` of its height up. */
-  back?: { deep: number; from: number };
 };
 
 export function HeritageRasterPrint({
@@ -98,23 +92,6 @@ export function BusinessBrandMark({
   return <RasterSignPrint {...props} url={url} printId={`brand-${brand}-${variant}`} />;
 }
 
-/**
- * One print on both faces of a board, for one draw. The back leaves out what lies below
- * `from` of the picture's height (the poster's blank for the running notice) and hangs
- * in the middle.
- */
-export function twoFacedPrint(wide: number, high: number, deep: number, from: number) {
-  const front = new THREE.PlaneGeometry(wide, high);
-  const back = new THREE.PlaneGeometry(wide, high * (1 - from));
-  const uv = back.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setY(i, from + uv.getY(i) * (1 - from));
-  back.rotateY(Math.PI).translate(0, 0, -deep);
-  const both = mergeGeometries([front, back])!;
-  front.dispose();
-  back.dispose();
-  return both;
-}
-
 function RasterSignPrint({
   url,
   printId,
@@ -124,8 +101,6 @@ function RasterSignPrint({
   position = [0, 0, 0],
   backlit = true,
   surfaceRadius,
-  receiveShadow = false,
-  back,
 }: RasterSignProps & { url: string; printId: string }) {
   const texture = useTexture(url);
   const material = useSignMaterial('#ffffff', texture, backlit);
@@ -138,27 +113,17 @@ function RasterSignPrint({
   const image = texture.image as { width: number; height: number };
   const size = heritagePrintSize(width, height, image.width, image.height);
   const angle = surfaceRadius ? size[0] / surfaceRadius : 0;
-  const [wide, high] = size;
-  const { deep = 0, from = 0 } = back ?? {};
-  const bothFaces = useMemo(
-    () => (deep ? twoFacedPrint(wide, high, deep, from) : null),
-    [wide, high, deep, from]
-  );
-  useEffect(() => () => bothFaces?.dispose(), [bothFaces]);
   return (
     <mesh
       name={name ?? `heritage-${printId}-raster-print`}
       position={position}
       material={material}
-      receiveShadow={receiveShadow}
       userData={{ noStaticBatch: backlit, heritagePrint: printId }}
     >
       {surfaceRadius ? (
         <cylinderGeometry
           args={[surfaceRadius, surfaceRadius, size[1], 32, 1, true, -angle / 2, angle]}
         />
-      ) : bothFaces ? (
-        <primitive object={bothFaces} attach="geometry" />
       ) : (
         <planeGeometry args={size} />
       )}
@@ -245,22 +210,14 @@ export function HeritagePoster({
   brand,
   width = 1.4,
   height = 2,
-  pasted = false,
 }: {
   brand: 'dino' | 'flour';
   width?: number;
   height?: number;
-  /** Paper on a wall: no lamp behind it, and the wall's shade falls on it. */
-  pasted?: boolean;
 }) {
   return (
     <group name={`heritage-${brand}-poster`} userData={{ noStaticBatch: true }}>
-      <HeritageRasterPrint
-        art={brand}
-        width={width}
-        height={height}
-        {...(pasted && { backlit: false, receiveShadow: true })}
-      />
+      <HeritageRasterPrint art={brand} width={width} height={height} />
     </group>
   );
 }
@@ -288,8 +245,6 @@ export function DeadDinoPylonFace() {
  * measured frame, service notices agree with the bus, and no light is added.
  */
 const arrivalText = new THREE.MeshBasicMaterial({ color: '#ffc064', toneMapped: false });
-/** F11: the shelter's back is clear glass, so whoever walks behind it sees the board's back. */
-const SHELTER_GLASS = artOn('F11');
 const _busNoticeScratch = { serviceOpen: false, doorsOpen: false };
 
 export function TransitServiceBoard() {
@@ -329,13 +284,7 @@ export function TransitServiceBoard() {
         <boxGeometry args={[0.88, 1.12, 0.055]} />
         <meshStandardMaterial color="#294b3c" roughness={0.38} metalness={0.18} />
       </mesh>
-      <HeritageRasterPrint
-        art="route"
-        name="bus-route-raster-print"
-        width={0.78}
-        height={1.02}
-        back={SHELTER_GLASS ? { deep: 0.0695, from: 0.258 } : undefined}
-      />
+      <HeritageRasterPrint art="route" name="bus-route-raster-print" width={0.78} height={1.02} />
       <IlluminatedSignText
         name="bus-service-notice"
         position={[0, -0.35, 0.012]}

@@ -1866,12 +1866,12 @@ const MachineMesh: React.FC<MachineMeshProps> = React.memo(({ data, onSelect, on
             </div>
             {scadaAlarms.highestPriority && (
               <div className="flex items-center gap-1 mt-1">
-                <span className="text-[0.6875rem] text-red-400">
+                <span className="text-[10px] text-red-400">
                   {scadaAlarms.alarms.length} alarm{scadaAlarms.alarms.length > 1 ? 's' : ''} active
                 </span>
               </div>
             )}
-            <div className="text-[0.6875rem] text-slate-500 mt-1">Click to inspect</div>
+            <div className="text-[10px] text-slate-500 mt-1">Click to inspect</div>
           </div>
         </Html>
       )}

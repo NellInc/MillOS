@@ -33,14 +33,12 @@ afterEach(() => {
 
 /** A characterful routine line, which the PA holds while a safety state stands. */
 const offerFlavourLine = (message: string) => {
-  act(() => {
-    useAnnouncementsStore.getState().addAnnouncement({
-      type: 'info',
-      message,
-      priority: 2,
-      tone: 'characterful',
-      cooldownMs: 0,
-    });
+  useAnnouncementsStore.getState().addAnnouncement({
+    type: 'info',
+    message,
+    priority: 2,
+    tone: 'characterful',
+    cooldownMs: 0,
   });
   return useAnnouncementsStore.getState().announcements.some((entry) => entry.message === message);
 };

@@ -55,8 +55,6 @@ import {
 } from './farmFenceGeometry';
 import { VILLAGE_HOMES } from './VillageGardens';
 import { landscapeGrassSpec } from '../exterior/LandscapeDressing';
-import { gardenOf } from '../garden/gardenPlot';
-import { MARK_STRIDE, PLANT } from '../garden/plantMarks';
 import { CANAL_BOAT_BERTH, SITE_LAYOUT, landmarkLocalToWorld } from '../../constants/siteLayout';
 import { CANAL_BOAT_LANTERN } from '../exterior/ExteriorLighting';
 import { CANAL_BOAT_LANTERN_HOUSING } from './AuthoredPropTrim';
@@ -155,9 +153,7 @@ describe('world public realm', () => {
     // in the same merged paving mesh, take the total to 17,166 (measured).
     // Keep the preceding realm allowance, plus only this measured static detail.
     // Sixty mount boxes (720 triangles) and eight herbs (160) share the same batches.
-    // The church's gate piers and the path to its porch (art F4) add 85: 18,397 measured.
-    // The school's paved yard (art F8) adds 502: 18,899 measured.
-    expect(triangles).toBeLessThan(15000 + 1232 + 1200 + 880 + 88 + 520);
+    expect(triangles).toBeLessThan(15000 + 1232 + 1200 + 880);
     expect(REALM_PAVING_MATERIAL.depthWrite).toBe(true);
     expect(REALM_PAVING_MATERIAL.transparent).toBe(false);
     expect(REALM_PAVING_MATERIAL.polygonOffsetFactor).toBe(-4);
@@ -166,18 +162,28 @@ describe('world public realm', () => {
     world.paving.dispose();
     world.solid.dispose();
   });
-  it('finishes civic planter ends and seats varied flowers over leaves in the retained soil', () => {
+  it('retains level wall outlines and every coping joint after removing buried brick ends', () => {
+    const geometry = VILLAGE_REALM_GEOMETRY.solid;
+    // Original 21.6 m churchyard run, eleven overlapping boxes and eleven separate caps.
+    const length = 21.6,
+      count = Math.ceil(length / 2);
+    for (let i = 0; i < count; i++) {
+      const z = -50.6 + (length * (i + 0.5)) / count;
+      const side = ray(geometry, [-9, 0.31, z], [-1, 0, 0], 0.5);
+      expect(side[0]?.point.x).toBeCloseTo(-9.22, 4);
+      if (i === 0 || i === count - 1) continue; // Retained end piers.
+      expect(ray(geometry, [-9.4, 1.2, z], [0, -1, 0])[0]?.point.y).toBeCloseTo(0.77, 4);
+      const joint = -50.6 + (length * i) / count;
+      expect(ray(geometry, [-9.4, 1.2, joint], [0, -1, 0])[0]?.point.y).toBeCloseTo(0.66, 4);
+    }
+  });
+  it('finishes civic planter ends and seats varied stemmed flowers in the retained soil', () => {
     const geometry = VILLAGE_REALM_GEOMETRY.solid;
     const position = geometry.getAttribute('position'),
       colour = geometry.getAttribute('color');
     const palette = ['#d77589', '#dfae4d', '#b694c7'].map((c) => new THREE.Color(c));
     const oldBlob = new THREE.Color('#b49cbd');
-    // Since E3 leaves and flowers are plants beside the masonry (`userData.garden`), not part of it.
-    const marks = gardenOf(geometry)!;
-    const plants = Array.from({ length: marks.length / MARK_STRIDE }, (_, i) =>
-      Array.from(marks.subarray(i * MARK_STRIDE, (i + 1) * MARK_STRIDE))
-    );
-    const seen = new Set<number>();
+    let bloomVertices = 0;
     for (const [x, z, width, depth] of [
       [-7.65, -32.2, 1.8, 2.3],
       [-19.1, -20.5, 2, 1],
@@ -188,37 +194,69 @@ describe('world public realm', () => {
         const hits = ray(geometry, [x + (side * (width - 0.11)) / 2, 1, z], [0, -1, 0]);
         expect(hits[0]?.point.y).toBeCloseTo(0.3, 5);
       }
-      const inside = (px: number, pz: number) =>
-        Math.abs(px - x) <= width / 2 && Math.abs(pz - z) <= depth / 2;
+      const blooms = [];
       for (let i = 0; i < position.count; i++) {
-        if (!inside(position.getX(i), position.getZ(i))) continue;
+        if (
+          Math.abs(position.getX(i) - x) > width / 2 ||
+          Math.abs(position.getZ(i) - z) > depth / 2
+        )
+          continue;
         const c = new THREE.Color().fromBufferAttribute(colour, i);
         expect(Math.hypot(c.r - oldBlob.r, c.g - oldBlob.g, c.b - oldBlob.b)).toBeGreaterThan(
           0.001
         );
+        if (
+          palette.some((p) => {
+            // Petals retain chroma but receive the authored 0.915..1.055 tone.
+            const tone = (c.r * p.r + c.g * p.g + c.b * p.b) / (p.r * p.r + p.g * p.g + p.b * p.b);
+            return (
+              tone >= 0.914 &&
+              tone <= 1.056 &&
+              Math.hypot(c.r - p.r * tone, c.g - p.g * tone, c.b - p.b * tone) < 0.000001
+            );
+          })
+        )
+          blooms.push(position.getY(i));
       }
-      const here = plants.filter((mark) => inside(mark[2], mark[4]));
-      const mounds = here.filter(([kind]) => kind === PLANT.leaf);
-      const blooms = here.filter(([kind]) => kind === PLANT.bloom);
-      expect(mounds.length).toBeGreaterThan(2);
-      expect(blooms.length).toBeGreaterThan(5);
-      // Every mound of leaves is rooted under the soil's top (0.2795) and stands out of it.
-      for (const mark of mounds) {
-        expect(mark[3] - mark[6]).toBeLessThan(0.2795);
-        expect(mark[3] + mark[6]).toBeGreaterThan(0.45);
-      }
-      for (const mark of blooms) {
-        expect(mark[3]).toBeGreaterThan(0.49);
-        expect(mark[3]).toBeLessThan(0.82);
-        const tint = palette.findIndex(
-          (p) => Math.hypot(mark[8] - p.r, mark[9] - p.g, mark[10] - p.b) < 0.002
+      expect(blooms.length).toBeGreaterThan(100);
+      expect(Math.min(...blooms)).toBeGreaterThan(0.49);
+      expect(Math.max(...blooms)).toBeLessThan(0.82);
+      bloomVertices += blooms.length;
+      // Each actual closed stem has a bottom vertex at the soil's top (0.2795).
+      const soilRoots = Array.from({ length: position.count }, (_, i) => i).filter(
+        (i) =>
+          Math.abs(position.getX(i) - x) < width / 2 - 0.08 &&
+          Math.abs(position.getZ(i) - z) < depth / 2 - 0.08 &&
+          Math.abs(position.getY(i) - 0.2795) < 0.000001 &&
+          Math.abs(colour.getX(i) - new THREE.Color(WORLD_CRAFT_PALETTE.leaf).r) < 0.000001
+      );
+      expect(soilRoots.length).toBeGreaterThan(0);
+      // These actual merged closed leaves must face outward, not disappear
+      // through backface culling. Sum their signed volumes about the soil root.
+      const origin = new THREE.Vector3(x, 0.2795, z);
+      const leafColour = new THREE.Color(WORLD_CRAFT_PALETTE.leaf);
+      let volume = 0;
+      for (let i = 0; i < position.count; i += 3) {
+        const vertices = [i, i + 1, i + 2];
+        if (
+          !vertices.every(
+            (v) =>
+              Math.abs(position.getX(v) - x) < width / 2 &&
+              Math.abs(position.getZ(v) - z) < depth / 2 &&
+              Math.abs(colour.getX(v) - leafColour.r) < 0.000001 &&
+              Math.abs(colour.getY(v) - leafColour.g) < 0.000001 &&
+              Math.abs(colour.getZ(v) - leafColour.b) < 0.000001
+          )
+        )
+          continue;
+        const [a, b, c] = vertices.map((v) =>
+          new THREE.Vector3().fromBufferAttribute(position, v).sub(origin)
         );
-        expect(tint).toBeGreaterThanOrEqual(0);
-        seen.add(tint);
+        volume += a.dot(b.cross(c)) / 6;
       }
-      expect(new Set(blooms.map((mark) => mark[8])).size).toBeGreaterThan(1);
+      expect(volume).toBeGreaterThan(0.0001);
     }
-    expect(seen.size).toBe(3);
+    expect(bloomVertices).toBeGreaterThan(500);
   });
   it.each([64, 128])('seats every world paving vertex on the real %i terrain grid', (segments) => {
     const world = createWorldRealm(segments),

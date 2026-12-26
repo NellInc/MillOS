@@ -25,7 +25,6 @@ import type { ChronicleState } from './engine';
 import { chronicleLength } from './schedule';
 import type { ChronicleLength } from './types';
 import { shiftWritesBlocked } from '../stores/storage';
-import { deferPlantPublication } from '../systems/plantStep';
 
 export const FUNNEL_STORAGE_KEY = 'millos-chronicle-funnel';
 /** Oldest charters drop off past this, so the log stays small. */
@@ -295,18 +294,10 @@ export function installChronicleFunnel(
   recordCharterOffer = record;
   const unsubscribe = store.subscribe((state, prev) => {
     if (state.chronicle === prev.chronicle) return;
-    // Wait to fold the transition as well as to write it. A failed step can
-    // notify twice, once for the new report and once as its predecessor returns.
-    const recordChange = () => {
-      const next = stepFunnel(log, prev.chronicle, state.chronicle, now());
-      if (next === log) return;
-      log = next;
-      // On recovery the watch lifts its block just after publication. Check
-      // again then. A lasting block (including ownership loss) still wins.
-      if (shiftWritesBlocked()) queueMicrotask(save);
-      else save();
-    };
-    if (!deferPlantPublication(recordChange)) recordChange();
+    const next = stepFunnel(log, prev.chronicle, state.chronicle, now());
+    if (next === log) return;
+    log = next;
+    save();
   });
   return () => {
     if (recordCharterOffer === record) recordCharterOffer = null;

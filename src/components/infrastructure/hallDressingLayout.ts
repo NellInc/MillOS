@@ -1,5 +1,4 @@
 import { LIFT_WELL } from '../../constants/galleryLayout';
-import { OLD_MILL_OVERHEAD, OLD_MILL_SOLIDS } from '../../constants/oldMillLayout';
 import {
   MILL_BASE_PLATE_SCALE,
   PACKER_BASE_PLATE_SCALE,
@@ -8,10 +7,6 @@ import {
   SITE_LAYOUT,
   type Vec3Tuple,
 } from '../../constants/siteLayout';
-import { MILL_BANK, MILL_BANKS_ON } from '../../constants/millBank';
-import { floorOn } from '../../constants/floorFinish';
-import { artOn } from '../../runtime/artSwitches';
-import { tidied } from './palletBays';
 
 /**
  * THE WORKING FLOOR OF THE HALL.
@@ -29,42 +24,6 @@ import { tidied } from './palletBays';
 
 /** Top of the milling and packing pads (`buildProcessPads`: 0.16 m slabs on the floor). */
 export const PROCESS_PAD_TOP = 0.16;
-
-/**
- * What used to stand among the mills: with banks of three (B11) the milling pad
- * and the bays behind it are clear floor. ART B11: these pieces, and the lists'
- * calls to `aroundTheMills`, go when B11 is on for good.
- */
-const CLEARED_FOR_BANKS: ReadonlySet<string> = new Set([
-  'sacks-gallery-west-1',
-  'sacks-gallery-west-2',
-  'cart-rm101',
-  'tool-cabinet-rm101',
-  'sample-station-rm102',
-  'cart-rm102',
-  'manifest-desk-milling',
-  'tool-cabinet-rm103',
-  'cart-rm104',
-  'cart-gallery',
-  'parts-rack',
-  'parts-rack-west',
-  'cart-west',
-  'roll-cradle',
-  'hose-reel-rm101',
-  'hose-reel-rm103',
-  'hose-rm101',
-  'hose-rm103',
-]);
-const aroundTheMills = <T extends { readonly id: string }>(pieces: readonly T[]): readonly T[] =>
-  MILL_BANKS_ON ? pieces.filter(({ id }) => !CLEARED_FOR_BANKS.has(id)) : pieces;
-
-/** ART finFloor: the places typed below for the pieces in `TIDIED` go when finFloor is on for good. */
-const inBays = <T extends { readonly id: string; readonly rotation: number }>(
-  pieces: readonly T[]
-): readonly T[] => (floorOn(5) ? tidied(pieces) : pieces);
-const dressing = <T extends { readonly id: string; readonly rotation: number }>(
-  pieces: readonly T[]
-): readonly T[] => inBays(aroundTheMills(pieces));
 
 /** The same six plates take the sifter feet and occlude the floor below.
  * Leave the three clear spout throats open in the contact mesh too. */
@@ -272,25 +231,13 @@ const riser = (
   faceOffset: SHELL_COLUMN_HALF,
   // 0.15 m deep (final5): the near riser shows the interior camera its side,
   // and at 0.1 m that read as a 13 px light leak, not as trunking.
-  // ART A15: painted with the column it can be the size trunking is; the big one
-  // goes when A15 is on for good.
-  ...(artOn('A15')
-    ? {
-        width: 0.16,
-        depth: 0.08,
-        box: { width: 0.3, height: 0.4, depth: 0.13 },
-        conduits: [-0.06, 0.06],
-        conduitRadius: 0.016,
-      }
-    : {
-        width: 0.3,
-        depth: 0.15,
-        box: { width: 0.42, height: 0.5, depth: 0.2 },
-        conduits: [-0.09, 0.09],
-        conduitRadius: 0.025,
-      }),
+  width: 0.3,
+  depth: 0.15,
   bottomY: 2.2,
   topY: RISER_TOP,
+  box: { width: 0.42, height: 0.5, depth: 0.2 },
+  conduits: [-0.09, 0.09],
+  conduitRadius: 0.025,
   couplers: riserCouplers(2.2, RISER_TOP),
 });
 
@@ -328,8 +275,7 @@ export interface HallDustPatch {
   readonly rotation: number;
   /**
    * The machine's base plate, grown a hair, in the patch's own frame: the
-   * decal is a ring around it rather than a sheet under it. A plate longer
-   * than the patch leaves a strip along its front and one along its back.
+   * decal is a ring around it rather than a sheet under it.
    */
   readonly hole?: { readonly halfX: number; readonly halfZ: number };
 }
@@ -344,7 +290,7 @@ const HOSE_RADIUS = 0.022;
  * pallets in two rows, some still being built, and three more east, both well
  * inside the painted forklift aisles at x +/-31.
  */
-export const HALL_SACK_STACKS: readonly HallSackStack[] = dressing([
+export const HALL_SACK_STACKS: readonly HallSackStack[] = [
   { id: 'sacks-west-1', x: -19, z: 9.4, rotation: 0, baseY: 0, courses: 6 },
   { id: 'sacks-west-2', x: -17.5, z: 9.4, rotation: 0, baseY: 0, courses: 6 },
   { id: 'sacks-west-3', x: -16, z: 9.4, rotation: 0, baseY: 0, courses: 5 },
@@ -386,10 +332,10 @@ export const HALL_SACK_STACKS: readonly HallSackStack[] = dressing([
   { id: 'sacks-lane-4', x: -14.2, z: 4.4, rotation: 0, baseY: 0, courses: 6 },
   { id: 'sacks-lane-5', x: -12.7, z: 4.4, rotation: 0, baseY: 0, courses: 3 },
   { id: 'sacks-line-2', x: 0.3, z: 2.9, rotation: 0, baseY: 0, courses: 4 },
-]);
+];
 
 /** Empty pallets waiting beside each bay. */
-export const HALL_PALLET_PILES: readonly HallPalletPile[] = inBays([
+export const HALL_PALLET_PILES: readonly HallPalletPile[] = [
   { id: 'pallets-west', x: -14.4, z: 9.4, rotation: 0, baseY: 0, count: 6 },
   { id: 'pallets-east', x: 24.6, z: 9.4, rotation: 0, baseY: 0, count: 4 },
   { id: 'pallets-mid', x: 7.6, z: 4.4, rotation: Math.PI / 2, baseY: 0, count: 7 },
@@ -398,7 +344,7 @@ export const HALL_PALLET_PILES: readonly HallPalletPile[] = inBays([
   { id: 'pallets-hold', x: -3.8, z: -2.6, rotation: 0, baseY: 0, count: 6 },
   { id: 'pallets-line', x: 0.3, z: 1.5, rotation: 0, baseY: 0, count: 3 },
   { id: 'pallets-lane', x: -9.5, z: 3.4, rotation: 0, baseY: 0, count: 5 },
-]);
+];
 
 /**
  * Carts, reels, the spill kit and the spare-roll cradle stand on the milling
@@ -406,7 +352,7 @@ export const HALL_PALLET_PILES: readonly HallPalletPile[] = inBays([
  * the parts rack and one cart stand under the sifter gallery between the
  * hangers of sifters A and B, facing the mills.
  */
-export const HALL_PROPS: readonly HallProp[] = dressing([
+export const HALL_PROPS: readonly HallProp[] = [
   { id: 'pallet-jack-west', kind: 'palletJack', x: -14.4, z: 11.3, rotation: 0, baseY: 0 },
   { id: 'cart-rm101', kind: 'cart', x: -19.6, z: 27.45, rotation: 0, baseY: PT },
   { id: 'tool-cabinet-rm101', kind: 'toolCabinet', x: -17.6, z: 29.8, rotation: 0, baseY: PT },
@@ -437,18 +383,7 @@ export const HALL_PROPS: readonly HallProp[] = dressing([
   { id: 'roll-cradle', kind: 'rollCradle', x: 11, z: 31.8, rotation: 0, baseY: PT },
   { id: 'hose-reel-rm101', kind: 'hoseReel', x: -21.2, z: 32.3, rotation: 0, baseY: PT },
   { id: 'hose-reel-rm103', kind: 'hoseReel', x: 7.4, z: 27.3, rotation: Math.PI, baseY: PT },
-  // With banks (B11) the air hoses stand by the gallery's posts, behind the middle two.
-  ...(MILL_BANKS_ON
-    ? ([
-        { id: 'hose-reel-rm-102', kind: 'hoseReel', x: -8.9, z: 25.55 },
-        { id: 'hose-reel-rm-103', kind: 'hoseReel', x: 2.2, z: 25.55 },
-      ] as const)
-    : []
-  ).map((prop) => ({ ...prop, rotation: Math.PI / 2, baseY: 0 })),
-  // With banks (B11) the milling spill kit stands under the gallery, by the post at x 0.
-  MILL_BANKS_ON
-    ? { id: 'spill-kit-milling', kind: 'spillKit', x: -1.1, z: 24.4, rotation: 0, baseY: 0 }
-    : { id: 'spill-kit-milling', kind: 'spillKit', x: -1.2, z: 32.2, rotation: 0, baseY: PT },
+  { id: 'spill-kit-milling', kind: 'spillKit', x: -1.2, z: 32.2, rotation: 0, baseY: PT },
   // Packing floor: the wrapper the staged pallets come off, a jack, bins and a
   // spill kit by the bagging line's feed.
   { id: 'pallet-wrapper', kind: 'palletWrapper', x: 15.9, z: -0.8, rotation: 0, baseY: 0 },
@@ -495,14 +430,14 @@ export const HALL_PROPS: readonly HallProp[] = dressing([
    */
   { id: 'mcc-milling', kind: 'mcc', x: -15, z: 25.34, rotation: 0, baseY: 0 },
   { id: 'mcc-packing', kind: 'mcc', x: 19.6, z: 2.6, rotation: -Math.PI / 2, baseY: 0 },
-]);
+];
 
-/** Points on the pad (or `on` another level) as (x, z), or (x, z, lift) where the hose leaves its drum. */
-const onPad = (points: readonly (readonly [number, number, number?])[], on = PT): Vec3Tuple[] =>
-  points.map(([x, z, lift = 0]) => [x, on + HOSE_RADIUS + lift, z]);
+/** Points on the pad as (x, z), or (x, z, lift) where the hose leaves its drum. */
+const onPad = (points: readonly (readonly [number, number, number?])[]): Vec3Tuple[] =>
+  points.map(([x, z, lift = 0]) => [x, PT + HOSE_RADIUS + lift, z]);
 
 /** Air hoses paid out across the pad toward the mill they were last used on. */
-export const HALL_HOSES: readonly HallHose[] = aroundTheMills([
+export const HALL_HOSES: readonly HallHose[] = [
   {
     id: 'hose-rm101',
     reel: 'hose-reel-rm101',
@@ -533,44 +468,7 @@ export const HALL_HOSES: readonly HallHose[] = aroundTheMills([
       [6.3, 29.9],
     ]),
   },
-  // With banks (B11): along the floor between the posts and the drain at the pad's foot.
-  ...(MILL_BANKS_ON
-    ? [
-        {
-          id: 'hose-rm-102',
-          reel: 'hose-reel-rm-102',
-          radius: HOSE_RADIUS,
-          points: onPad(
-            [
-              [-8.85, 25.55, 0.15],
-              [-8.4, 25.5],
-              [-7.4, 25.25],
-              [-6.3, 25.65],
-              [-5.3, 25.3],
-              [-4.5, 25.55],
-            ],
-            0
-          ),
-        },
-        {
-          id: 'hose-rm-103',
-          reel: 'hose-reel-rm-103',
-          radius: HOSE_RADIUS,
-          points: onPad(
-            [
-              [2.25, 25.55, 0.15],
-              [2.7, 25.6],
-              [3.8, 25.75],
-              [4.9, 25.25],
-              [6.1, 25.6],
-              [7, 25.35],
-            ],
-            0
-          ),
-        },
-      ]
-    : []),
-]);
+];
 
 /** North face of the gallery's north post row (shafts 0.36 m deep about z 24.8). */
 const GALLERY_NORTH_POST_FACE = SITE_LAYOUT.factory.zones.sifting + 4.8 + 0.18;
@@ -630,17 +528,7 @@ const plateHole = (scale: readonly number[], install: number) => ({
   halfX: (scale[0] * install) / 2 + DUST_HOLE_MARGIN,
   halfZ: (scale[2] * install) / 2 + DUST_HOLE_MARGIN,
 });
-const MILL_DUST_HOLE = MILL_BANKS_ON
-  ? plateHole([MILL_BANK.plinth.length, 0, MILL_BANK.plinth.depth], 1)
-  : plateHole(MILL_BASE_PLATE_SCALE, PROCESS_MACHINE_INSTALL_SCALE.rollerMill);
-/**
- * A bank's flour lies along its doors, front and back, and stops short of the
- * belt wheels: shorter than its hole, the ring is two strips, and the end
- * bank's stay off the forklift aisle.
- */
-const MILL_DUST_HALF_LENGTH = MILL_BANKS_ON ? 3.5 : MILL_DUST_HOLE.halfX + 1;
-/** The drifts lie clear of the back of the plate, whichever is there. */
-const MILL_DRIFT_BACK = MILL_BANKS_ON ? 2.05 : 1.9;
+const MILL_DUST_HOLE = plateHole(MILL_BASE_PLATE_SCALE, PROCESS_MACHINE_INSTALL_SCALE.rollerMill);
 const PACKER_DUST_HOLE = plateHole(PACKER_BASE_PLATE_SCALE, PROCESS_MACHINE_INSTALL_SCALE.packer);
 
 /** A ring about a metre wide round each mill's plate, thickest at its foot. */
@@ -651,7 +539,7 @@ const millDust = SITE_LAYOUT.machines.rollerMills.map(
     x,
     z,
     baseY: PT,
-    width: 2 * MILL_DUST_HALF_LENGTH,
+    width: 2 * (MILL_DUST_HOLE.halfX + 1),
     depth: 2 * (MILL_DUST_HOLE.halfZ + 0.9),
     rotation: i % 2 ? Math.PI : 0,
     hole: MILL_DUST_HOLE,
@@ -691,7 +579,7 @@ const millDrift = SITE_LAYOUT.machines.rollerMills.map(
     id: `drift-${id}`,
     source: id,
     x: x + (i % 2 ? -1.9 : 1.9),
-    z: z - MILL_DRIFT_BACK,
+    z: z - 1.9,
     baseY: PT,
     width: 2.6,
     depth: 1.6,
@@ -771,11 +659,6 @@ const placedBox = (
 /** Every solid piece of the dressing as a world box (decals are not solids). */
 export function hallDressingSolids(): HallSolid[] {
   const solids: HallSolid[] = [{ ...LIFT_WELL, group: LIFT_WELL.id, onFloor: true, baseY: 0 }];
-  if (artOn('B20')) {
-    for (const box of OLD_MILL_SOLIDS)
-      solids.push({ ...box, group: 'old-mill', onFloor: true, baseY: 0 });
-    solids.push({ ...OLD_MILL_OVERHEAD, group: 'old-mill', onFloor: false, baseY: 3.7 });
-  }
   const pallet = HALL_PROP_SIZE.pallet;
   for (const stack of HALL_SACK_STACKS)
     solids.push(placedBox(stack, pallet.halfX, pallet.halfZ, pallet.height));

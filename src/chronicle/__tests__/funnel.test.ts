@@ -5,8 +5,6 @@ import {
   type ShiftCampaignReport,
 } from '../../stores/operationsCampaignStore';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
-import { checkpointPlant } from '../../systems/plantCheckpoint';
-import { commitPlantStep } from '../../systems/plantStep';
 import { DEFAULT_CHARTER } from '../charter';
 import { createInitialState, type ChronicleState } from '../engine';
 import {
@@ -71,24 +69,6 @@ describe('chronicle funnel, on the real store', () => {
     useGameSimulationStore.getState().resolveCrisis();
   });
   afterEach(() => stop());
-
-  it('counts a rejected shift only when it commits on retry', () => {
-    const storage = memoryStorage();
-    stop = installChronicleFunnel(useChronicleStore, storage, () => 1);
-    useChronicleStore.getState().sign(DEFAULT_CHARTER, 21);
-    closeShift();
-    const before = read(storage);
-    expect(() =>
-      commitPlantStep(() => {
-        checkpointPlant();
-        closeShift();
-        throw new Error('workplace failed');
-      })
-    ).toThrow('workplace failed');
-    expect(read(storage)).toEqual(before);
-    commitPlantStep(closeShift);
-    expect(read(storage).charters[0].shiftsClosed).toBe(2);
-  });
 
   it('records a signed charter, its closed shifts and its abandonment', () => {
     const storage = memoryStorage();

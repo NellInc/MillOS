@@ -3,9 +3,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { SHADOW_CONFIG } from '../../constants/renderLayers';
-import { shadowRowSlant, slantShadowRows } from '../../shaders/shadowEdge';
 import { installSunShadowChunks, SHADOW_STASH } from '../../shaders/sunShadowChunks';
-import { artOn } from '../../runtime/artSwitches';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
 import { useContactOcclusionBake } from './ContactOcclusionBake';
 import { useGraphicsStore } from '../../stores/graphicsStore';
@@ -377,18 +375,6 @@ export function edgeForElevation(sinElevation: number): number {
 }
 
 /**
- * endShadow: what clouds leave of the remap. All of it under broken cloud, nothing in
- * rain or storm, where the whole sky is the lamp and an edge is as soft as the tent.
- * `overcast` is `getOvercastWeight`, which the sky writes on the light: 0.07 for
- * cloudy, 0.71 for rain.
- */
-export function edgeUnderCloud(overcast: unknown): number {
-  // ART endShadow: the 1 goes when the entry is on for good.
-  if (!artOn('endShadow') || typeof overcast !== 'number') return 1;
-  return 1 - THREE.MathUtils.smoothstep(overcast, 0.1, 0.6);
-}
-
-/**
  * Light-space bounds of what the camera can see within `far` and between
  * `yMin` and `yMax`: the frustum cut by the receiver slab, from its corners
  * inside the slab and its twelve edges' crossings of the two planes. Writes
@@ -481,21 +467,6 @@ export function snapToTexel(value: number, texel: number): number {
   if (!Number.isFinite(value)) return 0;
   if (!Number.isFinite(texel) || texel <= 0) return value;
   return Math.round(value / texel) * texel;
-}
-
-/**
- * Snap a shadow box's centre to whole texels of a map whose rows are slanted
- * (`shadowEdge.ts`). `centre.y` comes in measured along the rows, light-space y plus
- * `slant` times x, and goes out as plain light-space y. A slant of 0 is a square map.
- */
-export function snapShadowCentre(
-  centre: THREE.Vector3,
-  slant: number,
-  texelX: number,
-  texelY: number
-): void {
-  centre.x = snapToTexel(centre.x, texelX);
-  centre.y = snapToTexel(centre.y, texelY) - slant * centre.x;
 }
 
 /** Normal offset for a fit, in world units. */
@@ -622,10 +593,7 @@ export function SunShadowRig(): null {
     // `shdEdge`: the tent's penumbra remap (`SHADOW_EDGE`), carried in the stash.
     const stopEdge = onVisualTerm('shdEdge', (value) => {
       edgeTermRef.current = value;
-      state.edge =
-        value *
-        edgeForElevation(_sunDirection.y) *
-        edgeUnderCloud(lightRef.current?.userData.overcast);
+      state.edge = value * edgeForElevation(_sunDirection.y);
       redraw();
     });
     // `shdBoxAlign`: the exterior box squared to the sun's azimuth, not the world axes.
@@ -846,13 +814,16 @@ export function SunShadowRig(): null {
         halfY,
         halfZ
       );
-      // E14: the map's rows run along the walls' level edges (`shadowEdge.ts`), so
-      // its y is light-space y plus `slant` times x, here and below. 0 when off.
-      const slant = shadowRowSlant(basis[0], basis[2], basis[4], basis[6]);
-      const rowX = basis[4] + slant * basis[0];
-      const rowY = basis[5] + slant * basis[1];
-      const rowZ = basis[6] + slant * basis[2];
-      const extentY = alignedHalfExtent(rowX, rowY, rowZ, frameX, frameZ, halfX, halfY, halfZ);
+      const extentY = alignedHalfExtent(
+        basis[4],
+        basis[5],
+        basis[6],
+        frameX,
+        frameZ,
+        halfX,
+        halfY,
+        halfZ
+      );
       const extentZ = inside
         ? factoryOccluderDepth(basis[8], basis[9], basis[10])
         : alignedHalfExtent(basis[8], basis[9], basis[10], frameX, frameZ, halfX, halfY, halfZ);
@@ -866,7 +837,6 @@ export function SunShadowRig(): null {
       // carries one inner scale for both axes.
       const cascade = cascadeRef.current;
       _lightSpaceCentre.copy(_volumeCentre).applyMatrix4(_lightFromWorld);
-      _lightSpaceCentre.y += slant * _lightSpaceCentre.x;
       let fitX = extentX;
       let fitY = extentY;
       // `shdFrustumFit`: the box's light window cut to what the camera can see
@@ -881,7 +851,7 @@ export function SunShadowRig(): null {
         farReach > 0
       ) {
         _lightAxisX.set(basis[0], basis[1], basis[2]);
-        _lightAxisY.set(rowX, rowY, rowZ);
+        _lightAxisY.set(basis[4], basis[5], basis[6]);
         _cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
         _cameraUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
         const tanY = Math.tan(THREE.MathUtils.degToRad(perspective.fov) / 2) / perspective.zoom;
@@ -920,7 +890,8 @@ export function SunShadowRig(): null {
       const texelY = (2 * halfExtentY) / boxTexels;
       const texel = Math.max(texelX, texelY);
 
-      snapShadowCentre(_lightSpaceCentre, slant, texelX, texelY);
+      _lightSpaceCentre.setX(snapToTexel(_lightSpaceCentre.x, texelX));
+      _lightSpaceCentre.setY(snapToTexel(_lightSpaceCentre.y, texelY));
       centreRef.current.copy(_lightSpaceCentre).applyMatrix4(_worldFromLight);
 
       // The light sits `reach` farther up-sun, so the near plane clears the
@@ -937,7 +908,6 @@ export function SunShadowRig(): null {
       shadowCamera.near = SHADOW_DEPTH_MARGIN;
       shadowCamera.far = distance + extentZ;
       shadowCamera.updateProjectionMatrix();
-      slantShadowRows(shadowCamera, slant);
 
       // INNER CASCADE: a smaller box around what the camera is looking at, in
       // the same light-space depth as the outer so the two tiles share one
@@ -962,9 +932,9 @@ export function SunShadowRig(): null {
               innerWorldHalf
             ),
             projectedHalfExtent(
-              rowX,
-              rowY,
-              rowZ,
+              basis[4],
+              basis[5],
+              basis[6],
               innerWorldHalf,
               INNER_CASCADE.halfY,
               innerWorldHalf
@@ -975,10 +945,11 @@ export function SunShadowRig(): null {
       );
       const innerTexel = (2 * innerHalf) / boxTexels;
       _innerCentre.applyMatrix4(_lightFromWorld);
-      _innerCentre.y += slant * _innerCentre.x;
-      snapShadowCentre(_innerCentre, slant, innerTexel, innerTexel);
-      _innerCentre.z = _lightSpaceCentre.z;
-      cascade.slant = slant;
+      _innerCentre.set(
+        snapToTexel(_innerCentre.x, innerTexel),
+        snapToTexel(_innerCentre.y, innerTexel),
+        _lightSpaceCentre.z
+      );
       cascade.innerCentre.copy(_innerCentre).applyMatrix4(_worldFromLight);
       cascade.innerHalf = innerHalf;
       cascade.distance = distance;
@@ -986,10 +957,7 @@ export function SunShadowRig(): null {
 
       // The normal offset is authored for the finer tile; the shader scales it
       // by the outer/inner ratio for the outer tile (`shdOuterScale`).
-      cascade.edge =
-        edgeTermRef.current *
-        edgeForElevation(_sunDirection.y) *
-        edgeUnderCloud(light.userData.overcast);
+      cascade.edge = edgeTermRef.current * edgeForElevation(_sunDirection.y);
       light.shadow.normalBias = normalBiasForTexel(cascade.enabled ? innerTexel : texel);
       light.shadow.bias = rangeCompensatedBias(extentZ, reach);
 

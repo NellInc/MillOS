@@ -22,23 +22,20 @@ import {
   idlerRollerX,
 } from './ConveyorSystem';
 import { FLOUR_SACK_PRINT_GEOMETRY, FLOUR_INK_STANDOFF } from '../utils/flourSacks';
-import { BELT_FRAME } from './conveyors/beltFrameCraft';
 
 describe('instanced conveyor supports', () => {
-  it('stands both legs and feet under the channels without rotating the run', () => {
+  it('keeps both legs and feet at their original centres without rotating the run', () => {
     for (const [part, y] of [
-      ['legs', 0.315],
+      ['legs', 0.25],
       ['feet', 0.02],
     ] as const) {
       const matrices = getConveyorSupportMatrices([-25, 5], part);
       expect(matrices).toHaveLength(4);
-      const { z } = BELT_FRAME.leg;
-      expect(z).toBeLessThan(BELT_FRAME.outer);
       expect(matrices.map((m) => new THREE.Vector3().setFromMatrixPosition(m).toArray())).toEqual([
-        [-25, y, -z],
-        [-25, y, z],
-        [5, y, -z],
-        [5, y, z],
+        [-25, y, -0.5],
+        [-25, y, 0.5],
+        [5, y, -0.5],
+        [5, y, 0.5],
       ]);
       expect(matrices.every((m) => m.determinant() === 1)).toBe(true);
     }
@@ -243,14 +240,13 @@ describe('belt, roller and sack agree on direction', () => {
  * barrel diameters.
  */
 describe('idler roller bed', () => {
-  it('pitches the 0.3 m barrels at no more than 1.4 diameters over the whole bed', () => {
+  it('pitches the 0.3 m barrels at no more than 1.4 diameters over the same 24 m run', () => {
     const pitch = idlerRollerX(1) - idlerRollerX(0);
     expect(pitch).toBeLessThanOrEqual(0.3 * 1.4);
     // Barrels never touch.
     expect(pitch - 0.3).toBeGreaterThanOrEqual(0.05);
-    // The bed runs from its plain end to the sack table (A13).
-    expect(idlerRollerX(0)).toBeCloseTo(-14.8, 9);
-    expect(idlerRollerX(IDLER_ROLLER_COUNT - 1)).toBeCloseTo(14.4, 9);
+    expect(idlerRollerX(0)).toBeCloseTo(-12, 9);
+    expect(idlerRollerX(IDLER_ROLLER_COUNT - 1)).toBeCloseTo(12, 9);
   });
 });
 
@@ -261,8 +257,7 @@ describe('belt travel follows the plant clock', () => {
     const half = beltTravelMetres(1 / 60, 0.4);
     const standard = beltTravelMetres(1 / 60, 0.8);
     const double = beltTravelMetres(1 / 60, 1.6);
-    // The belt runs at 1.25 m/s at line rate 1, a brisk walk (B2).
-    expect(standard).toBeCloseTo(1.25 * 0.8 * (1 / 60), 9);
+    expect(standard).toBeCloseTo(5 * 0.8 * (1 / 60), 9);
     expect(half * 2).toBeCloseTo(standard, 9);
     expect(double).toBeCloseTo(standard * 2, 9);
   });

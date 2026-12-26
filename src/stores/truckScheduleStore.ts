@@ -41,8 +41,7 @@ export interface TruckScheduleStore {
   recordTruckDeparture: (dock: TruckDock, simulationMinutes: number) => void;
   isAnyTruckDocked: () => boolean;
   getTimeUntilNextArrival: (dock: TruckDock) => number;
-  /** `shippingRate`: the road's pace on the shipping gap (systems/unsettledRuntime.ts); 1 as booked. */
-  tickArrivals: (deltaMinutes: number, shippingRate?: number) => void;
+  tickArrivals: (deltaMinutes: number) => void;
   resetTruckSchedule: () => void;
 }
 
@@ -226,7 +225,7 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
     getTimeUntilNextArrival: (dock) =>
       isTruckDock(dock) ? get().truckSchedule[dock].nextArrivalMinutes : 0,
 
-    tickArrivals: (deltaMinutes: number, shippingRate = 1) => {
+    tickArrivals: (deltaMinutes: number) => {
       if (!Number.isFinite(deltaMinutes) || deltaMinutes <= 0) return;
       set((state) => {
         // Both docks busy: nothing is counting down. Returning the same state
@@ -255,10 +254,7 @@ export const useTruckScheduleStore = create<TruckScheduleStore>()(
           const currentShipping = Number.isFinite(newShipping.nextArrivalMinutes)
             ? newShipping.nextArrivalMinutes
             : 0;
-          newShipping.nextArrivalMinutes = Math.max(
-            0,
-            currentShipping - deltaMinutes * shippingRate
-          );
+          newShipping.nextArrivalMinutes = Math.max(0, currentShipping - deltaMinutes);
           if (newShipping.nextArrivalMinutes <= 0) {
             newShipping.truckActive = true;
             newShipping.arrivalReady = true;

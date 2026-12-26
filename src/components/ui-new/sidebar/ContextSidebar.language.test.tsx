@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLocale } from '../../../i18n';
 import { useUIStore } from '../../../stores/uiStore';
@@ -33,27 +33,4 @@ it('names the Chronicle workspace in the interface language', () => {
     />
   );
   expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Crônica do moinho');
-});
-
-it.each([
-  ['en', 'Send a note', 'View source code on GitHub'],
-  ['pt-BR', 'Enviar um recado', 'Ver o código-fonte no GitHub'],
-] as const)('offers a note beside the source link in %s', (locale, note, source) => {
-  setLocale(locale);
-  render(
-    <ContextSidebar
-      mode="settings"
-      isVisible
-      onClose={vi.fn()}
-      selectedMachine={null}
-      productionSpeed={1}
-      setProductionSpeed={vi.fn()}
-    />
-  );
-  expect(screen.getByRole('link', { name: source })).toHaveAttribute(
-    'href',
-    'https://github.com/NellInc/MillOS'
-  );
-  fireEvent.click(screen.getByRole('button', { name: note }));
-  expect(screen.getByRole('dialog', { name: note })).toBeInTheDocument();
 });

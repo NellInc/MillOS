@@ -87,7 +87,7 @@ export const jevClientMessages = defineMessages({
     invalidKeyGemini:
       'Informe uma chave de API válida do Gemini (AIza...) ou OpenRouter (sk-or-...).',
     unreachableGemini:
-      'Não foi possível acessar o Gemini Decision 2. Verifique sua conexão e tente novamente manualmente.',
+      'Não foi possível acessar o Gemini Decision 2. Verifique sua conexão e tente novamente.',
     keyRejectedGemini: 'A chave do Gemini ou OpenRouter foi recusada.',
     moreCreditGemini: 'É necessário mais crédito para esta requisição do Gemini Decision 2.',
     rateLimitedGemini:

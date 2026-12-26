@@ -61,19 +61,6 @@ describe('world interactables', () => {
     expect(findAimedInteractable(eye, look)).toBeNull();
   });
 
-  it('keeps a machine in hand for somebody standing right against it', () => {
-    // The casing is a generous box: at R.M. 101 the eye stops 0.7 m inside it.
-    const casing = new THREE.Box3(v(-4, 0, -3), v(4, 5, 3));
-    target({ id: 'mill', centre: v(0, 2.5, 0), casing, reach: 4 });
-    const eye = v(1, 1.7, 2.3);
-    expect(findAimedInteractable(eye, v(0, -0.3, -1).normalize())?.id).toBe('mill');
-    expect(findAimedInteractable(eye, v(0, 0, 1))).toBeNull();
-    expect(findAimedInteractable(eye, v(1, 0, 0))).toBeNull();
-    // Somebody at the machine still comes first.
-    target({ id: 'colleague', centre: v(1, 1.2, 1.4), radius: 0.45, reach: 4 });
-    expect(findAimedInteractable(eye, v(0, -0.45, -1).normalize())?.id).toBe('colleague');
-  });
-
   it('picks the nearest of two targets on one ray', () => {
     target({ id: 'far', centre: v(0, 0, -10) });
     target({ id: 'near', centre: v(0, 0, -4) });

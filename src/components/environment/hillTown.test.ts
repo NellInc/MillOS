@@ -47,10 +47,10 @@ describe('the town as the village is built (atmCityTown)', () => {
   });
 
   it('keeps stable program keys and the hill air on its own foliage variant', () => {
-    expect(createHillTownMaterial().customProgramCacheKey()).toBe(`${HILL_TOWN_CACHE_KEY}_slate1`);
+    expect(createHillTownMaterial().customProgramCacheKey()).toBe(HILL_TOWN_CACHE_KEY);
     expect(HILL_TOWN_CACHE_KEY).toBe('millos-hill-town-v2');
     const foliage = createHillFoliageMaterial();
-    expect(foliage.customProgramCacheKey()).toMatch(/_hillair_v1_air30$/);
+    expect(foliage.customProgramCacheKey()).toMatch(/_hillair_v1$/);
     const material = createHillTownMaterial();
     const shader = {
       uniforms: {},

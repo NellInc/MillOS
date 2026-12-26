@@ -39,7 +39,6 @@ import {
   FRONT_POND_APPROACH,
   FRONT_POND_RING,
   LAKE_APPROACH_PATH,
-  SCHOOL_GROUNDS,
   VILLAGE_REALM_PATCHES,
   VILLAGE_REALM_PATHS,
   WORLD_REALM_PATCHES,
@@ -47,8 +46,6 @@ import {
   type RealmPatch,
   type RealmPath,
 } from '../../constants/publicRealmLayout';
-import { artOn } from '../../runtime/artSwitches';
-import { STREETS_CHURCHYARD } from '../../constants/villageStreets';
 import { SPLAT_BOUNDS } from './terrainTypes';
 import {
   getDistanceToRiver,
@@ -58,7 +55,6 @@ import {
   VILLAGE_TERRACE,
 } from './splatMapGenerator';
 import { LAKE_BASIN } from './lakeBasin';
-import { lakeEdgeEarthAt } from './wornEarth';
 
 /** Texels across SPLAT_BOUNDS: the splat map's own grid, 0.547 m a texel. */
 export const GROUND_CHARACTER_SIZE = 1024;
@@ -245,32 +241,12 @@ const landmarkPatch = (
   };
 };
 
-/** ART finFields: null goes when finFields is on for good. */
-const FARM_TRACK = artOn('finFields')
-  ? landmarkPath(SITE_LAYOUT.landmarks.farm, FARM_REALM_PATHS[0])
-  : null;
-/** Bare earth under the wheels of whatever goes to the fields, 0 to 1; the track runs along z. */
-function rutWear({ start, end }: RealmPath, x: number, z: number, rag: number): number {
-  const off = Math.abs(x - start[0]);
-  if (off > 2.6) return 0;
-  const from = Math.min(start[1], end[1]),
-    to = Math.max(start[1], end[1]);
-  const ends = smoothstep(from - 1.5, from + 0.5, z) * (1 - smoothstep(to - 0.5, to + 1.5, z));
-  const wheel = Math.abs(off - 0.9 - 0.1 * Math.sin(z * 0.5));
-  return ends * (0.72 + 0.26 * rag) * (1 - smoothstep(0.24, 0.62 + 0.3 * rag, wheel));
-}
-
 function footPaths(): RealmPath[] {
   const { village, farm } = SITE_LAYOUT.landmarks;
   return [
     ...WORLD_REALM_PATHS.map(toWorldPath),
     ...VILLAGE_REALM_PATHS.map((p) => landmarkPath(village, p)),
-    // The farm track is two ruts with grass between them (finFields): `rutWear`.
-    ...(artOn('finFields') ? FARM_REALM_PATHS.slice(1) : FARM_REALM_PATHS).map((p) =>
-      landmarkPath(farm, p)
-    ),
-    // The barn's gravel ends where the paved track was: feet carry it on to the ruts.
-    ...(FARM_TRACK ? [{ start: [73.5, 128.4], end: [66.4, 128.4], width: 1.9 } as const] : []),
+    ...FARM_REALM_PATHS.map((p) => landmarkPath(farm, p)),
     ...FRONT_POND_APPROACH.map(fromVec3Path),
     fromVec3Path(LAKE_APPROACH_PATH),
     // The main walk from the front gate to the canal, and CANAL_WEST_PATH.
@@ -283,13 +259,7 @@ function footPaths(): RealmPath[] {
 
 function footPatches(): RealmPatch[] {
   const { village } = SITE_LAYOUT.landmarks;
-  // The school's yard is paved now, with grass along its walls: no bare earth (ART F8).
-  const worn = artOn('F8')
-    ? VILLAGE_REALM_PATCHES.filter((p) => p !== SCHOOL_GROUNDS)
-    : VILLAGE_REALM_PATCHES;
-  // And the churchyard is turf with a gravel way through it (finStreets).
-  const trodden = STREETS_CHURCHYARD ? worn.filter((p) => p.x !== 0 || p.z !== -40) : worn;
-  return [...WORLD_REALM_PATCHES, ...trodden.map((p) => landmarkPatch(village, p))];
+  return [...WORLD_REALM_PATCHES, ...VILLAGE_REALM_PATCHES.map((p) => landmarkPatch(village, p))];
 }
 
 /**
@@ -309,15 +279,7 @@ const WEAR_SPOTS: readonly (readonly [number, number, number, number])[] = [
   [74.2, 110.25, 2.6, 0.9],
   [68.8, 109.95, 2.4, 0.9],
   [63.65, 105.65, 2.8, 0.85],
-  // endFarm: no feeder has stood there since; the hens' own ground by their ramp is bare instead.
-  ...(artOn('endFarm')
-    ? ([
-        [58.5, 124.6, 1.45, 0.95],
-        [57.2, 126.6, 1.05, 0.85],
-        [59.4, 122.6, 0.8, 0.75],
-        [60.2, 125.6, 0.9, 0.8],
-      ] as const)
-    : ([[61.85, 114.75, 2, 0.7]] as const)),
+  [61.85, 114.75, 2, 0.7],
   [81.5, 122, 2.2, 0.75],
 ];
 
@@ -567,8 +529,7 @@ function bakeGroundCharacter(): THREE.DataTexture {
     const b = splatData[i * 4 + 2];
     const a = splatData[i * 4 + 3];
     if (g + b > 127) paved[i] = 1;
-    // The lake's own wet margin is not a path: the grass and reeds by it stay lush.
-    else if (a > 110 && !lakeEdgeEarthAt(worldX(i % n), worldZ(Math.floor(i / n)))) foot[i] = 1;
+    else if (a > 110) foot[i] = 1;
   }
   // Footpath meshes, rasterised inside their own bounding boxes.
   const toPx = (x: number) => ((x - SPLAT_BOUNDS.minX) / spanX) * n - 0.5;
@@ -792,7 +753,6 @@ function bakeGroundCharacter(): THREE.DataTexture {
       let wear = 1 - smoothstep(0.15, 0.8 + 1.6 * rag, dFoot[i]);
       wear = Math.max(wear, (1 - smoothstep(0.05, 0.35 + 0.9 * rag, dPaved[i])) * 0.45);
       wear = Math.max(wear, parcelWear * open);
-      if (FARM_TRACK) wear = Math.max(wear, rutWear(FARM_TRACK, x, z, rag));
       // Indexed and squared-first: this runs a million times, and iterator
       // destructuring plus Math.hypot here cost seconds.
       for (let s = 0; s < rowSpots.length; s++) {
@@ -883,13 +843,8 @@ function bakeGroundCharacter(): THREE.DataTexture {
 }
 
 /** The baked map, shared by the terrain shader and the CPU lookups below. */
-// The hills' painting asks for this map too, in a worker that knows only the shipped switches,
-// and what a worker paints is kept by name: so a churchyard in turf has a name of its own.
 export const getGroundCharacterTexture = (): THREE.DataTexture =>
-  getTexture(
-    `terrain-ground-character-v1-${GROUND_CHARACTER_SIZE}${STREETS_CHURCHYARD ? '-turf' : ''}${artOn('finFields') ? '-ruts' : ''}`,
-    bakeGroundCharacter
-  );
+  getTexture(`terrain-ground-character-v1-${GROUND_CHARACTER_SIZE}`, bakeGroundCharacter);
 
 export interface GroundCharacter {
   /** 0 parched .. 0.5 ordinary meadow .. 1 lush. */

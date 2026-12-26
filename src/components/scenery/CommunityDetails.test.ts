@@ -412,7 +412,7 @@ it('shows garden soil moisture from actual rain/storm, never opening hours alone
     expect(communityDetailsFlags(hour, 'clear') & 3).toBe(communityDetailsFlags(hour, 'rain') & 3);
   }
   const source = readFileSync('src/components/scenery/CommunityDetails.tsx', 'utf8');
-  expect(source).toContain('communityDetailsFlags(s.gameTime, shownWeather(s.weather))');
+  expect(source).toContain('communityDetailsFlags(s.gameTime, s.weather)');
   expect(source).toContain('name="allotment-weather-moist-bed"');
 });
 

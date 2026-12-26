@@ -3,24 +3,17 @@ import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
 import { BAKERY, MEADOW_HOME_START, MEADOW_ROW } from '../../constants/meadowWay';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { artOn } from '../../runtime/artSwitches';
 import { visualTerm } from '../../runtime/visualTerms';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { servingZ, useLoafPlace } from '../../stores/meadowLoaf';
 import { firstPersonPose } from '../../utils/firstPersonPose';
-import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { WorkerModel } from '../models/WorkerModel';
 import { getWorkerAppearance, type WorkerMotionState } from '../workers/workerTypes';
-import { BakerySacks } from './BakerySacks';
-import { LampLitPerson } from './lampLitPerson';
 import { makeBakehouse } from './meadowBakehouse';
 
 const light = visualTerm('journeyLight');
 let fixtures: ReturnType<typeof makeBakehouse> | undefined;
 const bakerX = BAKERY.counter - 1;
-/** With F7 the shop window is as open to the eye as the doorway. */
-const WINDOWED = artOn('F7');
-const seenTo = WINDOWED ? BAKERY.end : BAKERY.right;
 
 export function BakeryCounter() {
   const staff = useRef<Group>(null);
@@ -43,8 +36,7 @@ export function BakeryCounter() {
     }),
     []
   );
-  const lampLit = useMemo(() => (WINDOWED ? new LampLitPerson(14, 0.42) : null), []);
-  useFrame(({ camera, scene }) => {
+  useFrame(({ camera }) => {
     if (!staff.current || !shop.current) return;
     const { x, y, z } = camera.position;
     // Only the open doorway can see into the bakehouse from outside.
@@ -54,24 +46,20 @@ export function BakeryCounter() {
     const near =
       dx * dx + (z - servingZ) ** 2 < 900 &&
       y < 5 &&
-      (x <= MEADOW_ROW.front || (sight > BAKERY.left - 1 && sight < seenTo + 1));
+      (x <= MEADOW_ROW.front || (sight > BAKERY.left - 1 && sight < BAKERY.right + 1));
     // The full length of the dresser is visible through the same opening
     // from a wider angle than the baker alone. Keep it until both ends clear.
     const spread = x <= MEADOW_ROW.front ? 0 : (3 * (x - MEADOW_ROW.front)) / dx;
     shop.current.visible =
       x >= MEADOW_ROW.back &&
       (x <= MEADOW_ROW.front ||
-        // The bread stands out over the pavement, so nobody in the lane is beside it.
-        (WINDOWED
-          ? Math.hypot(x - MEADOW_ROW.front, z - servingZ) < 130
-          : sight + spread > BAKERY.left - 1 && sight - spread < BAKERY.right + 1));
+        (sight + spread > BAKERY.left - 1 && sight - spread < BAKERY.right + 1));
     bakehouse.material.lightMapIntensity = 6.2 * light.value;
     staff.current.visible = near;
     if (!near) {
       motion.enabled = false;
       return;
     }
-    lampLit?.update(staff.current, scene, EXTERIOR_LAMP_LEVEL.value);
     const game = useGameSimulationStore.getState();
     motion.enabled =
       !reduced &&
@@ -109,7 +97,6 @@ export function BakeryCounter() {
           material={bakehouse.material}
           receiveShadow
         />
-        {WINDOWED && <BakerySacks />}
         <group ref={staff} position={[bakerX, 0, servingZ]} rotation-y={Math.PI / 2}>
           <WorkerModel appearance={appearance} motion={motion} />
         </group>

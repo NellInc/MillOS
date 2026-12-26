@@ -99,7 +99,7 @@ describe('Lab Review returns a settled standalone exercise to setup (pass thirte
     render(<WorkplaceLab />);
     fireEvent.click(screen.getByRole('button', { name: 'Revisão' }));
     expect(
-      screen.getByRole('button', { name: 'Voltar à configuração da rodada' })
+      screen.getByRole('button', { name: 'Voltar à configuração do exercício' })
     ).toBeInTheDocument();
   });
 });

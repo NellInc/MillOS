@@ -21,16 +21,10 @@ const DESKTOP_VIEWPORT = { width: 1280, height: 720 };
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 const LANDSCAPE_VIEWPORT = { width: 844, height: 390 };
 
-/** On a desktop SCADA is in the dock's More menu (Dock.tsx); its key is O. */
-async function openScada(page) {
-  await page.getByRole('button', { name: 'More workspaces and view controls' }).click();
-  await page.getByRole('menuitem', { name: 'Simulated SCADA O', exact: true }).click();
-}
-
 async function focusRollerMill(page) {
   // Use the shipping Locate and Focus controls, never a store mutation.
   await page.setViewportSize(DESKTOP_VIEWPORT);
-  await openScada(page);
+  await page.getByRole('button', { name: 'Simulated SCADA', exact: true }).click();
   const scada = page.getByRole('complementary', { name: 'Simulated SCADA sidebar panel' });
   const cameraBefore = await page.evaluate(
     () => window.__MILLOS_RUNTIME__.snapshot().camera.position
@@ -68,18 +62,6 @@ async function openFacilitatorTools(lab) {
   if ((await summary.count()) === 0) return;
   if (!(await summary.evaluate((element) => element.parentElement.open))) await summary.click();
 }
-// A role's fold-out card. The facilitator's tools fold up around the cards, so
-// the innermost box holding the role's summary is the card.
-const roleCard = (lab, role) =>
-  lab
-    .locator('details')
-    .filter({
-      has: lab
-        .page()
-        .locator('summary')
-        .filter({ hasText: new RegExp(`^${role}:`) }),
-    })
-    .last();
 // The takeover button is named by its visible words (WCAG 2.5.3), which are
 // the compact wording beside the guide card and on phones.
 const TAKE_OVER_NAME = /^(Take over cooperative season|Cooperative season running: take over)$/;
@@ -226,7 +208,9 @@ async function recordManualRoles(page, approve) {
   const lab = workplaceLab(page);
   await lab.getByRole('button', { name: 'Agreement / Voices', exact: true }).click();
   for (const role of ['Packing', 'Quality', 'Maintenance', 'Coordinator']) {
-    const card = roleCard(lab, role);
+    const card = lab
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: new RegExp(`^${role}:`) }) });
     await card.locator('summary').click();
     await card.getByRole('button', { name: `Confirm understanding: ${role}`, exact: true }).click();
     await card
@@ -369,62 +353,35 @@ async function campaignClock(page, label, mobile = false) {
   await openWorkplace(page, mobile);
 }
 
-/** Runs the plant until Monday's disputed sample holds the line: its minute is the season seed's draw. */
-async function runToMondayHold(page, mobile = false) {
-  await campaignClock(page, '1x', mobile);
-  await page.waitForFunction(
-    () =>
-      window.__MILLOS_AGENT__.query({
-        view: 'domain',
-        domainId: 'experience',
-        fields: ['workplace.capacityMultiplier'],
-      }).data?.state?.workplace?.capacityMultiplier === 0,
-    null,
-    { timeout: 180000 }
-  );
-  await campaignClock(page, 'Pause', mobile);
-}
-
-/**
- * Works this shift's pressure card through and returns the role that challenged it.
- * The season's seed draws the order the three cards come in (seasonDraw), so the
- * challenger is read from the objection the demand raised, never assumed.
- */
-async function exercisePressureCard(page) {
+async function exercisePressureCard(page, challenger) {
   const lab = workplaceLab(page);
   await openFacilitatorTools(lab);
   await lab.getByRole('button', { name: 'Shift', exact: true }).click();
   const pressure = lab.locator('summary').filter({ hasText: /^Pressure card:/ });
   if (!(await pressure.evaluate((summary) => summary.parentElement.open))) await pressure.click();
-  const earlier = (await observeWorkplace(page)).objections.map(({ id }) => id);
   await lab.getByRole('button', { name: 'Try the demand', exact: true }).click();
   const challenged = await observeWorkplace(page);
   expect(challenged.readiness.allowed).toBe(false);
   expect(
     challenged.members.every((member) => member.preference === null && member.extraMinutes === 0)
   ).toBe(true);
-  const raised = challenged.objections.filter(({ id }) => !earlier.includes(id));
-  expect(raised).toHaveLength(1);
-  const [objection] = raised;
-  expect(objection.status).toBe('open');
+  const objection = challenged.objections.find(
+    (item) => item.status === 'open' && item.actorId === challenger
+  );
+  expect(objection).toBeTruthy();
   await lab.getByRole('button', { name: 'Restate protected terms', exact: true }).click();
-  const status = async () =>
-    (await observeWorkplace(page)).objections.find((item) => item.id === objection.id).status;
-  // Only a raiser settles its own challenge: the simulated roles do so once the
-  // terms are restated (authoredSeasonCommand), and Packing, the player's, by hand.
-  if (objection.actorId === 'packing') {
-    expect(await status()).toBe('open');
-    await lab.getByRole('button', { name: 'Review the challenge and remedy', exact: true }).click();
-    await lab
-      .getByLabel(`Resolving author for ${objection.kind}`, { exact: true })
-      .selectOption(objection.actorId);
-    await lab.getByRole('button', { name: 'Author confirms resolution', exact: true }).click();
-  }
-  expect(await status()).toBe('resolved');
-  return objection.actorId;
+  expect(
+    (await observeWorkplace(page)).objections.find((item) => item.id === objection.id).status
+  ).toBe('open');
+  await lab.getByRole('button', { name: 'Review the challenge and remedy', exact: true }).click();
+  await lab
+    .getByLabel(`Resolving author for ${objection.kind}`, { exact: true })
+    .selectOption(challenger);
+  await lab.getByRole('button', { name: 'Author confirms resolution', exact: true }).click();
+  expect(
+    (await observeWorkplace(page)).objections.find((item) => item.id === objection.id).status
+  ).toBe('resolved');
 }
-/** Each card comes once in a season's three shifts. */
-const PRESSURE_CHALLENGERS = ['mind', 'packing', 'quality'];
 
 async function exerciseLivingCampaign(page, mobile = false, linked = false) {
   if (linked) {
@@ -476,14 +433,16 @@ async function exerciseLivingCampaign(page, mobile = false, linked = false) {
   // 5b: Friday's call is the Coordinator's own: an installment.
   await expect(
     lab.getByRole('button', {
-      name: /^Negotiate an? [\d,]+ kg (delivery|installment)$/,
+      name: /^Negotiate (a [\d,]+ kg delivery|an [\d,]+ kg installment)$/,
       exact: true,
     })
   ).toHaveAttribute('aria-pressed', 'true');
   await lab.getByRole('radio', { name: /Invite voluntary cover/ }).check();
-  const challengers = [await exercisePressureCard(page)];
+  await exercisePressureCard(page, 'quality');
   await lab.getByRole('button', { name: 'Agreement / Voices', exact: true }).click();
-  const packing = roleCard(lab, 'Packing');
+  const packing = lab
+    .locator('details')
+    .filter({ has: page.locator('summary').filter({ hasText: /^Packing:/ }) });
   await packing.locator('summary').click();
   await packing
     .getByLabel("Packing: Who can agree to a role's optional extra duty?", { exact: true })
@@ -493,7 +452,9 @@ async function exerciseLivingCampaign(page, mobile = false, linked = false) {
     lab.getByRole('button', { name: 'Approve and run agreement', exact: true })
   ).toBeDisabled();
   const answer = async () => {
-    const card = roleCard(lab, 'Packing');
+    const card = lab
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: /^Packing:/ }) });
     if (!(await card.evaluate((element) => element.open))) await card.locator('summary').click();
     await card
       .getByLabel("Packing: Who can agree to a role's optional extra duty?", { exact: true })
@@ -564,9 +525,8 @@ async function exerciseLivingCampaign(page, mobile = false, linked = false) {
         ).toHaveAttribute('aria-pressed', 'true');
       }
       await lab.getByRole('radio', { name: /Invite voluntary cover/ }).check();
-      challengers.push(await exercisePressureCard(page));
+      await exercisePressureCard(page, shift === 1 ? 'mind' : 'packing');
       if (shift === 2) {
-        expect(challengers.toSorted()).toEqual(PRESSURE_CHALLENGERS);
         const negotiation = lab.getByRole('region', { name: 'Thursday negotiation' });
         await expect(
           negotiation.getByRole('heading', { name: 'Your choices, this shift' })
@@ -636,7 +596,18 @@ async function exerciseLivingCampaign(page, mobile = false, linked = false) {
     await lab.getByRole('button', { name: 'Approve and run agreement', exact: true }).click();
     await expect(lab.getByText(/Execution: verified/)).toBeVisible();
     if (shift === 1) {
-      await runToMondayHold(page, mobile);
+      await campaignClock(page, '1x', mobile);
+      await page.waitForFunction(
+        () =>
+          window.__MILLOS_AGENT__.query({
+            view: 'domain',
+            domainId: 'experience',
+            fields: ['workplace.minute'],
+          }).data?.state?.workplace?.minute >= 25,
+        null,
+        { timeout: 120000 }
+      );
+      await campaignClock(page, 'Pause', mobile);
       await lab.getByRole('button', { name: 'Shift', exact: true }).click();
       const held = await observeWorkplace(page);
       expect(held.phase).toBe('active');
@@ -745,10 +716,9 @@ async function exerciseLivingCampaign(page, mobile = false, linked = false) {
     expect(review.campaign.history.length).toBe(shift);
     reviews.push(review);
   }
-  // The season's seed draws which of these two will not cover; the other does.
-  const [cover, ...later] = reviews.map((r) => r.members.find((m) => m.extraMinutes > 0).id);
-  expect(['coordinator', 'maintenance']).toContain(cover);
-  expect(later).toEqual(['packing', cover]);
+  expect(reviews[0].members.find((m) => m.extraMinutes > 0).id).toBe('maintenance');
+  expect(reviews[1].members.find((m) => m.extraMinutes > 0).id).toBe('packing');
+  expect(reviews[2].members.find((m) => m.extraMinutes > 0).id).toBe('maintenance');
   expect(reviews[1].campaign.inspectionComplete).toBe(true);
   expect(reviews[2].campaign.outcomes.agreement.status).toBe('honoured');
   expect(reviews[2].campaign.complete).toBe(reviews[2].campaign.outcomes.delivery.status === 'met');
@@ -864,13 +834,9 @@ async function exerciseLivingCampaign(page, mobile = false, linked = false) {
     )
   ).toBe(true);
   expect(await observePlant(page)).toEqual(plantBeforeArchive);
-  // The season is saved with the plant, up to five seconds later.
-  const saved = await page.waitForFunction(() => {
-    const record = localStorage.getItem('millos-workplace-laboratory');
-    const reviews = JSON.parse(record ?? 'null')?.state.completedCampaigns;
-    return reviews?.length ? reviews : null;
-  });
-  const retained = await saved.jsonValue();
+  const retained = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('millos-workplace-laboratory')).state.completedCampaigns
+  );
   expect(retained).toHaveLength(1);
   expect(retained[0].campaign.history).toHaveLength(2);
   expect(
@@ -962,7 +928,9 @@ async function exerciseDissentCampaign(page, mobile, profile) {
   const originalTarget = starting.campaign.mission.originalTargetKg;
   const answer = async (approve, decline = false) => {
     await lab.getByRole('button', { name: 'Agreement / Voices', exact: true }).click();
-    const card = roleCard(lab, 'Packing');
+    const card = lab
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: /^Packing:/ }) });
     if (!(await card.evaluate((element) => element.open))) await card.locator('summary').click();
     for (const [prompt, value] of [
       ["Packing: Who can agree to a role's optional extra duty?", 'individual'],
@@ -987,7 +955,6 @@ async function exerciseDissentCampaign(page, mobile, profile) {
     expect((await observeWorkplace(page)).members.find((m) => m.id === 'packing')).toEqual(before);
   };
   const reviews = [];
-  const challengers = [];
   let declinedOffer, revisedOffer, acceptedOffer;
   for (let shift = 0; shift < 3; shift++) {
     if (shift)
@@ -1000,7 +967,7 @@ async function exerciseDissentCampaign(page, mobile, profile) {
       await expect(
         lab.getByRole('button', { name: /^Keep the [\d,]+ kg commitment$/, exact: true })
       ).toBeDisabled();
-    challengers.push(await exercisePressureCard(page));
+    await exercisePressureCard(page, shift === 0 ? 'quality' : shift === 1 ? 'mind' : 'packing');
     await lab.getByRole('button', { name: 'Shift', exact: true }).click();
     if (shift === 2) {
       await expect(
@@ -1061,7 +1028,18 @@ async function exerciseDissentCampaign(page, mobile, profile) {
     await lab.getByRole('button', { name: 'Approve and run agreement', exact: true }).click();
     await expect(lab.getByText(/Execution: verified/)).toBeVisible();
     if (shift === 1) {
-      await runToMondayHold(page, mobile);
+      await campaignClock(page, '1x', mobile);
+      await page.waitForFunction(
+        () =>
+          window.__MILLOS_AGENT__.query({
+            view: 'domain',
+            domainId: 'experience',
+            fields: ['workplace.minute'],
+          }).data?.state?.workplace?.minute >= 25,
+        null,
+        { timeout: 120000 }
+      );
+      await campaignClock(page, 'Pause', mobile);
       await lab.getByRole('button', { name: 'Shift', exact: true }).click();
       await lab
         .getByRole('button', { name: 'Quality puts the sample first on the bench', exact: true })
@@ -1093,7 +1071,6 @@ async function exerciseDissentCampaign(page, mobile, profile) {
     expect(review.finance.compensationPaid).toBe(0);
     reviews.push(review);
   }
-  expect(challengers.toSorted()).toEqual(PRESSURE_CHALLENGERS);
   const final = reviews.at(-1);
   const plantEnd = await observePlant(page);
   const order = plantEnd.campaign.orders.find((o) => o.id === final.campaign.mission.orderId);
@@ -1226,7 +1203,7 @@ async function exercisePlantReplay(page, mobile = false) {
     // 5b: Friday's call is the Coordinator's own: an installment.
     await expect(
       lab.getByRole('button', {
-        name: /^Negotiate an? [\d,]+ kg (delivery|installment)$/,
+        name: /^Negotiate (a [\d,]+ kg delivery|an [\d,]+ kg installment)$/,
         exact: true,
       })
     ).toHaveAttribute('aria-pressed', 'true');
@@ -1235,9 +1212,11 @@ async function exercisePlantReplay(page, mobile = false) {
         name: profile !== 'toe-dip' ? /Resequence together/ : /Invite voluntary cover/,
       })
       .check();
-    await exercisePressureCard(page);
+    await exercisePressureCard(page, 'quality');
     await lab.getByRole('button', { name: 'Agreement / Voices', exact: true }).click();
-    const packing = roleCard(lab, 'Packing');
+    const packing = lab
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: /^Packing:/ }) });
     if (!(await packing.evaluate((element) => element.open)))
       await packing.locator('summary').click();
     for (const [prompt, answer] of [
@@ -1406,10 +1385,7 @@ const SCENARIOS = {
     title: 'Matched operational replay across toe-dip, team and cooperative charters',
     liveCamera: true,
     viewport: DESKTOP_VIEWPORT,
-    prepare: async (page) => {
-      await reachFirstDelivery(page);
-      await openWorkplace(page);
-    },
+    prepare: (page) => openWorkplace(page),
     surfaceRole: 'complementary',
     surfaceName: 'Autonomy sidebar panel',
     afterOpen: (page) => exercisePlantReplay(page),
@@ -1418,10 +1394,7 @@ const SCENARIOS = {
     title: 'Matched operational replay and actual comparison at 360px',
     liveCamera: true,
     viewport: { width: 360, height: 780 },
-    prepare: async (page) => {
-      await reachFirstDelivery(page);
-      await openWorkplace(page, true);
-    },
+    prepare: (page) => openWorkplace(page, true),
     surfaceRole: 'dialog',
     surfaceName: 'Autonomy mobile panel',
     afterOpen: (page) => exercisePlantReplay(page, true),
@@ -1513,7 +1486,7 @@ const SCENARIOS = {
     title: 'Full simulated SCADA workspace',
     viewport: DESKTOP_VIEWPORT,
     prepare: async (page) => {
-      await openScada(page);
+      await page.getByRole('button', { name: 'Simulated SCADA', exact: true }).click();
       await page
         .getByRole('complementary', { name: 'Simulated SCADA sidebar panel' })
         .getByRole('button', { name: 'Open full SCADA workspace', exact: true })
@@ -1525,7 +1498,7 @@ const SCENARIOS = {
   'scada-overview': {
     title: 'SCADA overview',
     viewport: DESKTOP_VIEWPORT,
-    prepare: openScada,
+    dockLabel: 'Simulated SCADA',
     surfaceRole: 'complementary',
     surfaceName: 'Simulated SCADA sidebar panel',
     afterOpen: async (page) => {
@@ -1538,7 +1511,10 @@ const SCENARIOS = {
   'ai-partner': {
     title: 'AI partner',
     viewport: DESKTOP_VIEWPORT,
-    dockLabel: 'AI Partner',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'More workspaces and view controls' }).click();
+      await page.getByRole('menuitem', { name: 'AI Partner I', exact: true }).click();
+    },
     surfaceRole: 'complementary',
     surfaceName: 'AI Partner sidebar panel',
     afterOpen: async (page) => {
@@ -2227,7 +2203,9 @@ async function exerciseOwnedTurns(page, mobile) {
         fullPage: true,
       });
     }
-    const card = roleCard(lab, role);
+    const card = lab
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: new RegExp(`^${role}:`) }) });
     await card.locator('summary').click();
     await card.getByRole('button', { name: `Confirm understanding: ${role}`, exact: true }).focus();
     await page.keyboard.press('Enter');
@@ -2433,7 +2411,9 @@ for (const mobile of [false, true])
         .click();
       const earlyLab = workplaceLab(page);
       await earlyLab.getByRole('button', { name: 'Agreement / Voices', exact: true }).click();
-      const earlyCard = roleCard(earlyLab, 'Maintenance');
+      const earlyCard = earlyLab
+        .locator('details')
+        .filter({ has: page.locator('summary').filter({ hasText: /^Maintenance:/ }) });
       await earlyCard.locator('summary').click();
       for (const [prompt, value] of [
         ["Who can agree to a role's optional extra duty?", 'individual'],
@@ -2495,7 +2475,9 @@ for (const mobile of [false, true])
         fullPage: true,
       });
       await lab.getByRole('button', { name: 'Agreement / Voices', exact: true }).click();
-      const card = roleCard(lab, 'Maintenance');
+      const card = lab
+        .locator('details')
+        .filter({ has: page.locator('summary').filter({ hasText: /^Maintenance:/ }) });
       await card.locator('summary').click();
       await card
         .getByRole('button', { name: 'Withdraw optional cover: Maintenance', exact: true })

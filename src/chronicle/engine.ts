@@ -16,7 +16,6 @@ import type {
 // engine still reads no store's state.
 import { INCIDENT_DEFINITIONS } from '../stores/operationsCampaignStore';
 import type { OperationsChallengeRun } from '../simulation/operationsPlay';
-import type { UnsettledKnowledge } from '../simulation/unsettled';
 import {
   charterStartingFund,
   charterStartingRelationship,
@@ -345,8 +344,6 @@ export interface ChronicleState {
   lastEventId: string | null;
   lastEventPolarity: EventPolarity | null;
   trials: TrialProgress[];
-  /** First on-time Riverside order protected during Wet Harvest. No score value. */
-  wetPromise?: { shift: number; route: 'dry-first' | 'meters'; kg: number };
   challengeMedals: Array<{ runId: string; medal: Medal }>;
   seenChallengeIds: string[];
   seenQcTestIds: string[];
@@ -363,8 +360,6 @@ export interface ChronicleState {
   inspectionOpen: boolean;
   ownedIncidents: OwnedIncident[];
   delegation: DelegationLevel;
-  /** The shift in which the player last answered the partner's offer about its level (levelOffer.ts). Absent until then. */
-  levelAnsweredShift?: number;
   initiatives: Initiative[];
   aiSpentThisShift: number;
   notices: ChronicleNotice[];
@@ -399,16 +394,8 @@ export interface ChronicleState {
    * 5.10). Absent in saves from before it was kept, and read as none.
    */
   cooperativeSeasons?: CooperativeSeasonRecord[];
-  /**
-   * The campaign minute the charter was signed at. It tells this charter's temper
-   * cards from an earlier one's, whose shifts and crop years count from the same
-   * start. Absent in saves from before it was kept, whose cards keep their old names.
-   */
-  signedAtMinute?: number;
   /** Seasons already archived when the charter was signed: not this chronicle's. */
   seasonsBeforeCharter?: string[];
-  /** What an unsettled mill has found out (simulation/unsettled.ts); absent until something is asked. */
-  unsettled?: UnsettledKnowledge;
   /**
    * Fund each plan's avoided cost brought (item 4.3): at the last close, and
    * since it was installed. Absent in saves from before it, and read as none.
@@ -669,15 +656,9 @@ export function signCharter(
   seed: number,
   baseline: SigningBaseline
 ): Step {
-  // A full chronicle stores no length, and a settled mill no temper, so its
-  // state is the one it always was.
-  const { length, mill, ...rest } = choice;
-  const charter: Charter = {
-    ...rest,
-    ...(length === 'short' ? { length } : {}),
-    ...(mill === 'unsettled' ? { mill } : {}),
-    seed,
-  };
+  // A full chronicle stores no length, so its state is the one it always was.
+  const { length, ...rest } = choice;
+  const charter: Charter = { ...rest, ...(length === 'short' ? { length } : {}), seed };
   const openingCrop = createCropYear(charter, 0);
   let state: ChronicleState = {
     ...createInitialState(),
@@ -805,18 +786,6 @@ export interface ShiftCloseEvidence {
   cooperativeSeasons?: ReadonlyArray<CooperativeSeasonFact>;
 }
 
-export function inspectionPass(seenIds: readonly string[], tests: ShiftCloseEvidence['qcTests']) {
-  return tests.some((test) => test.passed && !test.bench && !seenIds.includes(test.id));
-}
-
-export function openHighIncident(incidents: ShiftCloseEvidence['incidents']) {
-  return incidents.some(
-    (incident) =>
-      incident.phase !== 'resolved' &&
-      (incident.severity === 'high' || incident.severity === 'critical')
-  );
-}
-
 export function closeShift(
   previous: ChronicleState,
   evidence: ShiftCloseEvidence,
@@ -854,7 +823,10 @@ export function closeShift(
     commands: [],
   };
   if (previous.shift === 0) step = unlockTrigger(step, 'first_shift_report');
-  const qcPassedThisShift = inspectionPass(previous.seenQcTestIds, evidence.qcTests);
+  const seenBefore = new Set(previous.seenQcTestIds);
+  const qcPassedThisShift = evidence.qcTests.some(
+    (test) => test.passed && !test.bench && !seenBefore.has(test.id)
+  );
 
   step = creditShift(step, evidence);
   step = updateRelationships(step, evidence);
@@ -1154,27 +1126,6 @@ function updateRelationships(step: Step, evidence: ShiftCloseEvidence): Step {
       served.add(customer);
       const onTime =
         order.completedAtMinute !== null && order.completedAtMinute <= order.dueAtMinute;
-      // Read the closing crop before advancing the year or commissioning new
-      // plans. The route describes the mill at close, not the origin of stock.
-      if (
-        !state.wetPromise &&
-        customer === 'riverside' &&
-        onTime &&
-        shippedDelta > 0 &&
-        order.qualityFailureKg === 0 &&
-        state.crop?.kind === 'wet' &&
-        state.trials.some((t) => t.id === 'wet_harvest' && t.phase === 'active')
-      ) {
-        const route =
-          state.crop.temper?.inForce === 'dry-first'
-            ? 'dry-first'
-            : state.improvements.some(
-                  (plan) => plan.id === 'moisture-meters' && plan.phase === 'installed'
-                )
-              ? 'meters'
-              : null;
-        if (route) state = { ...state, wetPromise: { shift: state.shift, route, kg: safeShipped } };
-      }
       delta += fulfilmentGain((relationship?.value ?? 50) + currentDelta + delta, onTime);
     }
     if (order.status === 'late') delta += RELATIONSHIP_DELTAS.lateAtClose;
@@ -1287,7 +1238,7 @@ function chargeUpkeep(step: Step): Step {
   state = notice(
     state,
     'ledger',
-    'The fund is short',
+    'Lack of material',
     `Upkeep of ${due} is due and the fund holds ${Math.max(0, Math.floor(fundOf(state)))}.`
   );
   return { state, commands: step.commands };
@@ -1341,9 +1292,7 @@ function advanceInstalls(step: Step): Step {
         },
         'event',
         `${plan?.label ?? progress.id} installed`,
-        (plan?.upkeep ?? 0) > 0
-          ? 'The plan is in service and its upkeep now applies.'
-          : 'The plan is in service.'
+        'The plan is in service and its upkeep now applies.'
       ),
       commands: next.commands,
     };
@@ -1465,13 +1414,18 @@ function advanceTrials(step: Step, evidence: ShiftCloseEvidence, qcPassedThisShi
       continue;
     }
     if (progress.phase !== 'active') continue;
+    const unresolvedHigh = evidence.incidents.some(
+      (incident) =>
+        incident.phase !== 'resolved' &&
+        (incident.severity === 'high' || incident.severity === 'critical')
+    );
     const advanced = advanceTrial(definition, progress, {
       dispatchedKg: evidence.report.metrics.dispatchedKg,
       qualityFailureKg: evidence.report.metrics.qualityFailureKg ?? 0,
       energyCost: trialEnergyCost(evidence.report.metrics.energyCost, next.state.dryingSinceClose),
       grade: evidence.report.grade,
       qcPassedThisShift,
-      unresolvedHighIncident: openHighIncident(evidence.incidents),
+      unresolvedHighIncident: unresolvedHigh,
     });
     next = setTrial(next, advanced);
     if (
@@ -3187,7 +3141,7 @@ export function reverseInitiative(state: ChronicleState, initiativeId: string): 
   next = {
     ...next,
     initiatives: next.initiatives.map((i) =>
-      i.id === initiativeId ? { ...i, reversed: true, reversedShift: next.shift } : i
+      i.id === initiativeId ? { ...i, reversed: true } : i
     ),
   };
   return { state: next, commands: [] };
@@ -3436,7 +3390,7 @@ export function settleUnfinishedInstalls(state: ChronicleState): ChronicleState 
       cancelInstall(settled, progress.id).state,
       'event',
       `${improvementById(progress.id)?.label ?? progress.id} not commissioned`,
-      'The chronicle closed before the install could be commissioned, so its cost was refunded.'
+      'The chronicle closed before the install could be commissioned, so its fund was refunded.'
     );
   }
   return settled;
@@ -3444,10 +3398,8 @@ export function settleUnfinishedInstalls(state: ChronicleState): ChronicleState 
 
 function endIfDue(step: Step): Step {
   if (step.state.shift < chronicleShifts(step.state.charter)) return step;
-  // The certifier's last review can bring the standing an era waits for, so the era is
-  // read again after it. The last crop year's return is filed with the close, and the
-  // reserve is counted.
-  const filed = fileReturn(advanceEra(reviewQcRecord(step)), true);
+  // The last crop year's return is filed with the close, and the reserve is counted.
+  const filed = fileReturn(reviewQcRecord(step), true);
   step = {
     state:
       filed.state.governance.reserve.balance > 0
@@ -3475,7 +3427,7 @@ function endIfDue(step: Step): Step {
       { ...state, status: 'ended', finalScore },
       'era',
       'The chronicle is complete',
-      `Score ${finalScore.total}. You are as wise as ${finalScore.rank}. The valley came to call the mill ${millCharacter(state).title}.`
+      `Score ${finalScore.total}. You are as wise as ${finalScore.rank}. The valley came to call it ${millCharacter(state).title}.`
     ),
     // An incident raised on the closing shift (a lapsing default, say) would be
     // owned by a chronicle that has just released its hazards: nothing could
@@ -3867,8 +3819,6 @@ function closeGovernance(
 function startAdministration(previous: ChronicleState): ChronicleState {
   let state = previous;
   if (state.governance.administration) return state;
-  // Accepted by the closing shift's lapse: the chronicle ends before anyone arrives.
-  if (state.shift >= chronicleShifts(state.charter)) return state;
   const cool = state.stakeholders.filter((party) => relationshipTier(party.value) === 'cool');
   const missed = state.governance.missedInRow >= ADMINISTRATION_MISSED_QUOTAS;
   const previousDelegation = state.delegation;
@@ -3903,8 +3853,8 @@ function startAdministration(previous: ChronicleState): ChronicleState {
     'era',
     'The federation sends an administrator',
     (missed
-      ? `The mill missed ${ADMINISTRATION_MISSED_QUOTAS} quotas in a row. For ${ADMINISTRATION_SHIFTS} shifts its policies are locked, upkeep is x1.1 (paid by the federation), and the AI partner acts at Forecasts or above. Then the administrator leaves.`
-      : `${cool.length} of the valley’s organisations have cooled on the mill. For ${ADMINISTRATION_SHIFTS} shifts its policies are locked, upkeep is x1.1 (paid by the federation), and the AI partner acts at Forecasts or above. Then the administrator leaves.`) +
+      ? `The mill missed ${ADMINISTRATION_MISSED_QUOTAS} quotas in a row. For ${ADMINISTRATION_SHIFTS} shifts its policies are locked, upkeep is x1.1 (paid by the federation), and the AI partner acts at Forecasts or above. Then it leaves.`
+      : `${cool.length} of the valley’s organisations have cooled on the mill. For ${ADMINISTRATION_SHIFTS} shifts its policies are locked, upkeep is x1.1 (paid by the federation), and the AI partner acts at Forecasts or above. Then it leaves.`) +
       setAside +
       waiting
   );
@@ -3993,7 +3943,7 @@ function refreshCountdowns(state: ChronicleState): ChronicleState {
       next,
       'forecast',
       `${partyNameOf(line.party)}: ${COUNTDOWN_SHIFTS} shifts`,
-      `${capitalise(line.reason)}. Unless the ${ladderById(line.ladder).label.toLowerCase()} policy moves off ${rungOf(line.ladder, line.rung).label.toLowerCase()} within ${COUNTDOWN_SHIFTS} shifts, the organisation will act: relationship ${BREAK_OFF_DELTA}.`,
+      `${capitalise(line.reason)}. Unless the ${ladderById(line.ladder).label.toLowerCase()} policy moves off ${rungOf(line.ladder, line.rung).label.toLowerCase()} within ${COUNTDOWN_SHIFTS} shifts, it will act: relationship ${BREAK_OFF_DELTA}.`,
       `countdown-${sequence}`
     );
   }
@@ -4081,7 +4031,7 @@ function adoptProposal(state: ChronicleState): Step {
       parts.push('The tie carries it: the move leaves a step an organisation has warned against.');
     else if (reason === 'condition')
       parts.push(
-        'The tie carries it: the move leaves the step that must be left to clear a standing condition.'
+        'The tie carries it: the move leaves the step a standing condition needs left to clear.'
       );
   }
   for (const member of outvoted)
@@ -4297,7 +4247,7 @@ export const INCIDENT_PRICED_SHIFTS = 1;
  * the shift's output it stops (its production multiplier, the trucks' speed
  * where it slows them, all of it where it blocks dispatch) and its energy
  * multiplier, through the reinvested reference shift as a timed modifier is.
- * Its quality points are left out: the deck test compares them as they are.
+ * Its quality points have no fund rate and are not priced.
  */
 export function incidentFundCost(kind: IncidentKind): number {
   if (!Object.prototype.hasOwnProperty.call(INCIDENT_DEFINITIONS, kind)) return 0;
@@ -4318,10 +4268,10 @@ export function incidentFundCost(kind: IncidentKind): number {
  * An answer's worth in fund, by the engine's own rates: fund at its price,
  * know-how at the forced-maintenance rate, a timed modifier through the shift
  * it would change (production and energy through the reinvested net,
- * reinvestment through the net, a grade point at the net it was measured to
- * cost, forecast chance at the price of relief), and an incident it raises at
- * `incidentFundCost`. Wear, standing, relationships and marks have no fund rate
- * in the engine, so they are not priced here; the deck test compares them as they are
+ * reinvestment through the net, forecast chance at the price of relief), and an
+ * incident it raises at `incidentFundCost`. Wear, quality, standing,
+ * relationships and marks have no fund rate in the engine, so they are not
+ * priced here; the deck test compares them as they are
  * (`__tests__/eventValue.test.ts`).
  */
 export function choiceFundValue(state: ChronicleState, choice: ChronicleEventChoice): number {
@@ -4345,12 +4295,6 @@ export function choiceFundValue(state: ChronicleState, choice: ChronicleEventCho
     value +=
       ((modifier.reinvestment ?? 0) / AUTHORED_REINVESTMENT_SHARE) *
       net *
-      REINVESTMENT_SHARE *
-      shifts;
-    value -=
-      (modifier.qualityPenalty ?? 0) *
-      MEASURED_PLANT.gradePointNet *
-      CURRENCY_TO_FUND *
       REINVESTMENT_SHARE *
       shifts;
     value -=

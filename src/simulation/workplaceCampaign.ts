@@ -19,7 +19,6 @@ import type {
 import { LOCALES, formatFixed, formatGrouped, translate } from '../i18n';
 import { workplaceCampaignMessages as msg } from './workplaceCampaign.messages';
 import { bilateralWorkplaceMessages } from './bilateralWorkplace.messages';
-import { isLegacyReceipt } from './workplaceLegacyReceipts';
 // Call-time only: bilateralWorkplace imports this module too.
 import { coverConsentDecides } from './bilateralWorkplace';
 import { customerDisplayName } from '../stores/customerNames';
@@ -503,10 +502,8 @@ export function restoreRelationshipEvents(events: WorkplaceEvent[]): WorkplaceEv
       detail = `${pressure.id}: ${event.kind === 'pressure-challenged' ? pressureObjectionText(pressure.objection) : pressure.repair}`;
     } else if (event.kind === 'authored-refusal') {
       // Only a refusal sentence this catalogue wrote, in either language.
-      const key = AUTHORED_REFUSAL_KEYS.find(
-        (k) =>
-          LOCALES.some((locale) => bilateralWorkplaceMessages[locale][k] === event.detail) ||
-          isLegacyReceipt(k, event.detail)
+      const key = AUTHORED_REFUSAL_KEYS.find((k) =>
+        LOCALES.some((locale) => bilateralWorkplaceMessages[locale][k] === event.detail)
       );
       if (!key) return [];
       detail = translate(bilateralWorkplaceMessages, key);
@@ -515,10 +512,8 @@ export function restoreRelationshipEvents(events: WorkplaceEvent[]): WorkplaceEv
       event.kind === 'surplus-need' ||
       event.kind === 'surplus-left'
     ) {
-      const key = SURPLUS_RECORD_KEYS.find(
-        (k) =>
-          LOCALES.some((locale) => bilateralWorkplaceMessages[locale][k] === event.detail) ||
-          isLegacyReceipt(k, event.detail)
+      const key = SURPLUS_RECORD_KEYS.find((k) =>
+        LOCALES.some((locale) => bilateralWorkplaceMessages[locale][k] === event.detail)
       );
       if (!key) return [];
       detail = translate(bilateralWorkplaceMessages, key);

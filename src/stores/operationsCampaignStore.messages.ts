@@ -13,8 +13,7 @@ export const operationsCampaignMessages = defineMessages({
 
     // Incidents
     bearingOverheatTitle: 'Roller mill bearing overheat',
-    bearingOverheatDescription: 'R.M. 101 tripped on an overheated bearing.',
-    bearingOverheatDescriptionAt: '{machine} tripped on an overheated bearing.',
+    bearingOverheatDescription: 'R.M. 101 bearing temperature is rising toward the trip point.',
     dustFilterPressureTitle: 'Dust filter differential pressure',
     dustFilterPressureDescription: 'Extraction resistance is increasing around the sifting floor.',
     powerSagTitle: 'Site power sag',
@@ -51,26 +50,25 @@ export const operationsCampaignMessages = defineMessages({
     logChallengeFailed: 'Recovery challenge failed: {label}.',
     logProgrammeAccepted:
       'Accepted programme {number}: rush {customer} {rushKg} kg, {totalKg} kg in all. Existing material and genealogy remain unchanged.',
-    logProgrammeLarger: 'Programme {number} is larger: {totalKg} kg instead of {kg} kg.',
-    logProgrammeInitialized: 'Delivery programme opened.',
+    logProgrammeInitialized: 'Production programme initialized from equipment and inventory state.',
     logOrderActivated: '{customer}: {recipe} is now the active commitment.',
     logIncidentAcknowledged: '{title} acknowledged.',
     logSetpointWritten: '{tag} set to {reading}.',
     logOperatorMaintenance: 'Performed maintenance on {machine}.',
-    logOperatorMaintenanceBooked: 'Booked {machine} for service at the next quiet spell.',
     logOperatorRestart: 'Restarted {machine}.',
     logOperatorDrillStarted: 'Started an egress verification drill.',
     logOperatorDrillEnded: 'Ended the egress verification drill.',
     logOperatorEmergencyStop: 'Pressed the facility emergency stop.',
     logOperatorEmergencyCleared: 'Released the facility emergency stop.',
     logOperatorPace: 'Set the shift pace to {pace}.',
-    logOperatorBatchTest: 'Sent {batch} to the bench for a test.',
+    logOperatorBatchTest: 'Tested {batch} in the lab.',
     logOperatorBatchHold: 'Put {batch} on quality hold.',
-    logOperatorBatchRetest: 'Sent {batch} to the bench for a retest.',
+    logOperatorBatchRetest: 'Retested {batch}.',
     logOperatorBatchRecall: 'Recalled {batch} and wrote it off.',
     logIncidentMitigated: '{title} mitigated; residual effect halved.',
     logIncidentResolved: '{title} resolved and controls returned to normal.',
-    logManifestAllocated: '{manifest}: {kg} kg shipped, counted towards the open orders.',
+    logManifestAllocated:
+      '{manifest} allocated {kg} kg of evidenced dispatch across active commitments.',
     logOrderForfeited:
       'Order for {customer} forfeited {minutes} min late with {shipped} of {required} kg shipped; penalty {fee}.',
     logOrderForfeitedUnreachable:
@@ -132,13 +130,13 @@ export const operationsCampaignMessages = defineMessages({
     recipeFineSemolina: 'Fubá',
     recipeCommunityFlour: 'Farinha comunitária multiuso',
 
-    bearingOverheatTitle: 'Superaquecimento de mancal no moinho de rolos',
-    bearingOverheatDescription: 'O R.M. 101 desarmou por superaquecimento de um mancal.',
-    bearingOverheatDescriptionAt: 'O {machine} desarmou por superaquecimento de um mancal.',
+    bearingOverheatTitle: 'Superaquecimento de rolamento no moinho de rolos',
+    bearingOverheatDescription:
+      'A temperatura do rolamento do R.M. 101 está subindo em direção ao ponto de desarme.',
     dustFilterPressureTitle: 'Pressão diferencial do filtro de pó',
     dustFilterPressureDescription:
-      'A resistência na aspiração está aumentando no setor de peneiramento.',
-    powerSagTitle: 'Queda de tensão no moinho',
+      'A resistência da exaustão está aumentando no piso de peneiramento.',
+    powerSagTitle: 'Queda de tensão na unidade',
     powerSagDescription:
       'A tensão de entrada está instável e a proteção dos motores está limitando a carga.',
     delayedTruckTitle: 'Caminhão de expedição atrasado',
@@ -152,7 +150,7 @@ export const operationsCampaignMessages = defineMessages({
       'Os insumos da ensacadeira estão abaixo do necessário para o pedido ativo.',
     severeRainTitle: 'Chuva forte e sobrecarga da drenagem',
     severeRainDescription:
-      'O córrego e a água na drenagem do pátio estão subindo, o que desacelera a movimentação de veículos.',
+      'A drenagem do pátio e o córrego estão subindo, o que desacelera a movimentação de veículos.',
     controlNetworkDegradedTitle: 'Rede de controle degradada',
     controlNetworkDegradedDescription:
       'Os links de controle redundantes caíram abaixo do limite de disponibilidade exigido.',
@@ -172,42 +170,42 @@ export const operationsCampaignMessages = defineMessages({
     logChallengeCompleted: 'Desafio de recuperação concluído: {label}.',
     logChallengeFailed: 'Desafio de recuperação não cumprido: {label}.',
     logProgrammeAccepted:
-      'Programa {number} aceito: pedido urgente da {customer}, {rushKg} kg; {totalKg} kg no total. O material e a genealogia existentes permanecem inalterados.',
-    logProgrammeLarger: 'O programa {number} ficou maior: {totalKg} kg em vez de {kg} kg.',
-    logProgrammeInitialized: 'Programa de entregas aberto.',
+      'Programa {number} aceito: urgência {customer} {rushKg} kg, {totalKg} kg no total. O material e a genealogia existentes permanecem inalterados.',
+    logProgrammeInitialized:
+      'Programa de produção inicializado a partir do estado dos equipamentos e do estoque.',
     logOrderActivated: '{customer}: {recipe} agora é o compromisso ativo.',
     logIncidentAcknowledged: 'Ocorrência reconhecida: {title}.',
     logSetpointWritten: '{tag} ajustado para {reading}.',
     logOperatorMaintenance: 'Manutenção feita em {machine}.',
-    logOperatorMaintenanceBooked: 'Manutenção de {machine} marcada para a próxima pausa da linha.',
-    logOperatorRestart: 'Reinício feito em {machine}.',
+    logOperatorRestart: 'Reinício da unidade {machine}.',
     logOperatorDrillStarted: 'Simulado de verificação das rotas de saída iniciado.',
     logOperatorDrillEnded: 'Simulado de verificação das rotas de saída encerrado.',
-    logOperatorEmergencyStop: 'Parada de emergência do moinho acionada.',
-    logOperatorEmergencyCleared: 'Parada de emergência do moinho encerrada.',
+    logOperatorEmergencyStop: 'Parada de emergência da unidade acionada.',
+    logOperatorEmergencyCleared: 'Parada de emergência da unidade liberada.',
     logOperatorPace: 'Ritmo do turno ajustado para {pace}.',
-    logOperatorBatchTest: '{batch} enviado à bancada para teste.',
+    logOperatorBatchTest: '{batch} testado no laboratório.',
     logOperatorBatchHold: '{batch} colocado em retenção de qualidade.',
-    logOperatorBatchRetest: '{batch} enviado à bancada para reteste.',
+    logOperatorBatchRetest: '{batch} retestado.',
     logOperatorBatchRecall: '{batch} recolhido e baixado como perda.',
     logIncidentMitigated: 'Ocorrência mitigada: {title}; efeito residual reduzido à metade.',
     logIncidentResolved: 'Ocorrência resolvida: {title}; controles de volta ao normal.',
-    logManifestAllocated: '{manifest}: {kg} kg expedidos, contados nos pedidos em aberto.',
+    logManifestAllocated:
+      '{manifest} alocou {kg} kg de expedição comprovada entre os compromissos ativos.',
     logOrderForfeited:
-      'Pedido da {customer} perdido com {minutes} min de atraso, {shipped} de {required} kg expedidos; multa de {fee}.',
+      'Pedido de {customer} perdido com {minutes} min de atraso, {shipped} de {required} kg expedidos; multa de {fee}.',
     logOrderForfeitedUnreachable:
-      'Pedido da {customer} perdido com {minutes} min de atraso, {shipped} de {required} kg expedidos: o melhor que a linha produz é {best}, abaixo do mínimo de {minimum}; multa de {fee}.',
+      'Pedido de {customer} perdido com {minutes} min de atraso, {shipped} de {required} kg expedidos: o melhor que a linha produz é {best}, abaixo do mínimo de {minimum}; multa de {fee}.',
 
     execPlanning: 'Rota de produção planejada.',
     execPackedResting:
       'O restante deste pedido já está ensacado; a linha aguarda até a expedição coletá-lo.',
     execPackedPrestaging:
-      'O restante deste pedido está ensacado e aguarda o caminhão, então a linha já começou o próximo compromisso, para a {customer}.',
+      'O restante deste pedido está ensacado e aguarda o caminhão, então a linha já começou o próximo compromisso, para {customer}.',
     execProcessing: 'Processando {material} para a receita ativa.',
     materialWheatGrain: 'trigo em grão',
     materialCornGrain: 'milho em grão',
     materialScheduledGrain: 'o grão programado',
-    execQualityHold: 'Os produtos acabados estão retidos na liberação de qualidade.',
+    execQualityHold: 'Os produtos acabados estão retidos na barreira de qualidade.',
     execReadyToLoad: 'Os produtos acabados liberados estão prontos na doca de expedição.',
     execLoading: 'A carga de expedição está em {loaded} de {capacity} kg.',
     execReadyToDispatch: 'A carga de saída está pronta para partir.',
@@ -218,27 +216,27 @@ export const operationsCampaignMessages = defineMessages({
 
     constraintStorageLabel: 'Capacidade de armazenagem',
     constraintStorageDetail: '{percent}% da capacidade de material está ocupada.',
-    constraintFeedLabel: 'Matéria-prima da receita em falta',
+    constraintFeedLabel: 'Alimentação da receita indisponível',
     constraintFeedDetail: (p: { material: string }) => `O estoque de ${p.material} está vazio.`,
     constraintOverdueLabel: 'Compromisso atrasado',
     constraintDueSoonLabel: 'Compromisso com prazo próximo',
     riskNamed: (p: { label: string; subject: string }) => `${p.label} (${p.subject})`,
     constraintOverdueDetail: (p: { customer: string; minutes: string; count: number }) =>
-      `Compromisso da ${p.customer} atrasado em ${p.minutes} ${p.count === 1 ? 'minuto' : 'minutos'}.`,
+      `Compromisso de ${p.customer} atrasado em ${p.minutes} ${p.count === 1 ? 'minuto' : 'minutos'}.`,
     constraintDueSoonDetail: (p: { customer: string; minutes: string; count: number }) =>
       p.count === 1
-        ? `Resta ${p.minutes} minuto para a ${p.customer}.`
-        : `Restam ${p.minutes} minutos para a ${p.customer}.`,
+        ? `Resta ${p.minutes} minuto para ${p.customer}.`
+        : `Restam ${p.minutes} minutos para ${p.customer}.`,
     constraintDispatchLabel: 'Expedição isolada',
     constraintDispatchDetail:
-      'Uma ocorrência ativa exige que a liberação de qualidade da expedição permaneça bloqueada.',
+      'Uma ocorrência ativa exige que a barreira de qualidade da expedição permaneça fechada.',
     constraintMaintenanceLabel: 'Máquina parada para reparo',
     constraintMaintenanceDetail: (p: { count: number; countText: string }) =>
       `${
         p.count === 1
           ? `${p.countText} ordem de serviço aberta.`
           : `${p.countText} ordens de serviço abertas.`
-      } Abra Visão geral do moinho, Manutenção para enviar a unidade de serviço, verificar o reparo e reiniciar.`,
+      } Abra Visão geral do moinho, Manutenção para enviar a equipe, verificar o reparo e reiniciar.`,
     constraintMachineDownDetail: (p: {
       machine: string;
       workOrderId: string;
@@ -247,6 +245,6 @@ export const operationsCampaignMessages = defineMessages({
     }) =>
       `A máquina ${p.machine} está parada na ordem de serviço ${p.workOrderId}${
         p.others > 0 ? `, com mais ${p.othersText} em aberto` : ''
-      }. Abra Visão geral do moinho, Manutenção para enviar a unidade de serviço, verificar o reparo e reiniciá-la.`,
+      }. Abra Visão geral do moinho, Manutenção para enviar a equipe, verificar o reparo e reiniciá-la.`,
   },
 });

@@ -49,7 +49,9 @@ describe('the on-device AI record after a language switch', () => {
     ]);
     render(<OnDeviceOperatorRecord />);
     act(() => setLocale('pt-BR'));
-    expect(screen.getByText('Superaquecimento de mancal no moinho de rolos')).toBeInTheDocument();
+    expect(
+      screen.getByText('Superaquecimento de rolamento no moinho de rolos')
+    ).toBeInTheDocument();
     expect(screen.queryByText('Roller mill bearing overheat')).not.toBeInTheDocument();
   });
 });

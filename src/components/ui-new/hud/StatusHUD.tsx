@@ -6,7 +6,11 @@ import {
   Bell,
   Activity as ActivityIcon,
   X,
+  CheckCircle,
   GripVertical,
+  Wrench,
+  Bot,
+  Eye,
 } from 'lucide-react';
 import { computeSafetyScore, useSafetyStore } from '../../../stores/safetyStore';
 import { useFPSStore } from '../../FPSMonitor';
@@ -17,15 +21,12 @@ import { openMachineService, openRepairWorkspace } from '../openRepairWorkspace'
 import {
   LINE_RESTART_ALERT_ID,
   selectClockHolder,
-  selectRestartPending,
-  selectSafetyHoldActive,
   useGameSimulationStore,
 } from '../../../stores/gameSimulationStore';
 import { paceMessages } from '../../../simulation/pace.messages';
 import { closesAtMinute } from '../../../simulation/partnerProposals';
 import { useOperationsCampaignStore } from '../../../stores/operationsCampaignStore';
 import { openProgramme } from '../../../stores/programmeCommitment';
-import { useProgrammePace } from '../../programmePace';
 import { deriveDeliveryDeadline, shownShippedKg } from '../onboarding/deliveryJourney';
 import { useWorkplaceStore } from '../../../stores/workplaceStore';
 import { workplaceCapacity } from '../../../simulation/bilateralWorkplace';
@@ -33,27 +34,23 @@ import { improvementCapacity } from '../../../simulation/workplaceImprovement';
 import type { WorkplaceState } from '../../../types/workplace';
 import { useShallow } from 'zustand/react/shallow';
 import { formatFixed, formatGrouped, useLocale, useT } from '../../../i18n';
-import { isBenchmarkRuntime } from '../../../runtime/runtimeMode';
-import { BellNotice } from './BellNotice';
-import { ClockMenu } from './ClockMenu';
-import { formatShiftNet, HudShiftNet, selectShiftNet } from './HudShiftNet';
 import { statusHudMessages } from './StatusHUD.messages';
-import { formatClockMinute, selectClockMinuteOfDay } from '../../../utils/timeFormatting';
+import {
+  formatClockMinute,
+  formatPlantStamp,
+  formatTime,
+  selectClockMinuteOfDay,
+} from '../../../utils/timeFormatting';
 import { alertText } from '../../../i18n/alertCopy';
-import { NEW_VERSION_ALERT_ID } from '../../../utils/newVersionNotice';
 import type { AlertData } from '../../../types';
 import { customerDisplayName } from '../../../stores/customerNames';
 import { usePartnerProposalStore } from '../../../stores/partnerProposalStore';
 import { openProposalCard } from '../../proposalCardFocus';
-import { openAISettings } from '../../aiSettingsRoute';
-import { opensAISettings } from '../../../utils/localModelNotices';
 import { energyTariffPerKwh, isPeakTariffMinute } from '../../../utils/energyCalculations';
 import { dispatchFocusMachine, dispatchOpenWorkspace } from '../../../utils/millosNavigation';
 
 /** The bell id of an asked card (partnerProposalRuntime, incidentRuntime, temperRuntime). */
 const PROPOSAL_ALERT_PREFIX = 'partner-proposal-';
-/** A medal's or a new era's bell id (stores/chronicleResults.ts): its row opens the Chronicle (D-174). */
-const CHRONICLE_RESULT_ID = /^chronicle-(medal|era)-/;
 
 const SHIFT_KEYS = {
   morning: 'shiftMorning',
@@ -84,8 +81,6 @@ function agreementPacingReading(s: WorkplaceState): number | 'between' | null {
   return settled !== null && settled < 1 ? 'between' : null;
 }
 
-const NBSP = String.fromCharCode(0xa0);
-
 // Isolated FPS badge: subscribes to useFPSStore only while showFPSCounter is
 // enabled so StatusHUD never re-renders on FPS ticks when the counter is off
 // (or re-renders the whole 1,000-line bar when it is on).
@@ -96,7 +91,7 @@ const HudFpsBadge: React.FC = React.memo(() => {
     <>
       <div
         role="group"
-        className="flex shrink-0 items-center gap-1.5 text-[0.75rem] text-slate-300 font-mono tabular-nums"
+        className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-300 font-mono tabular-nums"
         aria-label={t('fpsLabel', { fps: formatFixed(fps, 0) })}
       >
         <ActivityIcon size={12} aria-hidden="true" />
@@ -112,17 +107,11 @@ export const StatusHUD: React.FC<{
   /** Selects a machine, as clicking it does, so its Inspector opens. */
   onFocusMachine?: (machineId: string) => void;
   /**
-   * The compact layout's bar: only the bell (the same notices) and the clock,
-   * which opens the pace and, held, says why. A phone has no room for the
-   * metrics row.
+   * The compact layout's bar: only the bell (the same notices) and the chip
+   * naming what holds the clock. A phone has no room for the metrics row.
    */
   compact?: boolean;
-  /**
-   * The compact bar on an upright phone: the first row of its column
-   * (src/index.css), with the programme, or the order in hand, beside the clock.
-   */
-  upright?: boolean;
-}> = ({ workspace: workspaceProp, onFocusMachine, compact = false, upright = false }) => {
+}> = ({ workspace: workspaceProp, onFocusMachine, compact = false }) => {
   const t = useT(statusHudMessages);
   const workspace = workspaceProp ?? t('defaultWorkspace');
   // Shared formula with OverviewPanel so both surfaces show the same number,
@@ -140,8 +129,6 @@ export const StatusHUD: React.FC<{
   // Working if the guided programme reads 0.0 / 18.0 t and nothing shows once
   // it is all delivered and the next is not yet accepted.
   const programme = useOperationsCampaignStore(useShallow((state) => openProgramme(state.orders)));
-  // Late, or forecast to be, in the goal tracker's colour (programmePace.ts).
-  const { figures: programmeColour, expected: programmeExpected } = useProgrammePace(programme);
   // The active commitment replaces the constant 'SCADA SIMULATED' (whose
   // state the SCADA workspace shows): the customer, shipped of required and
   // the time due, as the guide and the shift card word them. Clicking it opens
@@ -195,18 +182,7 @@ export const StatusHUD: React.FC<{
   );
   // No bag rate shows (the target is tonnes, D11); the zero-rate threshold still
   // says whether the line is idle.
-  // A stop or a drill, then the restart it leaves owed, come before any other
-  // reading of a line that is not running, as in the control room.
-  // Working if, with the current order packed, the bar says the line is stopped
-  // and then ready to restart, until RESTART LINE is pressed.
-  const lineHalt = useGameSimulationStore((state) =>
-    selectSafetyHoldActive(state)
-      ? 'lineStoppedText'
-      : selectRestartPending(state)
-        ? 'lineRestartText'
-        : null
-  );
-  const lineIdleAwaitingTruck = lineStopped && orderPackedAwaitingTruck && lineHalt === null;
+  const lineIdleAwaitingTruck = lineStopped && orderPackedAwaitingTruck;
   const lineChangingOver = lineIdleAwaitingTruck && !!prestagingCustomer;
   const agreementPacing = useWorkplaceStore((state) => agreementPacingReading(state.workplace));
 
@@ -346,23 +322,6 @@ export const StatusHUD: React.FC<{
       observer?.disconnect();
     };
   }, []);
-
-  // Under 1024 px the metrics wrap and the bar is taller than its one row of
-  // 3rem. What stands under it starts lower by the difference (src/index.css).
-  // Working if at 800 px an open panel leaves the clock clear.
-  useLayoutEffect(() => {
-    const bar = hudRef.current;
-    if (compact || detached || !bar) return;
-    const root = document.documentElement;
-    const measure = () => root.style.setProperty('--hud-bar', `${bar.offsetHeight}px`);
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(bar);
-    return () => {
-      observer?.disconnect();
-      root.style.removeProperty('--hud-bar');
-    };
-  }, [compact, detached]);
 
   // Handle pointer move while dragging
   useEffect(() => {
@@ -526,39 +485,32 @@ export const StatusHUD: React.FC<{
       .map((proposal) => `${proposal.id}@${closesAtMinute(proposal)}`)
       .join('|')
   );
-  // The minutes left on each, rounded as its card and the HUD's question line
-  // round them, so the three agree (the bell once read 17 beside their 16).
-  // They show only inside the open Notifications popover: closed, or between two
-  // whole minutes, a tick draws nothing.
-  const openMinutesLeft = useOperationsCampaignStore((state) =>
-    showNotifications
-      ? openProposalCloses
+  // Proposal countdowns render only inside the open Notifications popover; gate
+  // elapsedMinutes behind it and quantize to whole minutes so ticks stay silent.
+  const proposalElapsedMinute = useOperationsCampaignStore((state) => {
+    if (!showNotifications || openProposalCloses.length === 0) return 0;
+    return Number.isFinite(state.elapsedMinutes)
+      ? Math.floor(state.elapsedMinutes)
+      : state.elapsedMinutes;
+  });
+  const closesById = React.useMemo(
+    () =>
+      new Map(
+        openProposalCloses
           .split('|')
           .filter(Boolean)
           .map((entry) => {
-            const left = Number(entry.slice(entry.lastIndexOf('@') + 1)) - state.elapsedMinutes;
-            return Number.isFinite(left) ? Math.ceil(Math.max(0, left)) : 0;
+            const at = entry.lastIndexOf('@');
+            return [entry.slice(0, at), Number(entry.slice(at + 1))] as const;
           })
-          .join('|')
-      : ''
+      ),
+    [openProposalCloses]
   );
-  const minutesLeftById = React.useMemo(() => {
-    const left = openMinutesLeft.split('|');
-    return new Map(
-      openProposalCloses
-        .split('|')
-        .filter(Boolean)
-        .map(
-          (entry, index) =>
-            [entry.slice(0, entry.lastIndexOf('@')), Number(left[index] ?? 0)] as const
-        )
-    );
-  }, [openProposalCloses, openMinutesLeft]);
   const askedProposalOf = (alertId: string): string | null => {
     const id = alertId.startsWith(PROPOSAL_ALERT_PREFIX)
       ? alertId.slice(PROPOSAL_ALERT_PREFIX.length)
       : null;
-    return id && minutesLeftById.has(id) ? id : null;
+    return id && closesById.has(id) ? id : null;
   };
   // An asked card's row says how long there is to answer, and says what the
   // card says: the minutes left now (partnerProposals minutesLeft), not the
@@ -571,7 +523,11 @@ export const StatusHUD: React.FC<{
     if (!alert.copy || !alert.id.startsWith(PROPOSAL_ALERT_PREFIX) || !params)
       return alertText(alert);
     if (typeof params.window !== 'number') return alertText(alert);
-    const window = minutesLeftById.get(alert.id.slice(PROPOSAL_ALERT_PREFIX.length)) ?? 0;
+    const closes = closesById.get(alert.id.slice(PROPOSAL_ALERT_PREFIX.length));
+    const window =
+      closes === undefined || !Number.isFinite(closes) || !Number.isFinite(proposalElapsedMinute)
+        ? 0
+        : Math.max(0, closes - proposalElapsedMinute);
     return alertText({ ...alert, copy: { ...alert.copy, params: { ...params, window } } });
   };
   // 44 px on a phone (min-h-11), as every touch control in the repo is.
@@ -581,6 +537,7 @@ export const StatusHUD: React.FC<{
   // A short, wide phone list (placeNotifications): tighter rows, actions
   // beside the text, "Mark all as read" in the header.
   const shortList = compact && notificationPosition.short;
+  const actionsOwnRow = compact && !shortList;
   const markAllRead = () => {
     alerts.forEach((a) => {
       if (!a.acknowledged) acknowledgeAlert(a.id);
@@ -607,21 +564,11 @@ export const StatusHUD: React.FC<{
       {clockHolder !== null ? pace(`heldBy_${clockHolder}`) : ''}
     </span>
   );
-  // On an upright phone the programme wraps between its name and its figures.
-  const programmeInTwoRows = (() => {
-    if (!programme) return '';
-    const figures = {
-      shipped: formatFixed(programme.shippedT, 1),
-      committed: formatFixed(programme.committedT, 1),
-    };
-    const amounts = t('programmeTargetFigures', figures);
-    return t('programmeTargetValue', figures).replace(amounts, amounts.replace(/ /g, NBSP));
-  })();
   const clockHoldChip = clockHolder !== null && (
     <span
       aria-hidden="true"
       data-testid="clock-hold-chip"
-      className={`rounded border border-amber-300/40 text-[0.75rem] font-semibold text-amber-200 ${compact ? 'millos-glass max-w-[45vw] truncate px-3 py-1.5' : 'px-1.5 py-0.5'}`}
+      className={`rounded border border-amber-300/40 text-[12px] font-semibold text-amber-200 ${compact ? 'millos-glass max-w-[45vw] truncate px-3 py-1.5' : 'px-1.5 py-0.5'}`}
       aria-label={pace(`heldBy_${clockHolder}`)}
     >
       {t(`pausedBy_${clockHolder}`)}
@@ -629,20 +576,13 @@ export const StatusHUD: React.FC<{
   );
 
   // At 1280 px the row could not hold everything and cut the commitment, the
-  // one reading it exists for. It gives way in a fixed order instead: the
-  // shift's net (1), safety (2), the programme to its figures (3), the
-  // workspace name (4); only then does the commitment wrap to a second line
-  // (5). Measured, because what fits
+  // one reading it exists for. It gives way in a fixed order instead: safety
+  // (1), the programme to its figures (2), the workspace name (3); only then
+  // does the commitment wrap to a second line (4). Measured, because what fits
   // turns on the language, the customer, the due label and the holds; a change
   // to any of those measures again from the full row.
   // Working if at 1280 x 720 the commitment reads whole in English and pt-BR.
   const locale = useLocale();
-  const showShiftNet = !isBenchmarkRuntime();
-  // The net's width, not its value: the bar measures again when it gains a digit.
-  const shiftNetChars = useOperationsCampaignStore((state) =>
-    showShiftNet ? formatShiftNet(selectShiftNet(state)).length : 0
-  );
-  const clockPace = useGameSimulationStore((state) => state.gameSpeed);
   const metricsRef = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 0 : window.innerWidth
@@ -659,9 +599,6 @@ export const StatusHUD: React.FC<{
     clockHolder,
     agreementPacing !== null,
     lineIdleAwaitingTruck,
-    lineHalt,
-    shiftNetChars,
-    clockPace,
     activeOrder?.id,
     commitmentDeadline?.overdue,
     !!programme,
@@ -673,7 +610,7 @@ export const StatusHUD: React.FC<{
     if (compact) return;
     const row = metricsRef.current;
     if (!row) return;
-    if (row.scrollWidth > row.clientWidth + 1 && squeeze < 5)
+    if (row.scrollWidth > row.clientWidth + 1 && squeeze < 4)
       setFit({ key: fitKey, level: squeeze + 1 });
     else if (fit.key !== fitKey) setFit({ key: fitKey, level: squeeze });
   }, [
@@ -714,22 +651,8 @@ export const StatusHUD: React.FC<{
     >
       {compact && (
         <>
-          {upright && (programme || activeOrder) && (
-            <button
-              type="button"
-              data-testid="hud-upright-goal"
-              onClick={() => dispatchOpenWorkspace('overview')}
-              className={`millos-glass pointer-events-auto mr-auto min-h-11 min-w-0 rounded-md px-2.5 py-1 text-left text-[0.75rem] font-semibold leading-tight tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-                commitmentDeadline?.overdue ? 'text-amber-200' : 'text-cyan-200'
-              }`}
-            >
-              <span className="line-clamp-2 break-words">
-                {programme ? programmeInTwoRows : customerDisplayName(activeOrder?.customer ?? '')}
-              </span>
-            </button>
-          )}
           {clockHoldStatus}
-          <ClockMenu compact clockTime={clockTime} holdChip={clockHoldChip} />
+          {clockHoldChip}
         </>
       )}
       {/* System Status Bar */}
@@ -765,7 +688,7 @@ export const StatusHUD: React.FC<{
             </span>
           </div>
           <span
-            className={`hidden shrink-0 items-center border-r border-white/10 px-6 text-sm text-cyan-200 ${squeeze >= 4 ? '' : 'min-[1200px]:flex'}`}
+            className={`hidden shrink-0 items-center border-r border-white/10 px-6 text-sm text-cyan-200 ${squeeze >= 3 ? '' : 'min-[1200px]:flex'}`}
           >
             {workspace}
           </span>
@@ -789,7 +712,7 @@ export const StatusHUD: React.FC<{
             {agreementPacing !== null && (
               <div
                 role="group"
-                className="flex shrink-0 items-center gap-1.5 text-[0.75rem] tabular-nums text-amber-200"
+                className="flex shrink-0 items-center gap-1.5 text-[12px] tabular-nums text-amber-200"
                 aria-label={
                   agreementPacing === 'between'
                     ? t('agreementBetweenLabel')
@@ -809,21 +732,10 @@ export const StatusHUD: React.FC<{
                 the changeover chip (its customer in aria-label): shrinkable,
                 it hid the row's overflow from the squeeze and was seen at
                 1280 px cut to a 2 px sliver. */}
-            {lineHalt && (
-              <button
-                type="button"
-                data-testid="hud-line-halt"
-                onClick={() => dispatchOpenWorkspace('safety')}
-                aria-label={t('openSafetyFor', { state: t(lineHalt) })}
-                className="flex min-h-6 shrink-0 items-center rounded text-[0.75rem] text-amber-200 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-              >
-                <span className="whitespace-nowrap">{t(lineHalt)}</span>
-              </button>
-            )}
             {lineIdleAwaitingTruck && (
               <div
                 role="group"
-                className="flex shrink-0 items-center gap-1.5 text-[0.75rem] text-amber-200"
+                className="flex shrink-0 items-center gap-1.5 text-[12px] text-amber-200"
                 aria-label={
                   lineChangingOver && prestagingCustomer
                     ? t('lineChangeoverLabel', {
@@ -846,17 +758,14 @@ export const StatusHUD: React.FC<{
             {programme && (
               <div
                 role="group"
-                className={`flex shrink-0 items-center gap-1.5 text-[0.75rem] font-mono tabular-nums ${programmeColour}`}
-                aria-label={[
-                  t('programmeTargetLabel', {
-                    shipped: formatFixed(programme.shippedT, 1),
-                    committed: formatFixed(programme.committedT, 1),
-                  }),
-                  ...(programmeExpected ? [programmeExpected] : []),
-                ].join('. ')}
+                className="flex shrink-0 items-center gap-1.5 text-[12px] text-slate-200 font-mono tabular-nums"
+                aria-label={t('programmeTargetLabel', {
+                  shipped: formatFixed(programme.shippedT, 1),
+                  committed: formatFixed(programme.committedT, 1),
+                })}
               >
                 <span>
-                  {t(squeeze >= 3 ? 'programmeTargetFigures' : 'programmeTargetValue', {
+                  {t(squeeze >= 2 ? 'programmeTargetFigures' : 'programmeTargetValue', {
                     shipped: formatFixed(programme.shippedT, 1),
                     committed: formatFixed(programme.committedT, 1),
                   })}
@@ -881,7 +790,7 @@ export const StatusHUD: React.FC<{
                     data-testid="hud-tariff-chip"
                     onClick={() => dispatchOpenWorkspace('overview')}
                     aria-label={t(isPeak ? 'tariffPeakLabel' : 'tariffOffPeakLabel', { rate })}
-                    className={`hidden min-[1440px]:inline-flex items-center rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider transition-colors motion-reduce:transition-none hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                    className={`hidden min-[1440px]:inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition-colors motion-reduce:transition-none hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                       isPeak
                         ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
                         : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
@@ -891,8 +800,11 @@ export const StatusHUD: React.FC<{
                   </button>
                 );
               })()}
+              <time className="font-mono tabular-nums rounded-md bg-[#040e17]/70 border border-cyan-200/12 px-2 py-0.5 text-[13px] font-semibold tracking-tight text-slate-100">
+                {clockTime}
+              </time>
               {clockHoldStatus}
-              <ClockMenu compact={false} clockTime={clockTime} holdChip={clockHoldChip} />
+              {clockHoldChip}
             </div>
 
             <div
@@ -900,14 +812,14 @@ export const StatusHUD: React.FC<{
               aria-hidden="true"
             ></div>
 
-            {/* Safety Score: gives way after the shift's net. */}
-            {squeeze < 2 && (
+            {/* Safety Score: the first to give way on a short row. */}
+            {squeeze < 1 && (
               <>
                 <button
                   type="button"
                   data-testid="hud-safety-score"
                   onClick={() => dispatchOpenWorkspace('safety')}
-                  className={`flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 text-[0.75rem] font-bold tabular-nums transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${safetyColor}`}
+                  className={`flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 text-[12px] font-bold tabular-nums transition-colors motion-reduce:transition-none hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${safetyColor}`}
                   aria-label={t('safetyScoreLabel', { score: formatFixed(safetyScore, 0) })}
                 >
                   <SafetyIcon size={12} aria-hidden="true" />
@@ -921,15 +833,13 @@ export const StatusHUD: React.FC<{
               </>
             )}
 
-            {showShiftNet && squeeze < 1 && <HudShiftNet />}
-
             {/* The commitment is what the row is for: it never truncates.
                 Everything else gives way first; last of all it wraps. */}
             {activeOrder && commitmentDeadline && (
               <button
                 type="button"
                 onClick={() => dispatchOpenWorkspace('overview')}
-                className={`flex min-h-6 items-center gap-1.5 rounded text-[0.75rem] tabular-nums hover:text-white ${squeeze >= 5 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+                className={`flex min-h-6 items-center gap-1.5 rounded text-[12px] tabular-nums hover:text-white ${squeeze >= 4 ? 'min-w-[12rem] shrink text-left' : 'shrink-0'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${
                   commitmentDeadline.overdue ? 'text-amber-200' : 'text-cyan-200'
                 }`}
                 aria-label={t('commitmentLabel', {
@@ -941,7 +851,7 @@ export const StatusHUD: React.FC<{
               >
                 <ClipboardList size={12} className="shrink-0" aria-hidden="true" />
                 <span
-                  className={squeeze >= 5 ? 'whitespace-normal leading-tight' : 'whitespace-nowrap'}
+                  className={squeeze >= 4 ? 'whitespace-normal leading-tight' : 'whitespace-nowrap'}
                 >
                   {t('commitmentText', {
                     customer: customerDisplayName(activeOrder.customer),
@@ -973,9 +883,7 @@ export const StatusHUD: React.FC<{
         >
           <Bell size={14} aria-hidden="true" />
           {unacknowledgedCount > 0 && (
-            <span
-              className={`absolute ${compact ? '-top-0.5 -right-0.5' : 'top-0.5 right-0.5'} min-w-[20px] h-[20px] bg-red-700 rounded-full border-2 border-slate-950 flex items-center justify-center text-[0.75rem] tabular-nums font-bold text-white`}
-            >
+            <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] bg-red-700 rounded-full border-2 border-slate-950 flex items-center justify-center text-[12px] tabular-nums font-bold text-white">
               {unacknowledgedCount > 9 ? '9+' : unacknowledgedCount}
             </span>
           )}
@@ -1008,7 +916,7 @@ export const StatusHUD: React.FC<{
                   <button
                     type="button"
                     onClick={markAllRead}
-                    className="min-h-11 min-w-11 rounded px-2 text-[0.75rem] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className="min-h-11 min-w-11 rounded px-2 text-[12px] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     {t('markAllRead')}
                   </button>
@@ -1032,75 +940,145 @@ export const StatusHUD: React.FC<{
               {alerts.length === 0 ? (
                 <div className="p-6 text-center text-slate-300 text-sm">{t('allClear')}</div>
               ) : (
-                alerts.slice(0, 10).map((alert, rowIndex) => {
-                  const { machineId } = alert;
-                  const questionId = askedProposalOf(alert.id);
-                  const repairable = !!machineId && repairableIds.has(machineId);
-                  // An action that takes the player somewhere closes the list
-                  // and keeps the focus it hands on (rowRouted).
-                  const leave = (go: () => void) => () => {
-                    rowRouted.current = true;
-                    setShowNotifications(false);
-                    go();
-                  };
-                  return (
-                    <BellNotice
-                      key={alert.id}
-                      alert={alert}
-                      title={alertText(alert).title}
-                      message={rowText(alert).message}
-                      unread={unread(alert)}
-                      // On an upright phone the actions take their own row: four
-                      // 44 px buttons beside the text left it about 100 px. A
-                      // landscape phone's wider list keeps them beside it.
-                      layout={!compact ? 'desktop' : shortList ? 'beside' : 'below'}
-                      onOpenQuestion={
-                        questionId ? leave(() => openProposalCard(questionId)) : undefined
-                      }
-                      onRepair={repairable ? () => openRepairFor(machineId) : undefined}
-                      onShowMachine={
-                        machineId &&
-                        !repairable &&
-                        alert.type !== 'success' &&
-                        alert.type !== 'info'
-                          ? leave(() => (onFocusMachine ?? dispatchFocusMachine)(machineId))
-                          : undefined
-                      }
-                      // The restart notice waits on RESTART LINE, which is in
-                      // Safety (D13): its row opens Safety.
-                      onOpenSafety={
-                        alert.id === LINE_RESTART_ALERT_ID
-                          ? leave(() => dispatchOpenWorkspace('safety'))
-                          : undefined
-                      }
-                      onOpenChronicle={
-                        CHRONICLE_RESULT_ID.test(alert.id)
-                          ? leave(() => dispatchOpenWorkspace('chronicle'))
-                          : undefined
-                      }
-                      onReload={
-                        alert.id === NEW_VERSION_ALERT_ID
-                          ? () => window.location.reload()
-                          : undefined
-                      }
-                      onOpenAISettings={
-                        opensAISettings(alert.id) ? leave(openAISettings) : undefined
-                      }
-                      onAcknowledge={
-                        unread(alert)
-                          ? () => {
+                alerts.slice(0, 10).map((alert, rowIndex) => (
+                  <div
+                    key={alert.id}
+                    data-alert-row=""
+                    className={`${shortList ? 'px-3 py-1.5' : 'p-3'} border-b border-white/5 last:border-0 ${
+                      unread(alert) ? 'bg-white/5' : ''
+                    }`}
+                  >
+                    {/* On an upright phone the actions take their own row:
+                        four 44 px buttons beside the text left it about 100
+                        px. A landscape phone's wider list keeps them beside it. */}
+                    <div className={`flex items-start gap-2 ${actionsOwnRow ? 'flex-wrap' : ''}`}>
+                      <div
+                        className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
+                          alert.type === 'critical'
+                            ? 'bg-red-500'
+                            : alert.type === 'warning'
+                              ? 'bg-amber-500'
+                              : alert.type === 'safety'
+                                ? 'bg-orange-500'
+                                : alert.type === 'success'
+                                  ? 'bg-green-500'
+                                  : 'bg-blue-500'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {/* The dot is colour-only; name the type for screen readers. */}
+                      <span className="sr-only">{t('alertType', { type: alert.type })}: </span>
+                      <div className="flex-1 min-w-0">
+                        {/* Wraps: truncated, the Portuguese shift-close title
+                            lost its grade ("Turno da manhã encerrado: ..."). */}
+                        <div className="text-xs font-medium text-white break-words">
+                          {alertText(alert).title}
+                        </div>
+                        <div className="text-[12px] text-slate-300 break-words">
+                          {rowText(alert).message}
+                        </div>
+                        <div className="text-[12px] tabular-nums text-slate-300 mt-1">
+                          {formatPlantStamp(alert.gameClock) ??
+                            formatTime(alert.timestamp, { seconds: true })}
+                        </div>
+                      </div>
+                      <div
+                        data-alert-actions=""
+                        className={`flex gap-1 ${actionsOwnRow ? 'w-full justify-end' : shortList ? 'shrink-0' : ''}`}
+                      >
+                        {askedProposalOf(alert.id) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const proposalId = askedProposalOf(alert.id);
+                              rowRouted.current = true;
+                              setShowNotifications(false);
+                              if (proposalId) openProposalCard(proposalId);
+                            }}
+                            className={`${rowButton} text-slate-300 hover:text-cyan-300 transition-colors motion-reduce:transition-none`}
+                            aria-label={t('openProposalLabel', { title: alertText(alert).title })}
+                          >
+                            <Bot size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                        {alert.machineId && repairableIds.has(alert.machineId) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (alert.machineId) openRepairFor(alert.machineId);
+                            }}
+                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors motion-reduce:transition-none`}
+                            title={t('openRepair')}
+                            aria-label={t('openRepairLabel', { title: alertText(alert).title })}
+                          >
+                            <Wrench size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                        {alert.machineId &&
+                          !repairableIds.has(alert.machineId) &&
+                          alert.type !== 'success' &&
+                          alert.type !== 'info' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                rowRouted.current = true;
+                                setShowNotifications(false);
+                                if (!alert.machineId) return;
+                                if (onFocusMachine) onFocusMachine(alert.machineId);
+                                else dispatchFocusMachine(alert.machineId);
+                              }}
+                              className={`${rowButton} text-slate-300 hover:text-cyan-300 transition-colors motion-reduce:transition-none`}
+                              aria-label={t('focusMachineLabel', { title: alertText(alert).title })}
+                            >
+                              <Eye size={12} aria-hidden="true" />
+                            </button>
+                          )}
+                        {/* The restart notice waits on RESTART LINE, which is in
+                            Safety (D13): its row opens Safety. */}
+                        {alert.id === LINE_RESTART_ALERT_ID && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              rowRouted.current = true;
+                              setShowNotifications(false);
+                              dispatchOpenWorkspace('safety');
+                            }}
+                            className={`${rowButton} text-slate-300 hover:text-amber-300 transition-colors motion-reduce:transition-none`}
+                            aria-label={t('openSafetyLabel', { title: alertText(alert).title })}
+                          >
+                            <ShieldCheck size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                        {unread(alert) && (
+                          <button
+                            type="button"
+                            onClick={() => {
                               acknowledgeAlert(alert.id);
                               handOffRowFocus(rowIndex);
-                            }
-                          : undefined
-                      }
-                      onDismiss={() => {
-                        removeAlert(alert.id);
-                        handOffRowFocus(rowIndex);
-                      }}
-                    />
-                  );
-                })
+                            }}
+                            className={`${rowButton} text-slate-300 hover:text-green-400 transition-colors motion-reduce:transition-none`}
+                            title={t('acknowledge')}
+                            aria-label={t('acknowledgeLabel', { title: alertText(alert).title })}
+                          >
+                            <CheckCircle size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            removeAlert(alert.id);
+                            handOffRowFocus(rowIndex);
+                          }}
+                          className={`${rowButton} text-slate-300 hover:text-red-400 transition-colors motion-reduce:transition-none`}
+                          title={t('dismiss')}
+                          aria-label={t('dismissLabel', { title: alertText(alert).title })}
+                        >
+                          <X size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
             {alerts.length > 0 && !shortList && (
@@ -1108,7 +1086,7 @@ export const StatusHUD: React.FC<{
                 <button
                   type="button"
                   onClick={markAllRead}
-                  className="w-full min-h-11 min-w-11 rounded text-[0.75rem] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="w-full min-h-11 min-w-11 rounded text-[12px] text-cyan-400 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                 >
                   {t('markAllRead')}
                 </button>

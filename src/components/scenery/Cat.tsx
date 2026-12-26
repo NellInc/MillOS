@@ -9,9 +9,6 @@ import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { creatureCadence } from '../../simulation/creatureMotion';
 import { CreatureBody, type CreatureRigHandle } from '../models/RiggedCreatureModel';
 import { SleepingCatCraft, type SleepingCatHandle } from './SleepingCatCraft';
-import { CurledCat, ON_THE_BALE } from './millCat/CurledCat';
-import { MillCat } from './millCat/MillCat';
-import { useCurledCat, useWalkingCat } from './millCat/useCats';
 
 // Hover affordance for petting, matching every other clickable object in the
 // scene.
@@ -136,8 +133,6 @@ CatSittingPrimitive.displayName = 'CatSittingPrimitive';
 export const Cat = React.memo<CatProps>(
   ({ position, rotation = 0, color = '#1a1a1a', pose = 'sitting' }) => {
     const isSleeping = pose === 'sleeping';
-    const walks = useWalkingCat() && !isSleeping;
-    const curled = useCurledCat();
     const reducedMotion = useReducedMotion();
     const animationTime = useRef(0);
     const cadence = creatureCadence(Math.round(position[0] * 31 + position[2] * 17));
@@ -247,9 +242,6 @@ export const Cat = React.memo<CatProps>(
       );
     });
 
-    // The sitting cat got up: it keeps this seat among the places of its day.
-    if (walks) return <MillCat />;
-
     // Segment counts below stay where they are. The `onClick` on this group puts
     // every mesh under it into R3F's interaction list, so all of them are
     // raycast on each pointer move with no picking proxy to fall back on; and at
@@ -258,20 +250,16 @@ export const Cat = React.memo<CatProps>(
     return (
       <group
         name={isSleeping ? 'sleeping-farm-cat' : undefined}
-        position={isSleeping && curled ? ON_THE_BALE : position}
+        position={position}
         rotation={[0, rotation, 0]}
         onClick={handlePet}
         onPointerOver={setPointerCursor}
         onPointerOut={resetCursor}
       >
         <group ref={groupRef}>
-          {isSleeping && curled ? (
-            <CurledCat ref={sleepingRef} />
-          ) : isSleeping ? (
-            // ART G3: goes when G3 is on for good
+          {isSleeping ? (
             <SleepingCatCraft ref={sleepingRef} colour={color} />
           ) : (
-            // ART G3: goes when G3 is on for good, with CatSittingPrimitive and the rig's head shake
             <CreatureBody
               creature="cat"
               ref={rigRef}

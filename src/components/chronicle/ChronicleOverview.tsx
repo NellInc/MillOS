@@ -15,8 +15,7 @@ import {
 } from '../../chronicle/trials';
 import { useT, createTranslator, getLocale } from '../../i18n';
 import { messages } from './ChronicleOverview.messages';
-import { ShiftClose } from './ShiftClose';
-import { dispatchOpenDatalinks, dispatchOpenWorkspace } from '../../utils/millosNavigation';
+import { dispatchOpenDatalinks } from '../../utils/millosNavigation';
 import { useShallow } from 'zustand/react/shallow';
 import type { ReactNode } from 'react';
 import {
@@ -51,8 +50,6 @@ import {
   FIRE_SUPPRESSION_COST,
   FORCED_FUND_PER_KNOW_HOW,
   knowHowOf,
-  inspectionPass,
-  openHighIncident,
   mitigationRelief,
   nextEra,
   proposalStanding,
@@ -77,10 +74,7 @@ import { knowHowEarned } from '../../chronicle/ledger';
 import { eraKnowHowTarget } from '../../chronicle/plans';
 import { nextMedalTarget, trialFraction } from '../../chronicle/trials';
 
-import { firstOrderOwed } from '../../simulation/shipmentPlan';
-import { readAgainstOrder, useQCLabStore } from '../../stores/qcLabStore';
-import { visibleLabBatches } from './inspectionBatches';
-import { qcTestKeys, useChronicleStore } from '../../stores/chronicleStore';
+import { useChronicleStore } from '../../stores/chronicleStore';
 import { useProductionStore } from '../../stores/productionStore';
 import {
   INCIDENT_DEFINITIONS,
@@ -426,11 +420,11 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
 
       <section aria-label={t('m0')} className="grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-lg bg-slate-800/80 p-2">
-          <div className="text-[0.6875rem] text-slate-300">{t('m1')}</div>
+          <div className="text-[11px] text-slate-300">{t('m1')}</div>
           <div className="font-semibold text-white">{era.label}</div>
         </div>
         <div className="rounded-lg bg-slate-800/80 p-2">
-          <div className="text-[0.6875rem] text-slate-300">
+          <div className="text-[11px] text-slate-300">
             {t('m2')} {(state.crop?.index ?? 0) + 1}
           </div>
           <div className="flex items-center gap-1 font-semibold text-white">
@@ -439,19 +433,19 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
           </div>
         </div>
         <div className="rounded-lg bg-slate-800/80 p-2">
-          <div className="text-[0.6875rem] text-slate-300">{t('m3')}</div>
+          <div className="text-[11px] text-slate-300">{t('m3')}</div>
           <div className="font-semibold text-white">
             <FundAmount value={fundOf(state)} />
           </div>
         </div>
         <div className="rounded-lg bg-slate-800/80 p-2">
-          <div className="text-[0.6875rem] text-slate-300">{t('m4')}</div>
+          <div className="text-[11px] text-slate-300">{t('m4')}</div>
           <div className="font-semibold text-white">
             <KnowHowAmount value={knowHowOf(state)} />
           </div>
         </div>
         <div className="col-span-2 rounded-lg bg-slate-800/80 p-2">
-          <div className="text-[0.6875rem] text-slate-300">{t('m5')}</div>
+          <div className="text-[11px] text-slate-300">{t('m5')}</div>
           <div className="flex items-center gap-1 font-semibold text-white">
             {state.certifier.suspended ? (
               <ShieldAlert className="h-4 w-4 text-rose-300" aria-hidden="true" />
@@ -464,7 +458,7 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
           </div>
         </div>
         <div className="col-span-2">
-          <div className="mb-1 flex justify-between text-[0.6875rem] text-slate-300">
+          <div className="mb-1 flex justify-between text-[11px] text-slate-300">
             <span>
               {t('m7')} {Math.min(state.shift, totalShifts)} {t('m8')} {totalShifts}
             </span>
@@ -476,7 +470,6 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
             )}
           </div>
           <ProgressBar value={totalShifts > 0 ? state.shift / totalShifts : 0} label={t('m10')} />
-          {state.status === 'active' && <ShiftClose />}
         </div>
       </section>
 
@@ -702,82 +695,6 @@ export function ChronicleOverview({ state }: { state: ChronicleState }) {
   );
 }
 
-function openTestBatch(batchId: string) {
-  dispatchOpenWorkspace('overview');
-  // The workspace mounts after the Chronicle closes. If production has moved
-  // on, land on the next available test instead of an unrelated control.
-  let frames = 60;
-  const request = new AbortController();
-  const cancel = () => request.abort();
-  for (const type of ['pointerdown', 'keydown', 'wheel']) {
-    document.addEventListener(type, cancel, {
-      capture: true,
-      passive: true,
-      signal: request.signal,
-    });
-  }
-  function focusTest() {
-    if (request.signal.aborted) return;
-    const buttons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[data-inspection-test]')
-    );
-    const target =
-      buttons.find((button) => button.dataset.inspectionTest === batchId) ?? buttons[0];
-    if (target || --frames <= 0) {
-      cancel();
-      target?.focus();
-    } else requestAnimationFrame(focusTest);
-  }
-  requestAnimationFrame(focusTest);
-}
-
-function InspectionChecks({ state }: { state: ChronicleState }) {
-  const t = useT(messages);
-  const passed = useQCLabStore((s) =>
-    inspectionPass(state.seenQcTestIds, qcTestKeys(s.qcLab.testHistory))
-  );
-  const failed = useOperationsCampaignStore((s) => s.shiftMetrics.qualityFailureKg > 0);
-  const open = useOperationsCampaignStore((s) => openHighIncident(s.incidents));
-  const alerts = useQCLabStore((s) => s.qcLab.contaminationAlerts);
-  const [flour, semolina] = useOperationsCampaignStore(
-    useShallow((s) => [
-      firstOrderOwed(s.orders, 'flour')?.recipe.minimumQuality ?? null,
-      firstOrderOwed(s.orders, 'semolina')?.recipe.minimumQuality ?? null,
-    ])
-  );
-  const batch = useMaterialFlowStore((s) =>
-    passed
-      ? undefined
-      : visibleLabBatches(s.productionBatches, alerts).find(
-          (b) =>
-            b.disposition === 'released' &&
-            !b.awaitingTest &&
-            readAgainstOrder(b.qualityScore, b.materialType === 'flour' ? flour : semolina).passed
-        )?.id
-  );
-  return (
-    <ul className="space-y-1 text-xs leading-5" aria-live="polite">
-      <li className={passed ? 'text-emerald-200' : 'text-amber-200'}>
-        {t(passed ? 'qcPass' : 'qcNeed')}{' '}
-        {!passed &&
-          (batch ? (
-            <button type="button" className={BUTTON} onClick={() => openTestBatch(batch)}>
-              {t('qcGo', { batch: batch.toUpperCase() })}
-            </button>
-          ) : (
-            t('qcWait')
-          ))}
-      </li>
-      <li className={failed ? 'text-rose-200' : 'text-emerald-200'}>
-        {t(failed ? 'qualityBad' : 'qualityOk')}
-      </li>
-      <li className={open ? 'text-amber-200' : 'text-emerald-200'}>
-        {t(open ? 'highOpen' : 'highClear')}
-      </li>
-    </ul>
-  );
-}
-
 function TrialCard({ state, trialId }: { state: ChronicleState; trialId: string }) {
   const t = useT(messages);
   const progress = state.trials.find((item) => item.id === trialId);
@@ -816,19 +733,6 @@ function TrialCard({ state, trialId }: { state: ChronicleState; trialId: string 
             · {plural(remaining, 'shift')} {t('m43')}
           </p>
         </>
-      )}
-      {progress.phase === 'active' && progress.id === 'inspection' && (
-        <InspectionChecks state={state} />
-      )}
-      {progress.id === 'wet_harvest' && (
-        <p className="text-xs leading-5 text-cyan-200">
-          {state.wetPromise
-            ? t(state.wetPromise.route === 'meters' ? 'wetMeters' : 'wetDry', {
-                kg: formatGrouped(Math.round(state.wetPromise.kg)),
-                shift: state.wetPromise.shift,
-              })
-            : t('wetGoal')}
-        </p>
       )}
       {/* For a quality goal, each recipe's margin (4.6). */}
       {(definition.goal.kind === 'clean_closes' || definition.goal.noQualityFailure) && (

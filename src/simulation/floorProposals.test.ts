@@ -362,14 +362,14 @@ describe('a saved report words an intake and an incident record in both language
     const [lotPt, sagPt] = saved.map((record: unknown) => proposalRecordText(record, 'pt-BR'));
     expect(lotEn).toContain('the lot at the intake');
     expect(lotEn).toContain('Blend');
-    // The lot's own label, as its card has it: 'Accept now' is the programme's.
-    expect(lotEn).toContain('Accept lot');
+    // 'accept' is the shared label (partnerProposalText OPTION_KEYS).
+    expect(lotEn).toContain('Accept now');
     expect(lotPt).toContain('o lote no recebimento');
     expect(lotPt).toContain('Misturar');
     expect(sagEn).toContain('Site power sag');
     expect(sagEn).toContain('Shed load');
     expect(sagEn).toContain('Ride through');
-    expect(sagPt).toContain('Queda de tensão no moinho');
+    expect(sagPt).toContain('Queda de tensão na unidade');
     expect(sagPt).toContain('Cortar carga');
     for (const line of [lotEn, sagEn, lotPt, sagPt]) expect(line).not.toMatch(/undefined|NaN/);
   });

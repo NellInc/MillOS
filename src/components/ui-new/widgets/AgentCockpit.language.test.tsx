@@ -176,11 +176,4 @@ describe('the agent cockpit in Portuguese', () => {
       'Silo Alpha is warning.'
     );
   });
-
-  it('names the missing repair parts in pt-BR', () => {
-    setLocale('pt-BR');
-    expect(
-      translate(agentCockpitMessages, 'agentText', { text: 'Missing parts: bearings, belts.' })
-    ).toBe('Peças em falta: rolamentos, correias.');
-  });
 });

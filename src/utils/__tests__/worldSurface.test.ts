@@ -59,39 +59,6 @@ function compileInjection(material: THREE.Material) {
 }
 
 describe('worldSurface profiles', () => {
-  it('binds live surface fields at shader precision without sharing scratch between materials', () => {
-    const make = () =>
-      compileInjection(applyWorldSurface(new THREE.MeshStandardMaterial(), 'painted'));
-    const { uniforms: u, fragmentShader } = make();
-    const rows = u.millSurfaceRows.value;
-    expect(rows).toBeInstanceOf(Float32Array);
-    expect(rows.length).toBe(56);
-    expect(make().uniforms.millSurfaceRows.value).not.toBe(rows);
-    u.uSurfDust.value.setRGB(0.36, 0.42, 0.57);
-    u.uSurfDetail.value.x = 0.123;
-    u.uSurfMask.value.y = 0.278;
-    const old = u.uSurfStrength.value;
-    try {
-      u.uSurfStrength.value = 0.34;
-      expect(u.millSurfaceRows.value).toBe(rows);
-      const aliases = fragmentShader.matchAll(
-        /#define (\w+) millSurfaceRows\[(\d+)\](?:\.(\w+))?/g
-      );
-      let n = 0;
-      for (const [, name, index, channels = 'xyzw'] of aliases) {
-        const value = u[name].value;
-        const expected = typeof value === 'number' ? [value] : value.toArray();
-        expect(Array.from(channels, (c) => rows[4 * Number(index) + 'xyzw'.indexOf(c)])).toEqual(
-          expected.map(Math.fround)
-        );
-        n++;
-      }
-      expect(n).toBe(20);
-    } finally {
-      u.uSurfStrength.value = old;
-    }
-  });
-
   it('keeps skin and workwear off the bare-metal edge path while preserving painted wear', () => {
     for (const profile of ['fabric', 'skin', 'painted'] as const) {
       const material = applyWorldSurface(new THREE.MeshStandardMaterial(), profile);

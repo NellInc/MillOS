@@ -98,23 +98,6 @@ describe('AlertSystem', () => {
     });
   });
 
-  it('files each of two forklifts that stop in one frame, by name', async () => {
-    render(<AlertSystem />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    act(() => {
-      const { recordSafetyStop } = useSafetyStore.getState();
-      recordSafetyStop({ forkliftId: 'forklift-1' });
-      recordSafetyStop({ forkliftId: 'forklift-2' });
-    });
-    const filed = useUIStore.getState().alerts.filter(({ type }) => type === 'safety');
-    expect(filed).toHaveLength(2);
-    expect(new Set(filed.map(({ copy }) => copy?.params?.forklift)).size).toBe(2);
-    const region = document.querySelector('[role="alert"]');
-    for (const { message } of filed) expect(region).toHaveTextContent(message);
-  });
-
   describe('Polite notices', () => {
     const notice = (id: string, announce?: 'polite') => ({
       id,
@@ -250,7 +233,8 @@ describe('AlertSystem', () => {
   });
 
   describe('Safety Integration', () => {
-    it('files a blocked forklift by name, read out and without the alert tone', async () => {
+    it('should create safety alert when safety stop occurs', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
       render(<AlertSystem />);
 
       // Wait for initial mount
@@ -260,8 +244,11 @@ describe('AlertSystem', () => {
 
       const initialAlertCount = useUIStore.getState().alerts.length;
 
+      // Trigger a safety stop
+      const { recordSafetyStop } = useSafetyStore.getState();
+
       await act(async () => {
-        useSafetyStore.getState().recordSafetyStop({ forkliftId: 'forklift-2' });
+        recordSafetyStop();
         await vi.advanceTimersByTimeAsync(100);
       });
 
@@ -271,53 +258,14 @@ describe('AlertSystem', () => {
       expect(alerts).toHaveLength(initialAlertCount + 1);
       expect(safetyAlerts).toHaveLength(1);
       expect(safetyAlerts[0]).toMatchObject({
-        title: 'Forklift route blocked',
-        message: 'Forklift FLT02 stopped: its route is blocked',
+        title: 'Near-Miss Avoided',
+        message: 'Forklift stopped for a blocked aisle - safety protocol activated',
         acknowledged: false,
-      });
-      // The tone is a breakdown's; the forklift sounds its own horn.
-      expect(audioManager.playAlert).not.toHaveBeenCalled();
-      expect(document.querySelector('[role="alert"]')).toHaveTextContent(
-        'Safety alert: Forklift route blocked. Forklift FLT02 stopped: its route is blocked'
-      );
-    });
-
-    it('sounds one tone for one breakdown among fifty blocked forklifts, which all say one thing', async () => {
-      const breakdown = (id: string, announce?: 'assertive') => ({
-        id,
-        type: 'critical' as const,
-        title: 'R.M. 103 stopped',
-        message: 'Bearing failure.',
-        machineId: 'rm-103',
-        timestamp: new Date(),
-        acknowledged: false,
-        ...(announce ? { announce } : {}),
-      });
-      // Restored with the plant: already in the bell, so not news.
-      useUIStore.getState().addAlert(breakdown('breakdown-restored', 'assertive'));
-      render(<AlertSystem />);
-      await act(async () => vi.advanceTimersByTimeAsync(100));
-      const messages = new Set<string>();
-      for (let stop = 0; stop < 50; stop++)
-        await act(async () => {
-          useSafetyStore.getState().recordSafetyStop({ forkliftId: 'forklift-1' });
-          // Short of the dev build's own sample alert, which may be a warning.
-          await vi.advanceTimersByTimeAsync(50);
-          for (const alert of useUIStore.getState().alerts)
-            if (alert.type === 'safety') messages.add(alert.message);
-        });
-      expect([...messages]).toEqual(['Forklift FLT01 stopped: its route is blocked']);
-      expect(audioManager.playAlert).not.toHaveBeenCalled();
-
-      // A critical notice nobody marked for announcing (a plant alarm) has a siren of its own.
-      await act(async () => useUIStore.getState().addAlert(breakdown('plant-alarm')));
-      expect(audioManager.playAlert).not.toHaveBeenCalled();
-      await act(async () => {
-        useUIStore.getState().addAlert(breakdown('breakdown-rm-103', 'assertive'));
-        // The incident it leaves, filed in the same tick.
-        useUIStore.getState().addAlert(breakdown('incident-bearing', 'assertive'));
       });
       expect(audioManager.playAlert).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[role="alert"]')).toHaveTextContent(
+        'Safety alert: Near-Miss Avoided. Forklift stopped for a blocked aisle - safety protocol activated'
+      );
     });
 
     it('does not report a near miss when forklifts halt for a deliberate emergency stop', async () => {

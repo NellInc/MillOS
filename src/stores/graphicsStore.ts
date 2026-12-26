@@ -135,22 +135,6 @@ export interface GraphicsSettings {
   /** N8AO contact occlusion. Replaces the old sub-pixel `enableSSAO`. */
   enableAmbientOcclusion: boolean;
   enableBloom: boolean;
-  /** A shader-layout choice, read once before the first program is compiled. */
-  enableHybridLighting: boolean;
-  // Opt in independently until paired image and performance reviews qualify a preset.
-  enableFilmicGrade: boolean;
-  enableHallReflections: boolean;
-  enableLampGlow: boolean;
-  enableContactDetail: boolean;
-  enablePhotoMode: boolean;
-  photoSilver: boolean;
-  photoExposure: number;
-  enableJointRelief: boolean;
-  enableTemporalUpscale: boolean;
-  enableTemporalAA: boolean;
-  enableMotionBlur: boolean;
-  enableDistanceFields: boolean;
-  enableDenseGroves: boolean;
   enableVignette: boolean;
   enableChromaticAberration: boolean;
   enableFilmGrain: boolean;
@@ -357,20 +341,6 @@ const POST_PROCESSING_KEYS = [
 const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
   low: {
     quality: 'low',
-    enableHybridLighting: false,
-    enableFilmicGrade: false,
-    enableHallReflections: false,
-    enableLampGlow: false,
-    enableContactDetail: false,
-    enablePhotoMode: false,
-    photoSilver: false,
-    photoExposure: 0,
-    enableJointRelief: false,
-    enableTemporalUpscale: false,
-    enableTemporalAA: false,
-    enableMotionBlur: false,
-    enableDistanceFields: false,
-    enableDenseGroves: false,
     enableSCADA: true,
     enableAdaptiveQuality: false,
     perfDebug: { ...DEFAULT_PERF_DEBUG },
@@ -443,20 +413,6 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
   },
   medium: {
     quality: 'medium',
-    enableHybridLighting: false,
-    enableFilmicGrade: false,
-    enableHallReflections: false,
-    enableLampGlow: false,
-    enableContactDetail: false,
-    enablePhotoMode: false,
-    photoSilver: false,
-    photoExposure: 0,
-    enableJointRelief: false,
-    enableTemporalUpscale: false,
-    enableTemporalAA: false,
-    enableMotionBlur: false,
-    enableDistanceFields: false,
-    enableDenseGroves: false,
     enableSCADA: true,
     enableAdaptiveQuality: false,
     perfDebug: { ...DEFAULT_PERF_DEBUG },
@@ -549,20 +505,6 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
   },
   high: {
     quality: 'high',
-    enableHybridLighting: false,
-    enableFilmicGrade: false,
-    enableHallReflections: false,
-    enableLampGlow: false,
-    enableContactDetail: false,
-    enablePhotoMode: false,
-    photoSilver: false,
-    photoExposure: 0,
-    enableJointRelief: false,
-    enableTemporalUpscale: false,
-    enableTemporalAA: false,
-    enableMotionBlur: false,
-    enableDistanceFields: false,
-    enableDenseGroves: false,
     enableSCADA: true,
     enableAdaptiveQuality: false,
     perfDebug: { ...DEFAULT_PERF_DEBUG },
@@ -624,20 +566,6 @@ const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsSettings> = {
   },
   ultra: {
     quality: 'ultra',
-    enableHybridLighting: false,
-    enableFilmicGrade: false,
-    enableHallReflections: false,
-    enableLampGlow: false,
-    enableContactDetail: false,
-    enablePhotoMode: false,
-    photoSilver: false,
-    photoExposure: 0,
-    enableJointRelief: false,
-    enableTemporalUpscale: false,
-    enableTemporalAA: false,
-    enableMotionBlur: false,
-    enableDistanceFields: false,
-    enableDenseGroves: false,
     enableSCADA: true,
     enableAdaptiveQuality: false,
     perfDebug: { ...DEFAULT_PERF_DEBUG },
@@ -738,7 +666,6 @@ export function sanitizeGraphicsSettings(value: unknown): GraphicsSettings {
   });
 
   output.resolutionScale = Math.min(1, Math.max(0.25, output.resolutionScale));
-  output.photoExposure = Math.min(2, Math.max(-2, output.photoExposure));
   output.dustParticleCount = Math.round(Math.min(2000, Math.max(0, output.dustParticleCount)));
   output.aoQuality = Math.round(
     Math.min(AO_QUALITY_LEVELS.length - 1, Math.max(0, output.aoQuality))
@@ -781,12 +708,6 @@ export type PostProcessingFlags = Pick<
   | 'enableFilmGrain'
   | 'enableDepthOfField'
   | 'enableSMAA'
-  | 'enableTemporalAA'
-  | 'enableLightShafts'
-  | 'enableFilmicGrade'
-  | 'enableLampGlow'
-  | 'enableContactDetail'
-  | 'enablePhotoMode'
 >;
 
 export function isPostProcessingActive(graphics: PostProcessingFlags): boolean {
@@ -798,13 +719,7 @@ export function isPostProcessingActive(graphics: PostProcessingFlags): boolean {
     graphics.enableChromaticAberration ||
     graphics.enableFilmGrain ||
     graphics.enableDepthOfField ||
-    graphics.enableSMAA ||
-    graphics.enableTemporalAA ||
-    graphics.enableLightShafts ||
-    graphics.enableFilmicGrade ||
-    graphics.enableLampGlow ||
-    graphics.enableContactDetail ||
-    graphics.enablePhotoMode
+    graphics.enableSMAA
   );
 }
 
@@ -867,7 +782,6 @@ export const useGraphicsStore = create<GraphicsStore>()(
               ...GRAPHICS_PRESETS[quality],
               enableSCADA: state.graphics.enableSCADA,
               enableAdaptiveQuality: state.graphics.enableAdaptiveQuality,
-              enableHybridLighting: state.graphics.enableHybridLighting,
             },
           };
         }),
@@ -879,8 +793,6 @@ export const useGraphicsStore = create<GraphicsStore>()(
           let sanitizedValue = value;
           if (key === 'quality' && !isGraphicsQuality(value)) {
             return state;
-          } else if (key === 'photoExposure' && typeof value === 'number') {
-            sanitizedValue = Math.min(2, Math.max(-2, value)) as GraphicsSettings[typeof key];
           } else if (key === 'resolutionScale' && typeof value === 'number') {
             sanitizedValue = Math.min(1, Math.max(0.25, value)) as GraphicsSettings[typeof key];
           } else if (key === 'dustParticleCount' && typeof value === 'number') {

@@ -252,37 +252,37 @@ export const ProductionMetrics: React.FC = () => {
       {/* Live KPIs */}
       <div className="grid grid-cols-3 gap-1">
         <div className="bg-slate-800/50 rounded p-1.5 border border-slate-700/50">
-          <div className="text-[0.6875rem] text-slate-300 uppercase">Throughput</div>
+          <div className="text-[10px] text-slate-300 uppercase">Throughput</div>
           <div className="text-base font-bold text-white font-mono leading-tight">
             {liveMetrics.throughput}
           </div>
-          <div className="text-[0.6875rem] text-slate-300">t/hr</div>
+          <div className="text-[10px] text-slate-300">t/hr</div>
         </div>
         <div className="bg-slate-800/50 rounded p-1.5 border border-slate-700/50">
-          <div className="text-[0.6875rem] text-slate-300 uppercase">Efficiency</div>
+          <div className="text-[10px] text-slate-300 uppercase">Efficiency</div>
           <div className="text-base font-bold text-green-400 font-mono leading-tight">
             {liveMetrics.efficiency}%
           </div>
           <div
-            className={`text-[0.6875rem] ${efficiencyTrend.startsWith('+') ? 'text-green-400/80' : 'text-red-400/80'}`}
+            className={`text-[10px] ${efficiencyTrend.startsWith('+') ? 'text-green-400/80' : 'text-red-400/80'}`}
           >
             {efficiencyTrend}
           </div>
         </div>
         <div className="bg-slate-800/50 rounded p-1.5 border border-slate-700/50">
-          <div className="text-[0.6875rem] text-slate-300 uppercase">Quality</div>
+          <div className="text-[10px] text-slate-300 uppercase">Quality</div>
           <div className="text-base font-bold text-purple-400 font-mono leading-tight">
             {liveMetrics.quality}%
           </div>
-          <div className="text-[0.6875rem] text-purple-300/80">Grade A</div>
+          <div className="text-[10px] text-purple-300/80">Grade A</div>
         </div>
       </div>
 
       {/* Mini Charts */}
       <div className="bg-slate-800/30 rounded p-1.5 border border-slate-700/30">
         <div className="flex items-center justify-between mb-0.5">
-          <span className="text-[0.6875rem] text-slate-300">Recent production</span>
-          <span className="text-[0.6875rem] text-cyan-400 flex items-center gap-0.5">
+          <span className="text-[9px] text-slate-300">Recent production</span>
+          <span className="text-[8px] text-cyan-400 flex items-center gap-0.5">
             <span
               className="w-1 h-1 bg-cyan-400 rounded-full animate-pulse motion-reduce:animate-none"
               aria-hidden="true"
@@ -343,19 +343,19 @@ export const ProductionMetrics: React.FC = () => {
           <div className="text-sm font-bold text-orange-400 font-mono leading-tight">
             {liveMetrics.bagsPerMinute}
           </div>
-          <div className="text-[0.6875rem] text-slate-300">bags/min</div>
+          <div className="text-[10px] text-slate-300">bags/min</div>
         </div>
         <div className="bg-slate-800/30 rounded p-1">
           <div className="text-sm font-bold text-blue-400 font-mono leading-tight">
             {liveMetrics.uptime}%
           </div>
-          <div className="text-[0.6875rem] text-slate-300">uptime</div>
+          <div className="text-[10px] text-slate-300">uptime</div>
         </div>
         <div className="bg-slate-800/30 rounded p-1">
           <div className="text-sm font-bold text-yellow-400 font-mono leading-tight">
             {liveMetrics.energyUsage}
           </div>
-          <div className="text-[0.6875rem] text-slate-300">kWh</div>
+          <div className="text-[10px] text-slate-300">kWh</div>
         </div>
       </div>
 
@@ -376,31 +376,31 @@ export const ProductionMetrics: React.FC = () => {
               d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
             />
           </svg>
-          <span className="text-[0.6875rem] font-medium text-green-400">Safety</span>
+          <span className="text-[9px] font-medium text-green-400">Safety</span>
         </div>
         <div className="grid grid-cols-3 gap-1 text-center">
           <div className="bg-slate-900/50 rounded p-1">
             <div className="text-sm font-bold text-green-400 font-mono leading-tight">
               {safetyMetrics.safetyStops}
             </div>
-            <div className="text-[0.6875rem] text-slate-300">stops</div>
+            <div className="text-[10px] text-slate-300">stops</div>
           </div>
           <div className="bg-slate-900/50 rounded p-1">
             <div className="text-sm font-bold text-emerald-400 font-mono leading-tight">
               {safetyMetrics.routeConflicts}
             </div>
-            <div className="text-[0.6875rem] text-slate-300">evasions</div>
+            <div className="text-[10px] text-slate-300">evasions</div>
           </div>
           <div className="bg-slate-900/50 rounded p-1 min-w-[60px]">
-            <div className="text-[0.6875rem] font-bold text-teal-400 font-mono leading-tight whitespace-nowrap h-4 flex items-center justify-center">
+            <div className="text-[10px] font-bold text-teal-400 font-mono leading-tight whitespace-nowrap h-4 flex items-center justify-center">
               {getTimeSinceIncident()}
             </div>
-            <div className="text-[0.6875rem] text-slate-300">elapsed</div>
+            <div className="text-[10px] text-slate-300">elapsed</div>
           </div>
         </div>
         {safetyMetrics.safetyStops === 0 && (
           <div className="mt-1 text-center">
-            <span className="text-[0.6875rem] text-green-400/90 flex items-center justify-center gap-0.5">
+            <span className="text-[8px] text-green-400/90 flex items-center justify-center gap-0.5">
               <span
                 className="w-1 h-1 bg-green-500 rounded-full animate-pulse motion-reduce:animate-none"
                 aria-hidden="true"

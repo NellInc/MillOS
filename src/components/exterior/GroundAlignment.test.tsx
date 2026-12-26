@@ -602,7 +602,7 @@ it('keeps the two canal finds on their exact roots with shared opaque resources 
     expect(element.props.position).toEqual([...layout.position]);
     expect(element.props.rotation).toEqual([...layout.rotation]);
     // Out of the water since D-046: on the west bank, beside the canal walk.
-    expect(element.props.position).toEqual(i ? [-158.4, 0.288, 71.6] : [-157.9, 0.005, 66.8]);
+    expect(element.props.position).toEqual(i ? [-158.4, 0.32, 71.6] : [-157.9, 0.005, 66.8]);
     expect(element.props.rotation).toEqual(i ? [0, 0.35, 0] : [-0.14, Math.PI / 2, 0, 'YXZ']);
     const meshes = Children.toArray(element.props.children) as ReactElement<{
       geometry: import('three').BufferGeometry;
@@ -634,14 +634,7 @@ it('keeps the two canal finds on their exact roots with shared opaque resources 
   expect(bike.min.y).toBeGreaterThanOrEqual(-0.025001);
   expect(bike.max.y).toBeLessThanOrEqual(0.735);
   expect(Math.max(Math.abs(bike.min.z), Math.abs(bike.max.z))).toBeLessThanOrEqual(0.375);
-  const { metal } = CANAL_TROLLEY_GEOMETRY;
-  // Its steel; the long grass round the casters (E16) shares the tyres' mesh and leans out further.
-  const trolley = new Box3().setFromObject(findGeometryGroup({ metal }));
-  const grown = new Box3().setFromObject(findGeometryGroup(CANAL_TROLLEY_GEOMETRY));
-  expect(grown.min.y).toBeGreaterThanOrEqual(-0.35);
-  expect(grown.max.y).toBeLessThanOrEqual(0.375001);
-  expect(Math.max(-grown.min.x, grown.max.x)).toBeLessThanOrEqual(0.45);
-  expect(Math.max(-grown.min.z, grown.max.z)).toBeLessThanOrEqual(0.7);
+  const trolley = new Box3().setFromObject(findGeometryGroup(CANAL_TROLLEY_GEOMETRY));
   expect(trolley.min.x).toBeGreaterThanOrEqual(-0.27);
   expect(trolley.max.x).toBeLessThanOrEqual(0.27);
   expect(trolley.min.y).toBeGreaterThanOrEqual(-0.35);
@@ -672,10 +665,9 @@ it('stands both canal finds on dry, flat ground off the canal walk, the bicycle 
   ] as const) {
     // Precise: a turned group's AABB of its geometry boxes overstates the extent.
     const box = new Box3().setFromObject(group, true);
-    // The bicycle rests on the -0.02 ground datum; the trolley's casters are 32 mm into the grass (E16).
-    const foot = name === 'trolley' ? -0.052 : -0.02;
-    expect(box.min.y, name).toBeGreaterThan(foot - 0.006);
-    expect(box.min.y, name).toBeLessThan(foot + 0.006);
+    // Resting on the -0.02 ground datum, neither sunk nor floating.
+    expect(box.min.y, name).toBeGreaterThan(-0.026);
+    expect(box.min.y, name).toBeLessThan(-0.014);
     // West of the walk's kerb (x -156.3) with room to pass, nowhere near the water.
     expect(box.max.x, name).toBeLessThan(-156.3 - 0.6);
     expect(box.max.x, name).toBeLessThan(westWallFace - 5);

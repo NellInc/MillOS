@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -9,14 +9,8 @@ import {
   KNIFE_Z,
   sampleFarmHarvest,
 } from '../../simulation/farmHarvest';
-import { LIVE_SKY, shownWeather } from '../../simulation/liveSky';
-import { combineHours } from '../../simulation/weatherCalendar';
-import { HarvestInRain } from '../wetDay/harvestInRain';
-import { isWet, WET_DAY } from '../wetDay/wetDayPlan';
-import { shownCropHour, shownPace } from '../../runtime/openingHour';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { advanceCommunityPresentationClock } from '../../simulation/communityLife';
-import { stoppedInTick } from '../../simulation/presentedClock';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
   choppedStraw,
@@ -33,8 +27,6 @@ import { makeThreshedWheat } from '../../textures/grain';
 import { EXTERIOR_LAMP_LEVEL } from '../exterior/ExteriorLighting';
 import { aimHarvestLights, receiveHarvestLight } from './harvestLights';
 import { dustVeil, harvestAir, makeSwallows } from './harvestAir';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { makeFieldBirds } from '../birds/fieldBirds';
 import { vehicleOptics } from './vehicleOptics';
 import { footprint, tyreShade } from './vehicleFootprint';
 import { EXTERIOR_LAYERS } from '../../constants/renderLayers';
@@ -55,8 +47,6 @@ import {
   runningGear,
 } from './combineGeometry';
 import { DrivingSeat } from './DrivingSeat';
-import { createPlotMemory, restingPlot } from '../wheat/harvestRest';
-import { VALLEY_YEAR, valleySeason, valleyYears } from '../../runtime/valleyYear';
 
 // Two nested falloffs per tyre: dark rubber contact over a wider penumbra.
 // One draw even at Low, under the header, axles and straw chopper.
@@ -187,8 +177,6 @@ const huskMaterial = new THREE.MeshLambertMaterial({ color: '#ffdb87' });
 const plumeBounds = new THREE.Sphere(new THREE.Vector3(0, 1.58, -3.45), 4.77);
 const STRAW_COUNT = 113;
 const ELEVATOR_COUNT = 64;
-/** E7: dry wheat makes more dust than the old grain did. */
-const MORE_DUST = 12;
 
 function spreadChaff(
   mesh: THREE.InstancedMesh,
@@ -244,26 +232,12 @@ function spreadChaff(
 
 type Root = { x: number; z: number; cut: number; seed: number };
 
-/** E7: stubble of the plot's own, and a plot that follows the valley's year. */
-export interface SeasonalPlot {
-  stubble: THREE.BufferGeometry;
-  /** One length of the straw left in rows. */
-  row: THREE.BufferGeometry;
-  place: (node: THREE.Object3D, root: Root) => void;
-  bale: THREE.BufferGeometry;
-  baleMaterial: THREE.Material;
-  bales: number;
-  placeBale: (node: THREE.Object3D, index: number) => void;
-}
-
 export function FarmHarvester({
   roots,
   parts,
   leadHours = 0,
-  seasonal,
 }: {
   leadHours?: number;
-  seasonal?: SeasonalPlot;
   roots: readonly Root[];
   parts: React.RefObject<THREE.InstancedMesh | null>[];
 }) {
@@ -276,21 +250,14 @@ export function FarmHarvester({
     stubble = useRef<THREE.InstancedMesh>(null),
     residue = useRef<THREE.InstancedMesh>(null);
   const pose = useMemo(createHarvestSample, []);
-  const memory = useMemo(createPlotMemory, []);
-  const bales = useRef<THREE.InstancedMesh>(null);
-  const [left, setLeft] = useState(false); // the driver has gone in
   const clouds = useRef<THREE.InstancedMesh>(null),
     chaff = useRef<THREE.InstancedMesh>(null);
   const particle = useMemo(() => new THREE.Object3D(), []);
   const dust = useGraphicsStore((s) => s.graphics.enableDustParticles);
   const birds = useMemo(() => (leadHours === 0 ? makeSwallows() : null), [leadHours]);
   useLayoutEffect(() => () => birds?.dispose(), [birds]);
-  // ART G2: rooks and gulls follow the first field's combine.
-  const followers = useArtSwitch('G2') && leadHours === 0;
-  const flock = useMemo(() => (followers ? makeFieldBirds() : null), [followers]);
-  useLayoutEffect(() => () => flock?.dispose(), [flock]);
   const lastDistance = useRef(NaN);
-  const clock = useRef({ world: NaN, shown: NaN, moving: false });
+  const clock = useRef({ world: NaN, shown: NaN });
   const reduced = useReducedMotion();
   const feed = (leadHours ? GRAIN_FEED.south : GRAIN_FEED.north).value;
   const showContact = useGraphicsStore(
@@ -298,93 +265,49 @@ export function FarmHarvester({
   );
   useLayoutEffect(() => {
     if (stubble.current && residue.current)
-      populateResidue(
-        stubble.current,
-        residue.current,
-        roots,
-        leadHours !== 0 && !seasonal,
-        seasonal?.place
-      );
-    if (bales.current && seasonal) {
-      for (let i = 0; i < seasonal.bales; i++) {
-        seasonal.placeBale(particle, i);
-        particle.updateMatrix();
-        bales.current.setMatrixAt(i, particle.matrix);
-      }
-      bales.current.instanceMatrix.needsUpdate = true;
-      bales.current.position.y = EXTERIOR_LAYERS.ground;
-      bales.current.computeBoundingSphere();
-    }
+      populateResidue(stubble.current, residue.current, roots, leadHours !== 0);
     return () => {
       feed.z = 0;
       aimHarvestLights(leadHours !== 0, null);
     };
-  }, [roots, leadHours, feed, seasonal, particle]);
-  const stood = useMemo(() => (WET_DAY ? new HarvestInRain() : null), []);
+  }, [roots, leadHours, feed]);
   useFrame(({ camera }, delta) => {
     if (!rig.current?.parent || !stubble.current || !residue.current) return;
     // Travel between the plant's discrete ticks without cutting ahead. The
     // wheels, knife and disappearing rows all sample this same instant.
     const game = useGameSimulationStore.getState();
-    const world = game.gameDay * 24 + shownCropHour(game.gameTime);
+    const world = game.gameDay * 24 + game.gameTime;
     const cursor = clock.current;
-    const pace = shownPace(game.gameSpeed);
-    if (!Number.isFinite(cursor.world) || game.timeOfDayHeld) cursor.shown = world;
-    // It stands where it is when the game stops itself in the tick that moved the hour.
-    else if (!stoppedInTick(cursor.moving, pace, world - cursor.world))
-      cursor.shown = advanceCommunityPresentationClock(
-        cursor.shown,
-        world,
-        world - cursor.world,
-        delta,
-        pace,
-        game.isTabVisible,
-        false
-      );
+    cursor.shown =
+      !Number.isFinite(cursor.world) || game.timeOfDayHeld
+        ? world
+        : advanceCommunityPresentationClock(
+            cursor.shown,
+            world,
+            world - cursor.world,
+            delta,
+            game.gameSpeed,
+            game.isTabVisible,
+            false
+          );
     cursor.world = world;
-    cursor.moving = pace > 0;
-    // E10: the combines stand while it rains.
-    const rained = LIVE_SKY.on ? combineHours(cursor.shown) : null;
-    // C11: any other rain stops them as well; without it `worked` is E10's own hour.
-    const worked = stood
-      ? stood.step(rained?.hours ?? cursor.shown, isWet(shownWeather(game.weather)), delta)
-      : (rained?.hours ?? cursor.shown);
-    const standing = (rained?.still ?? false) || (stood ? stood.pace < 0.02 : false);
-    sampleFarmHarvest(worked + leadHours, pose);
-    // Null while the combine works, and always without a year to follow.
-    const rest = seasonal
-      ? restingPlot(memory, valleyYears(), valleySeason(), pose, VALLEY_YEAR.value >= 0)
-      : null;
-    const parked = rest !== null && !pose.returning;
-    if (parked !== left) setLeft(parked);
-    if (rest) pose.growth = rest.cleared;
+    sampleFarmHarvest(cursor.shown + leadHours, pose);
     rig.current.position.set(pose.x, EXTERIOR_LAYERS.ground, pose.z);
     rig.current.rotation.y = pose.yaw;
     const dusk = EXTERIOR_LAMP_LEVEL.value;
-    COMBINE_PAINT.emissiveIntensity = parked ? 0 : dusk * 2.25;
-    aimHarvestLights(leadHours !== 0, parked ? null : rig.current);
+    COMBINE_PAINT.emissiveIntensity = dusk * 2.25;
+    aimHarvestLights(leadHours !== 0, rig.current);
     if (hopper.current) setHopperLevel(hopper.current, pose.fraction, pose.growth);
-    // At rest the straw lies as a finished circuit leaves it, until it is cleared.
-    if (parked) pose.returning = true;
     const chopping = updateWindrow(residue.current, pose);
-    const sky = shownWeather(game.weather);
-    const dry = sky !== 'rain' && sky !== 'storm' && !standing;
+    const dry = game.weather !== 'rain' && game.weather !== 'storm';
     const distanceSq = camera.position.distanceToSquared(
       rig.current.getWorldPosition(particle.position)
     );
     if (birds) {
       // Ease the dive over the swath, staying high on the headland turns.
       const dive = 1 - THREE.MathUtils.smoothstep(Math.abs(pose.z - FIELD_CENTRE_Z), 2, HALF_CROP);
-      birds.sample(cursor.shown, dry && !reduced && !parked && distanceSq < 105 * 105, dive);
+      birds.sample(cursor.shown, dry && !reduced && distanceSq < 105 * 105, dive);
     }
-    flock?.sample(
-      worked,
-      cursor.shown,
-      game.isTabVisible && shownPace(game.gameSpeed) > 0 ? delta : 0,
-      dry && !parked,
-      reduced,
-      camera
-    );
     if (clouds.current && chaff.current) {
       const near = (pose.cutting || chopping) && distanceSq < 42 * 42;
       const plume = harvestAir.value > 0;
@@ -392,10 +315,10 @@ export function FarmHarvester({
       const changed = clouds.current.material !== mist;
       if (changed) {
         clouds.current.material = mist;
-        clouds.current.count = (plume ? 22 : 28) + (seasonal ? MORE_DUST : 0);
+        clouds.current.count = plume ? 22 : 28;
       }
       clouds.current.visible = near && dry && chopping;
-      chaff.current.visible = near && !standing;
+      chaff.current.visible = near;
       if (near && (changed || pose.distance !== lastDistance.current)) {
         if (chopping) spreadChaff(clouds.current, particle, pose.distance, true, 0, plume);
         // The elevator fills at the knife, but the tail is still shedding
@@ -425,66 +348,40 @@ export function FarmHarvester({
     const growing = pose.fraction === 1;
     for (const ref of parts)
       if (ref.current) {
-        ref.current.count = rest
-          ? Math.round(rest.crop * roots.length)
-          : growing && pose.growth > 0
-            ? roots.length
-            : lo;
-        ref.current.scale.y = rest ? rest.height : growing ? Math.max(0.001, pose.growth) : 1;
+        ref.current.count = growing && pose.growth > 0 ? roots.length : lo;
+        ref.current.scale.y = growing ? Math.max(0.001, pose.growth) : 1;
       }
-    if (bales.current) {
-      bales.current.count = Math.round((rest?.bales ?? 0) * bales.current.instanceMatrix.count);
-      bales.current.visible = bales.current.count > 0;
-    }
-    if (rest) {
-      stubble.current.count = Math.round(rest.stubble * roots.length);
-      stubble.current.scale.y = 1;
-      return;
-    }
     stubble.current.count = growing && pose.growth === 1 ? 0 : roots.length - lo;
     stubble.current.scale.y = growing ? Math.max(0.001, 1 - pose.growth) : 1;
   });
   return (
     <group name="farm-harvest" userData={{ noStaticBatch: true }}>
       {birds && <primitive object={birds.mesh} />}
-      {flock && <primitive object={flock.group} dispose={null} />}
       <instancedMesh
         ref={stubble}
         name="cut-straw"
-        args={[seasonal?.stubble ?? strawTuft, strawMaterial, roots.length]}
+        args={[strawTuft, strawMaterial, roots.length]}
         receiveShadow
       />
       <instancedMesh
         name="chopper-windrow"
         ref={residue}
-        args={[seasonal?.row ?? swath, swathMaterial, SWATH_COUNT]}
+        args={[swath, swathMaterial, SWATH_COUNT]}
         receiveShadow
         raycast={noHit}
       />
-      {seasonal && (
-        <instancedMesh
-          name="straw-bales"
-          ref={bales}
-          args={[seasonal.bale, seasonal.baleMaterial, seasonal.bales]}
-          castShadow
-          receiveShadow
-          raycast={noHit}
-        />
-      )}
       <group ref={rig} name="field-combine" dispose={null}>
-        {!left && (
-          <DrivingSeat
-            id={leadHours ? 'south-grain' : 'millbrook-grain'}
-            station={COMBINE_STATION}
-            shirt={leadHours ? '#50979a' : '#df8844'}
-          />
-        )}
+        <DrivingSeat
+          id={leadHours ? 'south-grain' : 'millbrook-grain'}
+          station={COMBINE_STATION}
+          shirt={leadHours ? '#50979a' : '#df8844'}
+        />
         {dust && !reduced && (
           <>
             <instancedMesh
               name="thresher-dust"
               ref={clouds}
-              args={[cloud, cloudMaterial, 28 + (seasonal ? MORE_DUST : 0)]}
+              args={[cloud, cloudMaterial, 28]}
               boundingSphere={plumeBounds}
               raycast={noHit}
             />

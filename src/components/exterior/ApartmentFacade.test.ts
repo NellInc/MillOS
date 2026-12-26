@@ -151,8 +151,7 @@ describe('complete apartment gallery returns', () => {
       expect(all.min.z).toBeCloseTo(-6.06, 6);
       expect(all.max.x).toBeCloseTo(9.71, 6);
       expect(all.max.y).toBeCloseTo(stairTower.top + 0.18, 6);
-      // The galleries end at the front wall (art entry A14).
-      expect(all.max.z).toBeCloseTo(6.527, 6);
+      expect(all.max.z).toBeCloseTo(8.42, 6);
     }
   );
 });

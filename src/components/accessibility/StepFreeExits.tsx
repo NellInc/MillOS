@@ -31,11 +31,6 @@ import {
   type WorldSurfaceOverrides,
   type WorldSurfaceProfileName,
 } from '../../utils/worldSurface';
-import { artOn } from '../../runtime/artSwitches';
-import { FRONT_DOOR } from '../../constants/frontEntrance';
-import { useArtSwitch } from '../../runtime/useArtSwitch';
-import { DrillExitSigns } from './DrillExitSigns';
-import { EXIT_SIGNS, SIGN_BOX_DEPTH } from './exitSignLayout';
 
 type Door = (typeof PERSONNEL_DOORS)[number];
 
@@ -71,8 +66,7 @@ const M = {
   barrier: lit('exit-walk-barrier', '#e0b21a', 0.4, 0.06, 'signage', { weatherWet: true }),
   housing: lit('exit-sign-housing', '#e9e9e6', 0.46),
   post: lit('exit-sign-post', '#3b4148', 0.36, 0.55, undefined, { weatherWet: true }, 1.08),
-  // ART finYard: the green goes when finYard is on for good; the back of a sign is bare metal.
-  signBack: lit('assembly-sign-back', artOn('finYard') ? '#848c90' : '#1d7a46', 0.58, 0, 'signage'),
+  signBack: lit('assembly-sign-back', '#1d7a46', 0.58, 0, 'signage'),
   walkFill: lit('exit-walk-green', '#2f7d4a', 0.85, 0, 'signage'),
   walkLine: lit('exit-walk-white', '#f2f2ee', 0.85, 0, 'signage'),
 };
@@ -312,18 +306,9 @@ const BARRIER_X = 35.25;
 const BARRIER_FROM = 44.5;
 const BARRIER_TO = 49.35;
 const SIGN_POST = { x: 39, d: -6 } as const;
-/** The assembly sign's post stands this far east of the square's middle: people
- * come up from the coach along the middle (x 37). ART A21: 0 goes when A21 is on for good. */
-// ART finYard: 1.3 goes when finYard is on for good; the post now stands a metre off the bricks.
-export const ASSEMBLY_SIGN_ASIDE = artOn('finYard') ? 1.95 : artOn('A21') ? 1.3 : 0;
-/** In front, the brick path from the foot gate comes up behind the assembly sign. */
-const readFromBehind = (door: Door) => artOn('finYard') && door.outward > 0;
 
 function doorGeometry(door: Door) {
   const { x } = door;
-  // The front has a porch, two leaves, a lamp and a brick path of its own
-  // (`components/entrance`). ART B23: the steel door's parts stay for the back.
-  const porch = artOn('B23') && door.wallZ > 0;
   const frame = [
     ...[-1, 1].map((side) =>
       box(
@@ -372,7 +357,7 @@ function doorGeometry(door: Door) {
   // Threshold plate (6 mm), rounded panic crash-bar with end mounts, kickplate, 3 butt hinges, and overhead closer.
   const barX = hingeX - 0.038;
   const hardware = [
-    box(porch ? 2 * FRONT_DOOR.half : D.clearWidth, 0.006, D.depth, x, 0.003, door.wallZ),
+    box(D.clearWidth, 0.006, D.depth, x, 0.003, door.wallZ),
     // Cylindrical brushed-stainless panic push bar + rounded bracket housings.
     new THREE.CylinderGeometry(0.016, 0.016, 0.76, 12)
       .rotateX(Math.PI / 2)
@@ -467,33 +452,18 @@ function doorGeometry(door: Door) {
   ];
   // The assembly point sign on its post at the far side of the square, with twin U-clamp collars.
   const [ax, az] = door.assembly;
-  const px = ax + ASSEMBLY_SIGN_ASIDE;
   const signFar = az + door.outward * (ASSEMBLY_HALF + 0.3);
   const postFar = signFar + door.outward * 0.05;
   signPosts.push(
-    cylinder(0.11, 0.024, px, 0.012, postFar, 12),
-    cylinder(0.05, 2.5, px, 1.25, postFar, 14),
+    cylinder(0.11, 0.024, ax, 0.012, postFar, 12),
+    cylinder(0.05, 2.5, ax, 1.25, postFar, 14),
     new THREE.SphereGeometry(0.05, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
-      .translate(px, 2.5, postFar)
+      .translate(ax, 2.5, postFar)
       .toNonIndexed(),
-    cylinder(0.062, 0.045, px, 1.76, postFar, 14),
-    cylinder(0.062, 0.045, px, 2.24, postFar, 14)
+    cylinder(0.062, 0.045, ax, 1.76, postFar, 14),
+    cylinder(0.062, 0.045, ax, 2.24, postFar, 14)
   );
-  const assemblyBack = [rbox(0.62, 0.84, 0.032, px, 2.0, signFar, 0.008, 1)];
-  // Two channels across the back behind the clamps, with a clip at each end.
-  if (artOn('finYard'))
-    for (const y of [1.76, 2.24]) {
-      assemblyBack.push(rbox(0.54, 0.05, 0.026, px, y, signFar + door.outward * 0.029, 0.005, 1));
-      for (const side of [-1, 1])
-        signPosts.push(
-          rbox(0.03, 0.075, 0.02, px + side * 0.2, y, signFar + door.outward * 0.05, 0.004, 1)
-        );
-      if (readFromBehind(door))
-        assemblyBack.push(rbox(0.54, 0.05, 0.026, px, y, signFar + door.outward * 0.071, 0.005, 1));
-    }
-  // A second board on the post's other side, for whoever comes from the gate.
-  if (readFromBehind(door))
-    assemblyBack.push(rbox(0.62, 0.84, 0.032, px, 2.0, signFar + door.outward * 0.1, 0.008, 1));
+  const assemblyBack = [rbox(0.62, 0.84, 0.032, ax, 2.0, signFar, 0.008, 1)];
   // Ground paint: the walk from the landing to the square, its edge lines,
   // and the square with its border.
   const walkFrom = LANDING_TO,
@@ -562,19 +532,18 @@ function doorGeometry(door: Door) {
   );
   const lamp = [rbox(0.295, 0.028, 0.125, x, 2.466, out(door, 0.385 + 0.092), 0.008, 1)];
   return {
-    frame: porch ? [] : [...frame, ...bulkhead],
-    leaf: porch ? [] : leaf,
-    glass: porch ? [] : glass,
-    hardware: porch ? hardware.slice(0, 1) : hardware,
+    frame: [...frame, ...bulkhead],
+    leaf,
+    glass,
+    hardware,
     landing,
-    barrier: porch ? barrier : [...bollards, ...barrier],
-    housing: porch ? signs.slice(0, 3) : signs,
-    lamp: porch ? [] : lamp,
+    barrier: [...bollards, ...barrier],
+    housing: signs,
+    lamp,
     post: [...signPosts],
     signBack: assemblyBack,
-    walkFill: porch ? [] : fill,
-    // The assembly square keeps its white border on the bricks.
-    walkLine: porch ? lines.slice(-4) : lines,
+    walkFill: fill,
+    walkLine: lines,
   };
 }
 
@@ -583,8 +552,6 @@ function signFaces() {
   const exit: THREE.BufferGeometry[] = [];
   const directional: THREE.BufferGeometry[] = [];
   const assembly: THREE.BufferGeometry[] = [];
-  // The print shared one plane with its board, which showed through it from the path (finYard).
-  const proud = artOn('finYard') ? 0.005 : 0;
   for (const door of PERSONNEL_DOORS) {
     // Facing into the hall (toward -outward): a plane faces +z, so turn it
     // half round at the front wall.
@@ -605,57 +572,23 @@ function signFaces() {
     assembly.push(
       new THREE.PlaneGeometry(0.6, 0.82)
         .rotateY(inward)
-        .translate(
-          ax + ASSEMBLY_SIGN_ASIDE,
-          2.0,
-          az + door.outward * (ASSEMBLY_HALF + 0.3 - 0.016 - proud)
-        )
+        .translate(ax, 2.0, az + door.outward * (ASSEMBLY_HALF + 0.3 - 0.016))
         .toNonIndexed()
     );
-    if (readFromBehind(door))
-      assembly.push(
-        new THREE.PlaneGeometry(0.6, 0.82)
-          .rotateY(inward + Math.PI)
-          .translate(
-            ax + ASSEMBLY_SIGN_ASIDE,
-            2.0,
-            az + door.outward * (ASSEMBLY_HALF + 0.3 + 0.116 + proud)
-          )
-          .toNonIndexed()
-      );
   }
   return { exit: merge(exit), directional: merge(directional), assembly: merge(assembly) };
 }
 
 type GeometrySet = ReturnType<typeof doorGeometry>;
 
-/** ART A16: the boxes of the signs over the service doors, bolted to the doors' steel heads. */
-const serviceSignBoxes = () =>
-  EXIT_SIGNS.filter(({ zone }) => zone === 'west' || zone === 'east').map(({ at, yaw, width }) =>
-    rbox(
-      width + 0.05,
-      width / 2 + 0.05,
-      SIGN_BOX_DEPTH,
-      0,
-      0,
-      -SIGN_BOX_DEPTH / 2 - 0.001,
-      0.012,
-      1
-    )
-      .rotateY(yaw)
-      .translate(...at)
-  );
-
 export function StepFreeExits() {
-  const signs = useArtSwitch('A16');
   const geometry = useMemo(() => {
     const sets = PERSONNEL_DOORS.map(doorGeometry);
-    if (signs) sets[0].housing.push(...serviceSignBoxes());
     const keys = Object.keys(sets[0]) as (keyof GeometrySet)[];
     return Object.fromEntries(keys.map((key) => [key, merge(sets.flatMap((set) => set[key]))])) as {
       [K in keyof GeometrySet]: THREE.BufferGeometry;
     };
-  }, [signs]);
+  }, []);
   const faces = useMemo(signFaces, []);
   const materials = useMemo(() => {
     const exitMap = canvasTexture(256, 128, (c) => drawExitSign(c, false));
@@ -739,12 +672,7 @@ export function StepFreeExits() {
         receiveShadow
       />
       <mesh name="exit-bulkhead-diffusers" geometry={geometry.lamp} material={LAMP} />
-      {signs ? (
-        <DrillExitSigns face={materials.exit} />
-      ) : (
-        // ART A16: the two doors' faces in one still mesh go when A16 is on for good.
-        <mesh name="exit-signs" geometry={faces.exit} material={materials.exit} />
-      )}
+      <mesh name="exit-signs" geometry={faces.exit} material={materials.exit} />
       <mesh
         name="exit-signs-directional"
         geometry={faces.directional}

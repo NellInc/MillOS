@@ -13,7 +13,6 @@ import {
   hash,
   createLinearDataTexture,
 } from '../utils/textureGenerator';
-import { artOn } from '../runtime/artSwitches';
 
 export type ScratchDirection = 'horizontal' | 'vertical' | 'diagonal';
 
@@ -62,12 +61,11 @@ export const generateGalvanizedORM = (size = 256): THREE.DataTexture =>
     return texture;
   });
 
-// ART finYard: goes when finYard is on for good.
 /** Fine horizontal corrugation on the drums; rolled sheet grain on the trim.
  * At eight height repeats, twenty ridges per tile give a 15.6 cm drum pitch.
  * Working if the signed relief is seamless and adds no embossed square grid.
  */
-const pressedGalvanizedNormal = (corrugated: boolean, size: number): THREE.DataTexture =>
+export const generateGalvanizedNormal = (corrugated: boolean, size = 256): THREE.DataTexture =>
   getTexture(`galvanized-normal-v1-${corrugated}-${size}`, () => {
     const data = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y++) {
@@ -89,56 +87,6 @@ const pressedGalvanizedNormal = (corrugated: boolean, size: number): THREE.DataT
     texture.anisotropy = 8;
     return texture;
   });
-
-/**
- * ART finYard: rolled sheet as zinc leaves it. The even grid of bumps above read as pressed
- * kitchen paper close to; here most flakes lie flat and one in four leans by a single step of
- * the map, each its own way. The drums keep their corrugation.
- */
-const galvanizedFlakeNormal = (corrugated: boolean, size: number): THREE.DataTexture =>
-  getTexture(`galvanized-normal-v2-${corrugated}-${size}`, () => {
-    const data = new Uint8Array(size * size * 4);
-    const cells = 26;
-    const wrap = (value: number) => ((value % cells) + cells) % cells;
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const [u, v] = [(x * cells) / size, (y * cells) / size];
-        const [cx, cy] = [Math.floor(u), Math.floor(v)];
-        let nearest = Infinity,
-          lean = 1,
-          turn = 0;
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dx = -1; dx <= 1; dx++) {
-            const [sx, sy] = [wrap(cx + dx), wrap(cy + dy)];
-            const across = cx + dx + hash(sx + 5, sy + 17) - u;
-            const up = cy + dy + hash(sx + 41, sy + 3) - v;
-            const d2 = across * across + up * up;
-            if (d2 >= nearest) continue;
-            nearest = d2;
-            lean = hash(sx + 23, sy + 61);
-            turn = hash(sx + 83, sy + 7) * Math.PI * 2;
-          }
-        const tilt = lean < 0.25 ? 1 / 127.5 : 0;
-        const nx = Math.cos(turn) * tilt;
-        const ny =
-          Math.sin(turn) * tilt + (corrugated ? Math.sin((y / size) * Math.PI * 40) * 0.14 : 0);
-        const length = Math.hypot(nx, ny, 1),
-          i = (y * size + x) * 4;
-        // No byte is flat, which is 127.5: every other texel takes the one below, or the whole
-        // sheet would lean by half a step.
-        const under = ((x + y) & 1) * 1e-6;
-        data[i] = Math.round(((nx / length) * 0.5 + 0.5) * 255 - under);
-        data[i + 1] = Math.round(((ny / length) * 0.5 + 0.5) * 255 - under);
-        data[i + 2] = Math.round(((1 / length) * 0.5 + 0.5) * 255);
-        data[i + 3] = 255;
-      }
-    const texture = createLinearDataTexture(data, size, size);
-    texture.anisotropy = 8;
-    return texture;
-  });
-
-export const generateGalvanizedNormal = (corrugated: boolean, size = 256): THREE.DataTexture =>
-  (artOn('finYard') ? galvanizedFlakeNormal : pressedGalvanizedNormal)(corrugated, size);
 
 /**
  * Generates brushed metal texture with directional scratches.

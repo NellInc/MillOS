@@ -74,10 +74,10 @@ export const SiloFillIndicator: React.FC<{
             <div className="text-xs font-mono text-white font-bold">
               {formatFixed(fillLevel, 0)}%
             </div>
-            <div className="text-[0.6875rem] text-slate-400">{grainType}</div>
+            <div className="text-[9px] text-slate-400">{grainType}</div>
             <div className="flex items-center gap-1 mt-0.5">
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: qualityColor }} />
-              <span className="text-[0.6875rem]" style={{ color: qualityColor }}>
+              <span className="text-[8px]" style={{ color: qualityColor }}>
                 {QUALITY_LABELS[quality]}
               </span>
             </div>
@@ -124,7 +124,7 @@ export const MaintenanceCountdown: React.FC<{
               : 'border-slate-700'
         }`}
       >
-        <div className="text-[0.6875rem] text-slate-500 uppercase tracking-wider">Maintenance</div>
+        <div className="text-[8px] text-slate-500 uppercase tracking-wider">Maintenance</div>
         <div className="text-xs font-mono font-bold flex items-center gap-1" style={{ color }}>
           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path

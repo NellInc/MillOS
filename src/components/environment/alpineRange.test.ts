@@ -4,9 +4,9 @@ import { ALPINE_HORIZON_DIRECTIONS, buildAlpineRange, periodicNoise } from './al
 import {
   CELESTIAL_RADIUS,
   FAR_RANGE_SPEC,
+  MOUNTAIN_RIDGE_GEOMETRIES,
   alpineHorizonWeights,
   createAlpineRangeMaterial,
-  mountainRidges,
 } from './OptimizedSkySystem';
 import { CAMERA_DEPTH } from '../../constants/renderLayers';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
@@ -86,9 +86,7 @@ describe('alpine range heightfield', () => {
     }
     expect(nearest).toBeGreaterThan(SITE_LAYOUT.world.radius * 2 + 5);
     expect(farthest).toBeLessThan(CELESTIAL_RADIUS - 3);
-    // The moor's highest back is rounded over, so it ends a little under the figure.
-    expect(tallest).toBeLessThanOrEqual(baseY + peakMetres);
-    expect(tallest).toBeGreaterThan(baseY + peakMetres * 0.95);
+    expect(tallest).toBeCloseTo(baseY + peakMetres, 3);
   });
 
   it('keeps every bearing above the world seam the old wall hid', () => {
@@ -107,7 +105,7 @@ describe('alpine range heightfield', () => {
     expect(median).toBeLessThan(3.5);
   });
 
-  it('draws a skyline of a few broad backs over low saddles, not a saw', () => {
+  it('draws a skyline of distinct peaks over low saddles, not a regular saw', () => {
     const line = skyline(30);
     const top = Math.max(...line);
     const maxima = line.filter(
@@ -116,9 +114,7 @@ describe('alpine range heightfield', () => {
         value > line[(i + columns - 1) % columns] &&
         value >= line[(i + 1) % columns]
     ).length;
-    // Whalebacks: the pointed range before the moor had 34 summits.
-    expect(maxima).toBeGreaterThanOrEqual(4);
-    expect(maxima).toBeLessThanOrEqual(14);
+    expect(maxima).toBeGreaterThanOrEqual(25);
     expect(top / Math.max(Math.min(...line), 1e-3)).toBeGreaterThan(3);
     // No clamped tabletop: no run of identical skyline values.
     const flat = line.filter((value, i) => Math.abs(value - line[(i + 1) % columns]) < 1e-7);
@@ -126,7 +122,7 @@ describe('alpine range heightfield', () => {
   });
 
   it('closes the sky below the foot for a downward view, inside the budget', () => {
-    const geometry = mountainRidges()[0];
+    const geometry = MOUNTAIN_RIDGE_GEOMETRIES[0];
     const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
     mesh.updateMatrixWorld();
     const origin = new THREE.Vector3(0, 52, 0);
@@ -150,34 +146,91 @@ describe('alpine range heightfield', () => {
   });
 });
 
-describe('upland land cover', () => {
-  /** The vertices between two shares of the range's height. */
-  const band = (from: number, to: number) => {
+describe('alpine land cover', () => {
+  const sampleVertices = (test: (v: number, y: number, ny: number) => boolean) => {
     const picked: number[] = [];
     for (let column = 0; column < columns; column++)
       for (let row = 0; row < rows; row++) {
         const v = vertex(column, row);
-        const share = (data.positions[v * 3 + 1] - baseY) / peakMetres;
-        if (share > from && share <= to) picked.push(v);
+        if (test(v, data.positions[v * 3 + 1], data.normals[v * 3 + 1])) picked.push(v);
       }
     return picked;
   };
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / Math.max(values.length, 1);
 
-  it('is pasture low, and paler bent grass and heather on the tops, with no snow', () => {
-    const low = band(0.1, 0.25);
-    const high = band(0.7, 1);
+  it('lays snow by altitude, held on gentle ground and shed by sheer faces', () => {
+    // No snow in the lower fifth of the range's height (the forest belt).
+    for (const v of sampleVertices((_v, y) => y <= baseY + peakMetres * 0.25))
+      expect(data.ridgeSnow[v]).toBe(0);
+    const high = baseY + peakMetres * 0.68;
+    // Sample definition: only the big massifs carry snow now, so
+    // the gentle sample is high ground on bearings that carry a
+    // snowfield. The 0.5 requirement is unchanged.
+    const snowBearing = (v: number) => {
+      const column = Math.floor(v / stride) % columns;
+      for (let row = 0; row < rows; row++)
+        if (data.ridgeSnow[vertex(column, row)] > 0.5) return true;
+      return false;
+    };
+    const gentleHigh = sampleVertices((v, y, ny) => y > high && ny > 0.75 && snowBearing(v));
+    // Sample definition only: the 80 m range has few faces steeper than 60
+    // degrees up high, so "sheer" is steeper than 50 (the 0.3 limit holds).
+    const sheerHigh = sampleVertices((_v, y, ny) => y > high && ny < 0.64);
+    expect(gentleHigh.length).toBeGreaterThan(8);
+    expect(sheerHigh.length).toBeGreaterThan(20);
+    // 0.5, not 0.6: ribs and sunward aspects now shed part of the gentle snow.
+    expect(mean(gentleHigh.map((v) => data.ridgeSnow[v]))).toBeGreaterThan(0.5);
+    expect(mean(sheerHigh.map((v) => data.ridgeSnow[v]))).toBeLessThan(0.3);
+  });
+
+  it('lays a few large snowfields on the big massifs, not a cone on every tip', () => {
+    let fields = 0;
+    let snowyColumns = 0;
+    let previous = false;
+    for (let column = 0; column < columns; column++) {
+      let any = false;
+      for (let row = 0; row < rows; row++)
+        if (data.ridgeSnow[vertex(column, row)] > 0.5) any = true;
+      if (any) snowyColumns++;
+      if (any && !previous) fields++;
+      previous = any;
+    }
+    // Measured: 10 fields over 101 columns. Five frames' worth of ring.
+    expect(fields).toBeGreaterThanOrEqual(4);
+    expect(fields).toBeLessThanOrEqual(12);
+    expect(snowyColumns / fields).toBeGreaterThan(6);
+  });
+
+  it('holds snow lower on the shaded aspect than on the sunward one', () => {
+    // The noon sun stands toward +Z turned 20 degrees (atmosphere.ts).
+    const band = (sign: number) =>
+      sampleVertices((v, y, ny) => {
+        const aspect = data.normals[v * 3] * 0.342 + data.normals[v * 3 + 2] * 0.94;
+        return (
+          y > baseY + peakMetres * 0.45 &&
+          y < baseY + peakMetres * 0.6 &&
+          ny > 0.5 &&
+          aspect * sign > 0.3
+        );
+      });
+    const shaded = mean(band(-1).map((v) => data.ridgeSnow[v]));
+    const sunny = mean(band(1).map((v) => data.ridgeSnow[v]));
+    expect(shaded).toBeGreaterThan(sunny * 1.3);
+  });
+
+  it('is forested low and bare rock high', () => {
+    const low = sampleVertices((_v, y, ny) => y > 0 && y < 40 && ny > 0.7);
+    const high = sampleVertices((v, y) => y > baseY + peakMetres * 0.6 && data.ridgeSnow[v] < 0.05);
     expect(low.length).toBeGreaterThan(200);
     expect(high.length).toBeGreaterThan(50);
     const green = (v: number) => data.colors[v * 3 + 1] / Math.max(data.colors[v * 3], 1e-4);
-    expect(mean(low.map(green))).toBeGreaterThan(1.15);
-    expect(mean(high.map(green))).toBeLessThan(1);
+    expect(mean(low.map(green))).toBeGreaterThan(1.3);
+    expect(mean(high.map(green))).toBeLessThan(1.1);
     const luma = (v: number) =>
       0.2126 * data.colors[v * 3] +
       0.7152 * data.colors[v * 3 + 1] +
       0.0722 * data.colors[v * 3 + 2];
-    expect(mean(high.map(luma))).toBeGreaterThan(mean(low.map(luma)) * 1.2);
-    expect(Math.max(...data.ridgeSnow)).toBe(0);
+    expect(mean(high.map(luma))).toBeGreaterThan(mean(low.map(luma)) * 1.6);
   });
 });
 

@@ -9,7 +9,6 @@ export const aboutModalMessages = defineMessages({
       'MillOS is a simulation: its roles, ballots, credits and minutes are illustrative, and no real worker data is used.',
     music: 'Music',
     musicBy: 'Music by',
-    musicInArchives: 'in versions 0.10 and 0.20',
     soundtrackBy: 'Original MillOS soundtrack by Nell Watson',
     voice: 'Voice',
     voiceModelsBy: 'PA voice: Phonon 40M models by',
@@ -19,16 +18,14 @@ export const aboutModalMessages = defineMessages({
     forkliftBy: 'by Mantas Stankaitis via',
     generatedModels: 'Scene, village and farm models generated for MillOS with Tripo3D',
     version: 'Version {version}',
-    yourData: 'What leaves your computer',
   },
   'pt-BR': {
     title: 'Sobre o MillOS',
     close: 'Fechar a janela Sobre',
     description:
-      'O MillOS é uma simulação: suas funções, votações, créditos e minutos são ilustrativos, e nenhum dado real de trabalhador é usado.',
+      'O MillOS é uma simulação: seus papéis, votações, créditos e minutos são ilustrativos, e nenhum dado real de trabalhador é usado.',
     music: 'Música',
     musicBy: 'Música de',
-    musicInArchives: 'nas versões 0.10 e 0.20',
     soundtrackBy: 'Trilha sonora original do MillOS por Nell Watson',
     voice: 'Voz',
     voiceModelsBy: 'Voz dos avisos: modelos Phonon 40M da',
@@ -38,6 +35,5 @@ export const aboutModalMessages = defineMessages({
     forkliftBy: 'de Mantas Stankaitis via',
     generatedModels: 'Modelos da cena, da vila e da fazenda gerados para o MillOS com o Tripo3D',
     version: 'Versão {version}',
-    yourData: 'O que sai do seu computador',
   },
 });

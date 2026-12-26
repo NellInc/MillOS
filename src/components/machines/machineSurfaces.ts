@@ -78,8 +78,6 @@ import {
 } from '../../textures';
 import { applyWorldSurface } from '../../utils/worldSurface';
 import { onVisualTerm, visualTerm } from '../../runtime/visualTerms';
-import { artOn } from '../../runtime/artSwitches';
-import { smoothPaint } from './machinePaint';
 import { LOW_SUN_KEY_GAIN_APPLIED } from '../environment/keyLight';
 import { POLYGON_OFFSET } from '../../constants/renderLayers';
 import { SITE_LAYOUT } from '../../constants/siteLayout';
@@ -235,7 +233,7 @@ const PLATE_ORM = band(HOUSING_ORM, 4, 2);
  * the program key alongside this string (`WebGLPrograms.getProgramCacheKey`),
  * so permutations still split properly.
  */
-export const MACHINE_WEAR_CACHE_KEY = 'machineWear_v13_skirt1';
+export const MACHINE_WEAR_CACHE_KEY = 'machineWear_v12_film1';
 
 /** Share of the silo drum's 180 streak columns that carry run-off, per ring. */
 export const SILO_STREAK_LIVE_FRACTION = 0.16;
@@ -675,36 +673,6 @@ export const SILO_WEATHER = {
   weepStrength: 0.5,
   weatherFace: 0.05,
 } as const;
-
-/**
- * Run-off under the drum's lower lip (B10), in metres of world height. Rain sheds
- * from the collar where the corrugated drum meets the plain skirt (y 4.94), so
- * that is where a stain starts: tight under the lip, thinning out down the skirt
- * until nothing is left of it.
- */
-export const SILO_SKIRT_RUN = {
-  lipY: 4.98,
-  fadeIn: 0.05,
-  shortest: 0.35,
-  spread: 1.15,
-} as const;
-
-/**
- * What runs down a silo's foot. The first text starts every weep at y 1.6, where
- * no ring is, and never fades it: a row of dark bars round the foot of every bin.
- */
-const MCH_BASE_WEEP = artOn('B10')
-  ? /* glsl */ `  float mchSkirtBelow = ${SILO_SKIRT_RUN.lipY.toFixed(2)} - mchY;
-  float mchBaseWeep = step( ${(1 - SILO_WEATHER.weepLive).toFixed(3)}, mchSeedB ) *
-    smoothstep( 0.0, ${SILO_SKIRT_RUN.fadeIn.toFixed(2)}, mchSkirtBelow ) *
-    exp( - max( mchSkirtBelow, 0.0 ) / ( ${SILO_SKIRT_RUN.shortest.toFixed(2)} + ${SILO_SKIRT_RUN.spread.toFixed(2)} * fract( mchSeedB * 13.3 ) ) ) *
-    ( 0.3 + 0.4 * fract( mchSeedB * 5.3 ) );
-`
-  : // ART B10: goes when B10 is on for good
-    /* glsl */ `  float mchBaseBelow = ${SILO_WEATHER.baseRingY.toFixed(2)} - mchY;
-  float mchBaseWeep = step( ${(1 - SILO_WEATHER.weepLive).toFixed(3)}, mchSeedB ) *
-    smoothstep( -0.05, 0.1, mchBaseBelow ) * ( 0.5 + 0.5 * fract( mchSeedB * 5.3 ) );
-`;
 
 /**
  * Sub-pixel stiffener filter (`MCH_SEAM_FILTER`, visual term `mchSeamFilter`).
@@ -1153,7 +1121,10 @@ roughnessFactor = clamp( roughnessFactor + 0.18 * galvDrip + 0.6 * galvStain - u
   float mchEaveBelow = ${SILO_WEATHER.eaveY.toFixed(2)} - mchY;
   float mchEaveWeep = step( ${(1 - SILO_WEATHER.weepLive).toFixed(3)}, mchSeedA ) *
     smoothstep( -0.05, 0.15, mchEaveBelow ) * exp( - max( mchEaveBelow, 0.0 ) / ( 0.6 + 3.0 * fract( mchSeedA * 13.3 ) ) );
-${MCH_BASE_WEEP}  float mchWeep = max( mchEaveWeep, mchBaseWeep ) * mchProfile *
+  float mchBaseBelow = ${SILO_WEATHER.baseRingY.toFixed(2)} - mchY;
+  float mchBaseWeep = step( ${(1 - SILO_WEATHER.weepLive).toFixed(3)}, mchSeedB ) *
+    smoothstep( -0.05, 0.1, mchBaseBelow ) * ( 0.5 + 0.5 * fract( mchSeedB * 5.3 ) );
+  float mchWeep = max( mchEaveWeep, mchBaseWeep ) * mchProfile *
     ( 1.0 - smoothstep( 0.35, 0.7, fwidth( mchCols ) ) );
   mchTint = mix( mchTint, mchTint * uMchRust, ${SILO_WEATHER.weepStrength.toFixed(3)} * uMchZinc.z * mchWeep );
   mchRough += 0.25 * uMchZinc.z * mchWeep;
@@ -2369,19 +2340,6 @@ onVisualTerm('mchSifterLivery', (strength) => {
     .copy(_liveryBefore.set(before.frames))
     .lerp(_liveryAfter.set(after.frames), t);
 });
-
-/**
- * Smooth painted steel (B10): `machinePaint.ts` says what was a tile grid and
- * which paint replaces it. Both arms are texture swaps on a bound slot, so no
- * program is compiled when the switch moves.
- */
-onVisualTerm(
-  'artB10',
-  smoothPaint(MACHINE_MATERIALS, {
-    peel: MILL_SKIN_NORMAL,
-    satin: MILL_SKIN_ORM,
-  })
-);
 
 /**
  * Emissive above 1.0 linear only behaves inside the composer. On the 'low' tier
