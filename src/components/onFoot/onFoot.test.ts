@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { GALLERY_DECK_TOP } from '../../constants/galleryLayout';
 import { useForkliftDriveStore } from '../../stores/forkliftDriveStore';
+import { galleryLift } from '../../stores/galleryLift';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useMotionPreferenceStore } from '../../stores/motionPreferenceStore';
 import { useStepRhythm } from '../../stores/stepRhythm';
@@ -9,6 +11,7 @@ import { WalkingCompany } from '../../utils/walkingCompany';
 import { moveWalkingPosition } from '../../utils/stepFreeNavigation';
 import { walkingCollides } from '../../utils/firstPersonSpawn';
 import { DEEPEST_DIP, WalkRig } from '../../utils/walkRig';
+import { borrowInspectionLens, machineInspectionCamera } from '../machines/machineInspectionCamera';
 import { FORKLIFT_GRAB_HANDLE } from '../models/forkliftGuardGeometry';
 import { floorUnder, footfallWave } from './footfall';
 import { BONES, boneOf, digitBone, DIGITS, getPlayerKit, JOINTS } from './playerKit';
@@ -58,6 +61,7 @@ function walker(x: number, z: number, { chair = false, dt = DT } = {}) {
 const HALL = [-33, 6] as const;
 
 afterEach(() => {
+  galleryLift.reset();
   useStepRhythm.setState({ on: true });
   useMotionPreferenceStore.setState(useMotionPreferenceStore.getInitialState());
 });
@@ -115,6 +119,31 @@ describe('a walk has weight (H2)', () => {
     expect(Math.min(...dips)).toBeGreaterThanOrEqual(0);
     me.rig.begin(me.camera);
     expect(me.camera.position.y).toBeCloseTo(1.7, 9);
+  });
+
+  it('stands as high as before after looks inside opened in mid-step on the gallery', () => {
+    // Nothing measures the floor up there: each look left the eye a dip lower, and seven
+    // centimetres down the lift no longer knew its passenger.
+    const floor = GALLERY_DECK_TOP + 1.7;
+    const camera = new THREE.PerspectiveCamera(75, 1.6);
+    camera.position.set(-1, floor, 23.8);
+    galleryLift.upstairs = true;
+    const rig = new WalkRig();
+    const frame = (strafe: number) => {
+      rig.begin(camera);
+      rig.walkUpstairs(camera, strafe, 0, false, DT);
+      rig.end(camera, DT, 1.7, false, SEGMENTS, true, false);
+    };
+    const pose = machineInspectionCamera('sifter', 1, [0, 9, 20], [1, 1, 1]);
+    for (const way of [1, -1, 1]) {
+      for (let i = 0; i < 90 && (i < 45 || floor - camera.position.y < 0.012); i += 1) frame(way);
+      expect(floor - camera.position.y).toBeGreaterThan(0.01);
+      const giveBack = borrowInspectionLens(camera, pose, 1280, 720);
+      for (let i = 0; i < 3; i += 1) frame(0);
+      giveBack();
+      for (let i = 0; i < 60; i += 1) frame(0);
+      expect(camera.position.y).toBeCloseTo(floor, 9);
+    }
   });
 
   it('has no step rhythm at all with reduced motion, switched off, or in a chair', () => {

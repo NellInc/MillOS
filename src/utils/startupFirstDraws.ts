@@ -158,10 +158,14 @@ export function createStartupFirstDraws(options: {
     const existing = temporaryMaps.get(cube);
     if (existing) return existing;
     const map = cube ? new THREE.WebGLCubeRenderTarget(1) : new THREE.WebGLRenderTarget(1, 1);
-    map.depthTexture = cube ? new THREE.CubeDepthTexture(1) : new THREE.DepthTexture(1, 1);
-    map.depthTexture.compareFunction = renderer.capabilities.reversedDepthBuffer
+    // three's own shadow pass puts a cube's depth map here too; its types leave no room for one.
+    const depth = cube
+      ? (new THREE.CubeDepthTexture(1) as unknown as THREE.DepthTexture)
+      : new THREE.DepthTexture(1, 1);
+    depth.compareFunction = renderer.capabilities.reversedDepthBuffer
       ? THREE.GreaterEqualCompare
       : THREE.LessEqualCompare;
+    map.depthTexture = depth;
     temporaryMaps.set(cube, map);
     renderer.initRenderTarget(map);
     return map;

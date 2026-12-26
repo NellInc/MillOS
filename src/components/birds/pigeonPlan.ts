@@ -26,6 +26,8 @@ export interface Seat {
   readonly near: boolean;
   /** One that never goes down with the others: there is always somebody at home. */
   readonly stays: boolean;
+  /** The silo it is on, if it is on one. */
+  readonly silo?: string;
 }
 
 export interface FlockPlan {
@@ -64,7 +66,8 @@ const CANOPY = { y: 6.03, z: 60.56 };
 
 /** On a silo's rail, `turn` degrees round from the yard's side (+z towards +x). */
 function onRail(silo: number, degrees: number, seed: number, stays = false): Seat {
-  const [cx, , cz] = SITE_LAYOUT.machines.silos[silo].position;
+  const { id, position } = SITE_LAYOUT.machines.silos[silo];
+  const [cx, , cz] = position;
   const a = (degrees * Math.PI) / 180;
   // On the straight bar between two posts, not on the circle through them.
   const post = (Math.floor(a / RAIL.pitch - 0.5) + 0.5) * RAIL.pitch;
@@ -81,10 +84,12 @@ function onRail(silo: number, degrees: number, seed: number, stays = false): Sea
     offZ: Math.cos(a),
     near: false,
     stays,
+    silo: id,
   };
 }
 function onCollar(silo: number, degrees: number, way: 1 | -1): Seat {
-  const [cx, , cz] = SITE_LAYOUT.machines.silos[silo].position;
+  const { id, position } = SITE_LAYOUT.machines.silos[silo];
+  const [cx, , cz] = position;
   const a = (degrees * Math.PI) / 180;
   return {
     x: cx + COLLAR.radius * Math.sin(a),
@@ -95,6 +100,7 @@ function onCollar(silo: number, degrees: number, way: 1 | -1): Seat {
     offZ: Math.cos(a),
     near: false,
     stays: true,
+    silo: id,
   };
 }
 const onGallery = (side: 1 | -1, z: number, seed: number, stays = false): Seat => ({

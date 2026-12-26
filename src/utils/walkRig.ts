@@ -129,9 +129,12 @@ export class WalkRig {
 
   /** Before the frame's own rules: the eye where the body has it. */
   begin(camera: Camera): void {
-    if (this.dip !== 0 && camera.position.y === this.dippedTo) camera.position.y += this.dip;
-    this.dip = 0;
-    this.dippedTo = NaN;
+    // A look inside opened in mid-step borrows the eye dipped, and gives it back dipped.
+    // So the dip is kept until that very height is there again.
+    if (camera.position.y === this.dippedTo) {
+      camera.position.y += this.dip;
+      this.dippedTo = NaN;
+    }
     this.eased = this.climbed = false;
     this.now.cut = false;
     this.from.copy(camera.position);

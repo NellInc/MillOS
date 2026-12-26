@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SITE_LAYOUT } from '../../constants/siteLayout';
+import { getSiloAssemblyScale, SITE_LAYOUT } from '../../constants/siteLayout';
 import { FIELD_CENTRE_Z, HALF_CROP, sampleFarmHarvest } from '../../simulation/farmHarvest';
+import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { positionRegistry } from '../../utils/positionRegistry';
+import { borrowInspectionLens, machineInspectionCamera } from '../machines/machineInspectionCamera';
 import { createBirdPose, type BirdPose } from './birdAir';
 import { birdGeometry, MORPH_COUNT } from './birdShape';
 import { createBirdMaterial, createFlockMesh } from './flockMesh';
@@ -17,6 +19,7 @@ import {
 } from './pigeonFlock';
 import { FLOCKS } from './pigeonPlan';
 import { createYard, readYard } from './pigeonYard';
+import { createPigeons } from './YardPigeons';
 
 const pose = createBirdPose();
 const quiet = { ...createYard() };
@@ -39,7 +42,10 @@ function fly(
   return state;
 }
 
-afterEach(() => positionRegistry.unregister('shipping-truck-cab'));
+afterEach(() => {
+  positionRegistry.unregister('shipping-truck-cab');
+  useProcessInspectionStore.setState({ active: null });
+});
 
 describe('the mill pigeons', () => {
   it.each([0, 1])('fly clear of the hall and the silos, and never jump (flock %i)', (which) => {
@@ -105,6 +111,33 @@ describe('the mill pigeons', () => {
     expect(readYard(FLOCKS[0], yard)).toMatchObject({ startled: false, quiet: true });
     lorry(22.5, 150, false);
     expect(readYard(FLOCKS[0], yard).quiet).toBe(true);
+  });
+
+  it('do not sit in the air where a look inside has opened their silo', () => {
+    const [silo, next] = SITE_LAYOUT.machines.silos;
+    const camera = new THREE.PerspectiveCamera(75, 1.44, 0.2, 960);
+    const scale = getSiloAssemblyScale(SITE_LAYOUT.machineDimensions.silo);
+    const view = machineInspectionCamera('silo', 0, silo.position, scale);
+    borrowInspectionLens(camera, view, 1440, 1000);
+    const pigeons = createPigeons();
+    const { mesh } = pigeons.flock;
+    const at = new THREE.Matrix4();
+    const on = ({ position: [x, , z] }: typeof silo) => {
+      pigeons.draw(camera, false);
+      return Array.from({ length: mesh.count }, (_, i) => {
+        mesh.getMatrixAt(i, at);
+        const [bx, by, bz] = at.elements.slice(12);
+        // Not those on the conveyor gallery over the silos: that stays where it is.
+        return Math.hypot(bx - x, bz - z) < 6.5 && by < SITE_LAYOUT.machineDimensions.silo[1];
+      }).filter(Boolean).length;
+    };
+    const home = [on(silo), on(next)];
+    expect(Math.min(...home)).toBeGreaterThan(5);
+    useProcessInspectionStore.setState({ active: { id: silo.id, kind: 'silo', name: silo.id } });
+    expect([on(silo), on(next)]).toEqual([0, home[1]]);
+    useProcessInspectionStore.setState({ active: null });
+    expect([on(silo), on(next)]).toEqual(home);
+    pigeons.dispose();
   });
 
   it('feed where no lorry wheel comes', () => {

@@ -16,6 +16,7 @@ import { selectSafetyHoldActive, useGameSimulationStore } from '../stores/gameSi
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { useProductionStore } from '../stores/productionStore';
 import { useMaterialFlowStore } from '../stores/materialFlowStore';
+import { useProcessInspectionStore } from '../stores/processInspectionStore';
 import { isFlowAudible, lineMotionRate, machineFlowState } from '../simulation/lineFlow';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { createSightAssembly, fitSightPort, type SightPort } from './flow/spoutSightGlass';
@@ -725,6 +726,11 @@ export const SpoutingSystem = React.memo<{
   const quality = useGraphicsStore(useShallow((state) => state.graphics.quality));
   const showGrain = useGraphicsStore((state) => state.graphics.enableGrainFlow);
   const reducedMotion = useReducedMotion();
+  // The climb stands between an opened sifter and the eye, and the wheat runs through the
+  // silos: neither is drawn while a look inside has one of them open.
+  const inTheWay = useProcessInspectionStore(
+    ({ active }) => active?.kind === 'sifter' || active?.kind === 'silo'
+  );
   const machineKey = useMemo(() => spoutMachineKey(machines), [machines]);
   const bankAnchors = useMemo(
     () => machines.filter((m) => m.type === MachineType.ROLLER_MILL).map((m) => m.position),
@@ -922,7 +928,7 @@ export const SpoutingSystem = React.memo<{
   const routeMaterials = getSpoutRouteMaterials();
 
   return (
-    <group name="process-spouting-network">
+    <group name="process-spouting-network" visible={!inTheWay}>
       {pipeData.routes.map(({ family, geometry }) => (
         // receiveShadow: without it the runs never darken under the roof
         // structure or under each other, which is most of the "nothing is

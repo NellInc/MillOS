@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { act, advance, createRoot, extend } from '@react-three/fiber';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { getMachineAssemblyScale } from '../../constants/siteLayout';
 import { canonicalProcessMachines } from '../../simulation/materialTransport';
 import { STANDARD_GAME_SPEED } from '../../simulation/pace';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
 import { useGraphicsStore } from '../../stores/graphicsStore';
 import { useMaterialFlowStore } from '../../stores/materialFlowStore';
 import { useMotionPreferenceStore } from '../../stores/motionPreferenceStore';
+import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { useProductionStore } from '../../stores/productionStore';
 import type { MachineData } from '../../types';
 import { SpoutingSystem } from '../SpoutingSystem';
+import { machineInspectionCamera } from '../machines/machineInspectionCamera';
+import { machineInspectionKind } from '../machines/machineInspectionGeometry';
 
 vi.mock('../models/GeneratedGeometrySurface', () => ({ GeneratedGeometrySurface: () => null }));
 
@@ -22,6 +26,7 @@ const restore = [
   kept(useGraphicsStore),
   kept(useMaterialFlowStore),
   kept(useMotionPreferenceStore),
+  kept(useProcessInspectionStore),
   kept(useProductionStore),
 ];
 const roster = (status: MachineData['status']) =>
@@ -69,6 +74,7 @@ async function pipes() {
     store.getState().scene.getObjectByName('spout-product') as THREE.InstancedMesh;
   let now = 0;
   return {
+    scene: () => store.getState().scene as THREE.Scene,
     stock,
     frames: (count: number) =>
       act(async () => {
@@ -121,4 +127,43 @@ it('shows the same stock in glasses that are made again while the clock is held'
   await showGrain(true);
   await frames(1);
   expect(widths()).toEqual(running);
+});
+
+it('stands before no sifter and runs through no silo that a look inside has opened', async () => {
+  const { scene } = await pipes();
+  const ray = new THREE.Raycaster();
+  const open = (active: ReturnType<typeof useProcessInspectionStore.getState>['active']) =>
+    act(async () => useProcessInspectionStore.setState({ active }));
+  for (const machine of roster('running')) {
+    const kind = machineInspectionKind(machine.type);
+    // The fifth silo feeds no mill.
+    if (kind !== 'sifter' && (kind !== 'silo' || machine.id === 'silo-4')) continue;
+    const { eye, target } = machineInspectionCamera(
+      kind,
+      2,
+      machine.position,
+      getMachineAssemblyScale(machine)
+    );
+    const from = new THREE.Vector3(...eye);
+    // Across a sifter's decks; up a silo's cut face, on the side its pipe leaves by.
+    const looks = Array.from({ length: 41 }, (_, i) => {
+      const at = new THREE.Vector3(...target);
+      if (kind === 'sifter') return at.add(new THREE.Vector3(-1.4 + i * 0.07, 0, 0));
+      return at.add(new THREE.Vector3(0, -4 + i * 0.2, target[2] > 26.7 ? -3 : 3));
+    });
+    const onPipes = () => {
+      const drawn: THREE.Object3D[] = [];
+      scene().traverseVisible((o) => void (o instanceof THREE.Mesh && drawn.push(o)));
+      return looks.filter((at) => {
+        ray.far = from.distanceTo(at);
+        ray.set(from, at.clone().sub(from).normalize());
+        return ray.intersectObjects(drawn, false).length > 0;
+      }).length;
+    };
+    expect(onPipes(), machine.id).toBeGreaterThan(0);
+    await open({ id: machine.id, kind, name: machine.name });
+    expect(onPipes(), machine.id).toBe(0);
+    await open(null);
+  }
+  expect(scene().getObjectByName('process-spouting-network')!.visible).toBe(true);
 });

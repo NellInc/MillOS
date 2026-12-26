@@ -274,10 +274,12 @@ jobs:
 
   returning-player:
     # Reports, and blocks nothing: `continue-on-error` keeps CI green when it
-    # fails, and no job may name it in `needs`. The deploy waits for this whole
-    # workflow to finish, so it runs beside Build and its limit is only a little
-    # over Build's: it opens the full game three times, and on 26 December two
-    # runs on slow hosted Macs were cut off at 15 minutes, one after it had passed.
+    # fails, and no job may name it in `needs`. It opens the full game three times,
+    # and on 26 December two runs on slow hosted Macs were cut off at 15 minutes,
+    # one after it had passed.
+    # It follows Build and does not run beside it (D-384): two Mac jobs of ours at
+    # a time slow each other down, and Build's browser step has a budget to meet.
+    # The deploy waits for this whole workflow, so keep the limit short.
     # Before it may block a release, all of these must be true:
     #   1. It has passed on 20 runs of main in a row on this runner.
     #   2. Every failure before those 20 was traced to the game, not to the
@@ -287,7 +289,7 @@ jobs:
     # Then delete `continue-on-error` and make deploys need it.
     name: Returning player (reports only)
     runs-on: macos-26
-    needs: build-assembly
+    needs: [build-assembly, build]
     continue-on-error: true
     timeout-minutes: 20
     steps:

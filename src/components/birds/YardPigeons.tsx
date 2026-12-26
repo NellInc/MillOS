@@ -6,6 +6,7 @@ import { shownHour } from '../../runtime/openingHour';
 import { onVisualTerm } from '../../runtime/visualTerms';
 import { shownWeather } from '../../simulation/liveSky';
 import { useGameSimulationStore } from '../../stores/gameSimulationStore';
+import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { createBirdPose } from './birdAir';
 import { createBirdMaterial, createFlockMesh } from './flockMesh';
 import {
@@ -43,7 +44,7 @@ interface OwnFlock {
 
 const noHit = () => {};
 
-function createPigeons() {
+export function createPigeons() {
   const material = createBirdMaterial();
   const flocks: OwnFlock[] = [];
   let birds = 0;
@@ -100,6 +101,8 @@ function createPigeons() {
   function draw(camera: THREE.Camera, asleep: boolean) {
     const eye = camera.position;
     const inside = Math.abs(eye.x) < HALL.halfX && Math.abs(eye.z) < HALL.halfZ && eye.y < HALL.top;
+    // A look inside takes the silo's rail and ledge away, and whoever sits there with them.
+    const opened = useProcessInspectionStore.getState().active?.id;
     flock.begin(camera);
     let nearest = Infinity;
     for (const { cast, state, first } of flocks) {
@@ -110,8 +113,11 @@ function createPigeons() {
         grain.position.set(spot.x, FEEDING_GROUND, spot.z);
       }
       if (strength <= 0 || away > (inside ? SEEN_FROM_INSIDE : FAR)) continue;
-      for (let i = 0; i < seats.length; i++)
-        flock.add(pigeonPose(cast, i, state, asleep, pose), first + i);
+      for (let i = 0; i < seats.length; i++) {
+        const bird = pigeonPose(cast, i, state, asleep, pose);
+        const perched = bird.stand > 0.5 && bird.y > 1;
+        if (!(perched && opened && seats[i].silo === opened)) flock.add(bird, first + i);
+      }
     }
     flock.end();
     grain.visible = strength > 0 && nearest < GRAIN_SEEN;

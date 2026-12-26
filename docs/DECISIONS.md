@@ -6423,3 +6423,17 @@ term is turned up, under `MILLOS_GLAZING_ON` and `MILLOS_UPLIGHT_ON`. The pictur
 
 To reverse: take the two `#ifdef`s out of `src/shaders/interiorLighting.ts`.
 Source: `src/shaders/interiorLighting.ts`, `IndoorSkyOcclusion.tsx` and their tests.
+
+### D-384 · The returning-player check follows Build and does not run beside it · [proposed] · 2026-12-26
+
+Both jobs start the full game on one of GitHub's Macs, and Build's browser step has a budget to meet: 240 s to the first
+overview and eight minutes in all (D-146). In the five runs from 19 December to the morning of the 26th Build was the only Mac
+job, and the step took 330 to 385 s. That evening another Mac job of ours always ran at the same time. The first overview then
+came after 137 to 269 s, and four of twelve starts ran out of the budget, with builds that hardly differed. GitHub does not
+say when two jobs share a machine, so the cause is an inference. The check itself is unchanged and still blocks nothing
+(D-166). A release takes up to twenty minutes longer.
+
+Working if Build's browser step keeps close to its quickest times on `main`. If it still swings by a factor of two, the cause
+is another one, and this can be undone.
+To reverse: `needs: build-assembly` for `returning-player` in `.github/workflows/ci.yml`.
+Source: the step times of CI's Build job, runs of 19 to 26 December.
