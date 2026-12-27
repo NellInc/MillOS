@@ -192,18 +192,25 @@ describe('the browser control for physical restore', () => {
   });
 
   test('only accepts an actual clock reset after play alongside two passing reloads', () => {
-    const clean = { crashed: false, pageErrors: [] };
+    const clean = { crashed: false, pageErrors: [], cleanupComplete: true };
     const normal = {
       code: 0,
       report: {
         ...clean,
         passed: true,
-        steps: ['online', 'offline'].map((label) => ({ label, problems: [] })),
+        steps: ['online', 'offline'].map((label) => ({
+          label,
+          before: reading(),
+          after: reading(),
+          minutesAllowed: 2,
+          problems: [],
+        })),
       },
     };
     const before = reading();
     const reset = reading();
     reset.campaign.elapsedMinutes = 0;
+    reset.stock.totalFlourProduced = 0;
     const problems = compareReturn(before, reset, { minutesAllowed: 2 });
     const disabled = {
       code: 1,
@@ -212,13 +219,15 @@ describe('the browser control for physical restore', () => {
         passed: false,
         phase: 'online: reload',
         error: 'online: ' + problems.join('; '),
-        steps: [{ label: 'online', before, after: reset, problems }],
+        steps: [{ label: 'online', before, after: reset, minutesAllowed: 2, problems }],
       },
     };
     expect(() => verifyControl(normal, disabled)).not.toThrow();
     expect(() => verifyControl(normal, normal)).toThrow();
     for (const change of [
       { crashed: true },
+      { pageErrors: ['late error'] },
+      { cleanupComplete: false },
       { steps: [] },
       { error: 'Timed out' },
       { phase: 'first visit' },
@@ -227,9 +236,22 @@ describe('the browser control for physical restore', () => {
         verifyControl(normal, { ...disabled, report: { ...disabled.report, ...change } })
       ).toThrow();
     }
-    reset.campaign.elapsedMinutes = before.campaign.elapsedMinutes;
-    expect(() => verifyControl(normal, disabled)).toThrow();
+    for (const [minutes, flour] of [
+      [89, 0],
+      [0, 400],
+    ]) {
+      reset.campaign.elapsedMinutes = minutes;
+      reset.stock.totalFlourProduced = flour;
+      const step = disabled.report.steps[0];
+      step.problems = compareReturn(before, reset, step);
+      disabled.report.error = 'online: ' + step.problems.join('; ');
+      expect(() => verifyControl(normal, disabled)).toThrow();
+    }
     reset.campaign.elapsedMinutes = 0;
+    reset.stock.totalFlourProduced = 0;
+    disabled.report.steps[0].problems = problems;
+    disabled.report.error = 'online: ' + problems.join('; ');
+    expect(() => verifyControl(normal, disabled)).not.toThrow();
     normal.report.steps.pop();
     expect(() => verifyControl(normal, disabled)).toThrow();
   });

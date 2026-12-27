@@ -342,7 +342,15 @@ try {
     await lock.release();
   }
 }
-if (!process.exitCode) {
+report.cleanupComplete = true;
+if (!process.exitCode && (report.crashed || report.pageErrors.length)) {
+  report.error = 'The game reported a browser error during shutdown';
+  console.error(`Returning player FAILED: ${report.error}`);
+  process.exitCode = 1;
+}
+if (process.exitCode) {
+  await checkpoint();
+} else {
   report.passed = true;
   await phase('passed');
 }
