@@ -6437,3 +6437,31 @@ Working if Build's browser step keeps close to its quickest times on `main`. If 
 is another one, and this can be undone.
 To reverse: `needs: build-assembly` for `returning-player` in `.github/workflows/ci.yml`.
 Source: the step times of CI's Build job, runs of 19 to 26 December.
+
+### D-385 · The returning-player check runs beside Build again; supersedes D-384 · [proposed] · 2026-12-26
+
+D-384 rested on an inference: that two Mac jobs of ours slow each other down. The test came out against it. The same walk of
+the same build, run again with no other Mac job of ours, took 12 minutes in place of nine and a half, and its first overview
+came after 355 s in place of 269. GitHub's Macs differed by a factor of 2.6 that evening, whatever ran beside them. So the old
+order is back, and a release is up to twenty minutes shorter.
+
+What is left is the budget (D-146): it was missed by eight of 21 starts from that evening to half past midnight, by none of the
+five from 19 December to that morning, and it still names a number of seconds and not a kind of Mac.
+To reverse: D-384.
+Source: CI run 52018947686, both attempts of its walk.
+
+### D-386 · The hosted Macs no longer index the checkout while the game is checked · [proposed] · 2026-12-27
+
+The release of 26 December passed every test, and its browser check on GitHub's Mac ran out of time four times in a row: twice
+before the first overview, twice at the limit of eight minutes with all 25 pictures of the walk taken. So the processor time of
+every process was noted on three such Macs. One cause was not the game: macOS was indexing the files the job had just unpacked,
+9,000 of ours and 30,000 of `npm ci`. That took 354 processor seconds during the check, 0.7 of the three cores on average and as
+much as the browser. With the index off it was 13. On two Macs of about equal speed the whole check then took 460 s in place of
+508; its limit is 480.
+
+Both Mac jobs now switch the index off before they do anything else; the Mac is thrown away after the job. Every check and
+every limit is as it was. It does not make a slow Mac fast: the third of the three had its index off too and missed the 240 s.
+
+Working if Build's browser step ends within its limits in most runs.
+To reverse: delete the two steps "Stop the hosted Mac from indexing the checkout".
+Source: run 52027122472.

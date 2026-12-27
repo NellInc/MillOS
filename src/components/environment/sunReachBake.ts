@@ -3,10 +3,12 @@
  *
  * `survey` runs inside the contact bake, once after a load, while that bake has everything that
  * moves hidden. `follow` runs every frame and does at most one full-map quad, and none while the
- * sun stands still; it does the whole job in one frame for the first sun and after a jump of the
- * clock. Kept on the card: 64 MB of heights besides the contact map itself.
+ * sun stands still; it does the whole job in one frame for the first sun, after a jump of the
+ * clock, and when a look inside opens or closes a silo. Kept on the card: 64 MB of heights
+ * besides the contact map itself.
  */
 import * as THREE from 'three';
+import { SITE_LAYOUT } from '../../constants/siteLayout';
 import { onVisualTerm } from '../../runtime/visualTerms';
 import { CONTACT_BAKE } from '../../shaders/contactOcclusion';
 import {
@@ -19,6 +21,7 @@ import {
   surveyVertex,
   type ReachLook,
 } from '../../shaders/sunReach';
+import { useProcessInspectionStore } from '../../stores/processInspectionStore';
 import { isWindDeformedMaterial } from '../scenery/WindDriver';
 
 /** Trees that hand over their own meshes for the survey, as what they show depends on the camera. */
@@ -95,6 +98,11 @@ function crownSource(scene: THREE.Object3D): CrownSource {
   return found;
 }
 
+/** Where the silos stand, by the name a look inside knows them by. */
+const SILOS = new Map<string, readonly number[]>(
+  SITE_LAYOUT.machines.silos.map(({ id, position }) => [id, position])
+);
+
 const _toSun = new THREE.Vector3();
 const _from = new THREE.Vector3();
 
@@ -127,6 +135,7 @@ export class SunReach {
     sun: { value: new THREE.Vector3() },
     strength: { value: 1 },
     hallSun: { value: 1 },
+    opened: { value: new THREE.Vector3() },
   });
   private readonly looks: ReachLook[] = [];
   /** The look to do next; past the last of them, the map is written; -1, nothing to do. */
@@ -134,6 +143,8 @@ export class SunReach {
   /** Towards the sun as last taken up, and whether any map has been written since the survey. */
   private readonly sun = new THREE.Vector3();
   private written = false;
+  /** Where the silo stands that a look inside has cut open. */
+  private cut: readonly number[] | undefined;
   private light: THREE.Object3D | null = null;
   private forest: CrownSource = {};
   private crownsAt = 0;
@@ -246,6 +257,13 @@ export class SunReach {
     const { target } = this.light as THREE.DirectionalLight;
     if (target) _toSun.sub(_from.setFromMatrixPosition(target.matrixWorld));
     _toSun.normalize();
+    const cut = SILOS.get(useProcessInspectionStore.getState().active?.id ?? '');
+    if (cut !== this.cut) {
+      this.cut = cut;
+      const radius = cut ? SITE_LAYOUT.machineDimensions.silo[0] / 2 : 0;
+      this.write.uniforms.opened.value.set(cut?.[0] ?? 0, cut?.[2] ?? 0, radius);
+      this.written = false;
+    }
     const turned = _toSun.dot(this.sun);
     const atOnce = !this.written || turned < JUMPED;
     if (atOnce || (this.at < 0 && turned < TURNED)) {

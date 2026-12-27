@@ -189,6 +189,12 @@ jobs:
     env:
       MILLOS_CI_DIST_SHA256: ${{ needs.build-assembly.outputs.dist-sha256 }}
     steps:
+      # A hosted Mac indexes every file it is given: 9,000 of ours, 30,000 from `npm ci`.
+      # That took 0.7 of its three cores all through the browser check (D-386).
+      # A Mac that refuses goes on as before.
+      - name: Stop the hosted Mac from indexing the checkout
+        run: sudo mdutil -a -i off || true
+
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -274,12 +280,10 @@ jobs:
 
   returning-player:
     # Reports, and blocks nothing: `continue-on-error` keeps CI green when it
-    # fails, and no job may name it in `needs`. It opens the full game three times,
-    # and on 26 December two runs on slow hosted Macs were cut off at 15 minutes,
-    # one after it had passed.
-    # It follows Build and does not run beside it (D-384): two Mac jobs of ours at
-    # a time slow each other down, and Build's browser step has a budget to meet.
-    # The deploy waits for this whole workflow, so keep the limit short.
+    # fails, and no job may name it in `needs`. The deploy waits for this whole
+    # workflow to finish, so it runs beside Build and its limit is only a little
+    # over Build's: it opens the full game three times, and on 26 December two
+    # runs on slow hosted Macs were cut off at 15 minutes, one after it had passed.
     # Before it may block a release, all of these must be true:
     #   1. It has passed on 20 runs of main in a row on this runner.
     #   2. Every failure before those 20 was traced to the game, not to the
@@ -289,10 +293,14 @@ jobs:
     # Then delete `continue-on-error` and make deploys need it.
     name: Returning player (reports only)
     runs-on: macos-26
-    needs: [build-assembly, build]
+    needs: build-assembly
     continue-on-error: true
     timeout-minutes: 20
     steps:
+      # As in Build (D-386).
+      - name: Stop the hosted Mac from indexing the checkout
+        run: sudo mdutil -a -i off || true
+
       - name: Checkout
         uses: actions/checkout@v6
 

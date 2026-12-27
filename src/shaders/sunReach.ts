@@ -25,6 +25,11 @@
  * pass follows the ray from each spot of the floor to the wall or the roof and asks whether glass
  * is there. Indoors A holds that share. A thing over the floor finds its own ray where it would
  * have landed, so the light on a machine's side goes on across the floor beside it.
+ *
+ * A LOOK INSIDE cuts a silo open, and the plan has it whole: its inside would lie in the silo's
+ * own shade. Where the way to the sun goes out by the cut, only what stands beyond the silo
+ * counts. The henhouse and the windmill stay whole: they open to the north, and a shadow map
+ * has hardly any sun in them either.
  */
 import { ROOF_MASK_GLSL, roofPlane } from '../components/infrastructure/roofMask';
 import { SITE_LAYOUT } from '../constants/siteLayout';
@@ -61,6 +66,8 @@ export const SUN_REACH = {
   eaves: 4,
   /** Radius of the soft edge on the ground, texels. */
   soft: 2.3,
+  /** A silo's eaves, ladder and badge stand out no further than this from its wall, metres. */
+  fittings: 0.8,
 } as const;
 
 /** The plan the contact map lies on (`CONTACT_BAKE`), handed in: that module reads this one. */
@@ -329,6 +336,8 @@ float hallGlass( vec2 at ) {
  * Softens the ground's shade and writes B and A of the contact map. A texel is averaged only
  * with those whose ground lies level with its own, so a roof lends nothing to the pavement.
  * The reader looks a step towards the sun; the disc is moved back by as much.
+ *
+ * `opened`: x, z and radius of the silo a look inside has cut open, or radius 0. Its cut faces +x.
  */
 export const reachWriteFragment = (plan: ReachPlan) => /* glsl */ `
 uniform sampler2D columns;
@@ -337,6 +346,7 @@ uniform vec2 back;
 uniform vec3 sun;
 uniform float strength;
 uniform float hallSun;
+uniform vec3 opened;
 ${HALL_LIGHT}
 /** The hall's floor: B as outside, with what the glass lets through; A = the glass alone. */
 vec4 floorIndoors( vec2 at ) {
@@ -370,7 +380,22 @@ void main() {
 		sum += w * smoothstep( ${f(SUN_REACH.rise[0])}, ${f(SUN_REACH.rise[1])}, texelFetch( reach, q, 0 ).r - here );
 		all_ += w;
 	}
+	float shade = sum / all_;
 	float high = texelFetch( reach, p, 0 ).r;
-	gl_FragColor = strength > 0.0 ? vec4( 0.0, 0.0, 1.0 + strength * sum / all_, high ) : vec4( 0.0 );
+	vec2 off = at - opened.xy;
+	if ( opened.z > 0.0 && length( off ) < opened.z + step( 0.0, off.x ) * ${f(SUN_REACH.fittings)} ) {
+		float run = length( sun.xz );
+		vec2 way = sun.xz / run;
+		float mid = dot( off, way );
+		float past = opened.z + ${f(SUN_REACH.fittings)};
+		// Metres along the way to where it is clear of the silo.
+		float clear_ = sqrt( past * past - dot( off, off ) + mid * mid ) - mid;
+		if ( off.x + way.x * clear_ > 0.0 ) {
+			ivec2 q = ivec2( gl_FragCoord.xy + way * ( clear_ / ${f(plan.size / plan.resolution)} ) );
+			high = texelFetch( reach, q, 0 ).r - clear_ * sun.y / run;
+			shade = smoothstep( ${f(SUN_REACH.rise[0])}, ${f(SUN_REACH.rise[1])}, high - level );
+		}
+	}
+	gl_FragColor = strength > 0.0 ? vec4( 0.0, 0.0, 1.0 + strength * shade, high ) : vec4( 0.0 );
 }
 `;
