@@ -1,0 +1,60 @@
+name: Returning player evidence
+
+# Observe the final job conclusion, including any cancellation during cleanup.
+# Runs independently of both CI and deployment.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  history:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/returning-player-history.mjs
+          sparse-checkout-cone-mode: false
+      - name: Count distinct hosted save checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/returning-player-history.mjs >> "$GITHUB_STEP_SUMMARY"
+
+  # Run both builds on a single fresh Mac, separately from the main streak.
+  # Neither build is a deployment artifact.
+  control:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - name: Stop the hosted Mac from indexing the checkout
+        run: sudo mdutil -a -i off || true
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --no-shell chromium
+      - name: Compare the normal game and the same game without physical restore
+        run: VERSION="$(node -p "require('./release-matrix.json').currentVersion")" node scripts/returning-player-control.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: restore-control-${{ github.run_attempt }}
+          path: test-results/restore-control/
+          if-no-files-found: error
+          retention-days: 30

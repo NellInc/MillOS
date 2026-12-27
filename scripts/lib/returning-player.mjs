@@ -32,6 +32,53 @@ export function prepareReturningVisit(page = window) {
   page.__returningPlayerSave = localStorage.getItem('millos-physical-session');
 }
 
+/** Losing Chromium may close the page without ever firing a page crash event. */
+export function requireLiveVisit({ connected, closed, crashed }) {
+  if (crashed) throw new Error('The page crashed');
+  if (!connected) throw new Error('The browser disconnected');
+  if (closed) throw new Error('The page closed');
+}
+
+/** Serialized by Playwright. Observe the real cover, including its recovery controls. */
+export function readReturningStartup(doc = document) {
+  const cover = doc.querySelector(
+    '[data-millos-loading-cover], [role="dialog"][aria-label="Loading MillOS"]'
+  );
+  const data = doc.documentElement.dataset;
+  const buttons = Array.from(cover?.querySelectorAll('button') ?? [], (button) =>
+    button.textContent.trim()
+  );
+  const open = 'Open loaded scene (slow)';
+  const low = 'Use low graphics';
+  return {
+    covered: !!cover,
+    progress: cover?.querySelector('[aria-live]')?.textContent.trim(),
+    visibility: doc.visibilityState,
+    worldReady: data.millosWorldReady,
+    batchesPending: data.millosStaticBatchesPending,
+    ready: data.millosStartupReady,
+    degraded: data.millosStartupDegraded,
+    // A prepared world can open. Only change quality if it still cannot open.
+    action: buttons.includes(open) ? open : buttons.includes(low) ? low : null,
+  };
+}
+
+/** A stalled renderer may never answer the poll. Enforce the original deadline on the host. */
+export async function beforeDeadline(pending, deadline, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`Timed out waiting for ${what}`)),
+      deadline - Date.now()
+    );
+  });
+  try {
+    return await Promise.race([pending, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Parse `--name=value` options. Unknown ones are refused, so a typo cannot pass quietly. */
 export function parseOptions(argv) {
   const options = { url: '', dist: 'dist', out: 'test-results/returning-player', writeSave: '' };
@@ -91,8 +138,15 @@ export function compareReturn(before, after, { minutesAllowed }) {
   const problems = [];
   const say = (text) => problems.push(text);
 
+  if (!after.campaign.initialized) say('the campaign did not restart');
   const minutes = after.campaign.elapsedMinutes - before.campaign.elapsedMinutes;
-  if (!(minutes >= -EPSILON))
+  if (
+    ![before.campaign.elapsedMinutes, after.campaign.elapsedMinutes, minutesAllowed].every(
+      Number.isFinite
+    )
+  )
+    say('the plant clock could not be compared');
+  else if (minutes < -EPSILON)
     say(`the plant clock went back ${(-minutes).toFixed(1)} game minutes`);
   else if (minutes > minutesAllowed)
     say(`the plant clock jumped ${minutes.toFixed(1)} game minutes (${minutesAllowed} allowed)`);
@@ -104,9 +158,11 @@ export function compareReturn(before, after, { minutesAllowed }) {
       say(`order ${order.id} is gone`);
       continue;
     }
-    if (now.requiredKg !== order.requiredKg)
+    if (!Number.isFinite(now.requiredKg) || now.requiredKg !== order.requiredKg)
       say(`order ${order.id} asks for ${now.requiredKg} kg, not ${order.requiredKg} kg`);
-    if (now.shippedKg < order.shippedKg - EPSILON)
+    if (![order.shippedKg, now.shippedKg].every(Number.isFinite))
+      say(`order ${order.id} has no reading for deliveries`);
+    else if (now.shippedKg < order.shippedKg - EPSILON)
       say(
         `order ${order.id} lost ${(order.shippedKg - now.shippedKg).toFixed(0)} kg of deliveries`
       );
@@ -120,15 +176,22 @@ export function compareReturn(before, after, { minutesAllowed }) {
   )
     say(`the order in hand changed to ${after.campaign.activeOrderId}`);
 
-  if (Math.abs(after.stock.initialInventoryKg - before.stock.initialInventoryKg) > EPSILON)
+  if (![before.stock.initialInventoryKg, after.stock.initialInventoryKg].every(Number.isFinite))
+    say('the opening stock could not be compared');
+  else if (Math.abs(after.stock.initialInventoryKg - before.stock.initialInventoryKg) > EPSILON)
     say('the opening stock is a different mill’s');
   for (const total of STOCK)
-    if (!(after.stock[total] >= before.stock[total] - EPSILON))
+    if (
+      ![before.stock[total], after.stock[total]].every(Number.isFinite) ||
+      after.stock[total] < before.stock[total] - EPSILON
+    )
       say(`${total} fell from ${before.stock[total]} to ${after.stock[total]}`);
 
   if (before.chronicle) {
     const { shift, total } = before.chronicle;
     if (!after.chronicle) say('the Chronicle charter is gone');
+    else if (![shift, total, after.chronicle.shift, after.chronicle.total].every(Number.isInteger))
+      say('the Chronicle shift could not be compared');
     else if (after.chronicle.total !== total)
       say(`the Chronicle runs ${after.chronicle.total} shifts, not ${total}`);
     else if (after.chronicle.shift < shift || after.chronicle.shift > shift + 1)

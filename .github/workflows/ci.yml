@@ -296,6 +296,8 @@ jobs:
     needs: build-assembly
     continue-on-error: true
     timeout-minutes: 20
+    env:
+      MILLOS_CI_DIST_SHA256: ${{ needs.build-assembly.outputs.dist-sha256 }}
     steps:
       # As in Build (D-386).
       - name: Stop the hosted Mac from indexing the checkout
@@ -319,6 +321,11 @@ jobs:
           name: dist
           path: dist/
 
+      - name: Verify the game used for both reloads
+        run: |
+          digest=$(node scripts/release-assembly.mjs digest "$GITHUB_SHA" "$GITHUB_RUN_ID")
+          test "$digest" = "$MILLOS_CI_DIST_SHA256"
+
       - name: Restore pinned Chromium
         id: playwright-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -337,10 +344,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: returning-player
+          name: returning-player-${{ github.run_attempt }}
           path: test-results/returning-player/
-          if-no-files-found: ignore
-          retention-days: 7
+          if-no-files-found: error
+          retention-days: 30
 
   build-proxy:
     name: Build SCADA Proxy

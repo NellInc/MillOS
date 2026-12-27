@@ -18,7 +18,7 @@
  * Headless and muted. Holds the repository's capture lock while it runs, and
  * closes its browser and its server on every way out.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
@@ -28,6 +28,7 @@ import { preview } from 'vite';
 import { acquireCaptureLock } from './lib/capture-lock.mjs';
 import { platformGpuArgs, withChromeLeakGuard } from './lib/chrome-launch-args.mjs';
 import {
+  beforeDeadline,
   compareReturn,
   deploymentBase,
   fixtureProblems,
@@ -35,6 +36,8 @@ import {
   parseOptions,
   prepareReturningVisit,
   readChronicleShift,
+  readReturningStartup,
+  requireLiveVisit,
   thinReading,
 } from './lib/returning-player.mjs';
 
@@ -46,37 +49,88 @@ const STARTUP_MS = 5 * 60_000;
 const PLAY_MS = 4 * 60_000;
 const PLAYED_MINUTES = 60;
 
-const report = { passed: false, phase: 'start', steps: [], pageErrors: [], crashed: false };
+const report = {
+  passed: false,
+  phase: 'start',
+  startups: [],
+  steps: [],
+  pageErrors: [],
+  crashed: false,
+};
+// A runner can be stopped during a reload or teardown. Keep the last complete
+// observation and never advertise a pass before the report is safely written.
+const checkpoint = async () => {
+  const file = path.join(outDir, 'result.json');
+  await writeFile(file + '.tmp', `${JSON.stringify(report, null, 2)}\n`);
+  await rename(file + '.tmp', file);
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const phase = (name) => {
+const phase = async (name) => {
   report.phase = name;
+  await checkpoint();
   console.log(`Returning player: ${name}`);
 };
+
+function checkVisit() {
+  requireLiveVisit({
+    connected: browser.isConnected(),
+    closed: page.isClosed(),
+    crashed: report.crashed,
+  });
+}
 
 async function waitUntil(what, ms, check) {
   const deadline = Date.now() + ms;
   for (;;) {
-    if (report.crashed) throw new Error(`The page crashed while waiting for ${what}`);
-    const value = await check();
+    checkVisit();
+    const value = await check(deadline);
+    checkVisit();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
     await sleep(1000);
   }
 }
 
-/** The cover gone and the interface up; a slow machine is let in by the slow door. */
-const waitForPlay = (page) =>
-  waitUntil('the game to open', STARTUP_MS, async () => {
-    const slowDoor = page.getByRole('button', { name: 'Open loaded scene (slow)' });
-    if (await slowDoor.isVisible().catch(() => false)) {
-      report.slowDoor = true;
-      await slowDoor.click({ timeout: 10_000 }).catch(() => {});
+/** Both old trial builds offered Low while stuck at zero on-time frames.
+ * Use only controls the game offers. Neither a click nor a frame count proves it opened. */
+async function waitForPlay(page) {
+  const started = Date.now();
+  const visit = { phase: report.phase, actions: [] };
+  report.startups.push(visit);
+  await checkpoint();
+  await waitUntil('the game to open', STARTUP_MS, async (deadline) => {
+    const sample = await beforeDeadline(
+      page.evaluate(readReturningStartup),
+      deadline,
+      'the game to open'
+    );
+    visit.elapsedMs = Date.now() - started;
+    visit.last = sample;
+    if (sample.covered) visit.lastCover = sample;
+    await checkpoint();
+    if (!sample.covered) {
+      return beforeDeadline(
+        page.getByTestId('game-interface').isVisible(),
+        deadline,
+        'the game to open'
+      );
     }
-    const covered = await page
-      .evaluate(() => !!document.querySelector('[aria-label="Loading MillOS"]'))
-      .catch(() => true);
-    return !covered && (await page.getByTestId('game-interface').isVisible());
+    if (sample.action) {
+      const button = page.getByRole('button', { name: sample.action, exact: true });
+      // The slow world can open automatically between observation and click.
+      const clicked = await button.click({ timeout: 2000 }).then(
+        () => true,
+        () => false
+      );
+      if (clicked) {
+        visit.actions.push({ atMs: visit.elapsedMs, name: sample.action });
+        if (sample.action === 'Open loaded scene (slow)') report.slowDoor = true;
+        await checkpoint();
+      }
+    }
+    return false;
   });
+}
 
 /** Press a button if it is there. */
 async function pressIfShown(page, name, timeout = 2000) {
@@ -138,7 +192,7 @@ async function readChronicle(page) {
 
 /** Reload, then hold the mill that came back against the one that was left. */
 async function comeBack(page, label, before) {
-  phase(`${label}: reload`);
+  await phase(`${label}: reload`);
   const leftAt = Date.now();
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
   await waitForPlay(page);
@@ -149,6 +203,7 @@ async function comeBack(page, label, before) {
   const after = { ...plant, chronicle: chronicle.unsigned ? null : chronicle };
   const problems = compareReturn(before, after, { minutesAllowed: allowed });
   report.steps.push({ label, before, after, minutesAllowed: allowed, problems });
+  await checkpoint();
   await page.screenshot({ path: path.join(outDir, `${label}.png`) }).catch(() => {});
   if (problems.length) throw new Error(`${label}: ${problems.join('; ')}`);
 }
@@ -158,13 +213,17 @@ async function readBefore(page) {
   const chronicle = await readChronicle(page);
   const plant = await readPlant(page);
   if (!plant) throw new Error('The plant did not answer');
-  return { ...plant, chronicle: chronicle.unsigned ? null : chronicle };
+  const reading = { ...plant, chronicle: chronicle.unsigned ? null : chronicle };
+  const thin = thinReading(reading);
+  if (thin.length) throw new Error(`Nothing to compare: ${thin.join('; ')}`);
+  return reading;
 }
 
 const lock = await acquireCaptureLock('returning-player', { root });
 let browser, server, page;
 try {
   await mkdir(outDir, { recursive: true });
+  await checkpoint();
   let address = options.url;
   if (!address) {
     const dist = path.resolve(root, options.dist);
@@ -177,11 +236,7 @@ try {
     });
     address = `http://127.0.0.1:4397${base}`;
   }
-  // The low tier: this asks about the save, not about the picture.
-  const url = new URL(address);
-  url.searchParams.set('quality', 'low');
-
-  phase('browser');
+  await phase('browser');
   browser = await chromium.launch({
     headless: true,
     chromiumSandbox: true,
@@ -205,12 +260,12 @@ try {
   page.on('crash', () => (report.crashed = true));
   page.on('pageerror', (error) => report.pageErrors.push(String(error)));
 
-  phase('first visit');
-  await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 180_000 });
+  await phase('first visit');
+  await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await waitForPlay(page);
   await pressIfShown(page, /^Close$/, 8000);
 
-  phase('sign a charter');
+  await phase('sign a charter');
   await openPanel(page, 'chronicle');
   const sign = page.getByRole('button', { name: /^Sign the charter/ }).first();
   await sign.scrollIntoViewIfNeeded({ timeout: 20_000 });
@@ -218,7 +273,7 @@ try {
   await pressIfShown(page, 'Think it over', 4000);
   await pressIfShown(page, 'Close sidebar panel');
 
-  phase('play');
+  await phase('play');
   await openPanel(page, 'overview');
   await page
     .getByRole('button', { name: /^Fastest, 4x/ })
@@ -226,7 +281,10 @@ try {
     .click({ timeout: 20_000 });
   await waitUntil(`${PLAYED_MINUTES} game minutes`, PLAY_MS, async () => {
     await pressIfShown(page, 'Think it over', 200);
-    return (await readPlant(page))?.campaign.elapsedMinutes >= PLAYED_MINUTES;
+    const plant = await readPlant(page);
+    report.lastPlay = { pace: plant?.pace, elapsedMinutes: plant?.campaign.elapsedMinutes };
+    await checkpoint();
+    return plant?.campaign.elapsedMinutes >= PLAYED_MINUTES;
   });
   await page
     .getByRole('button', { name: /^Standard, 1x/ })
@@ -235,15 +293,13 @@ try {
   await pressIfShown(page, 'Close sidebar panel');
 
   const first = await readBefore(page);
-  const thin = thinReading(first);
-  if (thin.length) throw new Error(`Nothing to compare: ${thin.join('; ')}`);
   await comeBack(page, 'online', first);
   const saved = await page.evaluate(() => window.__returningPlayerSave);
   const unfit = fixtureProblems(saved);
   if (unfit.length) throw new Error(`The game's own save: ${unfit.join('; ')}`);
 
   // This load went through the service worker, so everything it used is kept.
-  phase('wait for the offline copy');
+  await phase('wait for the offline copy');
   await waitUntil('the service worker', 60_000, () =>
     page.evaluate(() => !!navigator.serviceWorker?.controller)
   );
@@ -262,6 +318,8 @@ try {
   });
   if (reachable) throw new Error('The page can still reach the network');
   await comeBack(page, 'offline', second);
+  checkVisit();
+  if (report.pageErrors.length) throw new Error('The game reported a browser error');
 
   if (options.writeSave) {
     const target = path.resolve(root, options.writeSave);
@@ -270,18 +328,21 @@ try {
     report.save = target;
     console.log(`Save written: ${target}`);
   }
-  report.passed = true;
-  phase('passed');
+  await phase('closing browser');
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
   console.error(`Returning player FAILED: ${report.error}`);
-  await page?.screenshot({ path: path.join(outDir, 'failed.png') }).catch(() => {});
   process.exitCode = 1;
+  await checkpoint();
+  await page?.screenshot({ path: path.join(outDir, 'failed.png') }).catch(() => {});
 } finally {
-  await browser?.close().catch(() => {});
-  await server?.close().catch(() => {});
-  await writeFile(path.join(outDir, 'result.json'), `${JSON.stringify(report, null, 2)}\n`).catch(
-    () => {}
-  );
-  await lock.release();
+  try {
+    await Promise.all([browser?.close(), server?.close()]);
+  } finally {
+    await lock.release();
+  }
+}
+if (!process.exitCode) {
+  report.passed = true;
+  await phase('passed');
 }

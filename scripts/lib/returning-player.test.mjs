@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import { useGraphicsStore } from '../../src/stores/graphicsStore';
+import { omitRestore, verifyControl } from '../returning-player-control.mjs';
 import {
+  beforeDeadline,
   compareReturn,
   deploymentBase,
   fixtureProblems,
@@ -13,6 +15,8 @@ import {
   parseOptions,
   prepareReturningVisit,
   readChronicleShift,
+  readReturningStartup,
+  requireLiveVisit,
   thinReading,
 } from './returning-player.mjs';
 
@@ -96,6 +100,10 @@ describe('a mill that did not', () => {
     ['a new game', (mill) => (mill.campaign.elapsedMinutes = 0), /clock went back 90/],
     ['time it did not play', (mill) => (mill.campaign.elapsedMinutes += 11), /clock jumped 11/],
     ['a clock that cannot be read', (mill) => (mill.campaign.elapsedMinutes = NaN), /clock/],
+    ['no active campaign', (mill) => (mill.campaign.initialized = false), /campaign/],
+    ['a missing delivery count', (mill) => delete mill.campaign.orders[1].shippedKg, /deliveries/],
+    ['a missing starting stock', (mill) => delete mill.stock.initialInventoryKg, /opening stock/],
+    ['a missing shift', (mill) => delete mill.chronicle.shift, /shift/],
     ['a lost order', (mill) => mill.campaign.orders.shift(), /order a is gone/],
     ['a changed order', (mill) => (mill.campaign.orders[1].requiredKg = 1), /asks for 1 kg/],
     ['lost deliveries', (mill) => (mill.campaign.orders[1].shippedKg = 0), /lost 500 kg/],
@@ -123,6 +131,107 @@ describe('a reading that would prove nothing', () => {
     fresh.stock.totalFlourProduced = 0;
     fresh.chronicle = null;
     expect(thinReading(fresh)).toHaveLength(3);
+  });
+});
+
+describe('a visit interrupted while the loading cover is up', () => {
+  const live = { connected: true, closed: false, crashed: false };
+
+  test('allows an open page to keep loading', () => {
+    expect(() => requireLiveVisit(live)).not.toThrow();
+  });
+
+  test('recovers the first-visit stall through Low and never presses Reload', () => {
+    const { window } = new JSDOM(`
+      <div data-millos-loading-cover>
+        <div aria-live="polite">Settling the animation · 0 of 45 frames on time</div>
+        <button>Reload</button>
+        <button>Use low graphics</button>
+      </div>`);
+    try {
+      const doc = window.document;
+      const cover = doc.querySelector('[data-millos-loading-cover]');
+      expect(readReturningStartup(doc)).toMatchObject({
+        covered: true,
+        action: 'Use low graphics',
+        progress: expect.stringContaining('0 of 45'),
+      });
+      cover.insertAdjacentHTML('beforeend', '<button>Open loaded scene (slow)</button>');
+      expect(readReturningStartup(doc).action).toBe('Open loaded scene (slow)');
+      cover.innerHTML = '<button>Reload</button>';
+      expect(readReturningStartup(doc)).toMatchObject({ covered: true, action: null });
+      cover.remove();
+      expect(readReturningStartup(doc).covered).toBe(false);
+    } finally {
+      window.close();
+    }
+  });
+
+  test('stops a startup poll even when the renderer no longer answers', async () => {
+    await expect(
+      beforeDeadline(new Promise(() => {}), Date.now() + 10, 'the game to open')
+    ).rejects.toThrow('Timed out waiting for the game to open');
+  });
+
+  test.each([
+    [{ connected: false, closed: true }, /browser disconnected/],
+    [{ closed: true }, /page closed/],
+    [{ crashed: true }, /page crashed/],
+  ])('reports %j immediately instead of a game timeout', (change, reason) => {
+    expect(() => requireLiveVisit({ ...live, ...change })).toThrow(reason);
+  });
+});
+
+describe('the browser control for physical restore', () => {
+  test('removes the one install call from the actual entry and rejects a missing call', () => {
+    const original = source('src/main.tsx');
+    const changed = omitRestore(original);
+    expect(changed).not.toContain('installPhysicalSession();');
+    expect(() => omitRestore(changed)).toThrow();
+    expect(() => omitRestore(original + original)).toThrow();
+  });
+
+  test('only accepts an actual clock reset after play alongside two passing reloads', () => {
+    const clean = { crashed: false, pageErrors: [] };
+    const normal = {
+      code: 0,
+      report: {
+        ...clean,
+        passed: true,
+        steps: ['online', 'offline'].map((label) => ({ label, problems: [] })),
+      },
+    };
+    const before = reading();
+    const reset = reading();
+    reset.campaign.elapsedMinutes = 0;
+    const problems = compareReturn(before, reset, { minutesAllowed: 2 });
+    const disabled = {
+      code: 1,
+      report: {
+        ...clean,
+        passed: false,
+        phase: 'online: reload',
+        error: 'online: ' + problems.join('; '),
+        steps: [{ label: 'online', before, after: reset, problems }],
+      },
+    };
+    expect(() => verifyControl(normal, disabled)).not.toThrow();
+    expect(() => verifyControl(normal, normal)).toThrow();
+    for (const change of [
+      { crashed: true },
+      { steps: [] },
+      { error: 'Timed out' },
+      { phase: 'first visit' },
+    ]) {
+      expect(() =>
+        verifyControl(normal, { ...disabled, report: { ...disabled.report, ...change } })
+      ).toThrow();
+    }
+    reset.campaign.elapsedMinutes = before.campaign.elapsedMinutes;
+    expect(() => verifyControl(normal, disabled)).toThrow();
+    reset.campaign.elapsedMinutes = 0;
+    normal.report.steps.pop();
+    expect(() => verifyControl(normal, disabled)).toThrow();
   });
 });
 
