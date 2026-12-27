@@ -1,60 +1,55 @@
-name: Returning player evidence
+name: Historical returning-player startup
 
-# Observe the final job conclusion, including any cancellation during cleanup.
-# Runs independently of both CI and deployment.
 on:
+  push:
+    branches: [evidence/returning-startup-cbwnp4c4]
   workflow_dispatch:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
 
 permissions:
   actions: read
   contents: read
 
 jobs:
-  history:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/returning-player-history.mjs
-          sparse-checkout-cone-mode: false
-      - name: Count distinct hosted save checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/returning-player-history.mjs >> "$GITHUB_STEP_SUMMARY"
-
-  # Run both builds on a single fresh Mac, separately from the main streak.
-  # Neither build is a deployment artifact.
-  control:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+  replay:
     runs-on: macos-26
-    timeout-minutes: 50
-    permissions:
-      contents: read
+    timeout-minutes: 30
     steps:
-      - name: Stop the hosted Mac from indexing the checkout
-        run: sudo mdutil -a -i off || true
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.23.4'
+          node-version: "22.23.4"
           cache: npm
       - run: npm ci
       - run: npx playwright install --no-shell chromium
-      - name: Compare the normal game and the same game without physical restore
-        run: VERSION="$(node -p "require('./release-matrix.json').currentVersion")" node scripts/returning-player-control.mjs
+      - name: Fetch the original CI assembly and verify its archive digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            trial=420
+            id=17929404184
+            digest=a01ffb451adfd703c9e98a61f71f9e5ef2ccf19ed06c4964d20d727234ca80a4
+            original=8ce984b26917d99a8b67aef5ab7a7c55c716e295
+          else
+            trial=422
+            id=17935261158
+            digest=7c9483219a8501e4747f694105d86190855b395f279bfb133cc55073fca2e90f
+            original=08b62850671f9b28d40b70d4d2ef46fe370029b8
+          fi
+          echo "TRIAL=$trial" >> "$GITHUB_ENV"
+          echo "ORIGINAL=$original" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/game.zip"
+          cd "$RUNNER_TEMP"
+          echo "$digest  game.zip" | shasum -a 256 -c -
+          unzip -q game.zip -d "$GITHUB_WORKSPACE/dist"
+      - name: Compare the two startup settings on the same Mac
+        run: node scripts/returning-startup-replay.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: restore-control-${{ github.run_attempt }}
-          path: test-results/restore-control/
+          name: startup-replay-${{ github.run_id }}
+          path: trace/
           if-no-files-found: error
           retention-days: 30
