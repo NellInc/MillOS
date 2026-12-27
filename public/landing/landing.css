@@ -617,6 +617,15 @@ body.scrolled .site-header {
   font-size: 12px;
 }
 
+.node-step {
+  display: none;
+  fill: var(--accent-cyan);
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
 .zone-detail {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
@@ -1155,6 +1164,15 @@ body.scrolled .site-header {
   .zone-tabs {
     grid-template-columns: repeat(2, 1fr);
   }
+  /* The drawing shrinks with the page: its small print would fall under 11 px,
+     and the buttons above say the same. */
+  .node-meta {
+    display: none;
+  }
+  .node-title {
+    font-size: 24px;
+    transform: translateY(14px);
+  }
   .zone-detail,
   .partner-grid,
   .autonomy-split {
@@ -1215,6 +1233,14 @@ body.scrolled .site-header {
 
   .zone-tabs {
     grid-template-columns: 1fr;
+  }
+  /* On a phone the names would be too small as well. The boxes carry the
+     numbers of the buttons above. */
+  .node-title {
+    display: none;
+  }
+  .node-step {
+    display: inline;
   }
   .brain-panel,
   .scada-panel {

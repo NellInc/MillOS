@@ -6465,3 +6465,33 @@ every limit is as it was. It does not make a slow Mac fast: the third of the thr
 Working if Build's browser step ends within its limits in most runs.
 To reverse: delete the two steps "Stop the hosted Mac from indexing the checkout".
 Source: run 52027122472.
+
+### D-387 · What the early draws of D-381 gain where a player starts · [proposed] · 2026-12-27
+
+D-381 was measured in the release check's view only, the sky at noon: 60 kinds of things are drawn early there, and the first
+picture follows the last link after 5 s. A player starts with the whole mill and the village in view. So it was measured there
+as well, on the live game (`ba08685e`), with the early draws on and off: both on one machine, each in a fresh browser with an
+empty shader cache, the order turned round on two of the four machines. My prediction, written down before the run, was a gain
+of 0 to 15 s.
+
+| Mean of four of GitHub's Macs (range) | on | off |
+|---|---|---|
+| The picture stands still after the last link | 45 s (35 to 58) | 77 s (60 to 87) |
+| From the first link to the first picture | 135 s (108 to 182) | 170 s (146 to 189) |
+
+Counted from the first link, the first picture came earlier on all four, by 7, 30, 35 and 69 s. A fifth machine ran "on" twice,
+and its second run was 22 s faster than its first; that is why the order alternates. The script's own mark for the first picture
+failed. The times above end with the longest pause after the last link, which every run recorded.
+
+So the early draws shorten the start, and D-381 stays. They do not end the standstill where a player starts: 80 to 95 kinds are
+drawn before the last link, and about 190 are left to the first picture. What is left has no single cause. Of the graphics
+process's time 44 to 49 % went into building pipelines and 10 to 15 % into the test's own software compositor reading the picture
+back; the rest is textures, buffers and waiting. 29 shaders are built only then, 24 of them for the shadows.
+
+[Inference] A real Mac should stand still for seconds, not for most of a minute: D-029 timed a visitor's whole load at 20.8 s in
+November, 8.5 s of it for shaders, and the shaders alone take 73 to 122 s on GitHub's Macs. It has not been timed since.
+
+Would end the standstill, not built: draw on in steps after the last link, until everything in view has been drawn once. The
+start would not be shorter, and the cover would wait for these draws, which D-381 avoids.
+To reverse: D-381.
+Source: runs 52040350437 and 52042974094 (what fills the first picture), 52044155684 (on and off).
