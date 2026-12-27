@@ -173,6 +173,12 @@ describe('a visit interrupted while the loading cover is up', () => {
     ).rejects.toThrow('Timed out waiting for the game to open');
   });
 
+  test('a late reply cannot beat an already expired startup timer', async () => {
+    await expect(
+      beforeDeadline(Promise.resolve(true), Date.now() - 5, 'the game to open')
+    ).rejects.toThrow('Timed out waiting for the game to open');
+  });
+
   test.each([
     [{ connected: false, closed: true }, /browser disconnected/],
     [{ closed: true }, /page closed/],

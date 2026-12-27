@@ -95,7 +95,7 @@ async function waitUntil(what, ms, check) {
  * Use only controls the game offers. Neither a click nor a frame count proves it opened. */
 async function waitForPlay(page) {
   const started = Date.now();
-  const visit = { phase: report.phase, actions: [] };
+  const visit = { phase: report.phase, actions: [], transitions: [] };
   report.startups.push(visit);
   await checkpoint();
   await waitUntil('the game to open', STARTUP_MS, async (deadline) => {
@@ -105,6 +105,19 @@ async function waitForPlay(page) {
       'the game to open'
     );
     visit.elapsedMs = Date.now() - started;
+    // Keep each change of work or recovery action. A final screenshot alone
+    // cannot distinguish time spent linking shaders from time spent settling.
+    const stage = sample.progress?.split(' · ')[0];
+    const previous = visit.transitions.at(-1);
+    if (
+      !previous ||
+      previous.stage !== stage ||
+      previous.action !== sample.action ||
+      previous.covered !== sample.covered ||
+      previous.visibility !== sample.visibility
+    ) {
+      visit.transitions.push({ atMs: visit.elapsedMs, stage, ...sample });
+    }
     visit.last = sample;
     if (sample.covered) visit.lastCover = sample;
     await checkpoint();

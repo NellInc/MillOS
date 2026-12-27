@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
-import { returningHistory } from './returning-player-history.mjs';
+import { allAttempts, completeReport, returningHistory } from './returning-player-history.mjs';
 
 const push = (id) => ({
   id,
@@ -22,6 +22,82 @@ const pass = (id) => ({
 });
 
 describe('returning player on main', () => {
+  test('a successful upload still needs readings from the matching job, counting inherited results once', () => {
+    const run = { ...push(428), head_sha: 'build' };
+    const first = { ...pass(428), started_at: 'time', run_attempt: 2, head_sha: 'build' };
+    const jobs = () => [{ ...first, run_attempt: 3 }, first];
+    expect(returningHistory([run], jobs, () => false).streak).toBe(0);
+    const checked = [];
+    const history = returningHistory([run], jobs, (_, job) => {
+      checked.push(job.run_attempt);
+      return true;
+    });
+    expect(history.streak).toBe(1);
+    expect(checked).toEqual([2]);
+    expect(
+      returningHistory(
+        [run],
+        () => [first, { ...first, run_attempt: 3, started_at: 'later' }],
+        () => true
+      ).streak
+    ).toBe(0);
+    expect(
+      returningHistory(
+        [run],
+        () => [{ ...first, head_sha: 'different' }],
+        () => true
+      ).streak
+    ).toBe(0);
+  });
+
+  test('finds the failed attempt after the first page and rejects a truncated page', () => {
+    const full = Array.from({ length: 100 }, (_, id) => ({ ...pass(2), id }));
+    const last = { ...pass(2), id: 100, conclusion: 'failure' };
+    const pages = (path) => ({ total_count: 101, jobs: path.endsWith('page=1') ? full : [last] });
+    expect(returningHistory([push(2)], (id) => allAttempts(pages, id)).streak).toBe(0);
+    expect(() => allAttempts(() => ({ total_count: 101, jobs: [] }), 2)).toThrow(/Incomplete/);
+  });
+
+  test('replays both comparisons and keeps the original pre-cleanup reports readable', () => {
+    const reading = {
+      campaign: {
+        initialized: true,
+        elapsedMinutes: 70,
+        orders: [{ id: 'a', requiredKg: 1000, shippedKg: 500, status: 'active' }],
+        activeOrderId: 'a',
+      },
+      stock: {
+        totalFlourProduced: 800,
+        initialInventoryKg: 1000,
+        receivedKg: 0,
+        wasteKg: 0,
+        shippedKg: 500,
+      },
+      chronicle: { shift: 0, total: 27 },
+    };
+    const steps = ['online', 'offline'].map((label) => ({
+      label,
+      before: reading,
+      after: structuredClone(reading),
+      minutesAllowed: 2,
+      problems: [],
+    }));
+    const old = { steps, passed: true, phase: 'passed', crashed: false, pageErrors: [] };
+    const current = { ...old, cleanupComplete: true };
+    expect(completeReport(old, 428)).toBe(true);
+    expect(completeReport(old, 431)).toBe(false);
+    expect(completeReport(current, 431)).toBe(true);
+    for (const bad of [
+      {},
+      { ...current, steps: steps.slice(0, 1) },
+      { ...current, pageErrors: ['error'] },
+      { ...current, cleanupComplete: false },
+    ])
+      expect(completeReport(bad, 431)).toBe(false);
+    steps[1].after.stock.totalFlourProduced = 0;
+    expect(completeReport(current, 431)).toBe(false);
+  });
+
   test('counts a push once, even when a later attempt inherits the same successful job', () => {
     const pushes = [
       push(1),

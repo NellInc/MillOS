@@ -22,12 +22,21 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: scripts/returning-player-history.mjs
+          sparse-checkout: |
+            scripts/returning-player-history.mjs
+            scripts/lib/returning-player.mjs
           sparse-checkout-cone-mode: false
       - name: Count distinct hosted save checks
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/returning-player-history.mjs >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/returning-player-history.mjs --record >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the checked readings as earlier screenshots expire
+        uses: actions/upload-artifact@v7
+        with:
+          name: save-history-${{ github.run_id }}-${{ github.run_attempt }}
+          path: save-history.json
+          if-no-files-found: error
+          retention-days: 90
 
   # Run both builds on a single fresh Mac, separately from the main streak.
   # Neither build is a deployment artifact.

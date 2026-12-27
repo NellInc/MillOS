@@ -30,6 +30,21 @@ export function prepareReturningVisit(page = window) {
   }
   // The record as this load finds it, before the game writes another.
   page.__returningPlayerSave = localStorage.getItem('millos-physical-session');
+  // Cross-check a stalled cover against long browser tasks. The old trials
+  // could spend the last minute of the startup budget inside one task.
+  if (page.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
+    const observer = new page.PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.duration > (page.__returningLongestTask?.duration ?? 0)) {
+          page.__returningLongestTask = {
+            start: Math.round(entry.startTime),
+            duration: Math.round(entry.duration),
+          };
+        }
+      }
+    });
+    observer.observe({ type: 'longtask', buffered: true });
+  }
 }
 
 /** Losing Chromium may close the page without ever firing a page crash event. */
@@ -58,6 +73,7 @@ export function readReturningStartup(doc = document) {
     batchesPending: data.millosStaticBatchesPending,
     ready: data.millosStartupReady,
     degraded: data.millosStartupDegraded,
+    longestTask: doc.defaultView?.__returningLongestTask,
     // A prepared world can open. Only change quality if it still cannot open.
     action: buttons.includes(open) ? open : buttons.includes(low) ? low : null,
   };
@@ -73,7 +89,10 @@ export async function beforeDeadline(pending, deadline, what) {
     );
   });
   try {
-    return await Promise.race([pending, timeout]);
+    const result = await Promise.race([pending, timeout]);
+    // An already resolved promise runs ahead of a timer, even when time is up.
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    return result;
   } finally {
     clearTimeout(timer);
   }

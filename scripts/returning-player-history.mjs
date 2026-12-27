@@ -1,14 +1,19 @@
 // Run locally with "node scripts/returning-player-history.mjs" and an authenticated gh.
 // This is evidence for D-166. A streak alone cannot authorize a release gate.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareReturn, thinReading } from './lib/returning-player.mjs';
 
 const TARGET = 20;
 const JOB = 'Returning player (reports only)';
 const PLAY = 'Play, reload and compare, then reload offline';
 const UPLOAD = 'Upload evidence';
 
-function verdict(run, jobs) {
+function verdict(run, jobs, hasReport) {
   if (run.status !== 'completed') return 'Pending';
   const checks = jobs.filter((job) => job.name === JOB && job.run_id === run.id);
   // An upstream failure can skip this job before any step starts. A later
@@ -26,17 +31,30 @@ function verdict(run, jobs) {
         return 'Incomplete evidence';
     }
   }
+  // A partial rerun can inherit a completed job, with a different job ID and
+  // attempt but the very same start time. Check the original upload once.
+  if (hasReport) {
+    const seen = new Set();
+    for (const job of started.sort((a, b) => a.run_attempt - b.run_attempt)) {
+      if (!job.started_at || job.head_sha !== run.head_sha) return 'Incomplete evidence';
+      if (seen.has(job.started_at)) continue;
+      // An unnumbered legacy upload cannot prove two distinct executions.
+      if (run.run_number < 430 && seen.size) return 'Unverified report';
+      if (!hasReport(run, job)) return 'Unverified report';
+      seen.add(job.started_at);
+    }
+  }
   return 'Passed';
 }
 
-export function returningHistory(runs, jobsFor) {
+export function returningHistory(runs, jobsFor, hasReport) {
   const pushes = runs
     .filter((run) => run.event === 'push' && run.head_branch === 'main')
     .sort((a, b) => b.run_number - a.run_number);
   const distinct = new Map();
   for (const run of pushes) {
     if (distinct.has(run.id)) continue;
-    const status = verdict(run, jobsFor(run.id));
+    const status = verdict(run, jobsFor(run.id), hasReport);
     distinct.set(run.id, { id: run.id, number: run.run_number, status });
     if (distinct.size === TARGET) break;
   }
@@ -45,21 +63,144 @@ export function returningHistory(runs, jobsFor) {
   return { rows, streak: firstMiss < 0 ? rows.length : firstMiss };
 }
 
+export function allAttempts(api, id) {
+  const jobs = [];
+  for (let page = 1; ; page++) {
+    const result = api(`runs/${id}/jobs?filter=all&per_page=100&page=${page}`);
+    jobs.push(...result.jobs);
+    if (
+      jobs.length === result.total_count &&
+      new Set(jobs.map((job) => job.id)).size === jobs.length
+    )
+      return jobs;
+    if (!result.jobs.length || jobs.length >= result.total_count)
+      throw new Error(`Incomplete attempt history for ${id}`);
+  }
+}
+
+// Re-evaluate the actual readings. An upload can consist of screenshots alone,
+// and an old success flag says nothing about a missing offline comparison.
+export function completeReport(report, number) {
+  try {
+    return (
+      report.passed === true &&
+      report.phase === 'passed' &&
+      !report.error &&
+      report.crashed === false &&
+      Array.isArray(report.pageErrors) &&
+      !report.pageErrors.length &&
+      // #431 introduced the explicit post-cleanup checkpoint.
+      (report.cleanupComplete === true || (number < 431 && report.cleanupComplete === undefined)) &&
+      report.steps.length === 2 &&
+      report.steps.every(
+        (step, i) =>
+          step.label === ['online', 'offline'][i] &&
+          !thinReading(step.before).length &&
+          step.before.campaign.elapsedMinutes >= 60 &&
+          Array.isArray(step.problems) &&
+          !step.problems.length &&
+          !compareReturn(step.before, step.after, step).length
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readArchive(api, run, name, file) {
+  const { artifacts } = api(`runs/${run.id}/artifacts?name=${name}`);
+  const [artifact] = artifacts;
+  if (
+    artifacts.length !== 1 ||
+    artifact.name !== name ||
+    artifact.expired ||
+    artifact.workflow_run?.id !== run.id ||
+    artifact.workflow_run.head_sha !== run.head_sha ||
+    artifact.size_in_bytes > 16 * 1024 * 1024
+  )
+    return null;
+  const zip = api(`artifacts/${artifact.id}/zip`, true);
+  if ('sha256:' + createHash('sha256').update(zip).digest('hex') !== artifact.digest)
+    throw new Error(`Archive digest mismatch for ${run.id}`);
+  const dir = mkdtempSync(join(tmpdir(), 'millos-history-'));
+  try {
+    const path = join(dir, 'report.zip');
+    writeFileSync(path, zip);
+    // Read a single fixed member to stdout. Never unpack or execute archive contents.
+    const data = execFileSync('unzip', ['-p', path, file], {
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    return { id: artifact.id, digest: artifact.digest, data: JSON.parse(data) };
+  } catch (error) {
+    // A screenshot-only or malformed upload should fail this reading alone.
+    if (!(error instanceof SyntaxError) && error.status !== 11) throw error;
+    console.warn(`Missing or malformed ${file} in artifact ${artifact.id}`);
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Original screenshots expire after 7 or 30 days. Retain the small readings
+// through the full window, bound to the originating run, revision and job.
+function previousReports(api) {
+  const runs = api(
+    'workflows/returning-player-history.yml/runs?branch=main&event=workflow_run&status=success&per_page=5'
+  );
+  for (const run of runs.workflow_runs) {
+    const saved = readArchive(
+      api,
+      run,
+      `save-history-${run.id}-${run.run_attempt}`,
+      'save-history.json'
+    );
+    if (saved) return saved.data;
+  }
+  return { reports: {}, interruptions: [] };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY || 'NellInc/MillOS';
-  const api = (path) =>
-    JSON.parse(
-      execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], {
-        encoding: 'utf8',
-        maxBuffer: 16 * 1024 * 1024,
-      })
-    );
+  const api = (path, binary = false) => {
+    const data = execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], {
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return binary ? data : JSON.parse(data.toString());
+  };
   const runs = api(`workflows/ci.yml/runs?branch=main&event=push&per_page=${TARGET}`);
-  const { rows, streak } = returningHistory(runs.workflow_runs, (id) => {
-    const { jobs, total_count } = api(`runs/${id}/jobs?filter=all&per_page=100`);
-    if (jobs.length !== total_count) throw new Error(`Incomplete attempt history for ${id}`);
-    return jobs;
-  });
+  const previous = previousReports(api);
+  const reports = {};
+  const { rows, streak } = returningHistory(
+    runs.workflow_runs,
+    (id) => allAttempts(api, id),
+    (run, job) => {
+      const key = [run.id, run.head_sha, job.started_at, job.id].join('/');
+      // The first two main reports predate attempt-specific artifact names.
+      const name =
+        run.run_number < 430 ? 'returning-player' : `returning-player-${job.run_attempt}`;
+      const receipt = previous.reports[key] ?? readArchive(api, run, name, 'result.json');
+      if (!receipt || !completeReport(receipt.data, run.run_number)) return false;
+      reports[key] = receipt;
+      return true;
+    }
+  );
+  const interruptions = new Set(previous.interruptions);
+  for (const row of rows) {
+    if (row.status === 'Interrupted or failed') interruptions.add(row.id);
+    // Keep the original receipt through a pending partial rerun. It cannot
+    // contribute to the streak until that exact job has been checked again.
+    if (row.status === 'Pending') {
+      for (const [key, receipt] of Object.entries(previous.reports)) {
+        if (key.startsWith(row.id + '/')) reports[key] = receipt;
+      }
+    }
+  }
+  if (process.argv.includes('--record'))
+    writeFileSync(
+      'save-history.json',
+      JSON.stringify({ rows, streak, reports, interruptions: [...interruptions] })
+    );
   console.log(`## Returning player · ${streak}/${TARGET} consecutive main runs\n`);
   console.log(
     'Advisory only. Review all earlier failures and the restore-disabled control before promotion (D-166).\n'
@@ -70,4 +211,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `| [#${row.number}](https://github.com/${repo}/actions/runs/${row.id}) | ${row.status} |`
     );
   }
+  if (interruptions.size) console.log('\nEarlier interrupted or failed main checks to review\n');
+  for (const id of interruptions)
+    console.log(`- [Run ${id}](https://github.com/${repo}/actions/runs/${id})`);
 }
