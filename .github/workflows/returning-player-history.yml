@@ -15,7 +15,9 @@ permissions:
 
 jobs:
   history:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'
+    if: >-
+      github.event_name == 'workflow_run' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

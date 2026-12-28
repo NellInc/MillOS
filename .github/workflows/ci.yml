@@ -5,9 +5,16 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful main push supplying the accepted game for a fresh D-166 check
+        type: string
+        required: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A qualification must never displace a push or another observation.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -15,6 +22,7 @@ permissions:
 
 jobs:
   lint:
+    if: github.event_name != 'workflow_dispatch'
     name: Lint
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -55,6 +63,7 @@ jobs:
         run: npm run agent:manifest && npm run agent:manifest:check
 
   assurance:
+    if: github.event_name != 'workflow_dispatch'
     name: Companion and release checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -73,6 +82,7 @@ jobs:
         run: node --test scripts/release-assembly.node-check.mjs
 
   test-shard:
+    if: github.event_name != 'workflow_dispatch'
     name: Test (shard ${{ matrix.shard }}/8)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # Spread the full test suite and its coverage
@@ -294,7 +304,14 @@ jobs:
     name: Returning player (reports only)
     runs-on: macos-26
     needs: build-assembly
-    continue-on-error: true
+    # Only the one-time qualification can run without building in this run.
+    if: >-
+      !cancelled() && ((github.event_name != 'workflow_dispatch' && needs.build-assembly.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_type == 'branch'))
+    continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 20
     env:
       MILLOS_CI_DIST_SHA256: ${{ needs.build-assembly.outputs.dist-sha256 }}
@@ -305,6 +322,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -316,15 +335,35 @@ jobs:
         run: npm ci
 
       - name: Download the built assembly from this workflow run
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
 
       - name: Verify the game used for both reloads
+        if: github.event_name != 'workflow_dispatch'
         run: |
           digest=$(node scripts/release-assembly.mjs digest "$GITHUB_SHA" "$GITHUB_RUN_ID")
           test "$digest" = "$MILLOS_CI_DIST_SHA256"
+
+      - name: Verify the accepted main assembly for qualification
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" |
+            jq -e '.path == ".github/workflows/ci.yml" and .event == "push" and
+              .head_repository.full_name == env.GITHUB_REPOSITORY and .head_branch == "main" and
+              .head_sha == env.GITHUB_SHA and .status == "completed" and .conclusion == "success"'
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n dist -D dist
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n accepted-assembly -D "$RUNNER_TEMP/acceptance"
+          mv "$RUNNER_TEMP/acceptance/accepted.json" .
+          node scripts/release-assembly.mjs verify "$GITHUB_SHA" "$CI_RUN_ID"
 
       - name: Restore pinned Chromium
         id: playwright-cache
@@ -350,6 +389,7 @@ jobs:
           retention-days: 30
 
   build-proxy:
+    if: github.event_name != 'workflow_dispatch'
     name: Build SCADA Proxy
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10

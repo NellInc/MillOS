@@ -22,6 +22,44 @@ const pass = (id) => ({
 });
 
 describe('returning player on main', () => {
+  test('interleaves fresh main qualifications with pushes by run number, never by attempt or SHA', () => {
+    const dispatch = (id) => ({
+      ...push(id),
+      event: 'workflow_dispatch',
+      conclusion: 'success',
+      head_sha: 'same',
+    });
+    const verified = (id) => ({
+      ...pass(id),
+      steps: [
+        { name: 'Verify the accepted main assembly for qualification', conclusion: 'success' },
+        ...pass(id).steps,
+      ],
+    });
+    const runs = [
+      push(1),
+      push(3),
+      dispatch(4),
+      dispatch(2),
+      dispatch(4),
+      { ...dispatch(5), head_branch: 'trial' },
+      { ...dispatch(6), event: 'workflow_run' },
+    ];
+    const jobs = (id) => [id % 2 ? pass(id) : verified(id)];
+    const history = returningHistory(runs, jobs);
+    expect(history.rows.map((row) => row.number)).toEqual([4, 3, 2, 1]);
+    expect(history.streak).toBe(4);
+    expect(returningHistory(runs, (id) => [pass(id)]).streak).toBe(0);
+    expect(returningHistory(runs, (id) => (id === 3 ? [] : jobs(id))).streak).toBe(1);
+    expect(returningHistory([{ ...dispatch(4), conclusion: 'cancelled' }], jobs).streak).toBe(0);
+    expect(
+      returningHistory([dispatch(4)], () => [
+        { ...verified(4), conclusion: 'failure' },
+        verified(4),
+      ]).streak
+    ).toBe(0);
+  });
+
   test('a successful upload still needs readings from the matching job, counting inherited results once', () => {
     const run = { ...push(428), head_sha: 'build' };
     const first = { ...pass(428), started_at: 'time', run_attempt: 2, head_sha: 'build' };

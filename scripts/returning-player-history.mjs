@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { compareReturn, thinReading } from './lib/returning-player.mjs';
 
 const TARGET = 20;
+const EVENTS = ['push', 'workflow_dispatch'];
 const JOB = 'Returning player (reports only)';
+const QUALIFY = 'Verify the accepted main assembly for qualification';
 const PLAY = 'Play, reload and compare, then reload offline';
 const UPLOAD = 'Upload evidence';
 
@@ -23,10 +25,12 @@ function verdict(run, jobs, hasReport) {
     (job) => job.steps?.length || !['cancelled', 'skipped'].includes(job.conclusion)
   );
   if (!started.length) return checks.length ? 'Never started' : 'No check';
+  const qualification = run.event === 'workflow_dispatch';
+  if (qualification && run.conclusion !== 'success') return 'Interrupted or failed';
   for (const job of started) {
     if (job.status !== 'completed' || job.conclusion !== 'success') return 'Interrupted or failed';
     if (!job.labels?.includes('macos-26')) return 'Different runner';
-    for (const name of [PLAY, UPLOAD]) {
+    for (const name of qualification ? [QUALIFY, PLAY, UPLOAD] : [PLAY, UPLOAD]) {
       if (!job.steps?.some((step) => step.name === name && step.conclusion === 'success'))
         return 'Incomplete evidence';
     }
@@ -48,14 +52,22 @@ function verdict(run, jobs, hasReport) {
 }
 
 export function returningHistory(runs, jobsFor, hasReport) {
-  const pushes = runs
-    .filter((run) => run.event === 'push' && run.head_branch === 'main')
+  // Both events belong to ci.yml. Its run number orders even simultaneous
+  // dispatches, and its run ID survives retries. A SHA may have many fresh Macs.
+  const eligible = runs
+    .filter((run) => EVENTS.includes(run.event) && run.head_branch === 'main')
     .sort((a, b) => b.run_number - a.run_number);
   const distinct = new Map();
-  for (const run of pushes) {
+  for (const run of eligible) {
     if (distinct.has(run.id)) continue;
     const status = verdict(run, jobsFor(run.id), hasReport);
-    distinct.set(run.id, { id: run.id, number: run.run_number, status });
+    distinct.set(run.id, {
+      id: run.id,
+      number: run.run_number,
+      event: run.event,
+      sha: run.head_sha,
+      status,
+    });
     if (distinct.size === TARGET) break;
   }
   const rows = [...distinct.values()];
@@ -168,11 +180,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     });
     return binary ? data : JSON.parse(data.toString());
   };
-  const runs = api(`workflows/ci.yml/runs?branch=main&event=push&per_page=${TARGET}`);
+  const runs = EVENTS.flatMap(
+    (event) =>
+      api(`workflows/ci.yml/runs?branch=main&event=${event}&per_page=${TARGET}`).workflow_runs
+  );
   const previous = previousReports(api);
   const reports = {};
   const { rows, streak } = returningHistory(
-    runs.workflow_runs,
+    runs,
     (id) => allAttempts(api, id),
     (run, job) => {
       const key = [run.id, run.head_sha, job.started_at, job.id].join('/');
@@ -205,10 +220,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(
     'Advisory only. Review all earlier failures and the restore-disabled control before promotion (D-166).\n'
   );
-  console.log('| Main push | Save check |\n|---|---|');
+  console.log('| Main run | Trigger | Save check |\n|---|---|---|');
   for (const row of rows) {
     console.log(
-      `| [#${row.number}](https://github.com/${repo}/actions/runs/${row.id}) | ${row.status} |`
+      `| [#${row.number}](https://github.com/${repo}/actions/runs/${row.id}) | ${row.event} | ${row.status} |`
     );
   }
   if (interruptions.size) console.log('\nEarlier interrupted or failed main checks to review\n');

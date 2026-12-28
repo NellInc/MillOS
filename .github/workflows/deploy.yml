@@ -19,7 +19,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  # A skipped qualification notification must never cancel a real Pages deploy.
+  group: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event != 'push' && github.run_id || 'pages' }}
   cancel-in-progress: true
 
 jobs:
