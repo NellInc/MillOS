@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
+import { FORKLIFT_CREW_SITES } from '../constants/forkliftCrewLayout';
 import { SITE_LAYOUT } from '../constants/siteLayout';
 
 const harness = vi.hoisted(() => ({
@@ -17,9 +18,8 @@ const harness = vi.hoisted(() => ({
 // unmounted, so refs own real Three groups and decorative children do not run.
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
-  const three = await import('three');
   const hooks = {
-    useRef: (value: unknown) => ({ current: value === null ? new three.Group() : value }),
+    useRef: (value: unknown) => ({ current: value }),
     useState: (value: unknown) => [typeof value === 'function' ? value() : value, vi.fn()],
     useMemo: (factory: () => unknown) => factory(),
     useCallback: (callback: unknown) => callback,
@@ -113,6 +113,26 @@ import { canonicalProcessMachines } from '../simulation/materialTransport';
 import { spoutMachineKey } from './flow/spoutRoutes';
 import type { MachineData } from '../types';
 
+// The crew links outlive a mounted scene. Restore both in place so a later
+// scene cannot read a vehicle pose stamped by a different render clock.
+const crewLinks = FORKLIFT_CREW_SITES.map(({ forkliftId }) => {
+  const live = forkliftCrewLive(forkliftId);
+  return { live, initial: { ...live } };
+});
+// Only JSX group refs hold a Group. A nullable data ref (for example the
+// forklift's lane-rejoin blend) must stay null until its owner writes it.
+function mountGroups<T>(tree: T): T {
+  const visit = (node: any): void => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node?.props) return;
+    const { ref, children } = node.props;
+    if (node.type === 'group' && ref && typeof ref === 'object') ref.current = new THREE.Group();
+    visit(children);
+  };
+  visit(tree);
+  return tree;
+}
+
 const camera = new THREE.PerspectiveCamera();
 const flushEffects = () => {
   for (const effect of harness.effects.splice(0)) {
@@ -134,6 +154,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const cleanup of harness.cleanups.splice(0)) cleanup();
+  for (const { live, initial } of crewLinks) Object.assign(live, initial);
   vi.restoreAllMocks();
 });
 
@@ -261,7 +282,7 @@ describe('component-owned vehicle replay', () => {
     });
     vi.spyOn(audioManager, 'playHorn').mockImplementation(() => undefined);
     const tree = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
-    for (const element of tree.props.children[1]) element.type(element.props);
+    for (const element of tree.props.children[1]) mountGroups(element.type(element.props));
     flushEffects();
     const participant = harness.participants.get('forklift:forklift-1')!;
     // Loaded at its pickup marker, the forklift has no dock interlock to wait
@@ -332,7 +353,7 @@ describe('component-owned vehicle replay', () => {
     };
     const element = findLod(TruckBay());
     expect(element).toBeDefined();
-    const tree = element.type(element.props);
+    const tree = mountGroups(element.type(element.props));
     const [full, compact] = tree.props.children;
     expect(full.props.name).toBe('truck-full-detail');
     expect(compact.props.name).toBe('truck-compact-detail');
@@ -389,7 +410,7 @@ describe('component-owned vehicle replay', () => {
   it('preserves forklift momentum, operation timers and collision cache across paused frames', () => {
     const tree = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
     const vehicles = tree.props.children[1];
-    for (const element of vehicles) element.type(element.props);
+    for (const element of vehicles) mountGroups(element.type(element.props));
     flushEffects();
     expect([...harness.participants.keys()].sort()).toEqual([
       'forklift-crossings',
@@ -431,7 +452,7 @@ describe('component-owned vehicle replay', () => {
     useProductionStore.setState({ productionSpeed: 1 });
     useGameSimulationStore.setState({ gameSpeed: 1 });
     const tree = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
-    for (const element of tree.props.children[1]) element.type(element.props);
+    for (const element of tree.props.children[1]) mountGroups(element.type(element.props));
     flushEffects();
     const crossings = harness.participants.get('forklift-crossings')!;
     crossings.restore([
@@ -462,7 +483,7 @@ it('applies to mounted controllers while preserving cargo, operation phase, time
     scadaLive: false,
   });
   const tree = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
-  for (const element of tree.props.children[1]) element.type(element.props);
+  for (const element of tree.props.children[1]) mountGroups(element.type(element.props));
   flushEffects();
   const participant = harness.participants.get('forklift:forklift-1')!;
   const checkpoint = structuredClone(participant.capture());
@@ -503,7 +524,7 @@ it('applies to mounted controllers while preserving cargo, operation phase, time
 it('carries a remounted forklift on from where it stood, with its load and work', () => {
   const mount = () => {
     const tree = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
-    for (const element of tree.props.children[1]) element.type(element.props);
+    for (const element of tree.props.children[1]) mountGroups(element.type(element.props));
     flushEffects();
     return harness.participants.get('forklift:forklift-1')!;
   };
@@ -543,12 +564,17 @@ it('stamps both crew heartbeats from the render clock, not the wall', () => {
   crew.vehicleHeartbeat = -Infinity;
 
   const forklifts = ForkliftSystem({}) as React.ReactElement<{ children: any[] }>;
-  for (const element of forklifts.props.children[1]) element.type(element.props);
+  for (const element of forklifts.props.children[1]) mountGroups(element.type(element.props));
   flushEffects();
   for (const frame of harness.frames.splice(0)) frame({ camera }, 1 / 60);
   expect(crew.vehicleHeartbeat).toBe(42_000);
+  for (const { forkliftId } of FORKLIFT_CREW_SITES) {
+    const { vehicle } = forkliftCrewLive(forkliftId);
+    expect(Number.isFinite(vehicle?.x)).toBe(true);
+    expect(Number.isFinite(vehicle?.z)).toBe(true);
+  }
 
-  const tree = CommunityLife();
+  const tree = mountGroups(CommunityLife());
   const nodes = tree.props.children[0].props.children;
   const scene = new THREE.Scene();
   nodes.forEach((node: any) => {
@@ -570,7 +596,7 @@ it('saves the crew while somebody works at the laboratory bench', () => {
   const place = vi.fn();
   flourTest.place = place;
   try {
-    const roots = CommunityLife().props.children[0].props.children.map((node: any) => {
+    const roots = mountGroups(CommunityLife()).props.children[0].props.children.map((node: any) => {
       const root = new THREE.Group();
       node.props.ref(root);
       return root;
@@ -597,7 +623,7 @@ it('interpolates live personnel safely and restores the captured presentation cu
     emergencyActive: false,
     emergencyDrillMode: false,
   });
-  const tree = CommunityLife();
+  const tree = mountGroups(CommunityLife());
   const nodes = tree.props.children[0].props.children;
   const roots = nodes.map((node: any) => {
     const root = new THREE.Group();
@@ -695,7 +721,7 @@ it('locks a turning rider to the actual bicycle heading, preserving pedal and ha
     emergencyActive: false,
     emergencyDrillMode: false,
   });
-  const tree = CommunityLife(),
+  const tree = mountGroups(CommunityLife()),
     nodes = tree.props.children[0].props.children;
   const roots = nodes.map((node: any) => {
     const root = new THREE.Group();
@@ -737,7 +763,7 @@ function mountCommunity(state: Partial<ReturnType<typeof useGameSimulationStore.
     emergencyDrillMode: false,
     ...state,
   });
-  const nodes = CommunityLife().props.children[0].props.children;
+  const nodes = mountGroups(CommunityLife()).props.children[0].props.children;
   const roots: THREE.Group[] = nodes.map((node: any) => {
     const root = new THREE.Group();
     root.name = node.props.name;
@@ -860,6 +886,8 @@ it('holds reduced-motion residents still between stops instead of gliding them',
 });
 
 it('transports seat frames after root turning, freezes holds and clears old replay cues', () => {
+  // Within one heartbeat of the crew clock test, even on a fast runner.
+  harness.clockSeconds = 42.1;
   // A moment the schedule has a mill resident fully seated on a rest.
   let seatedHour = 0;
   while (
@@ -878,7 +906,7 @@ it('transports seat frames after root turning, freezes holds and clears old repl
     emergencyActive: false,
     emergencyDrillMode: false,
   });
-  const tree = CommunityLife(),
+  const tree = mountGroups(CommunityLife()),
     nodes = tree.props.children[0].props.children;
   const roots = nodes.map((node: any) => {
     const root = new THREE.Group();
@@ -947,7 +975,7 @@ it('initializes an unstocked baker as waiting before the first presentation fram
       emergencyDrillMode: false,
       weather: 'clear',
     });
-    const tree = CommunityLife();
+    const tree = mountGroups(CommunityLife());
     const node = tree.props.children[0].props.children.find((n: any) => n.props.name === baker.id);
     expect(node.props.children[0].props.motion.activity).toBe('idle');
     expect(node.props.userData).toMatchObject({
@@ -1002,7 +1030,7 @@ it.each(['stocked', 'rain', 'storm', 'safety'] as const)(
         emergencyDrillMode: false,
         weather: kind === 'rain' || kind === 'storm' ? kind : 'clear',
       });
-      const tree = CommunityLife(),
+      const tree = mountGroups(CommunityLife()),
         nodes = tree.props.children[0].props.children;
       const node = nodes.find((n: any) => n.props.name === person.id),
         metadata = node.props.userData,
@@ -1068,7 +1096,7 @@ it('reads walking attention from the actual eased route, wraps headings and pres
     emergencyDrillMode: false,
     weather: 'clear',
   });
-  const tree = CommunityLife(),
+  const tree = mountGroups(CommunityLife()),
     nodes = tree.props.children[0].props.children;
   const roots = nodes.map((n: any) => {
     const r = new THREE.Group();
