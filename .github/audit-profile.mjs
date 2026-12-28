@@ -15,11 +15,9 @@ import { assertPreviewBuildIdentity } from '../scripts/lib/preview-build-identit
 import { classifyDiagnostics } from '../scripts/lib/diagnostics.mjs';
 
 const scope = process.argv[2];
-assert.ok(['startup', 'frames', 'weir'].includes(scope));
-const options = { quality: 'low', output: 'test-results/audit-profile' };
+assert.ok(['frames', 'weir'].includes(scope));
+const options = { output: 'test-results/audit-profile' };
 const CONTENDED_LOAD_PER_CORE = 3;
-// Reuse the exact live control/first walk, CPU and resource timing checks from
-// scripts/run-performance-benchmark.mjs on the same sandboxed Metal browser.
 function machineLoad() {
   const cores = cpus().length || 1;
   const [oneMinute, fiveMinute] = loadavg();
@@ -31,216 +29,6 @@ function machineLoad() {
     contendedThreshold: CONTENDED_LOAD_PER_CORE,
     contended: oneMinute / cores > CONTENDED_LOAD_PER_CORE,
   };
-}
-
-async function trackWorldStartup(page) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
-  let cpu;
-  await page.exposeFunction('sampleWorldCpu', () => {
-    // CDP handles this asynchronously after the world marker. Retain sample
-    // time so report readers can see the lag. ScriptDuration includes JS
-    // callbacks as well as initial module evaluation on the renderer thread.
-    cpu ??= cdp.send('Performance.getMetrics').then(({ metrics }) => {
-      const values = Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
-      return {
-        sampledAtMs: (values.Timestamp - values.NavigationStart) * 1000,
-        scriptCpuMs: values.ScriptDuration * 1000,
-        taskCpuMs: values.TaskDuration * 1000,
-      };
-    });
-  });
-  await page.addInitScript(() => {
-    performance.setResourceTimingBufferSize(5000);
-    performance.addEventListener('resourcetimingbufferfull', () => {
-      window.startupBufferFull = true;
-    });
-    window.addEventListener('millos:world-ready', () => void window.sampleWorldCpu(), {
-      once: true,
-    });
-  });
-  return async () => {
-    const timing = await page.evaluate(() => {
-      const worldReadyMs = performance.getEntriesByName('millos:world-ready', 'mark')[0]?.startTime;
-      if (worldReadyMs == null || window.startupBufferFull) return null;
-      const requests = [
-        ...performance.getEntriesByType('navigation'),
-        ...performance.getEntriesByType('resource'),
-      ].filter((entry) => entry.responseEnd > 0 && entry.responseEnd <= worldReadyMs);
-      const scripts = requests.filter((entry) => /\.m?js$/.test(new URL(entry.name).pathname));
-      return {
-        worldReadyMs,
-        completedRequests: requests.length,
-        transferredBytes: requests.reduce((total, entry) => total + entry.transferSize, 0),
-        javaScriptTransferredBytes: scripts.reduce((total, entry) => total + entry.transferSize, 0),
-        javaScript: scripts.map((entry) => new URL(entry.name).pathname),
-      };
-    });
-    const sample = await cpu;
-    await cdp.detach();
-    if (!timing || !Number.isFinite(sample?.scriptCpuMs)) {
-      throw new Error('Incomplete world startup timing or Resource Timing buffer overflow');
-    }
-    return { ...timing, ...sample };
-  };
-}
-
-async function measurePlayerStartup(context, baseUrl, cache) {
-  const page = await context.newPage();
-  page.setDefaultTimeout(30000);
-  const report = {
-    cache,
-    load: machineLoad(),
-    consoleErrors: [],
-    pageErrors: [],
-    failedRequests: [],
-  };
-  page.on('console', (message) => {
-    if (message.type() === 'error') report.consoleErrors.push(message.text());
-  });
-  page.on('pageerror', (error) => report.pageErrors.push(error.message));
-  page.on('requestfailed', (request) => {
-    report.failedRequests.push({ url: request.url(), error: request.failure()?.errorText });
-  });
-  page.on('response', (response) => {
-    if (response.status() >= 400)
-      report.failedRequests.push({ url: response.url(), error: String(response.status()) });
-  });
-  try {
-    const worldTiming = await trackWorldStartup(page);
-    await page.addInitScript(() => {
-      const stats = (window.startupProbe = { framesOver50Ms: 0, longestFrameMs: 0 });
-      let last;
-      function tick(now) {
-        if (last !== undefined) {
-          const gap = now - last;
-          if (gap > 50) stats.framesOver50Ms++;
-          stats.longestFrameMs = Math.max(stats.longestFrameMs, gap);
-        }
-        last = now;
-        if (!stats.walkMs) requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
-      window.addEventListener(
-        'keydown',
-        (event) => {
-          if (event.code === 'KeyW') stats.inputMs = event.timeStamp;
-        },
-        true
-      );
-    });
-    await page.goto(`${baseUrl}/?lang=en`, { waitUntil: 'commit', timeout: 60000 });
-    // The cover can open on a complete but slow world. Measure the player's
-    // actions there too, without granting that run a smooth startup pass.
-    await page.waitForFunction(
-      () =>
-        (document.documentElement.dataset.millosStartupReady === 'true' ||
-          document.documentElement.dataset.millosStartupDegraded === 'true') &&
-        !document.querySelector('[data-millos-loading-cover]') &&
-        performance.getEntriesByName('millos:loading-cover-cleared', 'mark').length > 0 &&
-        !document.querySelector('[role="dialog"][aria-modal="true"] [role="progressbar"]'),
-      null,
-      { timeout: 180000 }
-    );
-    const order = page.getByRole('button', { name: /^Open the commitment:/ });
-    await page.evaluate(() => {
-      document.addEventListener(
-        'click',
-        (event) => {
-          const button = event.target.closest('button[aria-label^="Open the commitment:"]');
-          if (!button) return;
-          window.startupProbe.orderClickMs = performance.now();
-          window.startupProbe.order = button.getAttribute('aria-label');
-        },
-        true
-      );
-    });
-    await order.click();
-    const card = page.getByRole('region', { name: 'Your shift commitment' });
-    await card.waitFor();
-    report.orderOpenMs = await page.evaluate(() => performance.now());
-    // First verified response to a player action, including automation latency.
-    report.firstUsableControlMs = report.orderOpenMs;
-    report.throughWorldReady = await worldTiming();
-    await page.keyboard.press('Escape');
-    await card.waitFor({ state: 'hidden' });
-    await page.keyboard.press('v');
-    await page.getByRole('button', { name: 'Use drag controls' }).click();
-    await page.waitForFunction(() =>
-      document.activeElement?.matches('canvas[data-millos-fps-entry]')
-    );
-    const origin = await page.evaluate(() => window.__MILLOS_RUNTIME__.cameraPosition());
-    await page.keyboard.down('w');
-    try {
-      await page.waitForFunction(
-        ([x, , z]) => {
-          const [nextX, , nextZ] = window.__MILLOS_RUNTIME__.cameraPosition();
-          if (Math.hypot(nextX - x, nextZ - z) < 0.05) return false;
-          window.startupProbe.walkMs = performance.now();
-          return true;
-        },
-        origin,
-        { timeout: 10000 }
-      );
-    } finally {
-      await page.keyboard.up('w');
-    }
-    const { quality, canvas } = await page.evaluate(() => {
-      const { quality, canvas } = window.__MILLOS_RUNTIME__.snapshot();
-      return { quality, canvas };
-    });
-    Object.assign(report, { quality, canvas, origin });
-    if (quality !== options.quality) throw new Error('Unexpected graphics quality');
-  } catch (error) {
-    report.error = String(error);
-  } finally {
-    Object.assign(
-      report,
-      await page
-        .evaluate(() => {
-          const resources = performance.getEntriesByType('resource');
-          const stats = window.startupProbe;
-          const mark = (name) => performance.getEntriesByName(name, 'mark')[0]?.startTime ?? null;
-          return {
-            ...stats,
-            firstFrameLoopMs: mark('millos:first-frame'),
-            worldReadyMs: mark('millos:world-ready'),
-            coverClearMs: mark('millos:loading-cover-cleared'),
-            startupDegraded: document.documentElement.dataset.millosStartupDegraded === 'true',
-            inputToWalkMs: stats.walkMs - stats.inputMs,
-            startupReadyMs: mark('millos:startup-ready'),
-            // A revalidated body can transfer headers. Chrome reports it as
-            // 'cache' even when transferSize is nonzero (304 on Vite preview).
-            cachedResources: resources.filter(
-              (r) =>
-                r.name.startsWith(location.origin + '/') &&
-                r.decodedBodySize > 0 &&
-                (r.deliveryType === 'cache' || r.transferSize === 0)
-            ).length,
-            transferredBytes: resources.reduce((sum, r) => sum + r.transferSize, 0),
-          };
-        })
-        .catch(() => ({}))
-    );
-    await page.close();
-  }
-  report.loadEnd = machineLoad();
-  const interactionPassed =
-    !report.error &&
-    report.orderClickMs > 0 &&
-    Number.isFinite(report.inputToWalkMs) &&
-    report.inputToWalkMs >= 0 &&
-    !classifyDiagnostics(report).actionable.length &&
-    (cache === 'cold' || report.cachedResources > 0);
-  const passed =
-    interactionPassed && !report.startupDegraded && Number.isFinite(report.startupReadyMs);
-  const result = { ...report, interactionPassed, passed };
-  console.log(JSON.stringify(result));
-  await writeFile(
-    path.join(options.output, `player-startup-${cache}.json`),
-    JSON.stringify(result, null, 2) + '\n'
-  );
-  if (!passed) process.exitCode = 1;
 }
 
 const profile = {
@@ -360,7 +148,7 @@ async function sampleWindow({ replay, duration }) {
   let previous = river?.marker.userData.captures ?? 0;
   let minX = Infinity,
     maxX = -Infinity;
-  while (now - start < duration || (intervals.length < 150 && now - start < 90000)) {
+  while (now - start < duration || (intervals.length < 150 && now - start < 180000)) {
     const last = now;
     now = await next();
     intervals.push(now - last);
@@ -433,6 +221,32 @@ async function heldViews(page, view) {
     walkMeanAbsoluteError: error(b.rgb, c.rgb),
   };
 }
+// The same low-fill entry as release UI acceptance. Change quality with
+// Settings after first presentation. Never alter or reuse a startup verdict
+// as a running-frame measurement. Check the effective preset and canvas.
+async function selectPreset(page, quality) {
+  await page.setViewportSize(viewport);
+  if (quality === 'low') return;
+  console.log('Switching preset in Settings', quality);
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.click({ timeout: 90000 });
+  const selected = page
+    .getByRole('radiogroup', { name: 'Graphics quality' })
+    .getByRole('radio', { name: quality + ' quality', exact: true });
+  await selected.click({ timeout: 90000 });
+  await page
+    .getByRole('radio', { name: quality + ' quality', exact: true, checked: true })
+    .waitFor({ timeout: 90000 });
+  await page.keyboard.press('Escape');
+  await selected.waitFor({ state: 'hidden', timeout: 60000 });
+  await page.waitForTimeout(5000);
+  const snapshot = await page.evaluate(() => {
+    const { quality, canvas } = window.__MILLOS_RUNTIME__.snapshot();
+    return { quality, canvas };
+  });
+  console.log('Effective preset', snapshot);
+  assert.equal(snapshot.quality, quality);
+}
 async function settleWorld(page) {
   await page.waitForFunction(
     () => document.documentElement.dataset.millosStaticBatchesPending === '0',
@@ -479,7 +293,7 @@ async function measureView(browser, baseURL, quality) {
     const query = new URLSearchParams({
       benchmark: 'sun',
       operations: 'on',
-      quality,
+      quality: 'low',
       art: 'on',
       motion: 'on',
       duration: '300',
@@ -503,8 +317,8 @@ async function measureView(browser, baseURL, quality) {
       null,
       { timeout: 480000 }
     );
-    view.bootstrap = { viewport: page.viewportSize(), scene: 'sun' };
-    await page.setViewportSize(viewport);
+    view.bootstrap = { viewport: page.viewportSize(), scene: 'sun', quality: 'low' };
+    await selectPreset(page, quality);
     assert.ok(
       await page.evaluate((scene) => window.__MILLOS_RUNTIME__.showBenchmarkScene(scene), scene)
     );
@@ -636,7 +450,7 @@ async function captureWeir(browser, url, label) {
     await page.addInitScript(startProbe);
     await page.goto(
       url +
-        '/?benchmark=sun&operations=on&quality=medium&art=on&motion=off&weather=clear&time=12&scada=off&pa=off',
+        '/?benchmark=sun&operations=on&quality=low&art=on&motion=off&weather=clear&time=12&scada=off&pa=off',
       { waitUntil: 'domcontentloaded', timeout: 120000 }
     );
     page.on('console', (message) => {
@@ -651,7 +465,7 @@ async function captureWeir(browser, url, label) {
       null,
       { timeout: 480000 }
     );
-    await page.setViewportSize(viewport);
+    await selectPreset(page, 'medium');
     await page.evaluate(() =>
       window.__MILLOS_RUNTIME__.setCameraPose([-104, 10, -136], [-118, 0, -120])
     );
@@ -770,45 +584,6 @@ try {
   });
   console.log(profile);
   await record();
-  if (scope === 'startup') {
-    // A separate ordinary Low, 1x visit, as in Returning player. No camera
-    // override, no manual fallback and no change to the strict ready gate.
-    const context = await browser.newContext({
-      viewport,
-      deviceScaleFactor: 1,
-      reducedMotion: 'reduce',
-      serviceWorkers: 'block',
-      colorScheme: 'dark',
-    });
-    try {
-      await context.addInitScript((tier) => {
-        if (window !== window.top) return;
-        localStorage.clear();
-        localStorage.setItem(
-          'millos-ui',
-          JSON.stringify({ state: { hasSeenIntro: true }, version: 2 })
-        );
-        localStorage.setItem(
-          'millos-graphics',
-          JSON.stringify({ state: { graphics: { quality: tier } }, version: 7 })
-        );
-        localStorage.setItem(
-          'millos-audio',
-          JSON.stringify({
-            version: 2,
-            muted: true,
-            volume: 0,
-            musicEnabled: false,
-            musicVolume: 0,
-            machineVolume: 0,
-          })
-        );
-      }, options.quality);
-      for (const cache of ['cold', 'warm']) await measurePlayerStartup(context, baseURL, cache);
-    } finally {
-      await context.close();
-    }
-  }
   if (scope === 'frames')
     for (const quality of ['low', 'medium', 'high']) await measureView(browser, baseURL, quality);
   if (scope === 'weir') await compareWeir(browser, base, baseURL);

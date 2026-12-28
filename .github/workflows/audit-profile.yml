@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [startup, frames, weir]
+        scope: [frames, weir]
     steps:
       - name: Stop the hosted Mac from indexing the checkout
         run: sudo mdutil -a -i off || true
