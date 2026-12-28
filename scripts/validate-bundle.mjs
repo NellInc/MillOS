@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { startupFiles } from './lib/startup-budget.mjs';
+import { checkStartupBudget, MAX_STARTUP_GZIP_BYTES, startupFiles } from './lib/startup-budget.mjs';
 import { SCHOOL_ENTRY, validateSchoolBuild } from './lib/school-page-guards.mjs';
 import {
   SOUNDTRACK_DIRECTORY,
@@ -81,7 +81,7 @@ const startupJavaScript = startup.map((file) => {
 
 // Keep the historical budget and optional-chunk check scoped to the game entry.
 const initialJavaScript = startupJavaScript.filter(({ file }) => entry.includes(file));
-const startupGzipBytes = startupJavaScript.reduce((total, file) => total + file.gzipBytes, 0);
+const startupGzipBytes = checkStartupBudget(startupJavaScript, failures);
 const initialGzipBytes = initialJavaScript.reduce((total, file) => total + file.gzipBytes, 0);
 if (initialGzipBytes > MAX_INITIAL_GZIP_BYTES) {
   failures.push(
@@ -228,6 +228,7 @@ const report = {
   passed: failures.length === 0,
   budgets: {
     initialJavaScriptGzipBytes: MAX_INITIAL_GZIP_BYTES,
+    startupJavaScriptGzipBytes: MAX_STARTUP_GZIP_BYTES,
     currentDistBytes: MAX_CURRENT_DIST_BYTES,
   },
   measured: {
@@ -252,7 +253,7 @@ console.log(
   `Initial JavaScript: ${(initialGzipBytes / 1024 / 1024).toFixed(2)} MiB gzip across ${initialJavaScript.length} files.`
 );
 console.log(
-  `Entry plus default world preloads: ${(startupGzipBytes / 1024 / 1024).toFixed(2)} MiB gzip across ${startupJavaScript.length} files (informational).`
+  `Entry plus default world preloads: ${(startupGzipBytes / 1024 / 1024).toFixed(2)} MiB gzip across ${startupJavaScript.length} files (budget ${MAX_STARTUP_GZIP_BYTES / 1024 / 1024} MiB).`
 );
 console.log(`Current build: ${(totalDistBytes / 1024 / 1024).toFixed(2)} MiB.`);
 console.log(`Report: ${path.relative(projectRoot, reportPath)}`);

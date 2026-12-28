@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { defaultSiteImports } from './startupChunks.ts';
 import { expect, it } from 'vitest';
-import { startupFiles } from './startup-budget.mjs';
+import { checkStartupBudget, MAX_STARTUP_GZIP_BYTES, startupFiles } from './startup-budget.mjs';
 
 const manifest = {
   'index.html': { file: 'entry.js', imports: ['shared'], dynamicImports: ['scene', 'scada'] },
@@ -13,6 +13,21 @@ const manifest = {
   ride: { file: 'ride.js' },
 };
 const preloads = { './MillScene': 'scene.js', './FactoryExterior': 'index-hash.js' };
+
+it('rejects one extra preloaded byte with an unchanged, under-budget entry', () => {
+  const failures = [];
+  const { startup } = startupFiles(manifest, preloads, failures);
+  const mib = 1024 * 1024;
+  // Five files, including the shared dependency exactly once.
+  const files = startup.map((file) => ({ file, gzipBytes: mib }));
+  const scene = files.find(({ file }) => file === 'scene.js');
+  scene.gzipBytes += mib / 4;
+  expect(checkStartupBudget(files, failures)).toBe(MAX_STARTUP_GZIP_BYTES);
+  expect(failures).toEqual([]);
+  scene.gzipBytes++;
+  expect(checkStartupBudget(files, failures)).toBe(MAX_STARTUP_GZIP_BYTES + 1);
+  expect(failures).toEqual([expect.stringContaining('above the 5.25 MiB gzip budget')]);
+});
 
 it('retains the entry budget and counts shared world dependencies once without on-demand chunks', () => {
   const failures = [];
