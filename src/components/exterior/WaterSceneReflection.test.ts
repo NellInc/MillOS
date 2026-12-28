@@ -3,6 +3,37 @@ import * as THREE from 'three';
 import { selectWaterReflectionObjects } from './WaterSceneReflection';
 import { CANAL_WEIR_IMPACT } from './canalOutletGeometry';
 describe('bounded actual-water reflection content', () => {
+  it('rechecks every material and counts groups while keeping lights outside the full draw budget', () => {
+    const scene = new THREE.Scene();
+    const geometry = new THREE.BoxGeometry();
+    geometry.computeBoundingSphere();
+    const stone = new THREE.MeshStandardMaterial();
+    const glass = new THREE.MeshPhysicalMaterial({ transmission: 1 });
+    const bank = new THREE.Mesh(geometry, [stone, glass]);
+    scene.add(bank);
+    const sun = new THREE.DirectionalLight();
+    scene.add(...Array.from({ length: 16 }, () => new THREE.Mesh(geometry, [stone, stone])), sun);
+    scene.updateMatrixWorld(true);
+    const select = () =>
+      selectWaterReflectionObjects(scene, new THREE.Layers(), bank.position, true);
+    try {
+      const opaque = select();
+      expect(opaque.selected).not.toContain(bank);
+      expect(opaque.draws).toBe(96);
+      expect(opaque.lights).toEqual([sun]);
+      glass.transmission = 0;
+      const updated = select();
+      expect(updated.selected[0]).toBe(bank);
+      expect(updated.selected).toHaveLength(16);
+      expect(updated.draws).toBe(96);
+      expect(updated.lights).toEqual([sun]);
+    } finally {
+      geometry.dispose();
+      stone.dispose();
+      glass.dispose();
+    }
+  });
+
   it('collects lights and meshes in one visible walk and rechecks layers on the next capture', () => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
