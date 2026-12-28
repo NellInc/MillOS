@@ -45,6 +45,16 @@ const quiet = () => {
   assert.ok(!load.contended, 'Load exceeded three per core');
   return load;
 };
+async function waitForQuiet() {
+  // An installation can still dominate the one-minute average at launch.
+  // No samples while contended and no adjustment to the admission threshold.
+  const start = Date.now();
+  while (machineLoad().contended && Date.now() - start < 240000) {
+    console.log('Waiting for host capacity', machineLoad().loadPerCore);
+    await new Promise((resolve) => setTimeout(resolve, 15000));
+  }
+  return quiet();
+}
 function distribution(values) {
   assert.ok(
     values.length && values.every((v) => Number.isFinite(v) && v >= 0),
@@ -237,7 +247,9 @@ async function selectPreset(page, quality) {
   await page
     .getByRole('radio', { name: quality + ' quality', exact: true, checked: true })
     .waitFor({ timeout: 90000 });
-  await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', { name: 'Close sidebar panel', exact: true })
+    .click({ timeout: 120000 });
   await selected.waitFor({ state: 'hidden', timeout: 60000 });
   await page.waitForTimeout(5000);
   const snapshot = await page.evaluate(() => {
@@ -302,7 +314,7 @@ async function measureView(browser, baseURL, quality) {
       scada: 'off',
       pa: 'off',
     });
-    console.log('Loading', quality, scene, quiet());
+    console.log('Loading', quality, scene, await waitForQuiet());
     await page.goto(baseURL + '/?' + query, { waitUntil: 'domcontentloaded', timeout: 120000 });
     page.on('console', (message) => {
       if (message.type() === 'warning' && /shader preparation|startup/i.test(message.text()))
@@ -362,7 +374,7 @@ async function measureView(browser, baseURL, quality) {
     for (const replay of river
       ? [true, false, false, true, true, false, false, true]
       : [false, false, false, false]) {
-      const before = quiet();
+      const before = await waitForQuiet();
       const result = await page.evaluate(sampleWindow, { replay, duration: 30000 });
       const after = quiet();
       const w = { before, after, ...result };
@@ -412,6 +424,13 @@ async function measureView(browser, baseURL, quality) {
     assert.deepEqual(classifyDiagnostics(view).actionable, []);
   } catch (e) {
     const page = context.pages()[0];
+    if (page)
+      await page
+        .screenshot({
+          path: path.join(options.output, 'diagnostic-' + quality + '.png'),
+          timeout: 30000,
+        })
+        .catch(() => {});
     view.diagnostic = await page
       ?.evaluate(() => ({
         ready: document.documentElement.dataset.millosStartupReady,
@@ -498,6 +517,24 @@ async function captureWeir(browser, url, label) {
     assert.deepEqual(errors, []);
     console.log('Weir', label, data);
     return data;
+  } catch (error) {
+    console.log(
+      'Weir state',
+      await page
+        .evaluate(() => ({
+          ready: document.documentElement.dataset.millosStartupReady,
+          modal: document.querySelector('[aria-modal="true"]')?.getAttribute('aria-label'),
+          panel: document.querySelector('[role="complementary"]')?.getAttribute('aria-label'),
+        }))
+        .catch(() => null)
+    );
+    await page
+      .screenshot({
+        path: path.join(options.output, 'diagnostic-' + label + '.png'),
+        timeout: 30000,
+      })
+      .catch(() => {});
+    throw error;
   } finally {
     await context.close();
   }

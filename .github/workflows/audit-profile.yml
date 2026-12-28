@@ -12,8 +12,9 @@ jobs:
     timeout-minutes: 55
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        scope: [frames, weir]
+        scope: [weir, frames]
     steps:
       - name: Stop the hosted Mac from indexing the checkout
         run: sudo mdutil -a -i off || true
