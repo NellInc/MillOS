@@ -1,3 +1,4 @@
+import { isOpenOrder } from './orderExpiry';
 import type { CustomerOrder } from '../stores/operationsCampaignStore';
 
 /**
@@ -162,7 +163,7 @@ export function orderUntouched(
   order: Pick<CustomerOrder, 'status' | 'shippedKg' | 'manifestIds' | 'recipe'>,
   load: DockLoad | null | undefined
 ): boolean {
-  if (order.status === 'fulfilled' || order.status === 'cancelled') return false;
+  if (!isOpenOrder(order)) return false;
   if (order.shippedKg > 0 || order.manifestIds.length > 0) return false;
   const loading =
     !!load &&
@@ -179,9 +180,7 @@ export function orderUntouched(
  * first means a changeover each way).
  */
 export function openRush(orders: readonly CustomerOrder[]) {
-  const open = orders.filter(
-    (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-  );
+  const open = orders.filter(isOpenOrder);
   const rush = open.find((order) => (order.rushPremiumPercent ?? 0) > 0);
   if (!rush) return null;
   const others = open.filter((order) => order.id !== rush.id);

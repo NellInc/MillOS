@@ -6,7 +6,8 @@ import {
 } from './materialFlowStore';
 import { useOperationsCampaignStore, type CampaignTickContext } from './operationsCampaignStore';
 import { gradeShift, shiftGradeReasons } from '../simulation/shiftReview';
-import { planShipment, shipmentOrdersFrom } from '../simulation/shipmentPlan';
+import { firstOrderOwed, planShipment, shipmentOrdersFrom } from '../simulation/shipmentPlan';
+import { queueFirst } from '../simulation/workplaceResequence';
 
 const flourBatch: ProductionBatch = {
   id: 'batch-0001',
@@ -176,6 +177,32 @@ describe('autonomous operations programme', () => {
       expect(asset.levelPercent).toBeLessThanOrEqual(100);
     }
   });
+
+  it.each([Number.NaN, -Infinity, -10])(
+    'keeps a bad shipped weight (%s) out of planning and settlement',
+    (shippedKg) => {
+      const store = useOperationsCampaignStore.getState();
+      const valid = store.orders[0];
+      const invalid = { ...valid, id: 'invalid', priority: 'critical' as const, shippedKg };
+      const orders = [invalid, valid];
+      useOperationsCampaignStore.setState({ orders });
+      expect(queueFirst(orders)?.id).toBe(valid.id);
+      expect(firstOrderOwed(orders, 'flour')?.id).toBe(valid.id);
+      expect(shipmentOrdersFrom(orders).map((order) => order.remainingKg)).toEqual([
+        0,
+        valid.requiredKg,
+      ]);
+
+      store.tickCampaign(
+        60,
+        context({ manifests: [shippingManifest], productionBatches: [flourBatch] })
+      );
+      const after = useOperationsCampaignStore.getState();
+      expect(after.orders[0].manifestIds).toEqual([]);
+      expect(after.orders[1].shippedKg).toBe(5000);
+      expect(after.economics.revenue).toBeCloseTo(5000 * valid.revenuePerKg);
+    }
+  );
 
   it('allocates each shipping manifest exactly once', () => {
     const store = useOperationsCampaignStore.getState();

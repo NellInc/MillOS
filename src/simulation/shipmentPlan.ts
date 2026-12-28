@@ -42,6 +42,8 @@
  * an open order whose minimum it meets.
  */
 
+import { hasOrderBalance, isOpenOrder, openOrderBalanceKg } from './orderExpiry';
+
 export type ShipmentProduct = 'flour' | 'semolina';
 export type ShipmentPolicy = 'default' | 'fill' | 'partial';
 
@@ -295,15 +297,7 @@ export function firstOrderOwed<
 >(orders: ReadonlyArray<T>, product: ShipmentProduct): T | null {
   return (
     orders
-      .filter(
-        (order) =>
-          order.status !== 'fulfilled' &&
-          order.status !== 'cancelled' &&
-          order.recipe.finishedMaterial === product &&
-          Number.isFinite(order.requiredKg) &&
-          Number.isFinite(order.shippedKg) &&
-          order.requiredKg - order.shippedKg > 0
-      )
+      .filter((order) => hasOrderBalance(order) && order.recipe.finishedMaterial === product)
       .sort(compareDispatchOrder)[0] ?? null
   );
 }
@@ -322,13 +316,11 @@ export function shipmentOrdersFrom(
 ): ShipmentOrder[] {
   const open: ShipmentOrder[] = [];
   for (const order of orders) {
-    if (order.status === 'fulfilled' || order.status === 'cancelled') continue;
-    const req = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
-    const ship = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
+    if (!isOpenOrder(order)) continue;
     open.push({
       id: order.id,
       product: order.recipe.finishedMaterial,
-      remainingKg: req - ship,
+      remainingKg: openOrderBalanceKg(order),
       priority: order.priority,
       dueAtMinute: order.dueAtMinute,
       minimumQuality: order.recipe.minimumQuality,

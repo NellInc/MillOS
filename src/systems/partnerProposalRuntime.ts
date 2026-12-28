@@ -1,3 +1,4 @@
+import { isOpenOrder, openOrderBalanceKg } from '../simulation/orderExpiry';
 import { isPeakTariffMinute } from '../utils/energyCalculations';
 import { onPlantRollback } from './plantStep';
 /**
@@ -279,9 +280,7 @@ function programmeFacts(): PlantWorld['programme'] {
  */
 export function dockState(bestReachable: PartnerTickInputs['bestReachable']): DockState {
   const campaign = useOperationsCampaignStore.getState();
-  const open = campaign.orders.filter(
-    (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-  );
+  const open = campaign.orders.filter(isOpenOrder);
   const stock = { flour: { tested: 0, bench: 0 }, semolina: { tested: 0, bench: 0 } };
   for (const batch of useMaterialFlowStore.getState().productionBatches)
     if (
@@ -296,13 +295,11 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
   const shipping = useTruckScheduleStore.getState().truckSchedule.shipping;
   return {
     orders: open.map((order) => {
-      const req = Number.isFinite(order.requiredKg) ? order.requiredKg : 0;
-      const ship = Number.isFinite(order.shippedKg) ? order.shippedKg : 0;
       const late = Number.isFinite(order.latePenaltyPerKgHour)
         ? Math.max(0, order.latePenaltyPerKgHour)
         : 0;
       return {
-        remainingKg: Math.max(0, req - ship),
+        remainingKg: Math.max(0, openOrderBalanceKg(order)),
         dueAtMinute: order.dueAtMinute,
         priority: order.priority,
         product: order.recipe.finishedMaterial,
@@ -342,9 +339,7 @@ export function dockState(bestReachable: PartnerTickInputs['bestReachable']): Do
 function commitmentFacts(inputs: PartnerTickInputs): PlantWorld['commitment'] {
   const campaign = useOperationsCampaignStore.getState();
   const dock = dockState(inputs.bestReachable);
-  const open = campaign.orders.filter(
-    (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-  );
+  const open = campaign.orders.filter(isOpenOrder);
   // Not during the guided first delivery: the tour's order is the player's own.
   const firstClosed = !open.some((order) => order.id === FIRST_ORDER_ID);
   const canTakeEarly =
@@ -544,9 +539,7 @@ export function readPlantWorld(
       (proposal.status === 'open' || !proposal.comparison || proposal.resolution?.booked)
     )
       wanted.add((proposal as PartnerProposal<'service'>).facts.machineId);
-  const open = campaign.orders.filter(
-    (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-  );
+  const open = campaign.orders.filter(isOpenOrder);
   const strictestMinimum =
     open.length > 0 ? Math.max(...open.map((order) => order.recipe.minimumQuality)) : null;
   const openMinimums = [...new Set(open.map((order) => order.recipe.minimumQuality))].sort(
@@ -591,9 +584,7 @@ export function readPlantWorld(
  */
 function forfeitWorld(inputs: PartnerTickInputs): Pick<PlantWorld, 'forfeit' | 'openOrderIds'> {
   const campaign = useOperationsCampaignStore.getState();
-  const open = campaign.orders.filter(
-    (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-  );
+  const open = campaign.orders.filter(isOpenOrder);
   const dried = inputs.wheatOnceDried;
   const forfeit = open.flatMap((order) => {
     const best = inputs.bestReachable?.[order.recipe.sourceMaterial];
@@ -606,7 +597,7 @@ function forfeitWorld(inputs: PartnerTickInputs): Pick<PlantWorld, 'forfeit' | '
       meetsMinimum(dried.figure, order.recipe.minimumQuality)
     )
       return [];
-    const lackingKg = Math.max(0, order.requiredKg - order.shippedKg);
+    const lackingKg = Math.max(0, openOrderBalanceKg(order));
     return [
       {
         orderId: order.id,
@@ -1431,9 +1422,7 @@ function needsWorld(): boolean {
   const campaign = useOperationsCampaignStore.getState();
   if (deriveOperationsPlay(campaign).canAcceptNextProgramme) return true;
   // One programme open: taking the next early may be on offer (plan item 3.7).
-  return campaign.orders.some(
-    (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-  );
+  return campaign.orders.some(isOpenOrder);
 }
 
 /**

@@ -9,10 +9,11 @@ describe('bounded actual-water reflection content', () => {
     geometry.computeBoundingSphere();
     const stone = new THREE.MeshStandardMaterial();
     const glass = new THREE.MeshPhysicalMaterial({ transmission: 1 });
-    const bank = new THREE.Mesh(geometry, [stone, glass]);
+    const masonry = geometry.groups.map(() => stone);
+    const bank = new THREE.Mesh(geometry, [...masonry.slice(1), glass]);
     scene.add(bank);
     const sun = new THREE.DirectionalLight();
-    scene.add(...Array.from({ length: 16 }, () => new THREE.Mesh(geometry, [stone, stone])), sun);
+    scene.add(...Array.from({ length: 16 }, () => new THREE.Mesh(geometry, masonry)), sun);
     scene.updateMatrixWorld(true);
     const select = () =>
       selectWaterReflectionObjects(scene, new THREE.Layers(), bank.position, true);

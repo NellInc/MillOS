@@ -15,6 +15,7 @@ import { centralTick, TICK_PRIORITY } from './CentralTickSystem';
 import { checkpointPlant } from './plantCheckpoint';
 import { commitPlantStep, onPlantRollback } from './plantStep';
 import { resetUnitWork, serviceAwaitingCrew, stepUnitWork } from './unitService';
+import { isOpenOrder } from '../simulation/orderExpiry';
 import { grainPurchaseCost, grainValueOnSite } from '../simulation/grainPrice';
 import type { TickContext } from './CentralTickSystem';
 import {
@@ -444,10 +445,7 @@ function lineSourceMaterial(
 ): MaterialType | null {
   const lineOrderId = campaign.execution.lineOrderId;
   const lineOrder = lineOrderId
-    ? campaign.orders.find(
-        (order) =>
-          order.id === lineOrderId && order.status !== 'fulfilled' && order.status !== 'cancelled'
-      )
+    ? campaign.orders.find((order) => order.id === lineOrderId && isOpenOrder(order))
     : undefined;
   return (
     lineOrder?.recipe.sourceMaterial ?? campaign.getActiveProductionPlan()?.sourceMaterial ?? null

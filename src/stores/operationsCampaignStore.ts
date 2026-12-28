@@ -50,7 +50,13 @@ import {
 } from '../simulation/programmes';
 import { compareDispatchOrder, meetsMinimum } from '../simulation/shipmentPlan';
 import { grainInShipped } from '../simulation/grainPrice';
-import { beforeForfeit, loadingGrace } from '../simulation/orderExpiry';
+import {
+  beforeForfeit,
+  hasOrderBalance,
+  isOpenOrder,
+  loadingGrace,
+  openOrderBalanceKg,
+} from '../simulation/orderExpiry';
 import { DOCK_PROJECTION } from '../simulation/partnerProposals';
 import { proposalDeciderText } from '../simulation/partnerProposalText';
 import {
@@ -1876,7 +1882,7 @@ function makeConstraints(
     });
   }
   const nextOrder = state.orders
-    .filter((order) => order.status !== 'fulfilled' && order.status !== 'cancelled')
+    .filter(isOpenOrder)
     .sort((a, b) => a.dueAtMinute - b.dueAtMinute)[0];
   if (nextOrder) {
     const remainingMinutes = nextOrder.dueAtMinute - state.elapsedMinutes;
@@ -2009,11 +2015,7 @@ function riskEvidence(
   const overdueLabelKey: ConstraintLabelKey = 'constraintOverdueLabel';
   const overdueLabel = translate(messages, overdueLabelKey);
   const overdue = orders.filter(
-    (order) =>
-      order.status !== 'fulfilled' &&
-      order.status !== 'cancelled' &&
-      order.dueAtMinute - atMinute <= 0 &&
-      !named.has(order.id)
+    (order) => isOpenOrder(order) && order.dueAtMinute - atMinute <= 0 && !named.has(order.id)
   );
   // Each overdue order is named once, by its customer (shiftRiskLabels), so two
   // read as two orders rather than one label twice.
@@ -2092,8 +2094,6 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
     order.status === 'fulfilled' &&
     order.completedAtMinute !== null &&
     order.completedAtMinute > startedAtMinute;
-  const open = (order: CustomerOrder) =>
-    order.status !== 'fulfilled' && order.status !== 'cancelled';
   // Forfeited in this window (plan item 3.7): a missed commitment, counted
   // with the late deliveries and listed with the orders. Read from its log
   // line, by the window's sequence watermark as the choices are: a partner's
@@ -2141,7 +2141,7 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
     // Commitments that could have shipped: due by the close, open or done here.
     orders.filter(
       (order) =>
-        (open(order) || completedHere(order) || forfeitedHere(order)) &&
+        (isOpenOrder(order) || completedHere(order) || forfeitedHere(order)) &&
         order.dueAtMinute <= input.endedAtMinute + 1e-6
     ).length,
     input.riskSubjects
@@ -2189,7 +2189,7 @@ export function buildShiftReport(input: ShiftReportInput): ShiftCampaignReport {
     metrics: { ...input.metrics },
     completedOrderIds: completed.map((order) => order.id),
     orderOutcomes: orders
-      .filter((order) => completedHere(order) || open(order) || forfeitedHere(order))
+      .filter((order) => completedHere(order) || isOpenOrder(order) || forfeitedHere(order))
       .map((order) => ({
         id: order.id,
         customer: order.customer,
@@ -2343,9 +2343,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
       },
       acceptNextProgramme: (actor = 'controller', options = {}) => {
         const state = get();
-        const open = state.orders.filter(
-          (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-        );
+        const open = state.orders.filter(isOpenOrder);
         if (state.activeChallenge) return false;
         // Taken early (plan item 3.7), it joins the running programme: at most
         // one programme open beside it, and the running order keeps the line
@@ -2473,15 +2471,14 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
       forfeitOrder: (orderId, actor = 'controller', best) => {
         const state = get();
         const order = state.orders.find((candidate) => candidate.id === orderId);
-        if (!order || order.status === 'fulfilled' || order.status === 'cancelled') return false;
+        if (!order || !isOpenOrder(order)) return false;
         // Not while a truck at the dock is about to leave with its flour
         // (truckLoadingFor): refused, and the bound forfeits what is left.
         const docked = useTruckScheduleStore.getState().truckSchedule.shipping.truckDocked ?? false;
         const otherTaker = state.orders.some(
           (other) =>
             other.id !== orderId &&
-            other.status !== 'fulfilled' &&
-            other.status !== 'cancelled' &&
+            hasOrderBalance(other) &&
             other.recipe.finishedMaterial === order.recipe.finishedMaterial
         );
         if (
@@ -2541,8 +2538,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
       activateOrder: (orderId, actor = 'controller') =>
         set((state) => {
           const selected = state.orders.find((order) => order.id === orderId);
-          if (!selected || selected.status === 'fulfilled' || selected.status === 'cancelled')
-            return state;
+          if (!selected || !isOpenOrder(selected)) return state;
           // A recovery challenge holds its customer until it ends: the card
           // locks the choice, and an agent command meets the same rule here.
           // Working if a switch during a challenge changes nothing and logs nothing.
@@ -3033,8 +3029,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
               const queue = orders
                 .filter(
                   (candidate) =>
-                    candidate.status !== 'fulfilled' &&
-                    candidate.status !== 'cancelled' &&
+                    hasOrderBalance(candidate) &&
                     candidate.recipe.finishedMaterial === material &&
                     meetsMinimum(batch.qualityScore, candidate.recipe.minimumQuality)
                 )
@@ -3051,7 +3046,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
                 const order = queue.find((candidate) => candidate.id === id);
                 if (!order) continue;
                 const share = manifest.orderLoads ? (byOrder?.get(id) ?? 0) : Infinity;
-                const needed = Math.max(0, order.requiredKg - order.shippedKg);
+                const needed = openOrderBalanceKg(order);
                 const allocated = Math.min(needed, productRemaining, share);
                 if (allocated <= EPSILON_KG) continue;
                 byOrder?.set(id, share - allocated);
@@ -3107,9 +3102,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           processedManifestIds = processedManifestIds.slice(-MAX_PROCESSED_MANIFESTS);
 
           orders = orders.map((order) =>
-            order.status !== 'fulfilled' &&
-            order.status !== 'cancelled' &&
-            elapsedMinutes > order.dueAtMinute
+            isOpenOrder(order) && elapsedMinutes > order.dueAtMinute
               ? { ...order, status: 'late' }
               : order
           );
@@ -3124,15 +3117,13 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           const takerOf = (product: CustomerOrder['recipe']['finishedMaterial']) =>
             orders.some(
               (other) =>
-                other.status !== 'fulfilled' &&
-                other.status !== 'cancelled' &&
+                hasOrderBalance(other) &&
                 other.recipe.finishedMaterial === product &&
                 beforeForfeit(elapsedMinutes, other.dueAtMinute + FORFEIT_LATENESS_MINUTES)
             );
           orders = orders.map((order) => {
             if (
-              order.status === 'fulfilled' ||
-              order.status === 'cancelled' ||
+              !isOpenOrder(order) ||
               beforeForfeit(elapsedMinutes, order.dueAtMinute + FORFEIT_LATENESS_MINUTES) ||
               // A truck about to leave with its flour delivers it first.
               truckLoadingFor(
@@ -3164,17 +3155,15 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // under its minimum), so the others are not held behind it.
           let activeOrderId = state.activeOrderId;
           const active = orders.find((order) => order.id === activeOrderId);
-          const isOpen = (order: CustomerOrder) =>
-            order.status !== 'fulfilled' && order.status !== 'cancelled';
           const reachable = (order: CustomerOrder) => orderReachable(order, best);
           if (
             !active ||
-            !isOpen(active) ||
-            (!reachable(active) && orders.some((order) => isOpen(order) && reachable(order)))
+            !isOpenOrder(active) ||
+            (!reachable(active) && orders.some((order) => isOpenOrder(order) && reachable(order)))
           ) {
             activeOrderId =
               orders
-                .filter(isOpen)
+                .filter(isOpenOrder)
                 .sort(
                   (a, b) =>
                     Number(!reachable(a)) - Number(!reachable(b)) ||
@@ -3194,10 +3183,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // activateOrder holds. Working if the rollover neither reads Blocked
           // on the old grain nor logs a stage judged from the old stock.
           const readingOrder = state.orders.find(
-            (order) =>
-              order.id === state.activeOrderId &&
-              order.status !== 'fulfilled' &&
-              order.status !== 'cancelled'
+            (order) => order.id === state.activeOrderId && isOpenOrder(order)
           );
           const nextActive = orders.find((order) => order.id === activeOrderId);
           const tickContext: CampaignTickContext =
@@ -3359,7 +3345,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           // still running then; the ledger charges the kilograms owed during
           // the interval, and only its part after the deadline.
           const latePenalties = state.orders.reduce((sum, order) => {
-            if (order.status === 'fulfilled' || order.status === 'cancelled') return sum;
+            if (!isOpenOrder(order)) return sum;
             const minutes =
               order.status === 'late'
                 ? deltaMinutes
@@ -3368,11 +3354,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           }, 0);
           // Exposure is read at the start of the tick: an order fulfilled by
           // this tick's manifest was still owed while the tick ran.
-          if (
-            state.orders.some(
-              (order) => order.status !== 'fulfilled' && order.status !== 'cancelled'
-            )
-          ) {
+          if (state.orders.some(isOpenOrder)) {
             shiftMetrics.commitmentMinutes = (shiftMetrics.commitmentMinutes ?? 0) + deltaMinutes;
             if (context.oee)
               shiftMetrics.oee = accumulateShiftOee(shiftMetrics.oee, {
@@ -3647,7 +3629,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
       getActiveProductionPlan: () => {
         const state = get();
         const order = state.orders.find((candidate) => candidate.id === state.activeOrderId);
-        if (!order || order.status === 'fulfilled' || order.status === 'cancelled') return null;
+        if (!order || !isOpenOrder(order)) return null;
         return {
           orderId: order.id,
           sourceMaterial: order.recipe.sourceMaterial,
@@ -3660,7 +3642,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
       getLineProductionPlan: (finishedAvailableKg, bestReachable) => {
         const state = get();
         const active = state.orders.find((candidate) => candidate.id === state.activeOrderId);
-        if (!active || active.status === 'fulfilled' || active.status === 'cancelled') return null;
+        if (!active || !isOpenOrder(active)) return null;
         // Only orders the line cannot make are open: nothing is milled for them.
         if (!orderReachable(active, bestReachable)) return null;
         // Walk the commitments in the order dispatch will serve them: the
@@ -3674,10 +3656,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
           ...state.orders
             .filter(
               (order) =>
-                order.id !== active.id &&
-                order.status !== 'fulfilled' &&
-                order.status !== 'cancelled' &&
-                orderReachable(order, bestReachable)
+                order.id !== active.id && isOpenOrder(order) && orderReachable(order, bestReachable)
             )
             .sort(compareDispatchOrder),
         ];
@@ -3696,7 +3675,7 @@ export const useOperationsCampaignStore = create<OperationsCampaignState>()(
         const queuedKg = { flour: 0, semolina: 0 };
         for (const order of queue) {
           const material = order.recipe.finishedMaterial;
-          const remainingKg = Math.max(0, order.requiredKg - order.shippedKg);
+          const remainingKg = Math.max(0, openOrderBalanceKg(order));
           queuedKg[material] += remainingKg;
           const covered = Math.min(remainingKg, Math.max(0, stock[material]));
           stock[material] -= covered;

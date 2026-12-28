@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, codex/millos-m457-c2fi86ek]
+    branches: [main, develop]
   pull_request:
     branches: [main]
 

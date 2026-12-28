@@ -12,6 +12,7 @@
  * leaves the visitor's computer is checked against those headings
  * (config/yourDataPage.test.ts).
  */
+import { isOpenOrder } from '../simulation/orderExpiry';
 import { translate } from '../i18n';
 import { closesAtMinute, minutesLeft, type PartnerProposal } from '../simulation/partnerProposals';
 import { optionName, proposalHeadline } from '../simulation/partnerProposalText';
@@ -45,8 +46,7 @@ function productName(order: CustomerOrder): string {
     : order.recipe.label;
 }
 
-export const isOpenOrder = (order: Pick<CustomerOrder, 'status'>): boolean =>
-  order.status !== 'fulfilled' && order.status !== 'cancelled';
+export { isOpenOrder };
 
 /** The prompt's lines about orders, programme and cards; empty when there is nothing to say. */
 export function strategicBrief({ orders, proposals, minute }: StrategicBriefInput): string[] {

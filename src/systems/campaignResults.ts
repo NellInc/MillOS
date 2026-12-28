@@ -1,3 +1,4 @@
+import { isOpenOrder } from '../simulation/orderExpiry';
 import { useOperationsCampaignStore } from '../stores/operationsCampaignStore';
 import { useGameSimulationStore } from '../stores/gameSimulationStore';
 // Loaded with the tick, before any restore begins, so the returning player's
@@ -9,7 +10,7 @@ export function openOrderIds(): ReadonlySet<string> {
   return new Set(
     useOperationsCampaignStore
       .getState()
-      .orders.filter((order) => order.status !== 'fulfilled' && order.status !== 'cancelled')
+      .orders.filter(isOpenOrder)
       .map((order) => order.id)
   );
 }

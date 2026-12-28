@@ -17,15 +17,11 @@
  * and line projection (`projectDock`, partnerProposals.ts): its due minute
  * less the minute its last kilogram leaves. Pure: reads no store.
  */
+import { hasOrderBalance } from './orderExpiry';
 import type { CustomerOrder } from '../stores/operationsCampaignStore';
 import { openRush } from './programmes';
 import { compareDispatchOrder } from './shipmentPlan';
 import { projectDock, type DockOrder } from './partnerProposals';
-
-const isOpen = (order: CustomerOrder) =>
-  order.status !== 'fulfilled' &&
-  order.status !== 'cancelled' &&
-  order.requiredKg > order.shippedKg;
 
 export interface ResequenceEffect {
   rushId: string;
@@ -39,19 +35,19 @@ export interface ResequenceEffect {
 
 /** The open order the dispatch queue serves first: priority, then due time. */
 export function queueFirst(orders: readonly CustomerOrder[]): CustomerOrder | null {
-  return orders.filter(isOpen).sort(compareDispatchOrder)[0] ?? null;
+  return orders.filter(hasOrderBalance).sort(compareDispatchOrder)[0] ?? null;
 }
 
 /** The order resequencing makes active, or null when it would move no truck. */
 export function resequenceTarget(
   orders: readonly CustomerOrder[]
 ): { rushId: string; targetOrderId: string; rushFirst: boolean } | null {
-  const rush = openRush(orders);
+  const rush = openRush(orders.filter(hasOrderBalance));
   if (!rush || !rush.deferrable) return null;
   if (queueFirst(orders)?.id !== rush.order.id)
     return { rushId: rush.order.id, targetOrderId: rush.order.id, rushFirst: true };
   const other = orders
-    .filter(isOpen)
+    .filter(hasOrderBalance)
     .filter((order) => order.recipe.finishedMaterial !== rush.order.recipe.finishedMaterial)
     .sort(compareDispatchOrder)[0];
   return other ? { rushId: rush.order.id, targetOrderId: other.id, rushFirst: false } : null;
@@ -74,7 +70,7 @@ export function minutesInHand(
   dock: ResequenceDock,
   minute: number
 ): ResequenceEffect['inHand'] {
-  const open = orders.filter(isOpen);
+  const open = orders.filter(hasOrderBalance);
   const projected: Omit<DockOrder, 'programme'>[] = open.map((order) => ({
     remainingKg: Math.max(0, order.requiredKg - order.shippedKg),
     dueAtMinute: order.dueAtMinute,

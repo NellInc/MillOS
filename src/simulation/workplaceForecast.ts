@@ -21,6 +21,7 @@
  *   active) that the dock projection has leaving in the shift. A resequence
  *   can change how much the season ships, so the arms differ there. Pure.
  */
+import { hasOrderBalance } from './orderExpiry';
 import type { CustomerOrder } from '../stores/operationsCampaignStore';
 import type { PackingAdvice } from '../types/workplaceAdvice';
 import type { WorkplacePlanId } from '../types/workplace';
@@ -91,7 +92,7 @@ function shiftShipments(
   credited: readonly string[]
 ) {
   const minute = Number.isFinite(input.minute) ? (input.minute as number) : 0;
-  const owed = input.orders.filter(open);
+  const owed = input.orders.filter(hasOrderBalance);
   const { shipments } = projectDock(
     owed.map((order) => ({
       remainingKg: order.requiredKg - order.shippedKg,
@@ -123,13 +124,6 @@ function shiftShipments(
     seasonKg: input.seasonOrderIds?.length ? seasonKg : null,
   };
 }
-
-const open = (order: CustomerOrder) =>
-  order.status !== 'fulfilled' &&
-  order.status !== 'cancelled' &&
-  Number.isFinite(order.requiredKg) &&
-  Number.isFinite(order.shippedKg) &&
-  order.requiredKg > order.shippedKg;
 
 /** Nominal truck slots within `minutes`, before demand, road delays or stock waits. */
 export function departuresWithin(dock: ResequenceDock, minutes = FORECAST_MINUTES): number {

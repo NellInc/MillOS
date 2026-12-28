@@ -27,11 +27,11 @@ it('adopts the saved credit once even when the first delivery precedes the next 
 });
 
 it('merges overlapping save formats by maximum credit and keeps listed batches outside the tail', () => {
-  const history = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [String(i), 50]));
+  const history = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`past-${i}`, 50]));
   const ledger = compactBatchCreditKeys({ [compact]: 400, [full]: 300, ...history });
   const kept = retainCreditKeys(ledger, new Set([compact]));
   expect(kept[compact]).toBe(400);
   expect(Object.keys(kept)).toHaveLength(25);
-  expect(kept['0']).toBeUndefined();
-  expect(kept['1']).toBe(50);
+  expect(kept['past-0']).toBeUndefined();
+  expect(kept['past-1']).toBe(50);
 });
