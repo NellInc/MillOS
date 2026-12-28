@@ -6495,3 +6495,21 @@ Would end the standstill, not built: draw on in steps after the last link, until
 start would not be shorter, and the cover would wait for these draws, which D-381 avoids.
 To reverse: D-381.
 Source: runs 52040350437 and 52042974094 (what fills the first picture), 52044155684 (on and off).
+
+### D-389 · Returning players must keep their progress before a release · [Nell] · 2026-12-28
+
+This supersedes the reporting period in D-166. A failed save check now fails CI. Pages and tagged releases
+require the passing Mac job and its verified online and offline readings from a main push at the exact revision.
+
+CI runs #428 through #447 passed in sequence on macOS 26. Six were pushes. Fourteen were fresh runs of the
+same check against the accepted build from #433, each with its own job and upload. Retries counted once.
+There was no earlier failed main player check. The jobs in #426 and #427 never started. The startup failures
+in branch trials #420 and #422 reproduced with the old visit that requested Low through an ignored URL option.
+Saving Low before opening the game passed both paired replays. The trials do not count toward the twenty.
+With physical restore disabled the control lost 66.5 game minutes and 4,761.6 kg of flour on reload.
+
+To reverse, restore advisory CI and remove the returning-player requirements from Pages and tagged releases.
+Source: [twenty runs](https://github.com/NellInc/MillOS/actions/runs/52229301327),
+[restore control](https://github.com/NellInc/MillOS/actions/runs/52116328492),
+[first replay](https://github.com/NellInc/MillOS/actions/runs/52128061990) and
+[second replay](https://github.com/NellInc/MillOS/actions/runs/52129954444).

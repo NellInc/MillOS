@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
-import { allAttempts, completeReport, returningHistory } from './returning-player-history.mjs';
+import {
+  allAttempts,
+  completeReport,
+  requireRelease,
+  returningHistory,
+} from './returning-player-history.mjs';
 
 const push = (id) => ({
   id,
@@ -19,6 +24,78 @@ const pass = (id) => ({
     { name: 'Play, reload and compare, then reload offline', conclusion: 'success' },
     { name: 'Upload evidence', conclusion: 'success' },
   ],
+});
+
+describe('release evidence', () => {
+  const sha = 'a'.repeat(40);
+  const run = {
+    ...push(448),
+    path: '.github/workflows/ci.yml',
+    head_sha: sha,
+    head_repository: { full_name: process.env.GITHUB_REPOSITORY || 'NellInc/MillOS' },
+    run_attempt: 1,
+    conclusion: 'success',
+  };
+  const job = {
+    ...pass(run.id),
+    id: 123,
+    name: 'Returning player',
+    head_sha: sha,
+    run_attempt: 1,
+    started_at: '2026-12-28T10:00:00Z',
+    steps: [
+      { name: 'Verify the game used for both reloads', conclusion: 'success' },
+      ...pass(run.id).steps,
+    ],
+  };
+
+  test('Pages and tags require the exact main push, even after a successful qualification', () => {
+    for (const other of [
+      { event: 'workflow_dispatch' },
+      { head_branch: 'trial' },
+      { head_sha: 'b'.repeat(40) },
+      { head_repository: { full_name: 'other/MillOS' } },
+      { path: '.github/workflows/release.yml' },
+      { conclusion: 'failure' },
+      { status: 'in_progress' },
+    ]) {
+      const candidate = { ...run, ...other };
+      expect(() => requireRelease(sha, '448', () => candidate)).toThrow(/main CI push/);
+      expect(() => requireRelease(sha, undefined, () => ({ workflow_runs: [candidate] }))).toThrow(
+        /main CI push/
+      );
+    }
+    expect(() => requireRelease(sha, '449', () => run)).toThrow(/main CI push/);
+    expect(() => requireRelease(sha, undefined, () => ({ workflow_runs: [] }))).toThrow(
+      /main CI push/
+    );
+  });
+
+  test('a green workflow alone cannot release the game', () => {
+    const check = (jobs) =>
+      requireRelease(sha, '448', (path) => {
+        if (path === 'runs/448') return run;
+        if (path.startsWith('runs/448/jobs?')) return { jobs, total_count: jobs.length };
+        if (path === 'runs/448/artifacts?name=returning-player-1') return { artifacts: [] };
+        throw new Error('Unexpected request ' + path);
+      });
+    expect(returningHistory([run, push(433)], (id) => [id === 448 ? job : pass(id)]).streak).toBe(
+      2
+    );
+    for (const jobs of [
+      [],
+      [pass(448)],
+      [{ ...job, run_attempt: 2 }],
+      [{ ...job, conclusion: 'skipped', steps: [] }],
+      [{ ...job, conclusion: 'failure' }],
+    ])
+      expect(() => check(jobs)).toThrow(/Missing required/);
+    expect(() => check([{ ...job, head_sha: 'other' }])).toThrow(/Incomplete evidence/);
+    expect(() => check([{ ...job, steps: pass(448).steps }])).toThrow(/Incomplete evidence/);
+    expect(() => check([{ ...job, labels: ['linux'] }])).toThrow(/Different runner/);
+    expect(() => check([{ ...job, id: 122, conclusion: 'failure' }, job])).toThrow(/Interrupted/);
+    expect(() => check([job])).toThrow(/Unverified report/);
+  });
 });
 
 describe('returning player on main', () => {

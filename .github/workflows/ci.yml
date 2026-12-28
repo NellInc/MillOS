@@ -5,16 +5,9 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      ci_run_id:
-        description: Successful main push supplying the accepted game for a fresh D-166 check
-        type: string
-        required: true
 
 concurrency:
-  # A qualification must never displace a push or another observation.
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -22,7 +15,6 @@ permissions:
 
 jobs:
   lint:
-    if: github.event_name != 'workflow_dispatch'
     name: Lint
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -63,7 +55,6 @@ jobs:
         run: npm run agent:manifest && npm run agent:manifest:check
 
   assurance:
-    if: github.event_name != 'workflow_dispatch'
     name: Companion and release checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -82,7 +73,6 @@ jobs:
         run: node --test scripts/release-assembly.node-check.mjs
 
   test-shard:
-    if: github.event_name != 'workflow_dispatch'
     name: Test (shard ${{ matrix.shard }}/8)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # Spread the full test suite and its coverage
@@ -289,29 +279,11 @@ jobs:
           retention-days: 7
 
   returning-player:
-    # Reports, and blocks nothing: `continue-on-error` keeps CI green when it
-    # fails, and no job may name it in `needs`. The deploy waits for this whole
-    # workflow to finish, so it runs beside Build and its limit is only a little
-    # over Build's: it opens the full game three times, and on 26 December two
-    # runs on slow hosted Macs were cut off at 15 minutes, one after it had passed.
-    # Before it may block a release, all of these must be true:
-    #   1. It has passed on 20 runs of main in a row on this runner.
-    #   2. Every failure before those 20 was traced to the game, not to the
-    #      hosted Mac's graphics or its start-up time.
-    #   3. It has been seen to fail with the restore switched off
-    #      (installPhysicalSession not called).
-    # Then delete `continue-on-error` and make deploys need it.
-    name: Returning player (reports only)
+    # D-166 qualified on main runs #428 through #447. Pages and tagged
+    # releases also verify this job's own report for the exact push.
+    name: Returning player
     runs-on: macos-26
     needs: build-assembly
-    # Only the one-time qualification can run without building in this run.
-    if: >-
-      !cancelled() && ((github.event_name != 'workflow_dispatch' && needs.build-assembly.result == 'success') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_type == 'branch'))
-    continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
-    permissions:
-      contents: read
-      actions: read
     timeout-minutes: 20
     env:
       MILLOS_CI_DIST_SHA256: ${{ needs.build-assembly.outputs.dist-sha256 }}
@@ -335,35 +307,15 @@ jobs:
         run: npm ci
 
       - name: Download the built assembly from this workflow run
-        if: github.event_name != 'workflow_dispatch'
         uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
 
       - name: Verify the game used for both reloads
-        if: github.event_name != 'workflow_dispatch'
         run: |
           digest=$(node scripts/release-assembly.mjs digest "$GITHUB_SHA" "$GITHUB_RUN_ID")
           test "$digest" = "$MILLOS_CI_DIST_SHA256"
-
-      - name: Verify the accepted main assembly for qualification
-        if: github.event_name == 'workflow_dispatch'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CI_RUN_ID: ${{ inputs.ci_run_id }}
-        run: |
-          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" |
-            jq -e '.path == ".github/workflows/ci.yml" and .event == "push" and
-              .head_repository.full_name == env.GITHUB_REPOSITORY and .head_branch == "main" and
-              .head_sha == env.GITHUB_SHA and .status == "completed" and .conclusion == "success"'
-          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n dist -D dist
-          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n accepted-assembly -D "$RUNNER_TEMP/acceptance"
-          mv "$RUNNER_TEMP/acceptance/accepted.json" .
-          node scripts/release-assembly.mjs verify "$GITHUB_SHA" "$CI_RUN_ID"
 
       - name: Restore pinned Chromium
         id: playwright-cache
@@ -389,7 +341,6 @@ jobs:
           retention-days: 30
 
   build-proxy:
-    if: github.event_name != 'workflow_dispatch'
     name: Build SCADA Proxy
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10

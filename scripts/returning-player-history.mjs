@@ -1,5 +1,6 @@
 // Run locally with "node scripts/returning-player-history.mjs" and an authenticated gh.
-// This is evidence for D-166. A streak alone cannot authorize a release gate.
+// History preserves the D-166 evidence. Releases check the exact push separately.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,14 +11,16 @@ import { compareReturn, thinReading } from './lib/returning-player.mjs';
 
 const TARGET = 20;
 const EVENTS = ['push', 'workflow_dispatch'];
-const JOB = 'Returning player (reports only)';
+const JOB = 'Returning player';
+const ADVISORY = 'Returning player (reports only)';
+const VERIFY = 'Verify the game used for both reloads';
 const QUALIFY = 'Verify the accepted main assembly for qualification';
 const PLAY = 'Play, reload and compare, then reload offline';
 const UPLOAD = 'Upload evidence';
 
 function verdict(run, jobs, hasReport) {
   if (run.status !== 'completed') return 'Pending';
-  const checks = jobs.filter((job) => job.name === JOB && job.run_id === run.id);
+  const checks = jobs.filter((job) => [JOB, ADVISORY].includes(job.name) && job.run_id === run.id);
   // An upstream failure can skip this job before any step starts. A later
   // execution can supply the one reading for this run. Never discard an
   // attempt that began and then failed, even if a retry passed.
@@ -30,7 +33,10 @@ function verdict(run, jobs, hasReport) {
   for (const job of started) {
     if (job.status !== 'completed' || job.conclusion !== 'success') return 'Interrupted or failed';
     if (!job.labels?.includes('macos-26')) return 'Different runner';
-    for (const name of qualification ? [QUALIFY, PLAY, UPLOAD] : [PLAY, UPLOAD]) {
+    const required = [PLAY, UPLOAD];
+    if (qualification) required.push(QUALIFY);
+    else if (job.name === JOB) required.push(VERIFY);
+    for (const name of required) {
       if (!job.steps?.some((step) => step.name === name && step.conclusion === 'success'))
         return 'Incomplete evidence';
     }
@@ -172,14 +178,52 @@ function previousReports(api) {
   return { reports: {}, interruptions: [] };
 }
 
+const repo = process.env.GITHUB_REPOSITORY || 'NellInc/MillOS';
+function githubApi(path, binary = false) {
+  const data = execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], {
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return binary ? data : JSON.parse(data.toString());
+}
+
+// Pages supplies the originating run. A tag must match the latest main push
+// for its commit. Neither an advisory job nor an independent dispatch can ship.
+export function requireRelease(sha, runId, api = githubApi) {
+  assert.match(sha, /^[0-9a-f]{40}$/);
+  if (runId !== undefined) assert.match(runId, /^[1-9]\d*$/);
+  const run = runId
+    ? api(`runs/${runId}`)
+    : api(`workflows/ci.yml/runs?branch=main&event=push&head_sha=${sha}&per_page=1`)
+        .workflow_runs[0];
+  assert.ok(
+    run?.path === '.github/workflows/ci.yml' &&
+      (!runId || String(run.id) === runId) &&
+      run.event === 'push' &&
+      run.head_branch === 'main' &&
+      run.head_repository?.full_name === repo &&
+      run.head_sha === sha &&
+      run.status === 'completed' &&
+      run.conclusion === 'success',
+    'A successful main CI push is required for this revision'
+  );
+  const jobs = allAttempts(api, run.id).filter((job) => job.name === JOB);
+  assert.ok(
+    jobs.some(
+      (job) =>
+        job.run_id === run.id && job.run_attempt === run.run_attempt && job.conclusion === 'success'
+    ),
+    'Missing required returning-player job on the release attempt'
+  );
+  const result = verdict(run, jobs, (_, job) => {
+    const receipt = readArchive(api, run, `returning-player-${job.run_attempt}`, 'result.json');
+    return completeReport(receipt?.data, run.run_number);
+  });
+  assert.equal(result, 'Passed', `Returning player on main #${run.run_number}: ${result}`);
+  console.log(`Returning player passed both reloads on main #${run.run_number} (${sha})`);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const repo = process.env.GITHUB_REPOSITORY || 'NellInc/MillOS';
-  const api = (path, binary = false) => {
-    const data = execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], {
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return binary ? data : JSON.parse(data.toString());
-  };
+  const api = githubApi;
   const runs = EVENTS.flatMap(
     (event) =>
       api(`workflows/ci.yml/runs?branch=main&event=${event}&per_page=${TARGET}`).workflow_runs
@@ -217,9 +261,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       JSON.stringify({ rows, streak, reports, interruptions: [...interruptions] })
     );
   console.log(`## Returning player · ${streak}/${TARGET} consecutive main runs\n`);
-  console.log(
-    'Advisory only. Review all earlier failures and the restore-disabled control before promotion (D-166).\n'
-  );
+  console.log('Pages and tagged releases require a passing save check on their own main push.\n');
   console.log('| Main run | Trigger | Save check |\n|---|---|---|');
   for (const row of rows) {
     console.log(
