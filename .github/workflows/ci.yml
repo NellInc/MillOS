@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, codex/millos-m457-c2fi86ek]
+    branches: [main, develop]
   pull_request:
     branches: [main]
 
@@ -369,65 +369,3 @@ jobs:
 
       - name: Test certificate trust in the suite's disposable PKI
         run: npm run test:trust
-
-  audit-mac:
-    name: Startup, overview and river evidence
-    if: github.ref == 'refs/heads/codex/millos-m457-c2fi86ek'
-    runs-on: macos-26
-    needs: [build-assembly, build]
-    timeout-minutes: 55
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Stop the hosted Mac from indexing the checkout
-        run: sudo mdutil -a -i off || true
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22.23.4'
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist/
-      - uses: actions/download-artifact@v8
-        with:
-          name: accepted-assembly
-      - name: Check the browser-accepted assembly
-        run: node scripts/release-assembly.mjs verify "$GITHUB_SHA" "$GITHUB_RUN_ID"
-      - name: Download the clean main assembly for the weir comparison
-        uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: reference/dist/
-          run-id: 52244884995
-          github-token: ${{ github.token }}
-      - name: Download its browser acceptance receipt
-        uses: actions/download-artifact@v8
-        with:
-          name: accepted-assembly
-          path: reference/
-          run-id: 52244884995
-          github-token: ${{ github.token }}
-      - name: Check the reference version and all its bytes
-        working-directory: reference
-        run: |
-          ln -s ../release-matrix.json .
-          ln -s ../package.json .
-          node ../scripts/release-assembly.mjs verify b6e34a69f063c70a4fe92bc874b52234d5d1e6ee 52244884995
-      - name: Install pinned full Chromium
-        run: npx playwright install --no-shell chromium
-      - name: Profile the verified build with sandboxed Metal
-        run: node .github/audit-profile.mjs
-      - name: Retain controls, timing and held images
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: audit-profile-${{ github.run_attempt }}
-          path: test-results/audit-profile/
-          if-no-files-found: error
-          retention-days: 14

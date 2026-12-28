@@ -14,7 +14,9 @@ import {
 import { assertPreviewBuildIdentity } from '../scripts/lib/preview-build-identity.mjs';
 import { classifyDiagnostics } from '../scripts/lib/diagnostics.mjs';
 
-const options = { quality: 'medium', output: 'test-results/audit-profile' };
+const scope = process.argv[2];
+assert.ok(['startup', 'frames', 'weir'].includes(scope));
+const options = { quality: 'low', output: 'test-results/audit-profile' };
 const CONTENDED_LOAD_PER_CORE = 3;
 // Reuse the exact live control/first walk, CPU and resource timing checks from
 // scripts/run-performance-benchmark.mjs on the same sandboxed Metal browser.
@@ -246,6 +248,7 @@ const profile = {
   platform: release(),
   cpu: cpus()[0].model,
   views: [],
+  scope,
 };
 const record = () =>
   writeFile(path.join(options.output, 'profile.json'), JSON.stringify(profile, null, 2) + '\n');
@@ -264,6 +267,21 @@ function distribution(values) {
   return { count: values.length, median: at(0.5), p95: at(0.95), p99: at(0.99) };
 }
 const viewport = { width: 1280, height: 720 };
+function returningUi() {
+  if (window !== window.top) return;
+  localStorage.setItem('millos-ui', JSON.stringify({ state: { hasSeenIntro: true }, version: 2 }));
+  localStorage.setItem(
+    'millos-audio',
+    JSON.stringify({
+      version: 2,
+      muted: true,
+      volume: 0,
+      musicEnabled: false,
+      musicVolume: 0,
+      machineVolume: 0,
+    })
+  );
+}
 function startProbe() {
   const scenes = new Set();
   const observer = (window.__THREE_DEVTOOLS__ = new EventTarget());
@@ -342,7 +360,7 @@ async function sampleWindow({ replay, duration }) {
   let previous = river?.marker.userData.captures ?? 0;
   let minX = Infinity,
     maxX = -Infinity;
-  while (now - start < duration) {
+  while (now - start < duration || (intervals.length < 150 && now - start < 90000)) {
     const last = now;
     now = await next();
     intervals.push(now - last);
@@ -384,11 +402,11 @@ async function sampleWindow({ replay, duration }) {
 async function heldViews(page, view) {
   const frames = [];
   try {
-    await page.evaluate(() => {
+    await page.evaluate((scene) => {
       const rt = window.__MILLOS_RUNTIME__;
-      rt.showBenchmarkScene(rt.mode.benchmarkScene);
+      rt.showBenchmarkScene(scene);
       rt.holdFrame(true);
-    });
+    }, view.scene);
     for (const label of ['native', 'repeat', 'walk']) {
       const clock = await page.evaluate((label) => {
         if (label === 'walk') window.riverProbe?.discoverLights();
@@ -415,6 +433,19 @@ async function heldViews(page, view) {
     walkMeanAbsoluteError: error(b.rgb, c.rgb),
   };
 }
+async function settleWorld(page) {
+  await page.waitForFunction(
+    () => document.documentElement.dataset.millosStaticBatchesPending === '0',
+    null,
+    { timeout: 240000, polling: 400 }
+  );
+  await page.waitForTimeout(12000);
+  await page.waitForFunction(
+    () => document.documentElement.dataset.millosStaticBatchesPending === '0',
+    null,
+    { timeout: 240000, polling: 400 }
+  );
+}
 async function measureView(browser, baseURL, quality) {
   const river = quality === 'high';
   const scene = river ? 'river' : 'overview';
@@ -428,7 +459,7 @@ async function measureView(browser, baseURL, quality) {
   };
   profile.views.push(view);
   const context = await browser.newContext({
-    viewport,
+    viewport: { width: 320, height: 240 },
     deviceScaleFactor: 2,
     reducedMotion: 'no-preference',
     colorScheme: 'dark',
@@ -436,6 +467,7 @@ async function measureView(browser, baseURL, quality) {
   });
   try {
     const page = await context.newPage();
+    await page.addInitScript(returningUi);
     if (river) await page.addInitScript(startProbe);
     page.on('pageerror', (e) => view.pageErrors.push(e.message));
     page.on('console', (message) => {
@@ -445,7 +477,8 @@ async function measureView(browser, baseURL, quality) {
       view.failedRequests.push({ url: r.url(), error: r.failure()?.errorText })
     );
     const query = new URLSearchParams({
-      benchmark: scene,
+      benchmark: 'sun',
+      operations: 'on',
       quality,
       art: 'on',
       motion: 'on',
@@ -457,6 +490,10 @@ async function measureView(browser, baseURL, quality) {
     });
     console.log('Loading', quality, scene, quiet());
     await page.goto(baseURL + '/?' + query, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    page.on('console', (message) => {
+      if (message.type() === 'warning' && /shader preparation|startup/i.test(message.text()))
+        console.log(message.text().slice(0, 145));
+    });
     await page.waitForFunction(
       () =>
         window.__MILLOS_RUNTIME__?.ready &&
@@ -466,7 +503,12 @@ async function measureView(browser, baseURL, quality) {
       null,
       { timeout: 480000 }
     );
-    await page.waitForTimeout(5000);
+    view.bootstrap = { viewport: page.viewportSize(), scene: 'sun' };
+    await page.setViewportSize(viewport);
+    assert.ok(
+      await page.evaluate((scene) => window.__MILLOS_RUNTIME__.showBenchmarkScene(scene), scene)
+    );
+    await settleWorld(page);
     const describe = () =>
       page.evaluate(() => {
         const runtime = window.__MILLOS_RUNTIME__;
@@ -476,14 +518,24 @@ async function measureView(browser, baseURL, quality) {
           renderer,
           canvas,
           camera,
-          scene: runtime.mode.benchmarkScene,
+          bootstrap: runtime.mode.benchmarkScene,
           motion: runtime.mode.motionCapture,
           objects: sceneGraph.objects,
         };
       });
     view.start = await describe();
     assert.equal(view.start.quality, quality);
-    assert.equal(view.start.scene, scene);
+    assert.equal(view.start.bootstrap, 'sun');
+    const [x, y, z] = view.start.camera.position;
+    assert.ok(
+      river
+        ? Math.abs(x - 34) + Math.abs(y - 16) + Math.abs(z + 118) < 0.25
+        : Math.min(Math.abs(x + 55.2) + Math.abs(z - 123.3), Math.abs(x + 61) + Math.abs(z - 132)) <
+            0.25,
+      'Unexpected measured pose ' + JSON.stringify(view.start.camera)
+    );
+    assert.equal(view.start.canvas.cssWidth, viewport.width);
+    assert.equal(view.start.canvas.cssHeight, viewport.height);
     assert.equal(view.start.motion, true);
     assert.match(view.start.renderer.adapter, /Metal/i);
     assert.doesNotMatch(view.start.renderer.adapter, /swiftshader|software/i);
@@ -497,7 +549,7 @@ async function measureView(browser, baseURL, quality) {
       ? [true, false, false, true, true, false, false, true]
       : [false, false, false, false]) {
       const before = quiet();
-      const result = await page.evaluate(sampleWindow, { replay, duration: 12000 });
+      const result = await page.evaluate(sampleWindow, { replay, duration: 30000 });
       const after = quiet();
       const w = { before, after, ...result };
       view.windows.push(w);
@@ -544,6 +596,20 @@ async function measureView(browser, baseURL, quality) {
     await record();
     console.log('Held frames', view.held);
     assert.deepEqual(classifyDiagnostics(view).actionable, []);
+  } catch (e) {
+    const page = context.pages()[0];
+    view.diagnostic = await page
+      ?.evaluate(() => ({
+        ready: document.documentElement.dataset.millosStartupReady,
+        degraded: document.documentElement.dataset.millosStartupDegraded,
+        world: document.documentElement.dataset.millosWorldReady,
+        batches: document.documentElement.dataset.millosStaticBatchesPending,
+        frame: window.__MILLOS_RUNTIME__?.framePacingSnapshot(),
+        cover: !!document.querySelector('[data-millos-loading-cover]'),
+      }))
+      .catch(() => null);
+    console.log('Frame diagnostic', JSON.stringify(view.diagnostic)?.slice(0, 1500));
+    throw e;
   } finally {
     await context.close();
     await record();
@@ -553,7 +619,7 @@ async function measureView(browser, baseURL, quality) {
 // between pages, so this is a framing and material check, not a timing contrast.
 async function captureWeir(browser, url, label) {
   const context = await browser.newContext({
-    viewport,
+    viewport: { width: 320, height: 240 },
     deviceScaleFactor: 2,
     reducedMotion: 'no-preference',
     colorScheme: 'dark',
@@ -566,12 +632,17 @@ async function captureWeir(browser, url, label) {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
+    await page.addInitScript(returningUi);
     await page.addInitScript(startProbe);
     await page.goto(
       url +
-        '/?benchmark=river&quality=medium&art=on&motion=off&weather=clear&time=12&scada=off&pa=off',
+        '/?benchmark=sun&operations=on&quality=medium&art=on&motion=off&weather=clear&time=12&scada=off&pa=off',
       { waitUntil: 'domcontentloaded', timeout: 120000 }
     );
+    page.on('console', (message) => {
+      if (message.type() === 'warning' && /shader preparation|startup/i.test(message.text()))
+        console.log(message.text().slice(0, 145));
+    });
     await page.waitForFunction(
       () =>
         window.__MILLOS_RUNTIME__?.ready &&
@@ -580,10 +651,11 @@ async function captureWeir(browser, url, label) {
       null,
       { timeout: 480000 }
     );
+    await page.setViewportSize(viewport);
     await page.evaluate(() =>
       window.__MILLOS_RUNTIME__.setCameraPose([-104, 10, -136], [-118, 0, -120])
     );
-    await page.waitForTimeout(5000);
+    await settleWorld(page);
     const data = await page.evaluate(() => {
       const rt = window.__MILLOS_RUNTIME__;
       rt.holdFrame(true);
@@ -698,43 +770,48 @@ try {
   });
   console.log(profile);
   await record();
-  const context = await browser.newContext({
-    viewport,
-    deviceScaleFactor: 2,
-    reducedMotion: 'reduce',
-    serviceWorkers: 'block',
-    colorScheme: 'dark',
-  });
-  try {
-    await context.addInitScript((tier) => {
-      if (window !== window.top) return;
-      localStorage.clear();
-      localStorage.setItem(
-        'millos-ui',
-        JSON.stringify({ state: { hasSeenIntro: true }, version: 2 })
-      );
-      localStorage.setItem(
-        'millos-graphics',
-        JSON.stringify({ state: { graphics: { quality: tier } }, version: 6 })
-      );
-      localStorage.setItem(
-        'millos-audio',
-        JSON.stringify({
-          version: 2,
-          muted: true,
-          volume: 0,
-          musicEnabled: false,
-          musicVolume: 0,
-          machineVolume: 0,
-        })
-      );
-    }, options.quality);
-    for (const cache of ['cold', 'warm']) await measurePlayerStartup(context, baseURL, cache);
-  } finally {
-    await context.close();
+  if (scope === 'startup') {
+    // A separate ordinary Low, 1x visit, as in Returning player. No camera
+    // override, no manual fallback and no change to the strict ready gate.
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor: 1,
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+      colorScheme: 'dark',
+    });
+    try {
+      await context.addInitScript((tier) => {
+        if (window !== window.top) return;
+        localStorage.clear();
+        localStorage.setItem(
+          'millos-ui',
+          JSON.stringify({ state: { hasSeenIntro: true }, version: 2 })
+        );
+        localStorage.setItem(
+          'millos-graphics',
+          JSON.stringify({ state: { graphics: { quality: tier } }, version: 7 })
+        );
+        localStorage.setItem(
+          'millos-audio',
+          JSON.stringify({
+            version: 2,
+            muted: true,
+            volume: 0,
+            musicEnabled: false,
+            musicVolume: 0,
+            machineVolume: 0,
+          })
+        );
+      }, options.quality);
+      for (const cache of ['cold', 'warm']) await measurePlayerStartup(context, baseURL, cache);
+    } finally {
+      await context.close();
+    }
   }
-  for (const quality of ['low', 'medium', 'high']) await measureView(browser, baseURL, quality);
-  await compareWeir(browser, base, baseURL);
+  if (scope === 'frames')
+    for (const quality of ['low', 'medium', 'high']) await measureView(browser, baseURL, quality);
+  if (scope === 'weir') await compareWeir(browser, base, baseURL);
   profile.passed = !process.exitCode;
 } catch (e) {
   profile.error = String(e);

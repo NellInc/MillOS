@@ -1,0 +1,75 @@
+name: MillOS hardware checks
+on:
+  push:
+    branches: [codex/millos-m457-c2fi86ek]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit-mac:
+    name: Metal ${{ matrix.scope }}
+    runs-on: macos-26
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [startup, frames, weir]
+    steps:
+      - name: Stop the hosted Mac from indexing the checkout
+        run: sudo mdutil -a -i off || true
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.4'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+          run-id: 52261134598
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: accepted-assembly
+          run-id: 52261134598
+          github-token: ${{ github.token }}
+      - name: Check the browser-accepted assembly
+        run: node scripts/release-assembly.mjs verify f8ed0ec6d20399378772deea116b71874050e2f8 52261134598
+      - name: Download the clean main assembly for the weir comparison
+        if: matrix.scope == 'weir'
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: reference/dist/
+          run-id: 52244884995
+          github-token: ${{ github.token }}
+      - name: Download its browser acceptance receipt
+        if: matrix.scope == 'weir'
+        uses: actions/download-artifact@v8
+        with:
+          name: accepted-assembly
+          path: reference/
+          run-id: 52244884995
+          github-token: ${{ github.token }}
+      - name: Check the reference version and all its bytes
+        if: matrix.scope == 'weir'
+        working-directory: reference
+        run: |
+          ln -s ../release-matrix.json .
+          ln -s ../package.json .
+          node ../scripts/release-assembly.mjs verify b6e34a69f063c70a4fe92bc874b52234d5d1e6ee 52244884995
+      - name: Install pinned full Chromium
+        run: npx playwright install --no-shell chromium
+      - name: Profile the verified build with sandboxed Metal
+        run: node .github/audit-profile.mjs ${{ matrix.scope }}
+      - name: Retain controls, timing and held images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: audit-${{ matrix.scope }}-${{ github.run_attempt }}
+          path: test-results/audit-profile/
+          if-no-files-found: error
+          retention-days: 14
